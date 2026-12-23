@@ -14,7 +14,7 @@ public readonly record struct ToolbarChip(string Text, string RemoveHref, string
 /// lands in the address (<see cref="SearchName"/>, <c>q</c>) and a reload shows the same list. <see cref="Keep"/> carries the other parts of the address (a sort, a filter) as hidden fields so a search does
 /// not lose them. The filter buttons and the chips are links. On a phone the filter buttons show their symbol and count, the search keeps the room. Pressing Enter in the field searches (the phone's key is marked as a search key).
 /// </summary>
-public sealed class Toolbar(string labelKey, string action) : IComponent
+public sealed class Toolbar(string labelKey, string action) : IComponent, IFilterHead
 {
     public bool Search { get; init; } = true;
     public string SearchName { get; init; } = "q";
@@ -25,6 +25,21 @@ public sealed class Toolbar(string labelKey, string action) : IComponent
     public ToolbarFilter[] Filters { get; init; } = [];
     public ToolbarChip[] Chips { get; init; } = [];
     public IComponent? Menu { get; init; }
+
+    /// <summary>True when something is searched or a filter is on (a table whose rows are none then keeps this bar and says "No matches").</summary>
+    public bool Filtered => (Search && SearchValue.Length > 0) || Chips.Length > 0;
+
+    /// <summary>The address of the list without the search and the filters; what <see cref="Keep"/> holds stays.</summary>
+    public string ResetHref
+    {
+        get
+        {
+            if (Keep.Count == 0) return action;
+            var parts = new string[Keep.Count];
+            for (var i = 0; i < parts.Length; i++) parts[i] = Keep[i].Name + "=" + Uri.EscapeDataString(Keep[i].Value);
+            return action + (action.Contains('?') ? "&" : "?") + string.Join('&', parts);
+        }
+    }
 
     public void Write(ref Html h)
     {

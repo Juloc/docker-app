@@ -18,11 +18,12 @@ internal static class ActivityRing
     /// <summary>The ring: a track and an arc of the mean progress; without a known progress a quarter turns.</summary>
     public static void Write(ref Html h, IReadOnlyList<ActivityView> running)
     {
+        h.Use("c/ActivityRing.css");
         var fraction = ActivityList.Combined(running);
         var arc = fraction is { } f ? Math.Round(f * 100) : 25;
-        var text = new StringBuilder("<svg class=\"act-ring").Append(fraction is null ? " act-spin" : "").Append("\" viewBox=\"0 0 40 40\" aria-hidden=\"true\" focusable=\"false\">")
-            .Append("<circle class=\"act-track\" cx=\"20\" cy=\"20\" r=\"18.5\"/>")
-            .Append("<circle class=\"act-arc\" cx=\"20\" cy=\"20\" r=\"18.5\" pathLength=\"100\" stroke-dasharray=\"").Append(arc.ToString(CultureInfo.InvariantCulture)).Append(" 100\"/></svg>");
+        var text = new StringBuilder("<svg class=\"act-ring").Append(fraction is null ? " act-spin" : "").Append("\" viewBox=\"0 0 39 39\" aria-hidden=\"true\" focusable=\"false\">")
+            .Append("<circle class=\"act-track\" cx=\"19.5\" cy=\"19.5\" r=\"18.25\"/>")
+            .Append("<circle class=\"act-arc\" cx=\"19.5\" cy=\"19.5\" r=\"18.25\" pathLength=\"100\" stroke-dasharray=\"").Append(arc.ToString(CultureInfo.InvariantCulture)).Append(" 100\"/></svg>");
         h.Raw(Encoding.ASCII.GetBytes(text.ToString()));
     }
 

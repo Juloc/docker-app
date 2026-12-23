@@ -1,7 +1,7 @@
 // <b-pager>: what the pager of the base does with script (CODE-06). Without it the pager is the real link "Load more" with a cursor in its address (LIST-01).
 // The link's data-part is a Part of this server that answers the next rows as one wrapper (a ul) holding the items of the list, then the next pager. The items are added to the list that stands right before the pager (or the list whose id data-into names, for a list that is nested elsewhere),
 // the pager is replaced by the next one (or goes when there is none), and the address of the page stays. They load when the end comes near and on a click. A failure leaves the real link, which still works.
-import { fragment } from './dom.js';
+import { fragment, styled } from './dom.js';
 
 const LIMIT_MS = 20000;
 
@@ -39,6 +39,7 @@ class BPager extends HTMLElement {
       if (address.origin !== location.origin) throw new Error('rows come from this server only');
       const answer = await fetch(address, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.timeout(LIMIT_MS), redirect: 'error' });
       if (!answer.ok || new URL(answer.url).origin !== location.origin) throw new Error('status ' + answer.status);
+      await styled(answer);
       const piece = fragment(await answer.text());
       if (!this.isConnected) return;
       const box = piece.firstElementChild;

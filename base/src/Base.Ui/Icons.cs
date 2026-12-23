@@ -9,7 +9,7 @@ namespace Base.Ui;
 /// Where the icon file lies and which pack the app uses (KIT-01). The app names its pack once, as <c>&lt;html data-icons&gt;</c> did in 0.x; every icon of every page is then drawn from
 /// that pack and the two are never mixed on a page.
 /// </summary>
-public sealed class IconSet(string file, bool filled)
+public sealed class IconSet(string file, bool filled, Func<string, string>? address = null)
 {
     /// <summary>For a part written without an app around it (a test): the plain pack, from a made-up address.</summary>
     public static readonly IconSet Default = new("/a/test/icons.svg", false);
@@ -17,8 +17,8 @@ public sealed class IconSet(string file, bool filled)
     /// <summary>The address of the sprite under the build id.</summary>
     public string File => file;
 
-    /// <summary>The address of another file of the base under the same build id (<c>flags/de.svg</c>): the icon file's folder.</summary>
-    internal string Asset(string path) => file[..(file.LastIndexOf('/') + 1)] + path;
+    /// <summary>The address of another file of the base (<c>flags/de.svg</c>). Every file is served under the hash of its own bytes, so the app's <see cref="Assets.Url"/> gives it; without one (a test) it is the icon file's folder.</summary>
+    internal string Asset(string path) => address?.Invoke(path) ?? file[..(file.LastIndexOf('/') + 1)] + path;
 
     /// <summary>The filled pack: the areas of an icon are filled; else the lines only (the default pack).</summary>
     public bool Filled => filled;
@@ -225,10 +225,11 @@ public static class Ic
 {
     public const string Alert = "alert", Check = "check", CheckCircle = "check-circle", Clock = "clock", Down = "down", Edit = "edit", Eye = "eye", Globe = "globe", Info = "info",
         Inbox = "inbox", Left = "left", List = "list", Lock = "lock", Logout = "logout", Monitor = "monitor", Moon = "moon", More = "more", Plus = "plus", Refresh = "refresh",
-        Right = "right", Search = "search", Sliders = "sliders", Sun = "sun", Trash = "trash", User = "user", X = "x", XCircle = "x-circle", Bookmark = "bookmark", Shield = "shield", Help = "help", Phone = "phone", Laptop = "laptop", Key = "key", Copy = "copy", Bolt = "bolt", Activity = "activity",
+        Right = "right", Search = "search", Sliders = "sliders", Sun = "sun", Trash = "trash", User = "user", X = "x", XCircle = "x-circle", Bookmark = "bookmark", Shield = "shield", ShieldUser = "shield-user", Help = "help", Phone = "phone", Laptop = "laptop", Key = "key", Copy = "copy", Bolt = "bolt", Activity = "activity",
         Bot = "bot", Coin = "coin", Calendar = "calendar", Book = "book", Cpu = "cpu", Memory = "memory", Disk = "disk", Grid = "grid", Bell = "bell", External = "external", Star = "star", Folder = "folder", Minus = "minus", EyeOff = "eye-off", Pause = "pause", Scissors = "scissors", Sort = "sort", Sidebar = "sidebar",
         Image = "image", Video = "video", Music = "music", Archive = "archive", Share = "share", Spark = "spark", Link = "link", Reply = "reply", ReplyAll = "reply-all", Forward = "forward", Send = "send", Paperclip = "paperclip", Draft = "draft",
-        Keyboard = "keyboard", Terminal = "terminal", Volume = "volume", Clipboard = "clipboard", ZoomIn = "zoom-in", ZoomOut = "zoom-out", Gamepad = "gamepad", Headphones = "headphones", Manga = "manga", Novel = "novel", ArrowUp = "arrow-up", ArrowDown = "arrow-down", Filter = "filter", Menu = "menu", Subtitles = "subtitles", Up = "up", Download = "download";
+        Bang = "bang", CheckAll = "check-all", Keyboard = "keyboard", Terminal = "terminal", Volume = "volume", Clipboard = "clipboard", ZoomIn = "zoom-in", ZoomOut = "zoom-out", Gamepad = "gamepad", Headphones = "headphones", Manga = "manga", Novel = "novel", ArrowUp = "arrow-up", ArrowDown = "arrow-down", Filter = "filter", Menu = "menu", Subtitles = "subtitles", Up = "up", Download = "download",
+        Bug = "bug", TrendUp = "trend-up", SkipNext = "skip-next";
 }
 
 /// <summary>

@@ -21,3 +21,5 @@
 .card.stack { gap: 0; }
 .card.flush:has(> .list) { padding: 8px 18px var(--s2); overflow: visible; }
 .card.flush:has(> .list) > .card-head { padding: 0; }
+/* a button row under content has room above it */
+.card.stack > .form-actions { margin-top: var(--s3); }

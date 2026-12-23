@@ -43,7 +43,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "State empty", "Every empty place is the same EmptyState: an icon, one sentence, an action when it helps. A table, a day list, a live feed, a chart and a spark without data write it, in a smaller size where the place is small.", typeof(EmptyState), typeof(Table<>), typeof(LiveFeed), typeof(Chart), typeof(Spark))]
+    [Example("Messages", "State empty", "Every empty place is the same EmptyState: an icon, one sentence, an action when it helps. A table, a day list, a live feed, a chart and a spark without data write it, in a smaller size where the place is small. A search or filter that finds nothing writes NoMatches instead: the bar stays, with a way to reset the filters.", typeof(EmptyState), typeof(NoMatches), typeof(Table<>), typeof(LiveFeed), typeof(Chart), typeof(Spark))]
     private static IComponent StateEmptyExample()
     {
         // show
@@ -52,6 +52,8 @@ internal static partial class CatalogueExamples
             new El(Tag.Div,
                 Cap("Empty state (list card)"),
                 new EmptyState(Ic.Bookmark, "catalog.empty.title", "catalog.empty.text", "/base/catalog", "catalog.page.action"),
+                Cap("No matches (a filter is on)"),
+                new NoMatches("/base/catalog"),
                 Cap("Table without rows"),
                 new Table<Row>([], columns, "catalog.empty.title"),
                 Cap("Day list without entries"),

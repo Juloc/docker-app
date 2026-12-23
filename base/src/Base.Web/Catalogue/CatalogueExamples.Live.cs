@@ -243,6 +243,31 @@ internal static partial class CatalogueExamples
             new FileDrop("/base/catalog", "photo") { Accept = "image/*", Capture = "environment", Id = "drop-camera", HintKey = "catalog.live.drop.camera_hint" }).Class("stack");
         // end
     }
+
+    [Example("Parts with script", "File pick", "The one \"choose a file\" of every app (decision 886): FilePick.Field in a multipart form is a plain file input without script; with script its button opens the dialog behind /base/pick (an app that sets BaseAppOptions.FilePick) with the sources of the person: this device (a drop field and the browser's own chooser; on a phone the camera, the photos and the files), the Files app and, through it, Google Drive when the Files app is connected. What was chosen shows as chips with a cross; the files of the device stay in the real input, a file of another source becomes a hidden value {name}.pick (files:{ticket}). The page that takes the post reads every source with PickedFiles.ReadAsync, through the intake of the files.", typeof(FilePick), typeof(FilePickDialog))]
+    private static IComponent FilePickExample()
+    {
+        // show
+        return new Form("/base/catalog", FilePick.Field("attach", "catalog.live.pick.label", multiple: true, accept: "image/*,.pdf"), Button.Primary("common.save")) { Multipart = true };
+        // end
+    }
+
+    [Example("Dialogs", "File pick dialog", "The card behind FilePick.Field (the page /base/pick): the switch of the sources on top when the Files app is connected too (then also Google Drive; short names on a phone), the pane of the chosen source, and in the foot Cancel and Attach (n). Shown here as the card alone; its field is on the page that opens it.", typeof(FilePickDialog))]
+    private static IComponent FilePickDialogExample()
+    {
+        // show
+        return FilePickDialog.Card("pick-attach", true, "image/*,.pdf", "/base/catalog");          // no Files app connected here: the pane of this device alone, without a switch
+        // end
+    }
+
+    [Example("Dialogs", "Save in Files dialog", "The card behind the menu line FilePick.SaveLine (decision 888; the page /base/pick/save): the Files app's own save page in a frame (the file, its name, the folders, \"Save here\", \"Cancel\"). The script waits for the slot the Files app sends, posts it to /base/files/save with the app's id of the file, and says in a toast that the file is saved, with a link that opens it there. The line itself is written only in an app that is connected to the Files app with files.save and has an IFileSaveSource.", typeof(FileSaveDialog))]
+    private static IComponent FileSaveDialogExample()
+    {
+        // show
+        // the address and origin of the Files app's save page come from the connection; none here, so the catalogue makes no frame
+        return FileSaveDialog.Card("doc-7", "", "", "", "token", "/base/catalog");
+        // end
+    }
 }
 
 /// <summary>The earlier days of the catalogue's day list: a part like any other (its own route and permission, one component), asked for by the list's script and, when somebody opens its address, a small page of its own.</summary>

@@ -1,6 +1,6 @@
 // <b-chart>: what a chart does with script (CODE-06). The picture is already drawn by the server; this adds the dashed cursor and the dark tip with every value of a place, that follow the pointer
 // (a mouse), a tap and the arrow keys (Home, End, Escape). The keys of the legend, plain text without script, become buttons that hide or show the layer of their series: the scale is not drawn again, but the layers that stay are stacked again from 0 (ChartStack.js, decision 534) and the table keeps every value; the tip leaves out what is hidden. The values are read from the hidden table the server wrote (already formatted, in the language of the page), so no number is computed here.
-import { h } from './dom.js';
+import { h, styled } from './dom.js';
 import { stackPaths } from './ChartStack.js';
 
 class BChart extends HTMLElement {
@@ -21,7 +21,7 @@ class BChart extends HTMLElement {
     this.#legend();
     this.#select();
     if (!this.#plot || !table) return;
-    this.#head = [...table.tHead.rows[0].cells].slice(1).map((c) => ({ label: c.textContent, s: c.dataset.s ?? null, total: c.hasAttribute('data-total') }));
+    this.#head = [...table.tHead.rows[0].cells].slice(1).map((c) => ({ label: c.textContent, s: c.dataset.s ?? null, total: c.hasAttribute('data-total'), goal: c.hasAttribute('data-goal') }));
     this.#rows = [...table.tBodies[0].rows].map((r) => ({ title: r.cells[0].dataset.title || r.cells[0].textContent, values: [...r.cells].slice(1).map((c) => c.textContent) }));
     if (!this.#rows.length) return;
     this.#cursor = h('div', { class: 'ch-cursor', hidden: true });
@@ -64,6 +64,7 @@ class BChart extends HTMLElement {
       try {
         const r = await fetch(a.href, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
         if (!r.ok || new URL(r.url).origin !== location.origin) throw new Error('no');
+        await styled(r);
         const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
         const key = fig.querySelector('.ch-plot, .ch-donut')?.getAttribute('aria-describedby') ?? fig.querySelector('p.sr-only')?.id;
         const next = key && doc.getElementById(key)?.closest('figure');
@@ -114,10 +115,11 @@ class BChart extends HTMLElement {
     const pct = this.#kind ? ((this.#at + 0.5) / this.#rows.length) * 100 : last === 0 ? 50 : (this.#at / last) * 100;
     this.#cursor.hidden = false;
     if (this.#kind === 'h') this.#cursor.style.top = pct + '%'; else this.#cursor.style.left = pct + '%';
-    const lines = [];
+    const lines = [], goals = [];
     let total = null;
     for (let k = this.#head.length - 1; k >= 0; k--) {                          // the top layer first, as it stands on the picture; the total goes last
       const column = this.#head[k];
+      if (column.goal) { goals.unshift(h('div', { class: 'ch-tip-row' }, h('span', { text: column.label }), h('span', { text: row.values[k] }))); continue; }      // a target line: no colour of a series
       if (!column.total && this.#off.has(String(k))) continue;                  // a hidden layer is not in the tip
       if (column.total) {
         if (!this.#off.size) total = h('div', { class: 'ch-tip-row total' }, h('span', { text: column.label }), h('span', { text: row.values[k] }));      // with a layer hidden the total of all would not match
@@ -126,7 +128,7 @@ class BChart extends HTMLElement {
       lines.push(h('div', { class: 'ch-tip-row' }, h('i', { class: 'ch-swatch ch-s' + column.s }), h('span', { text: column.label }), h('span', { text: row.values[k] })));
     }
     if (total) lines.push(total);
-    this.#tip.replaceChildren(h('b', { text: row.title }), ...lines);
+    this.#tip.replaceChildren(h('b', { text: row.title }), ...lines, ...goals);
     this.#tip.hidden = false;
     if (this.#kind === 'h') {                                                    // rows: the box stands at the right, above or below the row
       this.#tip.style.left = 'auto';

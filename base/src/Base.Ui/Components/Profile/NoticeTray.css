@@ -1,0 +1,42 @@
+/* ---------- NoticeTray.css: the page of the notifications (decision 868) ----------
+ * One set-in tray (--tray-fill, --set-in) with raised white cards (--key-fill, --raised-small), 3D icon tiles (.dot) and a tag with an icon at the right (.badge): "Läuft", "Neu", "Fertig", "Fehler", never a dot.
+ * A card is at least 64 px high, its title two lines at most; a job's bar (the Meter's, Meter.css) is thin and flat under the name and the tag. No motion on arrival. */
+.np-tray { container: nptray / inline-size; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2) 10px; border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); }
+.np-tray > .empty { border: 0; background: none; box-shadow: none; }
+.np-grp { display: flex; flex-direction: column; gap: var(--s1); }
+.np-grp > .grp-title { margin: var(--s1) var(--s1) var(--s1); }
+.np-card { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; column-gap: var(--s3); row-gap: 2px; min-height: 64px; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-s); background: var(--key-fill); box-shadow: var(--raised-small); color: var(--text); text-decoration: none; text-align: left; font: inherit; }
+a.np-card:hover { background: var(--surface-1); }
+a.np-card:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.np-card > .dot { grid-row: 1 / span 2; align-self: center; }
+.np-card > .g { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
+.np-card .rn { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.np-card .rm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-card.note:not(.unread) .rn { color: var(--text-2); font-weight: 500; }
+.np-card.note:not(.unread) .dot { opacity: 0.6; box-shadow: none; }
+/* a job: the tile, the name, the tag at the right, the line and the bar under them */
+.np-card.job > .rn { grid-column: 2; grid-row: 1; align-self: start; }
+.np-card.job > .rm { grid-column: 2 / -1; grid-row: 2; align-self: start; }
+.np-card.job > .meter { grid-column: 2 / -1; grid-row: 3; margin: 10px 0 0; }
+.np-card > .np-end { grid-column: 3; grid-row: 1; align-self: start; height: calc(15px * 1.35); display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; }     /* the tag is centred on the first title line (its line box 15 px x 1.35) */
+/* a notice on a phone: the time on its own line, the text under it (two lines at most); the tile stays in the middle, the tag stands on the centre line of the first title line (the title's line box: 15 px x 1.35) */
+.np-card.note { padding-block: var(--s3); }
+.np-card.note .rm { white-space: normal; }
+.np-card.note .rm > .rt { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-card.note .rm > .rb { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* the tone of a tile: from the kit's category colours */
+.dot.tone { color: var(--tc); background: color-mix(in oklab, var(--tc) 14%, var(--surface)); }
+.k-budget { --tc: var(--cat-4); } .k-person { --tc: var(--cat-8); } .k-job { --tc: var(--accent-ink); } .k-ok { --tc: var(--ok); } .k-err { --tc: var(--danger); }
+.np-card .badge .icon.turn { animation: spin 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .np-card .badge .icon.turn { animation: none; } }
+/* wide: a notice's tag stands in the middle of its card (a running job keeps it beside the name, above the bar) */
+@container nptray (min-width: 461px) {
+  .np-card.note > .g { align-self: center; }
+  .np-card.note .rm { white-space: nowrap; }
+  .np-card.note .rm > .rt, .np-card.note .rm > .rb { display: inline; }
+  .np-card.note .rm > .rb::before { content: " · "; }
+}
+@container nptray (min-width: 461px) { .np-card.note > .np-end { height: auto; justify-content: flex-start; align-self: center; grid-row: 1 / span 2; margin-block: 0; flex-direction: row; align-items: center; gap: var(--s2); } }
+.np-page { padding-bottom: var(--s2); }
+/* the way back of this page is for a phone; a computer has the side list */
+@media (min-width: 900px) { .shell-body:has(.np-tray) > .shell-head > .btn:first-child { display: none; } }

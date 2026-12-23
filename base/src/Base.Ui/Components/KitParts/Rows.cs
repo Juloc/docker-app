@@ -38,6 +38,12 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     public string? Href { get; init; }
     public bool Danger { get; init; }
 
+    /// <summary>The id of the list item, an anchor a link can lead back to (encoded).</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The row that is open beside the list: the link says <c>aria-current</c>.</summary>
+    public bool Current { get; init; }
+
     /// <summary>
     /// What stands under the second line, inside the text column (a meter, a line of small numbers). This is the place for a <see cref="Meter"/> (progress): the column shrinks with the row, so the bar keeps the width
     /// that is left at 375 px, where a meter at the row's end would squeeze the name. The end (<c>params end</c>) is for small tags.
@@ -57,8 +63,8 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Li);
-        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href);
+        h.Open(Tag.Li); if (Id is not null) h.Set(Attr.Id, Id);
+        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
         // the link is named by the title alone (the same at every width), not by the whole row: the lead, the columns that show on a wide screen, the tags (the id is unique per row and per address, so a part written apart does not clash)
         string? titleId = null;
         if (Href is not null) { var seq = ++h.RowSeq; titleId = "rn" + Fnv(Href).ToString("x") + "-" + seq; h.Set(Attr.AriaLabelledBy, titleId); }

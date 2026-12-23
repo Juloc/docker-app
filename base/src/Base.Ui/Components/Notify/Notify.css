@@ -1,14 +1,9 @@
 
 
 /* ---------- notifications: the bell, the list, the toast (decision 399, SHELL-05) ---------- */
-.bell { position: relative; display: inline-grid; place-items: center; color: inherit; text-decoration: none; }
-.head-bell { width: var(--touch); height: var(--touch); border-radius: var(--r-full); }
-.head-bell:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
-.bell-count { display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: var(--on-danger); font: 700 10px/1 var(--font); }
-.head-bell .bell-count { position: absolute; top: 5px; right: 3px; }
-.side-bell .bell-count { margin-left: auto; }
 .l-bell { margin-right: 4px; }
 .l-top .d-person { flex: none; }
+.bell-count { display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: var(--on-danger); font: 700 10px/1 var(--font); }
 .notice-list { display: grid; gap: var(--s3); }
 .notice-bulk { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .notice-group { display: grid; gap: var(--s1); }
@@ -58,21 +53,9 @@ b-notify.toasts { display: flex; }
 .toast b { font-weight: 650; }
 .toast-demo .toast.hint { animation: none; width: 100%; max-width: 440px; }
 /* the first line of the settings menu is the way back ("‹ app name"), the last the sign-out; both are rows of the menu, so they share its left edge (A5) */
-.nav-settings .nav-back { margin-bottom: var(--s2); }
 .nav-settings form { display: block; margin-top: var(--s4); }
-.nav-signout { cursor: pointer; font: inherit; }
 /* a phone: the way back at the left, the title of the page beside it */
 .shell-head.has-back .shell-title { display: block; flex: 0 1 auto; min-width: 0; }
-.area-list { display: flex; flex-direction: column; border-radius: var(--r-card); background: var(--surface); gap: var(--s1); padding: var(--s1); }
-.area-item:nth-child(even) { background: none; }
-.area-item { display: flex; align-items: center; border-radius: var(--r-l); color: var(--text); text-decoration: none; min-height: var(--touch); padding: var(--s2) var(--s3); gap: var(--s3); font: 400 var(--text-m)/1.3 var(--font); }
-.area-mark { display: grid; place-items: center; flex: none; background: var(--surface-2); color: var(--text); width: 32px; height: 32px; border-radius: var(--r-m); }
-.area-mark .icon { width: 16px; height: 16px; }
-.area-text > b { color: var(--text); font: 500 var(--text-m)/1.3 var(--font); }
-.area-text { display: flex; flex-direction: column; min-width: 0; color: var(--text-2); font: 400 var(--text-s)/1.3 var(--font); }
-button.area-item { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
-button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; width: 16px; height: 16px; padding: 0 var(--s2); color: var(--text-2); }     /* as wide as the icon tile of a row, so the words share one edge (A5) */
-.area-list form { display: block; margin-top: var(--s2); }
 @media (min-width: 900px) {
-  .shell-head > :not(.head-bell, .menu), .shell-head.has-back .shell-title { display: none; }
+  .shell-head > :not(.menu), .shell-head.has-back .shell-title { display: none; }
 }

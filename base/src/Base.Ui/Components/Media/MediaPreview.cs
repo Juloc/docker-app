@@ -26,6 +26,7 @@ public sealed class MediaPreview(string title, string? text = null) : IComponent
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         if (TrailerHref is not null && !TrailerHref.StartsWith("https://", StringComparison.Ordinal)) throw new ArgumentException("A trailer is an https address.", nameof(TrailerHref));
         h.Open(Tag.Div); h.Class("media-preview"u8); h.Class("stack"u8);
         new MediaStill(Image, true, KindIcon).Write(ref h);

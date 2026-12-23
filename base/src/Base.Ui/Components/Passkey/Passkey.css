@@ -6,7 +6,7 @@
 b-passkey { display: flex; flex-direction: column; gap: var(--s3); }
 b-passkey > [hidden] { display: none; }
 @media (scripting: enabled) {
-  b-passkey > .btn[hidden], b-passkey > .input[hidden] { display: inline-flex; visibility: hidden; }     /* the room is held until the element is upgraded (the script shows them) */
+  b-passkey > .btn[hidden] { display: inline-flex; visibility: hidden; }     /* the room is held until the element is upgraded (the script shows them) */
   b-passkey > .auth-or[hidden] { display: flex; visibility: hidden; }
   b-passkey > .passkey-msg[hidden] { display: none; }
 }

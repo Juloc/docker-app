@@ -19,7 +19,14 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
     private ITimer? _timer;
     private DateTimeOffset _lastUse;
 
-    public async Task<Result<OcrResult>> ReadAsync(string path, string mediaType, CancellationToken ct)
+    public Task<Result<OcrResult>> ReadAsync(string path, string mediaType, CancellationToken ct) =>
+        RunAsync(path, mediaType, (pdf, token) => pdf ? ReadPdfAsync(path, token) : ReadPictureAsync(path, token), ct);
+
+    public Task<Result<OcrPage>> ReadPageAsync(string path, string mediaType, int page, int maxPages, CancellationToken ct) =>
+        RunAsync(path, mediaType, (pdf, token) => pdf ? ReadPdfPageAsync(path, page, Math.Clamp(maxPages, 1, 500), token) : ReadPicturePageAsync(path, page, token), ct);
+
+    /// <summary>What every read shares: the refusals of the file, one read at a time, the timeout and the memory handed back. <paramref name="read"/> gets whether the file is a PDF.</summary>
+    private async Task<Result<T>> RunAsync<T>(string path, string mediaType, Func<bool, CancellationToken, Task<Result<T>>> read, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var pdf = string.Equals(mediaType, "application/pdf", StringComparison.OrdinalIgnoreCase);
@@ -36,7 +43,7 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
             limit.CancelAfter(options.Timeout);
             try
             {
-                return await Task.Run(() => pdf ? ReadPdfAsync(path, limit.Token) : ReadPictureAsync(path, limit.Token), limit.Token);
+                return await Task.Run(() => read(pdf, limit.Token), limit.Token);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -55,28 +62,44 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
 
     private async Task<Result<OcrResult>> ReadPictureAsync(string path, CancellationToken ct)
     {
+        var read = await ReadPictureFileAsync(path, ct);
+        return read.Ok ? new OcrResult(read.Value.Lines, "ocr", 1) : read.Error!;
+    }
+
+    private async Task<Result<OcrPage>> ReadPicturePageAsync(string path, int page, CancellationToken ct)
+    {
+        if (page != 1) return NoPage();
+        var read = await ReadPictureFileAsync(path, ct);
+        return read.Ok ? new OcrPage(read.Value.Lines, "ocr", 1, 1, read.Value.Width, read.Value.Height) : read.Error!;
+    }
+
+    private async Task<Result<PageRead>> ReadPictureFileAsync(string path, CancellationToken ct)
+    {
         byte[] data;
         try { data = await File.ReadAllBytesAsync(path, ct); } catch (IOException) { return Fail("ocr_unreadable", "The file could not be read."); }
-        return await RecogniseAsync(data, 1, "ocr", ct);
+        return await RecogniseAsync(data, 1, ct);
     }
 
-    private async Task<Result<OcrResult>> RecogniseAsync(byte[] data, int pages, string engineName, CancellationToken ct)
+    /// <summary>What one page gave: its lines, whether a picture was recognised, and the size of the page in the units of the boxes.</summary>
+    private sealed record PageRead(List<OcrLine> Lines, bool Recognised, float Width, float Height);
+
+    private async Task<Result<PageRead>> RecogniseAsync(byte[] data, int page, CancellationToken ct)
     {
-        var (lines, error) = await RecogniseLinesAsync(data, 1, ct);
-        return error is null ? new OcrResult(lines!, engineName, pages) : Fail(error, Message(error));
+        var (lines, width, height, error) = await RecogniseLinesAsync(data, page, ct);
+        return error is null ? new PageRead(lines!, true, width, height) : Fail(error, Message(error));
     }
 
-    /// <summary>The lines of one picture; <paramref name="page"/> is written into each. An error code when the picture is refused or cannot be read.</summary>
-    private async Task<(List<OcrLine>? Lines, string? Error)> RecogniseLinesAsync(byte[] data, int page, CancellationToken ct)
+    /// <summary>The lines of one picture and its size after scaling; <paramref name="page"/> is written into each line. An error code when the picture is refused or cannot be read.</summary>
+    private async Task<(List<OcrLine>? Lines, int Width, int Height, string? Error)> RecogniseLinesAsync(byte[] data, int page, CancellationToken ct)
     {
         SKBitmap? grey;
         string? error;
         try { (grey, error) = Picture.Prepare(data, options, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return (null, "ocr_unreadable"); }
-        if (grey is null) return (null, error);
+        catch (Exception e) when (e is not OperationCanceledException) { return (null, 0, 0, "ocr_unreadable"); }
+        if (grey is null) return (null, 0, 0, error);
         using (grey)
         {
-            var engine = Engine();
+            var engine = LoadedEngine();
             var lines = new List<OcrLine>();
             foreach (var strip in Layout.Strips(grey.Height, options.Strip, options.Overlap))
             {
@@ -86,7 +109,7 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
                     canvas.DrawBitmap(grey, new SKRect(0, strip.Y0, grey.Width, strip.Y0 + strip.Height), new SKRect(0, 0, grey.Width, strip.Height));
                 RapidOcrNet.OcrResult found;
                 try { found = await engine.DetectAsync(bmp, RapidOcrOptions.Default, null, ct); }
-                catch (Exception e) when (e is not OperationCanceledException) { return (null, "ocr_unreadable"); }
+                catch (Exception e) when (e is not OperationCanceledException) { return (null, 0, 0, "ocr_unreadable"); }
                 foreach (var block in found.TextBlocks)
                 {
                     var pts = block.BoxPoints;
@@ -98,7 +121,7 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
                     lines.Add(new OcrLine(block.Text, x0, y0, x1, y1, scores is { Length: > 0 } ? scores.Average() : 0f, page));
                 }
             }
-            return (lines, null);
+            return (lines, grey.Width, grey.Height, null);
         }
     }
 
@@ -106,47 +129,77 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
 
     private async Task<Result<OcrResult>> ReadPdfAsync(string path, CancellationToken ct)
     {
+        var opened = OpenPdf(path, options.MaxPdfPages, ct);
+        if (!opened.Ok) return opened.Error!;
+        var (doc, pageCount) = opened.Value;
+        using (doc)
+        {
+            var lines = new List<OcrLine>();
+            var recognised = false;
+            for (var number = 1; number <= pageCount; number++)
+            {
+                var page = await ReadOnePageAsync(doc, number, ct);
+                if (!page.Ok) return page.Error!;
+                lines.AddRange(page.Value.Lines);
+                recognised |= page.Value.Recognised;
+            }
+            return new OcrResult(lines, Engine(recognised), pageCount);
+        }
+    }
+
+    private async Task<Result<OcrPage>> ReadPdfPageAsync(string path, int number, int maxPages, CancellationToken ct)
+    {
+        var opened = OpenPdf(path, maxPages, ct);
+        if (!opened.Ok) return opened.Error!;
+        var (doc, pageCount) = opened.Value;
+        using (doc)
+        {
+            if (number < 1 || number > pageCount) return NoPage();
+            var page = await ReadOnePageAsync(doc, number, ct);
+            return page.Ok ? new OcrPage(page.Value.Lines, Engine(page.Value.Recognised), number, pageCount, page.Value.Width, page.Value.Height) : page.Error!;
+        }
+    }
+
+    private static string Engine(bool recognised) => recognised ? "ocr" : "pdf_text";
+
+    /// <summary>The open document and its number of pages, or the refusal; the caller disposes the document.</summary>
+    private static Result<(PdfDocument Doc, int Pages)> OpenPdf(string path, int maxPages, CancellationToken ct)
+    {
         // the one count of the module (PdfPages): from the bytes before the library opens the file, then the library's own
-        var counted = PdfPages.Count(path, ct, options.MaxPdfPages);
+        var counted = PdfPages.Count(path, ct, maxPages);
         if (!counted.Ok) return counted.Error!;
 
-        var lines = new List<OcrLine>();
-        var recognised = false;
         PdfDocument doc;
         try { doc = PdfDocument.Open(path); }
         catch (Exception e) when (e is not OperationCanceledException) { return Fail("ocr_unreadable", "The PDF could not be opened."); }
-        using (doc)
+        try { return (doc, doc.NumberOfPages); }
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            int pageCount;
-            try { pageCount = doc.NumberOfPages; } catch (Exception e) when (e is not OperationCanceledException) { return Fail("ocr_unreadable", "The PDF could not be read."); }
-            for (var number = 1; number <= pageCount; number++)
-            {
-                ct.ThrowIfCancellationRequested();
-                byte[]? image = null;
-                try
-                {
-                    var page = doc.GetPage(number);
-                    var letters = page.Letters.Count(l => l.Value.Length > 0 && char.IsLetterOrDigit(l.Value[0]));
-                    var share = 0d;
-                    foreach (var im in page.GetImages()) share = Math.Max(share, im.BoundingBox.Width * im.BoundingBox.Height / (page.Width * page.Height));
-                    if (Layout.IsDigital(letters, share, options))
-                    {
-                        lines.AddRange(Layout.Lines(page.GetWords().Select(w => (w.Text, (float)w.BoundingBox.Left, (float)(page.Height - w.BoundingBox.Top), (float)w.BoundingBox.Right, (float)(page.Height - w.BoundingBox.Bottom))), number));
-                        continue;
-                    }
-                    image = LargestImage(page);
-                }
-                catch (Exception e) when (e is not OperationCanceledException) { return Fail("ocr_unreadable", "The PDF could not be read."); }
-                if (image is null) continue;                          // a page with neither text nor a picture: nothing to read
-                recognised = true;
-                var (found, error) = await RecogniseLinesAsync(image, number, ct);
-                if (error is not null) return Fail(error, Message(error));
-                lines.AddRange(found!);
-            }
-            var engine = "pdf_text";
-            if (recognised) engine = "ocr";
-            return new OcrResult(lines, engine, pageCount);
+            doc.Dispose();
+            return Fail("ocr_unreadable", "The PDF could not be read.");
         }
+    }
+
+    /// <summary>One page: the text of a digital page, else what its largest picture shows, else the little text it has.</summary>
+    private async Task<Result<PageRead>> ReadOnePageAsync(PdfDocument doc, int number, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        byte[]? image;
+        float width, height;
+        try
+        {
+            var page = doc.GetPage(number);
+            (width, height) = ((float)page.Width, (float)page.Height);
+            var letters = page.Letters.Count(l => l.Value.Length > 0 && char.IsLetterOrDigit(l.Value[0]));
+            var share = 0d;
+            foreach (var im in page.GetImages()) share = Math.Max(share, im.BoundingBox.Width * im.BoundingBox.Height / (page.Width * page.Height));
+            image = Layout.IsDigital(letters, share, options) ? null : LargestImage(page);
+            // a digital page, or a short one with no picture to recognise (a page of signatures): its own text; a page with neither gives no lines
+            if (image is null)
+                return new PageRead(Layout.Lines(page.GetWords().Select(w => (w.Text, (float)w.BoundingBox.Left, (float)(page.Height - w.BoundingBox.Top), (float)w.BoundingBox.Right, (float)(page.Height - w.BoundingBox.Bottom))), number).ToList(), false, width, height);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return Fail("ocr_unreadable", "The PDF could not be read."); }
+        return await RecogniseAsync(image, number, ct);
     }
 
     /// <summary>The largest picture of a page as bytes the picture decoder reads (png, or the jpeg as it is stored), null when there is none or it cannot be had.</summary>
@@ -167,7 +220,7 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
     /// <summary>Whether the engine (the ONNX sessions and models) is in memory; false before the first read and after the idle release.</summary>
     internal bool EngineLoaded => _engine is not null;
 
-    private RapidOcr Engine()
+    private RapidOcr LoadedEngine()
     {
         if (_engine is not null) return _engine;
         var engine = new RapidOcr();
@@ -205,7 +258,9 @@ internal sealed class OcrReader(OcrOptions options, TimeProvider? time = null) :
         return true;
     }
 
-    private static Result<OcrResult> Fail(string code, string message) => new Error(ErrorKind.Invalid, code, message);
+    private static Error Fail(string code, string message) => new(ErrorKind.Invalid, code, message);
+
+    private static Error NoPage() => Fail("ocr_no_page", "The file has no such page.");
 
     private static string Message(string code) => code switch
     {

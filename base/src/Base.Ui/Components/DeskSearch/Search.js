@@ -1,7 +1,7 @@
 // <b-search data-src="/desk/search/results">: the panel of the search of the desk (decision 398, SHELL-03). The server writes the field (a GET form that leads to the search page), the room for the results and a link to
 // all of them; this script only makes it quicker: it types live against the part of the search (the groups, written by the server, put in by the one fragment(), SEC-05), Enter on a field opens the first hit, the arrow keys
 // walk the hits, and Ctrl or Cmd with K opens the panel from anywhere on the page. Without it Enter in the field goes to the page of the search. No text of its own: every word is the server's.
-import { fragment } from './dom.js';
+import { fragment, styled } from './dom.js';
 
 const WAIT = 160;               // ms of quiet after a key before the part is asked
 const LIMIT_MS = 8000;
@@ -89,6 +89,7 @@ class BSearch extends HTMLElement {
         signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]),
       });
       if (!answer.ok || this.#run !== control) return;
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return;
       this.querySelector('.search-results')?.replaceWith(fragment(markup));

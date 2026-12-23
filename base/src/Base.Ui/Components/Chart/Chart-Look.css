@@ -1,9 +1,7 @@
 
 
 /* ---------- bar charts (Chart.Kind = Bars or BarsHorizontal): the bars are rects of the same layers; the scale is the highest single value ---------- */
-.ch-bars-h .ch-bar { transform-origin: 0 50%; animation-name: bar-grow-x; }
-@keyframes bar-grow-x { from { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .ch-bar { animation: none; } }
+.ch-bars-h .ch-bar { transform-origin: 0 50%; }
 .ch-bars-h .ch-y { position: absolute; top: 0; bottom: 0; right: calc(100% + 6px); display: flex; flex-direction: column; }
 .ch-bars-h .ch-y span { position: static; transform: none; flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; width: var(--ch-y-w, 32px); overflow: hidden; }
 .ch-bars-h .ch-cursor { top: auto; bottom: auto; left: 0; right: 0; width: auto; height: 1px; border-left: 0; background: color-mix(in oklab, var(--text) 35%, transparent); }
@@ -22,7 +20,7 @@
 .ch-seg-set { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); max-width: 100%; }
 .ch-opt-k { gap: 6px; display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border-radius: 999px; color: var(--text-2); font: 600 var(--text-xs, 13px)/1 var(--font); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .ch-opt-k:hover { color: var(--text); } }
-.ch-opt-k.on { background: var(--key-fill); box-shadow: var(--raised-small); color: var(--text); }
+.ch-opt-k.on { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--text); }
 .ch-opt-k:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .ch-sel.busy { opacity: 0.6; }
 @media (max-width: 599px) { .ch-opt-k { min-height: 40px; padding: 0 12px; } }

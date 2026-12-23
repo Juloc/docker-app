@@ -41,6 +41,8 @@ internal static class Pwa
             files[Catalogue.CatalogueSamplePages.Path(sample.Name)] = ("image/svg+xml", new(() => Catalogue.CatalogueSamplePages.Read(sample.Name)!));
         if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
             foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
+        if (options.AppPictures)      // opt-in: the picture of every embedded set, one fixed address each (an unknown id has no route)
+            foreach (var id in AppIcons.Ids) files[AppPictures.PathOf(id)] = ("image/svg+xml", new(() => AppIcons.Read(id, "/icon.svg")));
         // an app always has its page without a network: the worker answers a page with it, never with a kept page
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
@@ -176,8 +178,8 @@ internal static class Pwa
 
     // ---------- the worker and the page without a network ----------
 
-    /// <summary>The files the page without a network needs (all under the build id, so they are kept for good): the look of the base.</summary>
-    public static string[] PagesOfflineFiles(string buildId) => [$"/a/{buildId}/tokens.css", $"/a/{buildId}/kit.css"];
+    /// <summary>The files the page without a network needs (each under the hash of its own bytes, so they are kept for good): the look of the base.</summary>
+    public static string[] PagesOfflineFiles(Base.Ui.Assets assets) => [assets.Url("tokens.css"), assets.Url("kit.css"), .. Base.Ui.KitCss.CoreParts.Select(c => assets.Url(c.File))];
 
     /// <summary>
     /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
@@ -185,19 +187,20 @@ internal static class Pwa
     /// starts with an empty cache and the old ones are deleted when the new worker takes over. A new worker takes over at once and asks nobody (decision 742): the pages are never kept and the files
     /// are under the build id, so the next page load shows the new version by itself. A page comes through navigation preload (decision 744): the browser asks the server while the worker starts.
     /// </summary>
-    public static string PagesWorker(AppInfo info, string buildId)
+    public static string PagesWorker(AppInfo info, Base.Ui.Assets assets)
     {
+        var buildId = assets.BuildId;
         var cache = $"{info.Id}-{info.Version}{(info.Commit is null ? "" : "+" + info.Commit)}-base{info.BaseVersion}-{buildId}";
         string Json(string x) => JsonSerializer.Serialize(x);
         string Js(IEnumerable<string> xs) => "[" + string.Join(", ", xs.Select(x => "'" + x + "'")) + "]";
         return $$"""
             /* Service worker of {{info.Name}} (made by the base): the app can be installed and says so when there is no network.
-             * It keeps ONLY the files under /a/{{buildId}}/ (they never change) and the page without a network, never a page and never an answer that needs a session (SEC-08).
+             * It keeps ONLY the files under /a/<hash>/ (they never change) and the page without a network, never a page and never an answer that needs a session (SEC-08).
              * The cache is named after the versions and the build id; old caches are deleted when this worker takes over. */
             const CACHE = '{{cache}}';
-            const FILES = '/a/{{buildId}}/';
+            const FILES = '/a/';
             const OFFLINE = '/offline.html';
-            const PRECACHE = {{Js(["/offline.html", .. PagesOfflineFiles(buildId)])}};
+            const PRECACHE = {{Js(["/offline.html", .. PagesOfflineFiles(assets)])}};
 
             self.addEventListener('install', (e) => {
               // a new worker takes over at once (decision 742): it never holds an old version and asks nobody; the page the person is on is not reloaded, the next page load is the new version
@@ -257,9 +260,10 @@ internal static class Pwa
     }
 
     /// <summary>The page without a network of an app of pages: static, no script and no inline style (SEC-02), the mark drawn inline, both languages (it cannot know the person's), the look from the files under the build id.</summary>
-    public static string PagesOfflineHtml(BaseAppOptions o, string buildId, string glyph)
+    public static string PagesOfflineHtml(BaseAppOptions o, Base.Ui.Assets assets, string glyph)
     {
         var name = System.Net.WebUtility.HtmlEncode(o.Name);
+        var core = string.Join("\n              ", Base.Ui.KitCss.CoreParts.Select(c => "<link rel=\"stylesheet\" href=\"" + assets.Url(c.File) + "\">"));
         return $$"""
             <!doctype html>
             <html lang="en" data-radius="{{Base.Ui.Look.Word(o.Look.Radius)}}" data-density="{{Base.Ui.Look.Word(o.Look.Density)}}" data-elevation="{{Base.Ui.Look.Word(o.Look.Elevation)}}" data-font="{{Base.Ui.Look.Word(o.Look.Font)}}">
@@ -268,8 +272,9 @@ internal static class Pwa
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <meta name="color-scheme" content="light dark">
               <title>{{name}}</title>
-              <link rel="stylesheet" href="/a/{{buildId}}/tokens.css">
-              <link rel="stylesheet" href="/a/{{buildId}}/kit.css">
+              <link rel="stylesheet" href="{{assets.Url("tokens.css")}}">
+              <link rel="stylesheet" href="{{assets.Url("kit.css")}}">
+              {{core}}
             </head>
             <body>
               <main class="auth">

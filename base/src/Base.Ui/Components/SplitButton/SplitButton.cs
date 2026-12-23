@@ -22,7 +22,7 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
         h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         h.Open(Tag.Div); h.Class("btn-split"u8); if (Below) h.Class("below"u8);
-        Choice(ref h, main, Kind);
+        Choice(ref h, main, Kind, "split-main");
         h.Open(Tag.Details); h.Class("split-wrap"u8);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: false, wide: false); h.Class("split-more"u8);
         h.AttrT(Attr.AriaLabel, "common.more_choices"); h.AttrT(Attr.Title, "common.more_choices");
@@ -36,10 +36,10 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
         h.Close(Tag.BMenu);
     }
 
-    private void Choice(ref Html h, in SplitChoice c, ButtonKind kind)
+    private void Choice(ref Html h, in SplitChoice c, ButtonKind kind, string? shape = null)
     {
         var link = c.Href is not null;
-        h.Open(link ? Tag.A : Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly: false, wide: false);
+        h.Open(link ? Tag.A : Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly: false, wide: false); if (shape is not null) h.Class(shape);
         if (link) h.Set(Attr.Href, c.Href!);
         else
         {

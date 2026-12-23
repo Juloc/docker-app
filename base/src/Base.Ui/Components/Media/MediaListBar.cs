@@ -68,6 +68,7 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h); h.Use("c/MediaSearch.css");
         h.Use("c/MediaBack.js");        // the page notes where the person is, so a details page can go back to it
         Form.Begin(ref h, action, TopBarSearch ? "media-bar media-bar-roomy" : "media-bar", get: true);
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, "media.bar.label");
@@ -184,6 +185,7 @@ public sealed class MediaSwitch(string text, params MenuItem[] items) : ICompone
 {
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         h.Open(Tag.Div); h.Class("slot-phone"u8); h.Class("media-switch"u8);
         h.Use("c/Menu.js");
         h.Open(Tag.BMenu);

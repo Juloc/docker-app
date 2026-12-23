@@ -90,7 +90,7 @@ class BTerminal extends HTMLElement {
   }
 
   #barButton(wordName, cls, onPress) {
-    const b = h('button', { class: 'btn sm ' + cls, type: 'button', text: word(this, wordName) });
+    const b = h('button', { class: 'btn sm screen ' + cls, type: 'button', text: word(this, wordName) });
     b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', onPress);
     return b;
@@ -341,7 +341,7 @@ class BTerminal extends HTMLElement {
   #askPaste(plan) {
     this.#closeAsk();
     const done = (go) => { this.#closeAsk(); if (go) this.#send(plan.data, false); this.#focus(); };
-    const cancel = h('button', { class: 'btn sm', type: 'button', text: word(this, 'wCancel') });
+    const cancel = h('button', { class: 'btn sm screen', type: 'button', text: word(this, 'wCancel') });
     const paste = h('button', { class: 'btn sm term-go', type: 'button', text: word(this, 'wPaste') });
     cancel.addEventListener('click', () => done(false));
     paste.addEventListener('click', () => done(true));

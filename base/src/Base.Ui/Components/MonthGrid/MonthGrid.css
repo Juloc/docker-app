@@ -58,15 +58,15 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick .mg-day:hover { background: var(--accent-soft); }
 .mgrid.pick .mg-day:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 0; }
 .mgrid.pick .mg-cell.out .mg-day { color: var(--text-3); }
-.mgrid.pick .mg-cell.today .mg-day { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }     /* today is a ring round the centred number, in every state; it never moves the number or changes the key's size */
+.mgrid.pick .mg-cell.today .mg-day { box-shadow: var(--ring-in-accent); color: var(--accent); }     /* today is a ring round the centred number, in every state; it never moves the number or changes the key's size */
 .mgrid.pick .mg-cell.today .mg-num { display: inline; align-self: auto; min-width: 0; height: auto; margin: 0; padding: 0; background: none; color: inherit; font-weight: 700; }
-.mgrid.pick .mg-cell.sel .mg-day { background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-accent-small); }
+.mgrid.pick .mg-cell.sel .mg-day { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
 .mgrid.pick .mg-cell.sel .mg-num { color: inherit; font-weight: 700; }
 .mgrid.pick .mg-day:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
 /* a range in the picker (DatePicker.js, data-range): the days of the range are ONE set-in band per week row, drawn behind the keys (the cell's ::before, no seams: the shadow stays inside it). The band starts exactly at the start key and ends exactly at the end key:
  * it begins --hl-gap/2 before the key's own edge (the same room it has above and below, so the round end lies concentric round the key) and never carries a day outside the range; at the ends of a week it rounds at the edge of the grid.
  * The start and the end are white raised keys with the accent as text; one day (start = end) is the key alone; the today tile inside a band is a ring */
-.mgrid.pick .mg-cell:is(.in, .rs, .re):not(.rs.re)::before { content: ""; position: absolute; inset: 0; background: var(--set-in-fill-deep); box-shadow: inset 0 4px 3px -2px var(--m-sink-dark), inset 0 -4px 3px -2px var(--m-sink-lip); }
+.mgrid.pick .mg-cell:is(.in, .rs, .re):not(.rs.re)::before { content: ""; position: absolute; inset: 0; background: var(--set-in-fill-deep); box-shadow: var(--set-in-band); }
 .mgrid.pick .mg-cell.rs:not(.re)::before { left: var(--band-end); border-radius: var(--r-full) 0 0 var(--r-full); }
 .mgrid.pick .mg-cell.re:not(.rs)::before { right: var(--band-end); border-radius: 0 var(--r-full) var(--r-full) 0; }
 .mgrid.pick .mg-cell.in:first-child::before { border-top-left-radius: var(--r-full); border-bottom-left-radius: var(--r-full); }
@@ -74,10 +74,10 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick .mg-cell.rs:not(.re):last-child::before, .mgrid.pick .mg-cell.re:not(.rs):first-child::before { display: none; }     /* a start at the end of a week (an end at the start of one) has no days beside it in its row */
 .mgrid.pick .mg-cell.in .mg-day { background: transparent; }
 .mgrid.pick .mg-cell.in .mg-day:hover { background: var(--accent-soft); }
-.mgrid.pick .mg-cell.rs .mg-day, .mgrid.pick .mg-cell.re .mg-day { background: var(--key-fill); color: var(--accent); box-shadow: var(--raised); }
+.mgrid.pick .mg-cell.rs .mg-day, .mgrid.pick .mg-cell.re .mg-day { --own: var(--key-fill); background: var(--own); color: var(--accent); box-shadow: var(--raised); }
 .mgrid.pick .mg-cell.rs .mg-num, .mgrid.pick .mg-cell.re .mg-num { font-weight: 700; }
 /* today that is also a key (start, end, chosen): the key stays as it is (same size, number centred) and today is a small dot below the number, not a ring */
 .mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num { position: relative; }
 .mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num::after { content: ""; position: absolute; left: 50%; top: 100%; width: 4px; height: 4px; margin: 1px 0 0 -2px; border-radius: var(--r-full); background: currentColor; }
-.mgrid.pick .mg-cell.today.sel .mg-day { box-shadow: var(--raised-accent-small); color: var(--on-accent); }
+.mgrid.pick .mg-cell.today.sel .mg-day { box-shadow: var(--raised-small); color: var(--on-accent); }
 .mgrid.pick .mg-cell.today:is(.rs, .re) .mg-day { box-shadow: var(--raised); }

@@ -12,8 +12,6 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
 .cw-body { position: relative; grid-area: body; display: flex; flex-direction: column; align-self: stretch; min-width: 0; overflow: auto; padding: var(--s1) var(--s4) var(--s3); }
 .cw-body > form { display: flex; flex-direction: column; gap: var(--s3); flex: 1 0 auto; margin: 0; }
 /* the message field takes the room that is left */
-.cw-body .field:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 150px; }
-.cw-body .field textarea { flex: 1; min-height: 130px; resize: none; }
 .cw-acts { grid-area: acts; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4) var(--s4); }
 .cw-quiet { display: flex; gap: var(--s1); margin-left: auto; }
 .cw-bar { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: 320px; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font: inherit; text-align: left; cursor: pointer; }
@@ -40,8 +38,6 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
   .cw-tofull, .cw-toopen, .cw-x, .cw-wide, .cw-quiet { display: none !important; }
   .cw-phone { display: block; }
   .cw-acts { padding: var(--s2) var(--s2) var(--s1) 0; gap: var(--s1); }
-  .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
-  .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
   .cw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cw-main { order: 2; }
   .cw-more { display: block; order: 1; }

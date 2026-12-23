@@ -124,7 +124,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## OCR: reading text from pictures and PDFs
 
-- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`); one render at a time, cancelled after 20 seconds.
+- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`, or one page per call with `ReadPageAsync`); one render at a time, cancelled after 20 seconds.
 
 ## FORM: forms
 
@@ -188,7 +188,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **UI-09 (GUIDE)** A page has its title and at most three text sizes; monospace only for addresses and technical values.
 - **UI-10 (GUIDE)** The menu is a text side menu on a computer, the pill on a phone.
 - **UI-11 (GUIDE)** Sub-parts are tabs at the top, not menu entries.
-- **UI-12 (GUIDE)** Settings are one page listing the areas; on a wide screen the side menu swaps to "‹ app name" and the areas, or, with `BaseAppOptions.SettingsBeside` (decision 808), the areas stand beside the section inside the page and the side menu stays the app's; there the settings page itself, from 900 px, shows its first area (decision 830).
+- **UI-12 (GUIDE)** Settings and administration are each a list page of areas (phone) and, on a wide screen, swap the side menu to "‹ Back" and their areas, each with icon, name, one line and an arrow (decision 859); "Administration" and "Settings" stand at the foot of the side menu; the list page itself goes to its first area from 900 px.
 - **UI-13 (GUIDE)** One way back at one fixed place (menu top, or top bar left on a phone).
 - **UI-14 (GUIDE)** The foot of the side menu holds only Settings and the person (Account, Look, Sign out); the bell is top right.
 - **UI-15 (GUIDE)** Settings areas: the app's own, System (people, connections, installation), Me (account, appearance, AI).

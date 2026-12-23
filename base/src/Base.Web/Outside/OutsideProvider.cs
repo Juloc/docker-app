@@ -132,10 +132,10 @@ public static class OutsideProviders
 
     private const string GoogleScopePrefix = "https://www.googleapis.com/auth/";
 
-    /// <summary>The APIs of the Google scopes the base knows (<c>…/auth/tasks*</c> is <c>tasks.googleapis.com</c>, <c>…/auth/calendar*</c> is <c>calendar-json.googleapis.com</c>); a scope it does not know adds nothing.</summary>
+    /// <summary>The APIs of the Google scopes the base knows (<c>…/auth/tasks*</c> is <c>tasks.googleapis.com</c>, <c>…/auth/calendar*</c> is <c>calendar-json.googleapis.com</c>, <c>…/auth/drive*</c> is <c>drive.googleapis.com</c>); a scope it does not know adds nothing.</summary>
     internal static IReadOnlyList<string> GoogleApis(IEnumerable<string> scopes) =>
         [.. scopes.Where(s => s.StartsWith(GoogleScopePrefix, StringComparison.Ordinal)).Select(s => s[GoogleScopePrefix.Length..])
-            .Select(name => name.StartsWith("tasks", StringComparison.Ordinal) ? "tasks.googleapis.com" : name.StartsWith("calendar", StringComparison.Ordinal) ? "calendar-json.googleapis.com" : null)
+            .Select(name => name.StartsWith("tasks", StringComparison.Ordinal) ? "tasks.googleapis.com" : name.StartsWith("calendar", StringComparison.Ordinal) ? "calendar-json.googleapis.com" : name.StartsWith("drive", StringComparison.Ordinal) ? "drive.googleapis.com" : null)
             .OfType<string>().Distinct()];
 }
 

@@ -10,7 +10,7 @@ b-chart { display: block; }
 /* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
 .ch-legend button.ch-key { cursor: pointer; }
 @media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--surface-2); } }
-.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ch-c); }
+.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; --own: var(--ch-c); box-shadow: var(--ring-own); }
 .ch-layer.ch-off { display: none; }
 .ch-swatch { --ch-c: var(--accent); background: var(--ch-c); }
 .ch-sok { --ch-c: var(--ok); } .ch-swarn { --ch-c: var(--warn); } .ch-sdanger { --ch-c: var(--danger); }
@@ -25,11 +25,21 @@ b-chart { display: block; }
 .ch-s7 { --ch-c: var(--chart-7); }
 .ch-s8 { --ch-c: var(--cat-8); }
 .ch-s9 { --ch-c: var(--cat-9); }
+/* a series with a category colour (ChartSeries.Cat) */
+.ch-scat0 { --ch-c: var(--cat-0); } .ch-scat1 { --ch-c: var(--cat-1); } .ch-scat2 { --ch-c: var(--cat-2); } .ch-scat3 { --ch-c: var(--cat-3); } .ch-scat4 { --ch-c: var(--cat-4); }
+.ch-scat5 { --ch-c: var(--cat-5); } .ch-scat6 { --ch-c: var(--cat-6); } .ch-scat7 { --ch-c: var(--cat-7); } .ch-scat8 { --ch-c: var(--cat-8); } .ch-scat9 { --ch-c: var(--cat-9); }
+/* the target lines over the plot (Chart.Targets) */
+.ch-target { pointer-events: none; }
+.ch-target line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 6 4; }
+.ch-target text { fill: var(--text-2); font: 600 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 
 /* the numbers at the left of the guide lines at 25, 50 and 75 % */
 .ch-y-25 { top: 75%; }
 .ch-y-50 { top: 50%; }
 .ch-y-75 { top: 25%; }
+/* the ends of a scale that does not start at zero */
+.ch-y-0 { top: 100%; }
+.ch-y-100 { top: 0; }
 
 /* the room for the widest y number (11 px digits): 2 to 12 characters */
 .ch-yw-2 { --ch-y-w: 13px; }

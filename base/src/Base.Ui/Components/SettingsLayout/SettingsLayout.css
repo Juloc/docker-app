@@ -1,16 +1,31 @@
-/* SettingsLayout: the list of settings areas beside the section (UI-12). Structure only; the look of the list is .area-list / .area-item.
-   Wide (900 px): list 320 px beside the section, which takes the rest of the width (the two fill the content), the way back hidden; the chosen row is SET-IN, the list card has 6 px above and below. Phone: the section alone with its way back; the list alone when there is no section. */
-/* a settings page is one narrow column (D4); beside its areas the page is wide and the section keeps that width */
-.page.narrow.settings-beside { max-width: none; }
-.settings-layout { display: grid; gap: var(--s4); }
-.settings-layout > .area-list { display: flex; padding-block: calc(var(--s1) * 1.5); }
-.settings-layout > .settings-section { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.settings-layout .settings-back { align-self: flex-start; }
-@media (max-width: 899px) {
-  .settings-layout.has-section > .area-list { display: none; }
-}
+/* The swapped side menu of the settings and the administration (decision 859): "Back" on top, the areas in between (they scroll on their own), the foot (Administration, Settings, the person) stays.
+   The entries are the side menu's own keys (.nav-item): the open area is the white raised key, from there. Only tokens. A phone has no side menu; its list of areas is .area-list. */
 @media (min-width: 900px) {
-  .settings-layout.has-section { grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
-  .settings-layout .settings-back { display: none; }
-  .settings-layout .area-item[aria-current] { background: var(--set-in-fill); box-shadow: var(--set-in); }
+  .side:has(> .nav-settings) { overflow: hidden; }
+  .side > .nav.nav-top { flex: none; }     /* as strong as the side list's own rule for its .nav, else "Back" grows and pushes the areas to the middle */
+  .side > .nav.nav-settings { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .nav-settings .nav-label { padding-top: var(--s3); padding-bottom: 0; }
+  .nav-settings .nav-label:first-child { padding-top: var(--s1); }
+  /* an entry: icon, name, the line under it (two lines at most), arrow at the right */
+  .nav-item.nav-area { height: auto; min-height: 44px; padding-block: 6px; }
+  .nav-area-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+  .nav-area-name { font: 500 var(--text-m)/1.3 var(--font); }
+  .nav-area-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-2); font: 400 var(--text-xs)/1.3 var(--font); }
+  .nav-area > .icon:last-child { width: 14px; height: 14px; color: var(--text-2); }
+  /* the content of an area uses the whole width beside the menu (cards, lists and rows span it); a paragraph keeps a readable measure and a single field a sensible largest width */
+  .page.narrow.settings-page { max-width: none; }
+  .settings-page :is(.muted, .field-hint, .page-sub) { max-width: 72ch; }
+  /* the way back is the menu's "Back" here: the page's own one to the list is not drawn */
+  .page-back.page-back-list { display: none; }
 }
+
+/* ---- the list of areas (a phone, decision 877): a set-in tray with raised entries, each with the 3D tile, the name, one line and an arrow, under big group titles: the look of the side list of a computer ---- */
+.area-list { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2); border-radius: var(--r-m); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.set-grp { display: flex; flex-direction: column; gap: var(--s2); }
+.set-grp > .grp-title { margin: var(--s3) var(--s1) var(--s1); font: 600 var(--text-m)/1.3 var(--font-head); letter-spacing: -0.01em; color: var(--text); }
+.area-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px; align-items: center; column-gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); border-radius: var(--r-s); background: var(--key-fill); box-shadow: var(--raised-small); color: var(--text); text-decoration: none; }
+.area-item:hover { background: var(--surface-1); }
+.area-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.area-item > .area-text { display: flex; flex-direction: column; min-width: 0; color: var(--text-2); font: 400 var(--text-xs)/1.3 var(--font); }
+.area-item > .area-text > b { color: var(--text); font: 500 var(--text-m)/1.25 var(--font); }
+.area-item > .icon { width: 16px; height: 16px; color: var(--text-2); }

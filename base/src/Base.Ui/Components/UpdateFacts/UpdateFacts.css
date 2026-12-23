@@ -1,0 +1,4 @@
+/* ---------- Update facts (UpdateFacts.cs): large tags under the page's title; when it was looked for stands at the end, on a phone below. The size of the tags is the badge's (.badge.lg, UpdateBadge.css) ---------- */
+.ur-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ur-when { margin-left: auto; color: var(--text-2); font-size: var(--text-ml); line-height: 1.4; }
+@media (max-width: 899px) { .ur-when { flex-basis: 100%; margin-left: 4px; font-size: 1rem; } }

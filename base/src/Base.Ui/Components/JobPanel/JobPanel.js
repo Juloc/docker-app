@@ -13,6 +13,8 @@ import { reloadOnce } from './stream-plan.js';
 // the page reads itself again once per job at most (sessionStorage), so a job that stays "done" in what the server writes can never make a reload loop
 const again = (key) => { if (reloadOnce(sessionStorage, key)) location.reload(); };
 const first = new WeakSet(document.querySelectorAll('b-job'));     // the panels the page was written with
+// a soft page change writes a page too: its panels are named before they are put in (SoftNav.js), so a finished one does not reload
+document.addEventListener('base:page-new', (e) => { for (const panel of e.detail.querySelectorAll('b-job')) first.add(panel); });
 
 class BJob extends HTMLElement {
   #tick = null;

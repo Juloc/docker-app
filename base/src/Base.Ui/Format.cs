@@ -56,6 +56,15 @@ public sealed class FormatSpec
     /// <summary>A moment of today and one of yesterday: only <c>{t}</c> and the word.</summary>
     public string StampToday { get; init; } = "today {t}";
     public string StampYesterday { get; init; } = "yesterday {t}";
+    /// <summary>The full names of the weekdays, Monday first, for a notice of the last days (<c>{wdl}</c>).</summary>
+    public string[] WeekdaysLong { get; init; } = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    /// <summary>A notice's time (<see cref="Format.Notice"/>): minutes and hours ago around <c>{n}</c>, yesterday and the last days with <c>{t}</c>, the date of this year and of an earlier one.</summary>
+    public Around NoticeMinutes { get; init; } = new("", " min ago");
+    public Around NoticeHours { get; init; } = new("", " h ago");
+    public string NoticeNow { get; init; } = "just now";
+    public string NoticeYesterday { get; init; } = "Yesterday, {t}";
+    public string NoticeWeek { get; init; } = "{wdl}, {t}";
+    public string NoticeYear { get; init; } = "{d} {mon} {yyyy}";
 
     private static string Of(TextSet set, string key, string fallback) => set.TryGet(key, out var bytes) ? Encoding.UTF8.GetString(bytes) : fallback;
 
@@ -80,6 +89,13 @@ public sealed class FormatSpec
             Stamp = Of(set, "fmt.stamp", d.Stamp),
             StampToday = Of(set, "fmt.stamp_today", d.StampToday),
             StampYesterday = Of(set, "fmt.stamp_yesterday", d.StampYesterday),
+            WeekdaysLong = Enumerable.Range(1, 7).Select(i => Of(set, "fmt.weekday_long." + i, d.WeekdaysLong[i - 1])).ToArray(),
+            NoticeMinutes = Around.Parse(Of(set, "fmt.note_min", "{n} min ago")),
+            NoticeHours = Around.Parse(Of(set, "fmt.note_hour", "{n} h ago")),
+            NoticeNow = Of(set, "fmt.note_now", d.NoticeNow),
+            NoticeYesterday = Of(set, "fmt.note_yesterday", d.NoticeYesterday),
+            NoticeWeek = Of(set, "fmt.note_week", d.NoticeWeek),
+            NoticeYear = Of(set, "fmt.note_year", d.NoticeYear),
         };
     }
 }
@@ -289,6 +305,7 @@ public static class Format
             else if (token.SequenceEqual("mon")) { var m = s.Months[local.Month - 1]; m.CopyTo(dest[n..]); n += m.Length; }
             else if (token.SequenceEqual("d")) { local.Day.TryFormat(dest[n..], out var w, default, CultureInfo.InvariantCulture); n += w; }
             else if (token.SequenceEqual("yyyy")) { local.Year.TryFormat(dest[n..], out var w, "0000", CultureInfo.InvariantCulture); n += w; }
+            else if (token.SequenceEqual("wdl")) { var w = s.WeekdaysLong[((int)local.DayOfWeek + 6) % 7]; w.CopyTo(dest[n..]); n += w.Length; }
             else if (token.SequenceEqual("t")) { Two(dest, ref n, local.Hour); dest[n++] = ':'; Two(dest, ref n, local.Minute); }
             else throw new InvalidOperationException($"The text {name} has the place '{{{token}}}', which is not one of wd, d, mon, yyyy and t.");
             pattern = pattern[(open + close + 1)..];
@@ -329,6 +346,34 @@ public static class Format
         dest[n++] = ':';
         Two(dest, ref n, l.Second);
         return n;
+    }
+
+    /// <summary>
+    /// A notice's time, short (the notifications page): today "2 h ago" (German <c>Vor 2 Std.</c>), yesterday <c>Yesterday, 18:30</c>, the last days the weekday and the clock (<c>Monday, 14:05</c>), then the date without the year
+    /// (<c>17 Dec</c>), and with the year when it is not this year's.
+    /// </summary>
+    public static int Notice(Span<char> dest, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, FormatSpec s)
+    {
+        var diff = DayDiff(at, now, zone);
+        var local = In(at, zone).DateTime;
+        if (diff >= 0)
+        {
+            var seconds = Math.Max(0, (now - at).TotalSeconds);
+            if (seconds < 60) return Fill(dest, s.NoticeNow, local, s, "fmt.note_now");
+            return seconds < 3600 ? Around(dest, s.NoticeMinutes, (int)(seconds / 60)) : Around(dest, s.NoticeHours, (int)(seconds / 3600));
+        }
+        if (diff == -1) return Fill(dest, s.NoticeYesterday, local, s, "fmt.note_yesterday");
+        if (diff > -7) return Fill(dest, s.NoticeWeek, local, s, "fmt.note_week");
+        return Fill(dest, local.Year == In(now, zone).Year ? s.Axis : s.NoticeYear, local, s, "fmt.note_year");
+    }
+
+    private static int Around(Span<char> dest, FormatSpec.Around around, int n)
+    {
+        var w = 0;
+        around.Prefix.CopyTo(dest); w += around.Prefix.Length;
+        n.TryFormat(dest[w..], out var c, default, CultureInfo.InvariantCulture); w += c;
+        around.Suffix.CopyTo(dest[w..]);
+        return w + around.Suffix.Length;
     }
 
     /// <summary>Date and time of day in the zone: <c>30.11.2026 14:05</c>.</summary>

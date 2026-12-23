@@ -20,13 +20,15 @@ internal static class AppIcons
 
     private static string Resource(string id, string path) => $"appicons/{id}{path}";
 
+    /// <summary>The ids of the sets this build embedded, in order.</summary>
+    public static IReadOnlyList<string> Ids { get; } = [.. Home.GetManifestResourceNames().Where(n => n.StartsWith("appicons/", StringComparison.Ordinal)).Select(n => n.Split('/')[1]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     public static void Check(BaseAppOptions o)
     {
         if (o.AppIcon is not { } id) return;
         if (Home.GetManifestResourceStream(Resource(id, "/icon-512.png")) is null)
         {
-            var have = Home.GetManifestResourceNames().Where(n => n.StartsWith("appicons/", StringComparison.Ordinal)).Select(n => n.Split('/')[1]).Distinct().Order().ToArray();
-            throw new InvalidOperationException($"AppIcon \"{id}\" is not an embedded icon set (embedded: {(have.Length == 0 ? "none" : string.Join(", ", have))}). Name the id of the app in its Directory.Build.props as <BaseAppIcon>{id}</BaseAppIcon> (ids: the folders of src/Base.Web/AppIcons).");
+            throw new InvalidOperationException($"AppIcon \"{id}\" is not an embedded icon set (embedded: {(Ids.Count == 0 ? "none" : string.Join(", ", Ids))}). Name the id of the app in its Directory.Build.props as <BaseAppIcon>{id}</BaseAppIcon> (ids: the folders of src/Base.Web/AppIcons).");
         }
     }
 

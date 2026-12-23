@@ -33,7 +33,7 @@ internal static partial class CatalogueExamples
                 Count = 2,
                 Actions = static (ref Html h) =>
                 {
-                    h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
+                    h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
                     Icon.Write(ref h, Ic.Plus);
                     h.Close(Tag.A);
                 },
@@ -242,7 +242,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Menu badge", "A dot, a count or a mark on a place of the menu, given by the page from what it has already read (page.Badge). It costs no trip. This page gives a count of 3 to the first place and a dot to the second: look at the side list, or at the bar of a phone.", typeof(MenuBadge))]
+    [Example("Frame", "Menu badge", "A small icon (something new), a count or a mark on a place of the menu, given by the page from what it has already read (page.Badge). A count is red; an app can ask for the accent or amber instead (MenuBadge.Of(n, MenuBadgeTone.Amber)). It costs no trip. This page gives a count of 3 to the first place and the icon to the third (never a dot, the owner forbids a dot as a status): look at the side list, or at the bar of a phone.", typeof(MenuBadge), typeof(MenuBadgeTone))]
     private static IComponent MenuBadgeExample()
     {
         // show

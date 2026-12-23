@@ -27,6 +27,7 @@ public sealed class ContextMenu : IComponent
     {
         _kind = Array.IndexOf(Kinds, kind) >= 0 ? kind : throw new ArgumentException("A context menu is for an app, a dock item, a window, a widget or the desktop.", nameof(kind));
         _menu = menu;
+        _menu.KeyClasses = kind == "window" ? "dot bare" : "dot chrome";     // the "..." of a tile, a dock item or a window bar: a small round key on the desk's glass
         _host = host;
     }
 

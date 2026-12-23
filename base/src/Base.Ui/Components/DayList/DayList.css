@@ -57,8 +57,7 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
   .day-dense .day-sub { flex: 1.6 1 0; min-width: 0; }
   .day-dense .day-sub.wraps { white-space: nowrap; overflow: hidden; }
   .day-dense .day-sub-low { display: none; }
-  .day-dense .day-col { display: flex; align-items: center; flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); }
-  .day-dense .day-col > .badge { display: block; min-width: 0; max-width: 100%; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }     /* a long name ends in an ellipsis, the pill stays whole */
+  .day-dense .day-col { display: flex; align-items: center; flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); }     /* a long name ends in an ellipsis, the pill stays whole */
   .day-dense .day-col.dc-n { width: 6em; }
   .day-dense .day-col.dc-m { width: 7.5em; }
   .day-dense .day-col.dc-w { width: 10em; }

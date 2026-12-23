@@ -22,6 +22,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         MediaCard.CheckId(ListId, nameof(ListId));
         if (Size is { } size && (size < 1 || size > MediaView.Steps)) throw new ArgumentOutOfRangeException(nameof(Size), "A size is a step from 1 to " + MediaView.Steps + ".");
         h.Use("c/MediaBack.js");        // the page notes where the person is, so a details page can go back to it
@@ -73,6 +74,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         h.Open(Tag.Section); h.Class("media-ranks"u8); h.Class("stack"u8); h.Class("s"u8);
         if (titleKey is not null || Title is not null) { h.Open(Tag.H2); h.Class("ct"u8); if (titleKey is not null) h.T(titleKey); else h.Text(Title!); h.Close(Tag.H2); }
         h.Open(Tag.Ol); h.Class("media-rank-list"u8);
@@ -153,6 +155,7 @@ public sealed class MediaHero(string title, string text) : IComponent
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (Image is not null) h.Class("has-image"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8);
         if (Image is not null)
         {
@@ -242,4 +245,10 @@ public sealed class MediaKindBar(MediaKind current, string[] hrefs) : IComponent
         for (var i = 0; i < links.Length; i++) links[i] = new NavLink(hrefs[i], Keys[i], i == (int)current, Icons[i]);
         new Capsule("media.kind.label", links).Write(ref h);
     }
+}
+
+/// <summary>The stylesheets of the media parts, served on their own: a page links them only when it shows one. The keys' looks stand with the button (Components/Button/MediaKeys.css).</summary>
+internal static class MediaStyles
+{
+    public static void Use(ref Html h) { h.Use("c/Media.css"); h.Use("c/MediaKeys.css"); }
 }

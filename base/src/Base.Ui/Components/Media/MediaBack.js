@@ -2,6 +2,8 @@
 // writes its own path and query into sessionStorage ("base.here", with the length of the history at that moment) and keeps the one before it ("base.prev"). When the person comes to the banner's page from the address the
 // pill leads to (the same path and query, the hash ignored) in ONE step of the history (the length grew by one: no page without this module in between), a plain click goes back in the history, so the list shows as it was, at the
 // same scroll place. In every other case, and with a modifier key, the pill follows its address as a link does (it works without script).
+import { onPage } from './dom.js';
+
 const KEY_HERE = 'base.here', KEY_PREV = 'base.prev';
 const read = (key) => { try { return JSON.parse(sessionStorage.getItem(key) ?? 'null'); } catch { return null; } };
 const write = (key, value) => { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is off: the pill follows its address */ } };
@@ -14,7 +16,7 @@ function record() {
   write(KEY_HERE, { at, len: history.length });
 }
 
-record();
+onPage(record);      // also after a soft page change (decision 880)
 addEventListener('pageshow', (event) => { if (event.persisted) record(); });
 
 class BBack extends HTMLElement {

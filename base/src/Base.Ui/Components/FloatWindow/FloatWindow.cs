@@ -138,7 +138,7 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
         Local(w.CloseHref); Local(w.PageHref); Local(w.SaveHref); Local(Next);
         if (w.FormId is null && (w.SaveHref is not null || w.Actions.Any(a => a.Href is null))) throw new ArgumentException("A window whose actions or saving use its form names it (FormId).");
 
-        h.Use("c/FloatWindow.js");
+        h.Use("c/FloatWindow.js"); h.Use("c/FloatKeys.css"); h.Use("c/FloatField.css");
         h.Open(Tag.BWindow); h.Class("cw"u8); if (Inline) h.Class("cw-inline"u8);
         h.Set(DataState, state == FloatState.Full ? "full" : state == FloatState.Small ? "small" : "open");
         if (Focus) h.Flag(DataFocus);

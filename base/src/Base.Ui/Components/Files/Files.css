@@ -9,7 +9,6 @@
 .ft-link { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-m); }
 /* the menu button stands over the corner of the picture on a soft ground of its own, so it shows on a photo as on a plain colour */
 .ft-menu { position: absolute; top: 14px; right: 14px; }
-.ft-menu summary.btn { background: color-mix(in oklab, var(--surface) 86%, transparent); backdrop-filter: blur(6px); }
 /* more tiles to a row on a wide screen: a dense grid like a desktop's file view */
 @media (min-width: 960px) { .fgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 /* the upload field as one low row (the mark, the words and the two buttons beside each other); the files in it and a refusal take a row of their own */

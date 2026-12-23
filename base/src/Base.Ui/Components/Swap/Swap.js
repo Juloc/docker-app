@@ -2,13 +2,13 @@
 // inside the element (or of the undo button of a toast, which stands outside) posts the SAME body, with the session's token in it, to this origin; the browser follows the redirect; the answer must be a page of this one;
 // each part named in data-parts (data-swap="name") that the answer and the page both carry is put in place of the old one, the scroll place and the focus stay, the toast the answer carries is shown, the counts of the menu are
 // taken over and the toast is said in a polite live region. A fault before the post is sent: the form is sent as it is. After it (the post is done): the page the post led to is opened, never a second post.
+import { styled, announce } from './dom.js';
 import { partNames, swappable, postable, fallback, replaceTarget, pathTo, nodeAt } from './SwapPlan.js';
 
 const TOAST = '.toasts:not(b-notify)';        // the toast of a redirect (b-notify.toasts is the live region of the notifications)
 const PART = (name) => `[data-swap="${name}"]`;
 const members = new Set();
 let busy = false;
-let say = null;
 
 // the menu's counts are not in a part; each link's badge is taken over from the answer, and a count that fell to nothing has no badge there, so the old one goes
 function syncBadges(next) {
@@ -28,18 +28,6 @@ const take = (node) => {
   for (const script of copy.querySelectorAll('script')) script.remove();
   return copy;
 };
-
-function announce(text) {
-  if (!say) {
-    say = document.createElement('div');
-    say.className = 'sr-only';
-    say.setAttribute('role', 'status');
-    say.setAttribute('aria-live', 'polite');
-    document.body.append(say);
-  }
-  say.textContent = '';
-  setTimeout(() => { say.textContent = text; }, 60);
-}
 
 function showToast(next) {
   document.querySelector(TOAST)?.remove();
@@ -116,6 +104,7 @@ async function post(form, submitter, names) {
     return;
   }
   try {
+    await styled(answer);
     const next = swappable({ type: answer.headers.get('Content-Type') || '', answerUrl: answer.url, pageUrl: location.href })
       ? new DOMParser().parseFromString(await answer.text(), 'text/html') : null;
     const x = scrollX, y = scrollY;

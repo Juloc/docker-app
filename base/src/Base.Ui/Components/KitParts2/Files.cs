@@ -77,7 +77,7 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
         if (Actions is not null)
         {
             h.Close(link);
-            h.Open(Tag.Span); h.Class("ft-menu"u8); Actions.Write(ref h); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ft-menu"u8); Actions.KeyClasses = "glass"; Actions.Write(ref h); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
         else h.Close(link);
@@ -158,7 +158,7 @@ public sealed class TerminalScreen(string titleText, ConnectionState state, IRea
             h.Open(Tag.Div); h.Class("term-keys"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "screen.keys");
             foreach (var (key, label) in Keys)
             {
-                h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "button"); h.Set(DataKey, key); h.Text(label); h.Close(Tag.Button);
+                h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("screen"u8); h.Set(Attr.Type, "button"); h.Set(DataKey, key); h.Text(label); h.Close(Tag.Button);
             }
             h.Close(Tag.Div);
         }

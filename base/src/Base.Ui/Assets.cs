@@ -12,19 +12,23 @@ namespace Base.Ui;
 
 /// <summary>
 /// The files of the look (<c>.css</c> and <c>.js</c>) of the base and of the app: embedded, read once at start, compressed once (Brotli and gzip,
-/// a middle level so the start stays fast) and served from memory under <c>/a/&lt;build id&gt;/...</c>. The build id is a hash over every name
-/// and content, so an address changes exactly when a file does, and every answer under it may be cached for good.
+/// a middle level so the start stays fast) and served from memory under <c>/a/&lt;hash of the file&gt;/...</c>. The hash covers the file's content and what it names, so an address changes exactly when the file does (or a file it names), and every answer under it may be cached for good.
 /// </summary>
 public sealed class Assets
 {
-    private sealed record Entry(byte[] Raw, byte[] Brotli, byte[] Gzip, string ContentType, bool Packed);
+    private sealed record Entry(byte[] Raw, byte[] Brotli, byte[] Gzip, string ContentType, bool Packed, string Hash);
 
     private readonly Dictionary<string, Entry> _files = new(StringComparer.Ordinal);
 
+    /// <summary>A hash over every name and content: it names a build as a whole (the worker's cache), never an address of a file.</summary>
     public string BuildId { get; }
 
-    /// <summary>The address of a file under the build id.</summary>
-    public string Url(string path) => $"/a/{BuildId}/{path}";
+    /// <summary>
+    /// The address of a file: <c>/a/&lt;hash of this file&gt;/&lt;path&gt;</c>. The hash covers the file's own bytes and, for a script or a stylesheet, the addresses of the files it names (an import, a <c>url()</c>),
+    /// so a changed file gets a new address and so does everything that names it, and nothing else does.
+    /// </summary>
+    public string Url(string path) =>
+        _files.TryGetValue(path, out var file) ? $"/a/{file.Hash}/{path}" : throw new InvalidOperationException($"The file '{path}' is not in the build.");
 
     /// <summary>Whether a file of this name exists.</summary>
     public bool Has(string path) => _files.ContainsKey(path);
@@ -52,6 +56,10 @@ public sealed class Assets
                 owner[path] = assembly.GetName().Name!;
             }
 
+        // kit.css and the standalone part files are made from the sources the assemblies carry (decision 862)
+        foreach (var (path, bytes) in KitCss.Files(KitCss.Sources(assemblies)))
+            if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
+
         if (generated is not null)
             foreach (var (path, bytes) in generated)
             {
@@ -63,24 +71,74 @@ public sealed class Assets
         if (raw.Remove("icons.app.svg", out var appIcons))
             raw["icons.svg"] = IconSprite.Merge(raw.TryGetValue("icons.svg", out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
 
+        // every relative reference inside a script or stylesheet (an import, a url()) is written as the absolute address of the file it names, so a module is one module
+        // whoever imports it and a font or icon file is versioned by its own bytes; the importer's hash then includes what it imports
+        var final = new Dictionary<string, (byte[] Bytes, string Hash)>(StringComparer.Ordinal);
+        foreach (var path in raw.Keys) Finish(path, raw, final, []);
+
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var (path, bytes) in raw)
+        foreach (var (path, (bytes, hash)) in final.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
             sha.AppendData(Encoding.UTF8.GetBytes(path));
             sha.AppendData([0]);
-            sha.AppendData(bytes);
+            sha.AppendData(Encoding.UTF8.GetBytes(hash));
             sha.AppendData([0]);
         }
         BuildId = Convert.ToHexStringLower(sha.GetHashAndReset())[..16];
 
-        foreach (var (path, bytes) in raw)
+        foreach (var (path, (bytes, hash)) in final)
         {
             // a woff2 file is compressed already: it is served as it is (Brotli over it costs start time and saves nothing)
             var packed = !path.EndsWith(".woff2", StringComparison.Ordinal);
             _files[path] = packed
-                ? new Entry(bytes, Compress(bytes, brotli: true), Compress(bytes, brotli: false), ContentTypeOf(path)!, true)
-                : new Entry(bytes, bytes, bytes, ContentTypeOf(path)!, false);
+                ? new Entry(bytes, Compress(bytes, brotli: true), Compress(bytes, brotli: false), ContentTypeOf(path)!, true, hash)
+                : new Entry(bytes, bytes, bytes, ContentTypeOf(path)!, false, hash);
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ScriptRef = new(@"(?<pre>\b(?:from|import)\s*\(?\s*)(?<q>['""])(?<ref>\.{1,2}/[^'""\r\n]+)\k<q>", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex StyleRef = new(@"url\(\s*(?<q>['""]?)(?<ref>[^)'""\s]+)\k<q>\s*\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static (byte[] Bytes, string Hash) Finish(string path, SortedDictionary<string, byte[]> raw, Dictionary<string, (byte[] Bytes, string Hash)> done, List<string> chain)
+    {
+        if (done.TryGetValue(path, out var known)) return known;
+        if (chain.Contains(path)) throw new InvalidOperationException($"The files {string.Join(" -> ", chain.Append(path))} name each other in a circle; their addresses cannot depend on each other.");
+        chain.Add(path);
+        var bytes = raw[path];
+        var isScript = path.EndsWith(".js", StringComparison.Ordinal);
+        var isStyle = path.EndsWith(".css", StringComparison.Ordinal);
+        if (isScript || isStyle)
+        {
+            string Swap(string reference)
+            {
+                if (reference.StartsWith("data:", StringComparison.Ordinal) || reference.StartsWith('#') || reference.Contains("://", StringComparison.Ordinal) || reference.StartsWith('/')) return reference;
+                var target = Combine(path, reference.Split('#', '?')[0]);
+                if (target is null || !raw.ContainsKey(target)) return reference;
+                var suffix = reference[reference.Split('#', '?')[0].Length..];
+                return $"/a/{Finish(target, raw, done, chain).Hash}/{target}{suffix}";
+            }
+            var text = Encoding.UTF8.GetString(bytes);
+            text = isScript
+                ? ScriptRef.Replace(text, m => m.Groups["pre"].Value + m.Groups["q"].Value + Swap(m.Groups["ref"].Value) + m.Groups["q"].Value)
+                : StyleRef.Replace(text, m => "url(" + m.Groups["q"].Value + Swap(m.Groups["ref"].Value) + m.Groups["q"].Value + ")");
+            bytes = Encoding.UTF8.GetBytes(text);
+        }
+        chain.RemoveAt(chain.Count - 1);
+        var hash = Convert.ToHexStringLower(SHA256.HashData([.. Encoding.UTF8.GetBytes(path), 0, .. bytes]))[..16];
+        return done[path] = (bytes, hash);
+    }
+
+    /// <summary>The path a relative reference names from the file at <paramref name="from"/>, or null when it leaves the root.</summary>
+    internal static string? Combine(string from, string reference)
+    {
+        var parts = new List<string>(from.Split('/')[..^1]);
+        foreach (var part in reference.Split('/'))
+        {
+            if (part is "" or ".") continue;
+            if (part == "..") { if (parts.Count == 0) return null; parts.RemoveAt(parts.Count - 1); }
+            else parts.Add(part);
+        }
+        return string.Join('/', parts);
     }
 
     /// <summary>A file of a vendored library (<c>v/&lt;library&gt;/...</c>, decision 420) is at most this large: a browser library is not a data store.</summary>
@@ -123,7 +181,7 @@ public sealed class Assets
     {
         var response = ctx.Response;
         Base.Service.SecurityHeaders.Apply(ctx);
-        if (id != BuildId || !_files.TryGetValue(path, out var file))
+        if (!_files.TryGetValue(path, out var file) || id != file.Hash)
         {
             response.StatusCode = StatusCodes.Status404NotFound;
             return Task.CompletedTask;

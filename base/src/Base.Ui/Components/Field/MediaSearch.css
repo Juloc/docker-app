@@ -1,0 +1,2 @@
+/* The search field of a media list's bar (MediaListBar): a pill. Served on its own as c/MediaSearch.css; the field's looks stand in its folder. */
+.media-bar-search .input { width: 100%; border-radius: var(--r-full); }

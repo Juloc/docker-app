@@ -15,6 +15,7 @@ public sealed class StepHeader(int n, int of, IComponent? label = null) : ICompo
 
     public void Write(ref Html h)
     {
+        h.Use("c/Meter.css");
         var shown = Math.Clamp(n, 0, Math.Max(of, 1));
         h.Open(Tag.Div); h.Class("step-head"u8);
         h.Open(Tag.Div); h.Class("step-line"u8);

@@ -3,7 +3,7 @@ namespace Base.Ui;
 /// <summary>
 /// A piece of a page that is asked for again when the live stream names it ("the tiles changed"). <paramref name="inner"/> is the piece as it is at load, written by the page, so without script the page is that state; with script the element
 /// follows <paramref name="stream"/> (the same address as a <see cref="LiveFeed"/> of the page: ONE connection per address, so a page with both uses one of a person's streams), and when an event <c>region</c> arrives whose data is
-/// <paramref name="name"/> it asks <paramref name="address"/> (a <see cref="Part"/>, or any page of this server that answers the fragment) through the one fragment function, keeps what is equal, replaces what changed (it glows) and never empties
+/// <paramref name="name"/> it asks <paramref name="address"/> (a <see cref="Part"/>, or any page of this server that answers the fragment) through the one fragment function, writes only what the server changed since its last answer (nodes, ticks, typed values and focus stay; new and changed rows glow; it waits while the person types or has a menu open) and never empties
 /// itself while it waits, so nothing moves. The server tells a region with <c>LiveHub.PublishRegion(topic, name)</c> (Base.Web).
 /// </summary>
 /// <param name="name">The name of the region: 1 to 40 characters of a-z, 0-9, dot, dash, underscore.</param>

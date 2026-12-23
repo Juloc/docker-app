@@ -34,13 +34,39 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     /// <summary>The answer opens in a new tab: the form gets <c>target="_blank"</c> and <c>rel="noopener noreferrer"</c> (the link of <see cref="ConfirmHref"/> too). For a post whose answer is another place (the preview of a page, a one-time link). Works without script.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>A round icon key on a phone (the words stay for a screen reader and as its tooltip), a key with words on a computer (<c>phone-round</c>, the rows of an updates page).</summary>
+    internal bool PhoneRound { get; init; }
+
+    /// <summary>The words of the tooltip and of a screen reader when they say more than the label.</summary>
+    internal string? TitleKey { get; init; }
+
     public void Write(ref Html h)
     {
         if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, Kind, Mini, IconName, IconOnly, NewTab); return; }
         Form.Begin(ref h, action, "", newTab: NewTab);
         if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
         foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value);
+        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value, PhoneRound, TitleKey);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>The same as a line of a menu (<c>menu-item</c>): a menu holds lines, not buttons (the page's "..." menu).</summary>
+    internal void WriteAsMenuItem(ref Html h)
+    {
+        if (ConfirmHref is not null)
+        {
+            h.Open(Tag.A); ButtonLook.MenuClasses(ref h, Kind); h.Set(Attr.Href, ConfirmHref); if (NewTab) h.NewTab();
+            ButtonLook.MenuInside(ref h, labelKey, IconName, null);
+            h.Close(Tag.A);
+            return;
+        }
+        Form.Begin(ref h, action, "", newTab: NewTab);
+        if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
+        foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
+        h.Open(Tag.Button); ButtonLook.MenuClasses(ref h, Kind); h.Set(Attr.Type, "submit");
+        if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
+        ButtonLook.MenuInside(ref h, labelKey, IconName, null);
+        h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
 
@@ -87,9 +113,11 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
     }
 
-    private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value)
+    private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value, bool phoneRound = false, string? titleKey = null)
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8);
+        if (phoneRound) h.Class("phone-round"u8);
+        if (!iconOnly && (phoneRound || titleKey is not null)) { h.AttrT(Attr.AriaLabel, titleKey ?? labelKey); h.AttrT(Attr.Title, titleKey ?? labelKey); }
         h.Set(Attr.Type, "submit");
         if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);

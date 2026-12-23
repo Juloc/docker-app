@@ -144,8 +144,8 @@ public sealed class PeriodStepper(string path, Period current) : IComponent
 
     private void Arrow(ref Html h, Period? target, string labelKey, string icon)
     {
-        if (target is { } p) { h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Set(Attr.Href, Href(path, Keep, KindParam, DayParam, p)); }
-        else { h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Disabled); }
+        if (target is { } p) { h.Open(Tag.A); h.Class("btn"u8); h.Class("icon-only"u8); h.Set(Attr.Href, Href(path, Keep, KindParam, DayParam, p)); }
+        else { h.Open(Tag.Button); h.Class("btn"u8); h.Class("icon-only"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Disabled); }
         h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         Icon.Write(ref h, icon);
         h.Close(target is null ? Tag.Button : Tag.A);

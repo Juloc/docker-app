@@ -1,3 +1,90 @@
+/* Chip: the ONE definition of its look (layer parts.chip); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Styles/legacy.css */
+/* chip: a rounded rectangle with a fine edge, for categories and filters; a button, a link or plain text */
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h); padding: 0 var(--s3); border: 1px solid var(--glass-edge); border-radius: var(--r-m); background: var(--glass); color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); text-decoration: none; white-space: normal; overflow-wrap: anywhere; text-align: start; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+
+.chip.danger { background: var(--danger-soft); color: var(--on-danger-soft); border-color: transparent; }
+
+a.chip.danger:hover { background: color-mix(in oklab, var(--danger-soft) 88%, var(--on-danger-soft)); }
+
+.chips.swipe .chip { flex: none; max-width: 100%; }
+/* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
+@media (forced-colors: active) {
+
+.chip { border: 1px solid CanvasText; }
+
+.chip[aria-pressed="true"] { outline: 2px solid Highlight; }
+}
+
+.chip.cat-soft { border-color: transparent; background: color-mix(in oklab, var(--cat, var(--text-2)) 18%, var(--surface)); color: color-mix(in oklab, var(--cat, var(--text-2)) 48%, var(--text)); }
+/* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
+@media (forced-colors: active) {
+
+.chip.on { outline: 2px solid Highlight; }
+}
+
+/* from Components/CategoryPicker/CategoryPicker.css */
+.chip:has(input:checked) { background: var(--accent-soft); color: var(--on-accent-soft); }
+
+.chip:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+
+/* from Styles/legacy-late-2.css */
+/* chips (0.4): white, a light shadow, soft when chosen; a row of them swipes on a phone */
+.chip { -webkit-user-select: none; backdrop-filter: none; -webkit-backdrop-filter: none; position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-btn); background: var(--btn-fill); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; user-select: none; cursor: pointer; text-decoration: none; box-shadow: var(--raised-small); transition: transform 0.08s, box-shadow 0.1s, background 0.15s, color 0.15s; }
+
+.chip::before { content: ""; position: absolute; inset: -5px 0; }
+
+button.chip:hover { background: var(--btn-fill); color: var(--text); }
+
+a.chip:hover { background: var(--btn-fill); color: var(--text); }
+
+a.chip:active, button.chip:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.chip[aria-pressed="true"] { border-color: transparent; background: var(--set-in-fill-deep); color: var(--accent-ink); box-shadow: var(--shadow-field); transition: transform 0.3s var(--spring), background 0.3s; }
+
+.chip.on { border-color: transparent; background: var(--set-in-fill-deep); color: var(--accent-ink); box-shadow: var(--shadow-field); transition: transform 0.3s var(--spring), background 0.3s; }
+
+button.chip.on:hover { background: var(--set-in-fill-deep); color: var(--accent-ink); transform: none; }
+
+a.chip.on:hover { background: var(--set-in-fill-deep); color: var(--accent-ink); transform: none; }
+
+.chip.add { background: transparent; color: var(--text-2); box-shadow: var(--hairline-2); }
+
+a.chip.add:hover, button.chip.add:hover { background: transparent; color: var(--text-2); }
+
+.chip.add:hover { background: transparent; color: var(--text-2); transform: none; }
+
+.chip.on:active { transform: scale(0.9); }
+
+/* from Styles/legacy-late-4.css */
+.chip.chip:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+
+/* from Styles/legacy-late-6.css */
+.t-explorer .table-bar .chip { flex: none; max-width: none; white-space: nowrap; height: var(--bar-h); border-radius: var(--r-full); }
+
+.t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -2px 0; }
+
+
+/* ---------- 3. Tap targets (A21, K14): at least 40 px, 44 on a touch screen or a narrow window. Dense rows of a wide table keep their small drawn icon and get the hit area from a pseudo element. ---------- */
+.chip { min-height: 40px; height: 40px; line-height: 1.45; display: inline-flex; align-items: center; gap: var(--s2); }
+/* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
+@media (pointer: coarse), (max-width: 899px) {
+
+.chip { min-height: var(--touch); height: var(--touch); }
+     /* the slot of the row's ⋯ keeps the height of the button the script puts into it, so a row does not grow when Table.js has run (SHELL-02) */
+.t-explorer .table-bar .chip { height: var(--bar-h); min-height: var(--bar-h); }
+}
+
+/* from Components/ItemBar/ItemBar.css */
+/* an info mark (a badge or chip with .info): the clear blue of the state colours */
+.chip.info { background: var(--info-soft); color: var(--on-info-soft); }
+
+a.chip:hover, button.chip:hover, .chip.on:hover { transform: none; }
+
+/* from Chips.css */
 /* Chips: the rules whose subject is the chip of Chips.cs (the older chip rules stay in Styles/legacy.css). */
 /* ---- Chip.Tone: ok, warn, danger from the tone tokens of Notice and Badge (the words and an icon say it too) ---- */
 .chip.warn { background: var(--warn-soft); color: var(--on-warn-soft); border-color: transparent; }
@@ -21,4 +108,30 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
  * Like the side menu: no track, the others plain text, the chosen one a white raised pill (.nav-item[aria-current]). Only tokens and materials. */
 .chips.cl-1 > a.chip:not(.on, .add), .chips.cl-1 > a.chip:not(.on, .add):hover { background: none; box-shadow: none; color: var(--text-2); font-weight: 500; }
 .chips.cl-1 > a.chip:not(.on, .add):hover { color: var(--text); }
-.chips.cl-1 > a.chip.on, .chips.cl-1 > a.chip.on:hover { background: var(--key-fill); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }
+.chips.cl-1 > a.chip.on, .chips.cl-1 > a.chip.on:hover { --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }
+
+/* from Components/KitParts/CheckChips.css */
+/* CheckChips: choices from data as chips you tick. The row wraps (.chips.wraps); the unchosen look is shared with the weekday chips (Chips/Chips.css). */
+.chips.cchips:not(.start-chips) > .chip { max-width: 100%; transform: none; box-shadow: none; }
+
+/* ticked = the chosen-chip look of the base (accent soft and a ring of the accent), read from the box so it follows it without script */
+.chips.cchips:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; box-shadow: var(--ring-in-ink); }
+
+.chips.cchips:not(.start-chips) > .chip:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+/* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
+@media (pointer: coarse), (max-width: 899px) {
+.chips.cchips:not(.start-chips) > .chip { min-height: var(--touch); }
+}
+
+/* from Components/States/States.css */
+.chip:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+
+/* from Components/FilterSheet/FilterSheet.css */
+.filter-group .chips.wraps > .chip-sep { flex: 1 0 100%; height: 0; }
+.filter-group .chip-not { padding-inline: var(--s2); margin-left: calc(var(--s1) * -1); color: var(--text-3); }
+
+
+.filter-group .chip-not:has(input:checked) { background: var(--danger-soft); color: var(--on-danger-soft); }
+
+/* ---- the pair of the filter dialog (FilterSheet.Sections): with, without, off; "without" is red ---- */
+.chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); color: var(--on-danger-soft); }

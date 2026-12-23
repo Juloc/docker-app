@@ -17,7 +17,14 @@ document.addEventListener('click', (event) => {
   if (!plain(event)) return;
   const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
   const id = link && link.getAttribute('href').slice(1);
-  if (id && document.getElementById(id)?.localName === 'b-sheet') { opener = link; openerHref = link.getAttribute('href'); place = [scrollX, scrollY]; stepped = true; }
+  const sheet = id ? document.getElementById(id) : null;
+  if (sheet?.localName !== 'b-sheet') return;
+  opener = link; openerHref = link.getAttribute('href'); place = [scrollX, scrollY]; stepped = true;
+  // open it inside the tap itself: a phone shows its keyboard only for a focus made during the person's gesture, and hashchange comes after it (the field was focused, the keyboard stayed shut)
+  event.preventDefault();
+  location.hash = '#' + id;
+  scrollTo(place[0], place[1]);          // the fragment must not move the page under the sheet
+  sheet.openNow?.();
 }, true);
 
 function back() {
@@ -48,6 +55,9 @@ class BSheet extends HTMLElement {
   }
 
   #targeted() { return !!this.id && location.hash === '#' + this.id; }
+
+  /** Shows the sheet at once when the address names it (the click of its opener calls it, so the focus lands inside the person's tap). */
+  openNow() { this.#sync(); }
 
   #sync() {
     const now = this.#targeted();

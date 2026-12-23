@@ -23,7 +23,7 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
 
     public void Write(ref Html h)
     {
-        h.Use("c/Menu.js");
+        h.Use("c/Menu.js"); h.Use("c/CalendarKeys.css");
         h.Open(Tag.Div); h.Class("calbar"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
 
         h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref); h.T("calbar.today"); h.Close(Tag.A);

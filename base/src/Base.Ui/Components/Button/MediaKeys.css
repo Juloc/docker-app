@@ -1,0 +1,40 @@
+/* The round keys a media part draws on a picture or in its bar (decision: one look per part, the button's looks stand in its folder). Served on its own as c/MediaKeys.css and linked by the media parts, after Media.css;
+   it was part of Media.css on dev. */
+.media-tools :is(.menu-wrap > summary, .media-heart > .btn):is(.btn, .icon-only):not(.top-act) { position: relative; width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 0; border-radius: 50%; }     /* the heart and the menu key: the same round 34 px (a circle, not an egg), the hit area 44 px by the pseudo element */
+.media-tools :is(.menu-wrap > summary, .media-heart > .btn)::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+.hero-controls > a.btn:not(.top-act) { display: none; position: absolute; top: 50%; translate: 0 -50%; width: 34px; height: 34px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); border: 0; backdrop-filter: blur(12px); box-shadow: var(--glass-key); color: var(--on-scrim); }     /* a glass key with a lift (3D), a white chevron */
+.hero-controls > a.btn:not(.top-act) .icon { width: 18px; height: 18px; }
+.hero-controls > a.btn:first-child { inset-inline-start: var(--s3); }
+.hero-controls > a.btn:last-child { inset-inline-end: var(--s3); }
+.hero-pill > .btn.hero-pause:not(.top-act) { width: 22px; height: 22px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; border: 0; background: transparent; box-shadow: none; color: inherit; }     /* really 22 px (the kit's round key rule is as specific, so this one has one class more), no fill, a small icon */
+.hero-pill > .btn.hero-pause:not(.top-act) .icon { width: 12px; height: 12px; stroke-width: 2.6; }
+.hero-pill > .btn.hero-pause:not(.top-act):hover { background: color-mix(in oklab, var(--on-scrim) 14%, transparent); }
+@media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
+.media-tools .media-heart > .btn.icon-only:not(.top-act) { width: 30px; height: 30px; min-width: 30px; min-height: 30px; border: 0; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(10px); color: var(--on-scrim); box-shadow: var(--glass-key); }     /* off: a glass circle, not a white key */
+.media-tools .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }     /* on: the same glass circle with a filled heart in the favourite colour (no plate) */
+.media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
+@media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
+.media-bar-tools .btn { padding-inline: var(--s2); }
+@container (max-width: 419px) {
+  .media-bar-tools .media-bar-dir > .btn.icon-only { min-width: 36px; width: 36px; height: 36px; min-height: 36px; }
+}
+@container (max-width: 599px) {
+  .media-bar-tools :is(.btn, .media-bar-find) { min-height: 36px; height: 36px; }
+  .media-bar .media-bar-tools .btn:not(.icon-only) { padding-inline: 8px; font-size: 0.875rem; }     /* the draft's 14 px: "Empfohlen" fits whole */
+  .media-bar .media-bar-tools .media-bar-dir > .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+  .media-bar-tools .btn { position: relative; }
+  .media-bar-tools .btn::before { content: ""; position: absolute; inset: -4px 0; }
+}
+@media (max-width: 599px) {
+  .hero-pill > .btn.hero-pause:not(.top-act) { width: 22px; height: 22px; }
+}
+.media-hero > .media-hero-back a.btn.ghost { gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(10px); font-size: var(--text-s); font-weight: 500; }
+.media-hero:not(.compact) .media-actions > .btn:not(.go) { background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(14px); }
+@media (max-width: 599px) {
+  .media-hero:not(.compact) .media-actions > .btn.go { grid-column: 1 / -1; }
+}
+.media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-2); }
+.media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }
+@media (max-width: 599px) {
+  .media-item-acts .btn.go:not(.top-act) { width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; gap: 0; }     /* the main key is a circle with its icon (its word stays for a screen reader) */
+}

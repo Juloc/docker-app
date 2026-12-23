@@ -7,7 +7,7 @@
 //   - a swipe up on the home screen opens the drawer, a swipe down at the top of the drawer closes it (not from the strip at the bottom edge, which Switch.js uses for the open apps).
 // What it sends to POST /api/desk (this origin, header X-Base): kind "home" (an app, where it goes, the place, and the favourites and dock as they were shown, so the first arrangement of a desk makes the shown apps the
 // favourites) and kind "folder" (a folder's name and its apps). Each change is sent as it is made, one after the other. No markup is made from text: nodes are made with createElement and textContent (dom.js, SEC-05).
-import { h, word, fragment } from './dom.js';
+import { h, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 
 const SLOP = 6;            // px a mouse must move before a press is a drag, and a held finger before it drags
@@ -471,6 +471,7 @@ class BHome extends HTMLElement {
     try {
       const answer = await fetch(location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
       if (!answer.ok || new URL(answer.url).origin !== location.origin) throw new Error('status ' + answer.status);
+      await styled(answer);
       const incoming = fragment(await answer.text()).querySelector('b-home');
       const fav = incoming?.querySelector('.l-fav');
       const dock = incoming?.querySelector('.l-dock');

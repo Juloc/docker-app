@@ -2,6 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace Base.Ui;
 
+/// <summary>The height of a <see cref="LockedFrame"/>: a few lines, about a screen of a phone, or the comfortable height for a long mail.</summary>
+public enum LockedSize { Long, Medium, Short }
+
 /// <summary>
 /// Shows HTML that is not ours (an HTML mail) inside a page, locked (decision 869, SEC-02): an <c>iframe</c> whose <c>sandbox</c> lets only popups out (<see cref="Sandbox"/>): no script, no form, no own origin
 /// (never <c>allow-scripts</c>, <c>allow-same-origin</c> or <c>allow-forms</c>), <c>referrerpolicy="no-referrer"</c> and <c>loading="lazy"</c>. The address is an endpoint of the app's own that answers with
@@ -12,7 +15,7 @@ namespace Base.Ui;
 /// </para>
 /// <para>
 /// The height is fixed, comfortable and scrolls inside the frame (<c>LockedFrame.css</c>): a frame can only grow to its content with script inside the frame (or in the page, which cannot reach a frame without an origin of its own), and
-/// neither is allowed here. A mail of any length is read by scrolling in the frame.
+/// neither is allowed here. A mail of any length is read by scrolling in the frame. <see cref="Size"/> gives a short one less empty room: the server guesses it from the HTML (<c>LockedHtml.SizeOf</c>) before the page is written.
 /// </para>
 /// </summary>
 /// <param name="src">The app's own endpoint that answers with the locked HTML: a path starting with a single <c>/</c>, with or without a query. Anything else throws (a frame never shows another origin).</param>
@@ -35,6 +38,9 @@ public sealed class LockedFrame(string src) : IComponent
     /// <summary>The address of THIS page with the images flag (a GET link, no script). Given, and while pictures are blocked, a notice with "Bilder laden" stands above the frame.</summary>
     public string? LoadImagesHref { get; init; }
 
+    /// <summary>How high the frame is: a step the server chose for this HTML (<c>LockedHtml.SizeOf</c>). The default is the long one; a guess that is too small only means scrolling inside the frame.</summary>
+    public LockedSize Size { get; init; } = LockedSize.Long;
+
     /// <summary>The address of the frame as it is written: <paramref name="src"/> with <c>images=1</c> when pictures are allowed.</summary>
     public string FrameAddress => OutsideImages ? src + (src.Contains('?') ? '&' : '?') + ImagesParam + "=1" : src;
 
@@ -49,6 +55,7 @@ public sealed class LockedFrame(string src) : IComponent
             h.Close(Tag.Div);
         }
         h.Open(Tag.Iframe); h.Class("locked-frame"u8);
+        if (Size == LockedSize.Short) h.Class("locked-short"u8); else if (Size == LockedSize.Medium) h.Class("locked-medium"u8);
         h.Set(Attr.Src, FrameAddress); h.AttrT(Attr.Title, TitleKey);
         h.Set(Sandboxed, Sandbox); h.Set(Referrer, "no-referrer"); h.Set(Loading, "lazy");
         h.Close(Tag.Iframe);

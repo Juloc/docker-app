@@ -101,6 +101,7 @@ public sealed class MediaCard(string title, string href) : IComponent
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         CheckId(Id, nameof(Id));
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         if (AvailabilityPercent is { } ap && (ap < 0 || ap > 100)) throw new ArgumentOutOfRangeException(nameof(AvailabilityPercent), "An availability is a whole percent from 0 to 100.");

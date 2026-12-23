@@ -1,0 +1,8 @@
+/* ---------- Update history (UpdateHistory.cs): the card of the last updates; its well and raised rows are those of the update list (UpdateRow.css) ---------- */
+.card.ur-past > .ct { position: static; margin: 4px 8px 0; padding: 0; font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+.ur-past .rn { font-size: var(--text-ml); }
+.ur-past .rm { font-size: var(--text-m); }
+.ur-past .row > .g > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-past .row-end { margin-left: auto; }
+.ur-v { color: var(--text-2); font-weight: 400; }
+.card.ur-group.ur-past { margin-top: 0; }     /* its title stands in the well: no room for one above the card */

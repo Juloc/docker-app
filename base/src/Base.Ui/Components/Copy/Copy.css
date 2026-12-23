@@ -8,7 +8,7 @@ b-copy > .copy-text { flex: 1 1 auto; min-width: 0; user-select: all; -webkit-us
 b-copy > .copy-btn { flex: none; }
 b-copy > .copy-btn[hidden] { display: none; }
 @media (scripting: enabled) {
-  b-copy > .copy-btn[hidden] { display: inline-flex; visibility: hidden; }          /* the room is held until the element is upgraded */
+  b-copy > .copy-btn[hidden] { display: inline-flex !important; visibility: hidden; }          /* the room is held until the element is upgraded; must beat the kit's global [hidden] { display: none !important } */
   b-copy.ready > .copy-btn[hidden] { visibility: visible; }
 }
 b-copy.copied > .copy-btn { color: var(--ok-ink, var(--accent-ink)); }

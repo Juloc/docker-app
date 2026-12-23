@@ -1,5 +1,6 @@
 // <b-pillsel>: the selection state of an action pill (decision 422, CODE-06). It stays hidden until a check box of its form is ticked, then shows "N selected", the bulk actions and a button that clears the choice,
 // and hides the rest of the pill. Without this script the pill keeps its own actions and the bulk buttons stay in the form (PAGE-01). The check boxes are the ones that belong to the form (inside it, or naming it with form="id"); one with data-all is no row.
+import { onPage } from './dom.js';
 class BPillSel extends HTMLElement {
   #form = null;
   #onChange = (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'checkbox' && e.target.form === this.#form) this.#update(); };
@@ -46,7 +47,7 @@ customElements.define('b-pillsel', BPillSel);
 const fitDock = (dock) => {
   const bar = dock.querySelector('.dock-acts'), more = bar?.querySelector('.page-more-btn'), menu = dock.querySelector('.menu.act-menu');
   if (!bar) return;
-  for (const k of dock.querySelectorAll('.menu.act-menu > [data-moved]')) { k.removeAttribute('data-moved'); k.classList.add('top-act'); bar.insertBefore(k, more); }   // start again from the full bar
+  for (const k of dock.querySelectorAll('.menu.act-menu > [data-moved]')) { k.removeAttribute('data-moved'); k.className = k.dataset.was; delete k.dataset.was; bar.insertBefore(k, more); }   // start again from the full bar
   const holds = () => !!menu && [...menu.children].some((c) => !c.classList.contains('menu-label'));
   const sync = () => { if (more) more.hidden = !holds(); };
   const main = document.querySelector('.shell-main'), max = parseFloat(getComputedStyle(dock).maxWidth) || Infinity;
@@ -58,7 +59,7 @@ const fitDock = (dock) => {
     dock.classList.add('short');
     let k;
     while (over() && (k = keys().pop())) {
-      k.classList.remove('top-act'); k.setAttribute('data-moved', '');
+      k.dataset.was = k.className; k.className = 'menu-item'; k.setAttribute('data-moved', '');     // in the menu a key is a line of the menu, with the classes it had kept for the way back
       const first = menu.querySelector('.menu-label')?.nextSibling ?? menu.firstChild;
       menu.insertBefore(k, first); sync();
     }
@@ -68,13 +69,16 @@ const fitDock = (dock) => {
   for (const a of menu?.querySelectorAll('[data-moved] > .act-label') ?? []) { const btn = a.parentElement; if (btn.title === a.textContent) btn.removeAttribute('title'); }
 };
 const fitDocks = () => document.querySelectorAll('.actions-dock').forEach(fitDock);
-if (document.querySelector('.actions-dock')) {
+addEventListener('resize', fitDocks);       // once; a page without a dock has nothing to fit
+let watched = null;                         // the observer of the page's content area: a new page has a new one
+onPage(() => {
+  watched?.disconnect();
+  if (!document.querySelector('.actions-dock')) return;
   fitDocks();
-  addEventListener('resize', fitDocks);
   document.fonts?.ready.then(fitDocks);
   const main = document.querySelector('.shell-main');
-  if (main && 'ResizeObserver' in window) new ResizeObserver(fitDocks).observe(main);
-}
+  if (main && 'ResizeObserver' in window) (watched = new ResizeObserver(fitDocks)).observe(main);
+});
 
 // <b-changed data-select-form="id"> inside an action bar or the top bar's change group (decision 488, UI-12): the bar of Save and Cancel appears only once something in that form has changed. Without this script the bar stays, so the page keeps all its buttons (PAGE-01).
 class BChanged extends HTMLElement {

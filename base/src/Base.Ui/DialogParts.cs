@@ -42,7 +42,7 @@ public sealed class ConfirmDialog(string titleKey, IComponent[] question, string
         for (var i = 0; i < question.Length; i++) body[i + 1] = question[i];
         body[^1] = new Form(action, Fields ?? []) { Id = id, Layout = Fields is { Length: > 0 } ? "stack" : "", Confirms = Confirms };
         new DialogCard(titleKey, cancelHref, body, [],
-            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = icon }],
+            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Confirm : ButtonKind.Primary) { FormId = id, IconName = icon }],
             size: 's') { TitleValues = TitleValues }.Write(ref h);
     }
 }

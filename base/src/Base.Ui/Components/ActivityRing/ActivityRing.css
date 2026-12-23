@@ -1,0 +1,34 @@
+/* ---------- ActivityRing.css: the ring at the avatar and the bar of a running job, with the two Material motions (decision 868) ----------
+ * The ring is drawn outside its 30 px avatar (2 px of air, 2.5 px stroke, round ends), so the avatar is the same with or without it. The general rule `svg { max-width: 100% }` of the base would squeeze it
+ * to the width of its host, so the ring says max-width: none. Known progress = the arc; unknown = Material's circular indeterminate (the arc grows to about 270 degrees, its tail catches up, 1.33 s; the whole turns, 2 s).
+ * The bar of a job is the Meter's bar (Meter.css, one definition): known = one fill, unknown (.meter.ind) = Material's linear indeterminate (two segments from left to right, 2 s), which this file moves. No motion on arrival:
+ * only the unknown-duration motions run (they show that something is loading), and not at all under prefers-reduced-motion. */
+.act-host { position: relative; overflow: visible; }
+.act-ring { position: absolute; left: -4.5px; top: -4.5px; width: calc(100% + 9px); height: calc(100% + 9px); max-width: none; pointer-events: none; transform: rotate(-90deg); overflow: visible; }
+.act-track { fill: none; stroke-width: 2.5; stroke: var(--accent); opacity: 0.22; }
+.act-arc { fill: none; stroke-width: 2.5; stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.act-ring.act-spin { animation: act-rot 2s linear infinite; }
+.act-ring.act-spin .act-arc { transition: none; animation: act-dash 1.33s ease-in-out infinite; }
+@keyframes act-rot { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@keyframes act-dash { 0% { stroke-dasharray: 1 100; stroke-dashoffset: 0; } 50% { stroke-dasharray: 70 100; stroke-dashoffset: -15; } 100% { stroke-dasharray: 70 100; stroke-dashoffset: -99; } }
+
+.meter.ind { overflow: hidden; }
+.meter.ind > b { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: left; animation: ab-p 2s linear infinite; }
+.meter.ind > b > i { display: block; height: 100%; width: 100%; background: var(--m-c, var(--accent)); transform-origin: center; animation: ab-ps 2s linear infinite; }
+.meter.ind > b.s { left: -54.888891%; animation-name: ab-s; }
+.meter.ind > b.s > i { animation-name: ab-ss; }
+.meter.ind > b:not(.s) { left: -145.166611%; }
+@keyframes ab-p { 0% { transform: translateX(0); } 20% { transform: translateX(0); animation-timing-function: cubic-bezier(.5, 0, .701732, .495819); } 59.15% { transform: translateX(83.67142%); animation-timing-function: cubic-bezier(.302435, .381352, .55, .956352); } 100% { transform: translateX(200.611057%); } }
+@keyframes ab-ps { 0% { transform: scaleX(.08); } 36.65% { transform: scaleX(.08); animation-timing-function: cubic-bezier(.334731, .12482, .785844, 1); } 69.15% { transform: scaleX(.661479); animation-timing-function: cubic-bezier(.06, .11, .6, 1); } 100% { transform: scaleX(.08); } }
+@keyframes ab-s { 0% { transform: translateX(0); animation-timing-function: cubic-bezier(.15, 0, .515058, .409685); } 25% { transform: translateX(37.651913%); animation-timing-function: cubic-bezier(.31033, .284058, .8, .733712); } 48.35% { transform: translateX(84.386165%); animation-timing-function: cubic-bezier(.4, .627035, .6, .902026); } 100% { transform: translateX(160.277782%); } }
+@keyframes ab-ss { 0% { transform: scaleX(.08); animation-timing-function: cubic-bezier(.205028, .057051, .57661, .453971); } 19.15% { transform: scaleX(.457104); animation-timing-function: cubic-bezier(.152313, .196432, .648374, 1.004315); } 44.15% { transform: scaleX(.72796); animation-timing-function: cubic-bezier(.257759, -.003163, .211762, 1.38179); } 100% { transform: scaleX(.08); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .act-ring.act-spin { animation: none; }
+  .act-ring.act-spin .act-arc { animation: none; stroke-dasharray: 30 100; }
+  .act-arc { transition: none; }
+  .meter.ind > b { animation: none; }
+  .meter.ind > b.s { display: none; }
+  .meter.ind > b:not(.s) { left: 0; }
+  .meter.ind > b > i { animation: none; width: 30%; transform: none; border-radius: var(--r-full); }
+}

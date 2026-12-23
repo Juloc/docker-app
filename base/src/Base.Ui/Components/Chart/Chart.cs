@@ -15,6 +15,9 @@ public readonly record struct ChartSeries(string Label, int Colour = -1, string 
     /// <summary>A series whose name is a text key: <c>ChartSeries.Keyed("stats.allowed", 1)</c>.</summary>
     public static ChartSeries Keyed(string labelKey, int colour = -1, string tone = "") => new("", colour, tone) { LabelKey = labelKey };
 
+    /// <summary>A category colour 0 to 9 (<c>--cat-n</c>, as <c>Spark</c> and <c>Lead</c> take it) in place of the chart colour; null keeps <see cref="Colour"/>. A <see cref="Tone"/> wins over both.</summary>
+    public int? Cat { get; init; }
+
     internal void WriteName(ref Html h) => PartWords.Put(ref h, LabelKey, Label);
 
     /// <summary>The name as plain text, for the sentence of the chart.</summary>
@@ -35,6 +38,46 @@ public readonly record struct ChartPoint(string Label, double[] Values, string? 
 
     /// <summary>The day this place stands for (decision 522): the chart writes its label as the axis form of the language (<c>19 Oct</c>, German <c>19. Okt.</c>) and, when <see cref="TitleKey"/> has no <see cref="TitleValues"/>, the tip's <c>{date}</c> as the short date. <see cref="Label"/> is then only a fallback.</summary>
     public DateOnly? Day { get; init; }
+}
+
+/// <summary>
+/// Where the value axis of a chart of lines (<see cref="ChartKind.Lines"/>) starts and ends, when it is not from zero: <see cref="Close"/> to the values, or <see cref="Between"/> two numbers. Other kinds add up from zero and take no scale.
+/// The axis then writes its numbers at the bottom and the top too, so a scale that does not begin at zero is plain to see.
+/// </summary>
+public sealed class ChartScale
+{
+    private ChartScale(double? from, double? to) { From = from; To = to; }
+
+    /// <summary>The lower end that was asked for; null for <see cref="Close"/>.</summary>
+    public double? From { get; }
+
+    /// <summary>The upper end that was asked for; null for <see cref="Close"/>.</summary>
+    public double? To { get; }
+
+    /// <summary>Round steps around the values and the target lines, with some room above and below; never below zero when no value is negative.</summary>
+    public static ChartScale Close { get; } = new(null, null);
+
+    /// <summary>From <paramref name="from"/> to <paramref name="to"/>. A value or a target outside makes the scale wider (to a round number), so nothing is ever outside the picture.</summary>
+    public static ChartScale Between(double from, double to)
+    {
+        if (!double.IsFinite(from) || !double.IsFinite(to) || !(from < to)) throw new ArgumentException("A scale goes from a number to a larger one.", nameof(to));
+        return new(from, to);
+    }
+}
+
+/// <summary>
+/// A line across the plot of a <see cref="Chart"/> at one value (a goal, a limit), with its name: plain words of the data (encoded when written) or, made with <see cref="Keyed"/>, a text key. Without a name it is called "Target".
+/// In a horizontal bar chart the values run to the right, so the line stands upright.
+/// </summary>
+public readonly record struct ChartTarget(double Value, string Label = "")
+{
+    /// <summary>The key of the name, when it is a text of the base or the app; it wins over <see cref="Label"/>.</summary>
+    public string? LabelKey { get; init; }
+
+    /// <summary>A target whose name is a text key: <c>ChartTarget.Keyed("goal.weight", 80)</c>.</summary>
+    public static ChartTarget Keyed(string labelKey, double value) => new(value) { LabelKey = labelKey };
+
+    internal string NameIn(in Html h) => LabelKey is { } key ? h.Plain(key) : string.IsNullOrEmpty(Label) ? h.Plain("chart.goal") : Label;
 }
 
 /// <summary>
@@ -64,6 +107,41 @@ public static class ChartMath
     /// The top of the scale with air above the highest value: <see cref="NiceMax"/> of the value plus 8 %, so the tallest bar or line never touches the top edge of the plot.
     /// </summary>
     public static double TopWithRoom(double value, bool whole) => NiceMax(value * 1.08, whole);
+
+    /// <summary>
+    /// The scale close to the values from <paramref name="low"/> to <paramref name="high"/>: four equal round steps, the lower end a multiple of the step, some room (8 % of the span) above and below. When <paramref name="low"/> is not negative the scale is not either.
+    /// </summary>
+    public static (double From, double To) CloseScale(double low, double high, bool whole)
+    {
+        if (!double.IsFinite(low) || !double.IsFinite(high)) (low, high) = (0, 0);
+        var size = Math.Max(Math.Abs(low), Math.Abs(high));
+        // all equal (or different only in the last digits): room by the size of the value
+        var pad = high - low > size * 1e-9 ? (high - low) * 0.08 : size * 0.05;
+        if (!(pad > 0)) pad = 1;
+        var bottom = low - pad;
+        if (low >= 0 && bottom < 0) bottom = 0;
+        return RoundScale(bottom, high + pad, whole);
+    }
+
+    /// <summary>The smallest four round steps that hold <paramref name="low"/> to <paramref name="high"/> (which is above it), the lower end a multiple of the step.</summary>
+    public static (double From, double To) RoundScale(double low, double high, bool whole)
+    {
+        var raw = high / 4 - low / 4;
+        var first = raw > 0 ? (int)Math.Floor(Math.Log10(raw)) : 0;
+        for (var k = first; k <= 308; k++)
+        {
+            var e = Math.Pow(10, k);
+            foreach (var m in Steps)
+            {
+                var step = m * e;
+                if (step < raw || (whole && (step < 1 || Math.Abs(step - Math.Round(step)) > 1e-9))) continue;
+                var from = Math.Floor(low / step) * step;
+                var to = from + 4 * step;
+                if (from <= low && to >= high && to > from) return (from, to);
+            }
+        }
+        return (low, high);        // the edge of what a double holds
+    }
 
     /// <summary>
     /// Which points of a line or area chart get an axis label: from the first, at one even step, so the labels are evenly spaced (12 points: every 3rd; 7 points: every 2nd), at most <see cref="Chart.MaxLabels"/>.
@@ -157,6 +235,18 @@ public static class ChartMath
         return sb.ToString();
     }
 
+    /// <summary>As <see cref="Format(double, string)"/>, with up to <paramref name="decimals"/> decimals: a scale with steps below a hundredth would else write the same number on every guide.</summary>
+    internal static string Format(double value, string language, int decimals) =>
+        decimals <= 2 ? Format(value, language) : value.ToString("#,##0." + new string('#', decimals), language is "de" or "id" ? German : NumberFormatInfo.InvariantInfo);
+
+    /// <summary>How many decimals (2 to 15) it takes to write a step of a scale.</summary>
+    internal static int Decimals(double step)
+    {
+        var d = 2;
+        while (d < 15 && Math.Abs(step - Math.Round(step, d)) > step * 1e-6) d++;
+        return d;
+    }
+
     private static readonly NumberFormatInfo German = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
     /// <summary>A value as the chart writes it when the page gave no format: whole numbers without decimals, else two at most, in the language's own way (a comma in German and Indonesian). Written by hand because the app may run without globalization data.</summary>
@@ -199,6 +289,15 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
     /// <summary>The data selector under the chart (<see cref="ChartSelect"/>): range and series as links, swapped in place with script.</summary>
     public IComponent? Select { get; init; }
 
+    /// <summary>Where the value axis starts and ends, only for <see cref="ChartKind.Lines"/> (another kind throws when written); null starts at zero. <c>Scale = ChartScale.Close</c> for a course that would be a flat line from zero.</summary>
+    public ChartScale? Scale { get; init; }
+
+    /// <summary>Lines across the plot with their names (a goal, a limit), at most <see cref="MaxTargets"/>; the scale holds them. Not for a donut, and below zero only with a <see cref="Scale"/>.</summary>
+    public IReadOnlyList<ChartTarget>? Targets { get; init; }
+
+    /// <summary>The most target lines of one chart: more names do not fit beside each other on the lowest plot.</summary>
+    public const int MaxTargets = 6;
+
     /// <summary>The height of the plot in px: a multiple of 10 from 100 to 400 (a class of the stylesheet, since a page may not write a style).</summary>
     public int Height { get; init; } = DefaultHeight;
 
@@ -223,13 +322,22 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
                 var shortDate = new string(b[..Base.Ui.Format.ShortDate(b, day, today, spec)]);
                 made[i] = p with { Label = label, TitleValues = p.TitleValues ?? (p.TitleKey is not null ? [("date", shortDate)] : null), Day = null };
             }
-            new Chart(id, series, made) { TitleKey = TitleKey, Actions = Actions, Format = Format, Kind = Kind, Height = Height, Select = Select, Empty = Empty }.Write(ref h);
+            new Chart(id, series, made) { TitleKey = TitleKey, Actions = Actions, Format = Format, Kind = Kind, Height = Height, Select = Select, Empty = Empty, Scale = Scale, Targets = Targets }.Write(ref h);
             return;
         }
         if (series.Count == 0) throw new ArgumentException("A chart has at least one series.", nameof(series));
         if (!IsHeight(Height) && Height != DefaultHeight) throw new ArgumentOutOfRangeException(nameof(Height), "The plot is a multiple of 10 px from 100 to 400.");
         for (var i = 0; i < points.Count; i++)
             if (points[i].Values.Length != series.Count) throw new ArgumentException($"The point '{points[i].Label}' has {points[i].Values.Length} values for {series.Count} series.", nameof(points));
+
+        if (Scale is not null && Kind != ChartKind.Lines) throw new ArgumentException($"Only a chart of lines can start away from zero: a chart of kind {Kind} takes no Scale.", nameof(Scale));
+        var targets = Targets ?? [];
+        if (targets.Count > 0 && Kind == ChartKind.Donut) throw new ArgumentException("A donut has no axis for a target line.", nameof(Targets));
+        if (targets.Count > MaxTargets) throw new ArgumentException($"A chart has at most {MaxTargets} target lines.", nameof(Targets));
+        foreach (var t in targets)
+            if (!double.IsFinite(t.Value) || (Scale is null && t.Value < 0)) throw new ArgumentException("A target is a number; one below zero needs a chart of lines with a Scale.", nameof(Targets));
+        for (var s = 0; s < series.Count; s++)
+            if (series[s].Cat is < 0 or > 9) throw new ArgumentOutOfRangeException(nameof(series), "A category colour is 0 to 9.");
 
         var lang = h.Texts.Language;
         var format = Format ?? (v => ChartMath.Format(v, lang));
@@ -241,7 +349,19 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         var stacked = Kind is ChartKind.Area or ChartKind.BarsStacked or ChartKind.BarsHorizontalStacked;
         var lines = Kind == ChartKind.Lines;
         for (var i = 0; i < n; i++) { var sum = 0.0; foreach (var v in points[i].Values) { if (!stacked) { if (v > sum) sum = v; } else sum += v; } if (sum > topSum) topSum = sum; }
-        var top = ChartMath.TopWithRoom(topSum, whole);
+        foreach (var t in targets) { if (t.Value > topSum) topSum = t.Value; whole &= Math.Abs(t.Value - Math.Round(t.Value)) <= 1e-9; }
+        var from = 0.0;
+        double top;
+        if (Scale is null || n == 0) top = ChartMath.TopWithRoom(topSum, whole);
+        else
+        {
+            (from, top) = ScaleOf(Scale, targets, whole);
+            if (Format is null)
+            {
+                var decimals = ChartMath.Decimals(top / 4 - from / 4);
+                format = v => ChartMath.Format(v, lang, decimals);
+            }
+        }
 
         h.Use("c/Chart.js");
         h.Open(Tag.Figure); h.Class("panel"u8); h.Class("chart"u8); h.Set(Attr.Id, id);
@@ -281,24 +401,26 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
 
         var summaryId = id + "-summary";
         h.Open(Tag.P); h.Class("sr-only"u8); h.Set(Attr.Id, summaryId);
-        WriteSummary(ref h, format, n);
+        WriteSummary(ref h, format, n, from, top, targets);
         h.Close(Tag.P);
 
         var horizontal = Kind is ChartKind.BarsHorizontal or ChartKind.BarsHorizontalStacked;
         // the y numbers (a horizontal chart: the names of the rows): the widest of them decides the room at the left (a class, as the script of 0.x measured it)
         var widest = 1;
         if (horizontal) for (var i = 0; i < n; i++) widest = Math.Max(widest, points[i].Label.Length);
-        else for (var g = 1; g <= 3; g++) widest = Math.Max(widest, format(top * g * 25 / 100).Length);
+        else for (var g = 1; g <= 3; g++) widest = Math.Max(widest, format(Scale is null ? top * g * 25 / 100 : from + (top - from) * g / 4).Length);
+        if (Scale is not null) widest = Math.Max(widest, Math.Max(format(from).Length, format(top).Length));
         h.Open(Tag.BChart); h.Class("ch-body"u8); h.Class("ch-yw-" + Math.Clamp(widest, 2, 12)); if (bars) { h.Class(horizontal ? "ch-bars-h"u8 : "ch-bars"u8); if (stacked) h.Class("ch-stack"u8); } else if (lines) h.Class("ch-lines"u8);
         h.Open(Tag.Div); h.Class("ch-plot"u8); if (Height != DefaultHeight) h.Class("ch-h-" + Height); h.Set(Attr.Role, "group"); if (TitleKey is not null) h.AttrT(Attr.AriaLabel, TitleKey); h.Set(Attr.AriaDescribedBy, summaryId);
         h.Open(Tag.Div); h.Class("ch-y"u8); h.Set(Attr.AriaHidden, "true");
         if (horizontal) for (var i = 0; i < n; i++) { h.Open(Tag.Span); h.Text(points[i].Label); h.Close(Tag.Span); }
-        else for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Span); h.Class("ch-y-" + g); h.Text(format(top * g / 100)); h.Close(Tag.Span); }
+        else for (int g = Scale is null ? 25 : 0, last = Scale is null ? 75 : 100; g <= last; g += 25) { h.Open(Tag.Span); h.Class("ch-y-" + g); h.Text(format(Scale is null ? top * g / 100 : from + (top - from) * g / 100)); h.Close(Tag.Span); }
         h.Close(Tag.Div);
         h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false"); if (Kind == ChartKind.Area) h.Set(DataTop, top.ToString("R", CultureInfo.InvariantCulture));
         for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Path); h.Class("ch-guide"u8); h.Set(Attr.D, horizontal ? "M" + g + " 0V100" : "M0 " + (100 - g) + "H100"); h.Close(Tag.Path); }
-        if (bars) WriteBars(ref h, top, n, horizontal, stacked); else if (lines) WriteLines(ref h, top, n); else WriteLayers(ref h, top, n);
+        if (bars) WriteBars(ref h, top, n, horizontal, stacked); else if (lines) WriteLines(ref h, from, top, n); else WriteLayers(ref h, top, n);
         h.Close(Tag.Svg);
+        if (targets.Count > 0) WriteTargets(ref h, format, targets, from, top, n, horizontal);
         h.Close(Tag.Div);
 
         // the axis: up to five labels at their place on the line; on a phone every second one is dropped by the stylesheet (first, middle and last stay)
@@ -341,7 +463,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         }
         h.Close(Tag.Div);
 
-        WriteData(ref h, format);
+        WriteData(ref h, format, targets);
         h.Close(Tag.BChart);
         Select?.Write(ref h);
         h.Close(Tag.Figure);
@@ -351,6 +473,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
 
     private string SeriesClass(int s) => series[s].Tone switch
     {
+        "" when series[s].Cat is { } cat => "ch-scat" + cat,
         "" => "ch-s" + (series[s].Colour is >= 0 and <= 9 ? series[s].Colour : s % 10),
         "ok" => "ch-sok",
         "warn" => "ch-swarn",
@@ -359,16 +482,100 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         _ => throw new ArgumentException("A series has no tone '" + series[s].Tone + "' (empty, ok, warn, danger or neutral)."),
     };
 
-    private void WriteSummary(ref Html h, Func<double, string> format, int n)
+    /// <summary>The ends of the axis for a <see cref="ChartScale"/>: around (or wide enough for) every value and every target.</summary>
+    private (double From, double To) ScaleOf(ChartScale scale, IReadOnlyList<ChartTarget> targets, bool whole)
+    {
+        double low = double.PositiveInfinity, high = double.NegativeInfinity;
+        for (var i = 0; i < points.Count; i++)
+            foreach (var v in points[i].Values)
+                if (double.IsFinite(v)) { low = Math.Min(low, v); high = Math.Max(high, v); }
+        foreach (var t in targets) { low = Math.Min(low, t.Value); high = Math.Max(high, t.Value); }
+        if (scale.From is not { } from || scale.To is not { } to) return ChartMath.CloseScale(low, high, whole);
+        return low >= from && high <= to || low > high ? (from, to) : ChartMath.RoundScale(Math.Min(from, low), Math.Max(to, high), whole);
+    }
+
+    /// <summary>The height of a name of a target line, in px: two names are never closer.</summary>
+    private const int TargetRow = 13;
+
+    /// <summary>
+    /// The target lines over the plot, in an svg without a viewBox: the line stands in percent of the plot and the name in px (the plot is <see cref="Height"/> px high), so the words are not stretched at any width.
+    /// A name stands at the left end above its line (the last value is at the right end), below it when there is no room above, and moved as far as it takes to stay clear of the other names. A long name is cut; the sentence and the table keep it whole.
+    /// </summary>
+    private void WriteTargets(ref Html h, Func<double, string> format, IReadOnlyList<ChartTarget> targets, double from, double top, int n, bool horizontal)
+    {
+        var count = targets.Count;
+        var share = new double[count];                     // where the value stands on its axis, 0 to 1
+        var baseline = new double[count];
+        var order = new int[count];
+        for (var t = 0; t < count; t++)
+        {
+            share[t] = Math.Clamp((targets[t].Value - from) / (top - from), 0, 1);
+            order[t] = t;
+            if (horizontal) { baseline[t] = 11 + t * TargetRow; continue; }
+            var y = (1 - share[t]) * Height;
+            baseline[t] = y - 4 >= 11 ? y - 4 : y + TargetRow;
+            // one place only: its dot stands in the middle, where a long name reaches on a narrow plot
+            if (n == 1 && points[0].Values.Any(v => Math.Abs((1 - (v - from) / (top - from)) * Height - (baseline[t] - 4)) < 10)) baseline[t] = y + TargetRow;
+        }
+        if (!horizontal)
+        {
+            Array.Sort(order, (a, b) => baseline[a].CompareTo(baseline[b]));
+            for (var k = 1; k < count; k++) baseline[order[k]] = Math.Max(baseline[order[k]], baseline[order[k - 1]] + TargetRow);
+            baseline[order[^1]] = Math.Min(baseline[order[^1]], Height - 3);
+            for (var k = count - 2; k >= 0; k--) baseline[order[k]] = Math.Min(baseline[order[k]], baseline[order[k + 1]] - TargetRow);
+        }
+
+        h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Class("ch-target"u8); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        string At(int t) => ChartMath.Num(horizontal ? share[t] * 100 : 100 - share[t] * 100) + "%";
+        for (var t = 0; t < count; t++)           // all lines first: a name is drawn over a line that runs through it
+        {
+            var at = At(t);
+            h.Open(Tag.Line);
+            h.Set(X1, horizontal ? at : "0"); h.Set(Y1, horizontal ? "0" : at); h.Set(X2, horizontal ? at : "100%"); h.Set(Y2, horizontal ? "100%" : at);
+            h.Close(Tag.Line);
+        }
+        for (var t = 0; t < count; t++)
+        {
+            var at = At(t);
+            var right = horizontal && share[t] >= 0.5;      // a name right of a line near the right end would leave the picture
+            var name = targets[t].NameIn(h) + " " + format(targets[t].Value);
+            var max = horizontal ? 18 : 28;
+            if (name.Length > max) name = name[..(char.IsHighSurrogate(name[max - 2]) ? max - 2 : max - 1)].TrimEnd() + "\u2026";
+            h.Open(Tag.SvgText);
+            h.Set(Attr.X, horizontal ? at : "6"); h.Set(Attr.Y, ChartMath.Num(baseline[t]));
+            if (horizontal) { h.Set(Dx, right ? "-4" : "4"); if (right) h.Set(TextAnchor, "end"); }
+            h.Text(name);
+            h.Close(Tag.SvgText);
+        }
+        h.Close(Tag.Svg);
+    }
+
+    private static readonly Attr X1 = Attr.Of("x1"), Y1 = Attr.Of("y1"), X2 = Attr.Of("x2"), Y2 = Attr.Of("y2"), Dx = Attr.Of("dx"), TextAnchor = Attr.Of("text-anchor"), DataGoal = Attr.Data("goal");
+
+    private void WriteSummary(ref Html h, Func<double, string> format, int n, double from = 0, double top = 0, IReadOnlyList<ChartTarget>? targets = null)
     {
         // the same sentence as 0.x (the plot's own label names the chart): how many values from where to where, then every series with its total and its peak
         h.T("chart.summary", [("n", n.ToString(CultureInfo.InvariantCulture)), ("from", points[0].Label), ("to", points[n - 1].Label)]);
+        if (Scale is not null) { h.Text(" "); h.T("chart.scale", [("from", format(from)), ("to", format(top))]); }
         for (var s = 0; s < series.Count; s++)
         {
+            if (Kind == ChartKind.Lines)          // a course does not add up: where it began and ended, how low and how high it went
+            {
+                double min = double.MaxValue, max = double.MinValue;
+                for (var i = 0; i < n; i++) { var v = points[i].Values[s]; min = Math.Min(min, v); max = Math.Max(max, v); }
+                h.Text(" ");
+                h.T("chart.series.line", [("name", series[s].NameIn(h)), ("first", format(points[0].Values[s])), ("last", format(points[n - 1].Values[s])), ("min", format(min)), ("max", format(max))]);
+                continue;
+            }
             double total = 0, peak = double.MinValue;
             for (var i = 0; i < n; i++) { var v = points[i].Values[s]; total += v; if (v > peak) peak = v; }
             h.Text(" ");
             h.T("chart.series", [("name", series[s].NameIn(h)), ("total", format(total)), ("peak", format(peak))]);
+        }
+        foreach (var t in targets ?? [])
+        {
+            h.Text(" ");
+            h.T("chart.target", [("name", t.NameIn(h)), ("value", format(t.Value))]);
         }
     }
 
@@ -413,15 +620,15 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         }
     }
 
-    /// <summary>One smooth line per series (the highest single value sets the scale), with a dot on every point when there are at most 16 places.</summary>
-    private void WriteLines(ref Html h, double top, int n)
+    /// <summary>One smooth line per series (from zero to the highest single value, or on the chart's <see cref="Scale"/>), with a dot on every point when there are at most 16 places.</summary>
+    private void WriteLines(ref Html h, double from, double top, int n)
     {
         var pts = new (double X, double Y)[n == 1 ? 2 : n];
         for (var s = 0; s < series.Count; s++)
         {
             for (var i = 0; i < n; i++)
             {
-                var y = 100 - points[i].Values[s] / top * 100;
+                var y = 100 - (points[i].Values[s] - from) / (top - from) * 100;
                 if (n == 1) { pts[0] = (0, y); pts[1] = (100, y); } else pts[i] = ((double)i / (n - 1) * 100, y);
             }
             h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class("ch-line"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture)); h.Set(Attr.D, ChartMath.LinePath(pts)); h.Close(Tag.Path);
@@ -476,12 +683,13 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
     private static readonly Attr CircleX = Attr.Of("cx"), CircleY = Attr.Of("cy"), CircleR = Attr.Of("r"), PathLength = Attr.Of("pathlength"), DashArray = Attr.Of("stroke-dasharray"), DashOffset = Attr.Of("stroke-dashoffset");
 
     // every value in a table that a screen reader can read and the script of the tip reads too: already formatted, in the language of the request
-    private void WriteData(ref Html h, Func<double, string> format)
+    private void WriteData(ref Html h, Func<double, string> format, IReadOnlyList<ChartTarget> targets)
     {
         h.Open(Tag.Table); h.Class("sr-only"u8); h.Class("ch-data"u8);
         h.Open(Tag.Thead); h.Open(Tag.Tr); h.Open(Tag.Th); h.Close(Tag.Th);
         for (var s = 0; s < series.Count; s++) { h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.Set(DataSeries, SeriesClass(s)["ch-s".Length..]); series[s].WriteName(ref h); h.Close(Tag.Th); }
         if (series.Count > 1 && Kind is ChartKind.Area or ChartKind.BarsStacked or ChartKind.BarsHorizontalStacked) { h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.Flag(DataTotal); h.T("chart.total"); h.Close(Tag.Th); }
+        foreach (var t in targets) { h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.Flag(DataGoal); h.Text(t.NameIn(h)); h.Close(Tag.Th); }
         h.Close(Tag.Tr); h.Close(Tag.Thead);
         h.Open(Tag.Tbody);
         for (var i = 0; i < points.Count; i++)
@@ -493,6 +701,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
             double sum = 0;
             foreach (var v in p.Values) { sum += v; h.Open(Tag.Td); h.Text(format(v)); h.Close(Tag.Td); }
             if (series.Count > 1 && Kind is ChartKind.Area or ChartKind.BarsStacked or ChartKind.BarsHorizontalStacked) { h.Open(Tag.Td); h.Text(format(sum)); h.Close(Tag.Td); }
+            foreach (var t in targets) { h.Open(Tag.Td); h.Text(format(t.Value)); h.Close(Tag.Td); }
             h.Close(Tag.Tr);
         }
         h.Close(Tag.Tbody); h.Close(Tag.Table);

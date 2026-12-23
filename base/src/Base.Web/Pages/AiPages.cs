@@ -33,11 +33,11 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
         new Card(Titled ? "ai.title" : null,
             new Muted("ai.intro"),
             new Form(Action,
-                new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
+                [new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
                 new FormSwitch("ai_enabled", "ai.enable", state, ai.Enabled, "ai.enable_hint"),
                 new FormControl("ai_limit", "ai.limit", state, ControlKind.Number, start: ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("ai.limit_hint").Range("1", "100").Hints(inputmode: "numeric"),
                 new Muted(new Say("ai.today", ("used", ai.UsedToday.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("limit", ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
+                .. Action == Address ? [] : new IComponent[] { new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions") }]) { Autosave = Action == Address }).Write(ref h);       // saves at once (decision 877)
     }
 }
 
@@ -46,7 +46,7 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
 /// (<c>ai.enabled</c>, <c>ai.daily_calls</c> of 1 to 100, OPS-03). A save leads back to <c>next</c> (a path of this server, else this page) with a hint.
 /// </summary>
 [Page(AiCard.Address, Permissions.Session, MaxBody = 4096)]
-internal sealed class AiPage(ReadAiState read, SaveSettings save, ShellInfo? shell = null) : Page
+internal sealed class AiPage(ReadAiState read, SaveSettings save, BaseAppOptions options, ShellInfo? shell = null) : Page
 {
     private AiState _state = new(false, false, 0, HubAi.DefaultDailyCalls);
 
@@ -75,6 +75,7 @@ internal sealed class AiPage(ReadAiState read, SaveSettings save, ShellInfo? she
     {
         page.Title("ai.title").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
+        page.Add(AiTabs.Bar(options, AiCard.Address));
         page.Add(new AiCard(Form, _state, Form.Value("next", AiCard.Address)) { Titled = false });
     }
 }

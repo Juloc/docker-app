@@ -1,3 +1,28 @@
+/* ---------- Meter.css: the bar, ONE definition for every place (decision 868) ----------
+ * A bar is flat and thin: 6 px, the track the colour of the bar at 16 %, the fill the colour itself (--m-c: the accent, a category, ok, warn or danger), both round. Meter, the step bar of StepHeader and the bar of a running job
+ * (NoticeTray) are this one part. A bar of unknown length (.ind) has Material's two moving segments (ActivityRing.css). The width of the fill is a class, never a style (SEC-02). */
+.meter-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; --m-c: var(--accent); }
+.meter-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s2); font-size: var(--text-s); }     /* the label wins: when the line is short the value wraps under it (to the end), the label is never cut */
+.meter-label { min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--text); }
+.meter-text { flex: none; margin-inline-start: auto; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter-row[class*="cat-"] { --m-c: var(--cat); }
+.meter-row.ok { --m-c: var(--ok); } .meter-row.warn { --m-c: var(--warn); } .meter-row.danger { --m-c: var(--danger); }
+.meter { position: relative; display: block; height: 6px; margin: 12px 0 2px; border-radius: var(--r-full); background: color-mix(in oklab, var(--m-c, var(--accent)) 16%, transparent); overflow: visible; }
+.meter-row .meter { margin: 0; }
+.meter.groove { height: 8px; margin: 0; box-shadow: var(--set-in); }     /* in a set-in field (the profile popover, decision 877): the track is a groove */
+.step-head .meter { margin: 0; }
+.mfill { display: block; width: 0; height: 100%; max-width: 100%; border-radius: inherit; background: var(--m-c, var(--accent)); }
+.mfill.warnf { background: var(--danger); }
+.meter > i:not(.mfill) { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--text-3); }
+.meter > i.mark { margin-left: -1px; }
+.mfill[style*="--v"] { width: var(--v); }
+.card.hero2 > .meter-row { margin-top: 16px; }
+.card.v-fill .meter, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter { background: color-mix(in oklab, var(--on-accent) 24%, transparent); }
+.card.v-fill .meter-row, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter-row { --m-c: var(--on-accent); }
+@media (forced-colors: active) {
+  .meter { border: 1px solid CanvasText; }
+  .mfill { forced-color-adjust: none; background: Highlight; }
+}
 
 
 

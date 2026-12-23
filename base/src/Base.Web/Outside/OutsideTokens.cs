@@ -51,7 +51,7 @@ public sealed class OutsideTokens(OutsideStore store, OutsideClientResolver clie
             {
                 var t = await client.RefreshAsync(p, cl.ClientId, cl.ClientSecret, row.RefreshToken!, ct);
                 // kept only while the row is still the connect this refresh began under; a provider that rotates refresh tokens sends a new one, which replaces the old
-                if (await store.SaveAccessAsync(userId, provider, row.Generation, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.RefreshToken, ct)) return t.AccessToken;
+                if (await store.SaveAccessAsync(userId, provider, row.Generation, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.RefreshToken, cl.ClientId, used.Source == OutsideClientSource.Hub, ct)) return t.AccessToken;
                 // a reconnect (or a disconnect) came in while the provider was asked: what this refresh made belongs to the old connect and is not kept; the caller gets what the new one holds
                 return await store.GetAsync(userId, provider, ct) is { Usable: true } now && Fresh(now) ? now.AccessToken : null;
             }

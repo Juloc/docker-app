@@ -1,0 +1,63 @@
+/* The placement of the button; Components/Button/Button.css (layer parts) sets none, so a rule here or in another legacy file wins by its selector. Kept at Button.css's old place in kit.parts. */
+
+.btn{
+  position: relative; display: inline-flex; flex-shrink: 0; min-width: 52px;
+  line-height: 1.45; white-space: nowrap; transition: transform 0.08s, box-shadow 0.1s, background 0.15s, color 0.15s;}
+
+.btn.link{ min-width: 0;}
+
+.btn.icon-only{ width: 40px; min-width: 0;}
+
+.btn.wide{ width: 100%;}
+
+.btn.sm{ min-width: 40px;}
+
+.btn.sm.icon-only{ width: 40px;}
+
+.btn.lg.icon-only{ width: 46px;}
+
+.btn.field-h.icon-only{ width: var(--input-h);}
+
+.btn.bar-h.icon-only{ width: var(--bar-h);}
+
+.btn.cmp{ min-width: 32px;}
+
+.btn.cmp.icon-only{ width: 32px;}
+
+.btn.tbl{ min-width: 28px;}
+
+.btn.tbl.icon-only{ width: 28px;}
+
+.btn.icon-only.dot{ width: 22px; min-width: 0;}
+
+.btn.split-more{ width: 40px; min-width: 0;}
+
+.sheet-foot .btn.split-more{ flex: none;}
+
+.btn.top-act:not(.no-icon){ display: inline-flex; width: 40px; min-width: 0;}
+
+@media (min-width: 900px) {
+  .btn.top-act.round:not(.no-icon){ width: var(--touch);}
+
+  .btn.dock-act:not(.no-icon){ width: auto; min-width: 50px;}
+
+  .actions-dock.short .btn.dock-act:not(.no-icon){ width: 50px;}
+
+  .btn.page-more-btn.dock-act{ width: 50px;}
+}
+@media (pointer: coarse), (max-width: 899px) {
+  .btn.icon-only, .btn.sm.icon-only{ width: var(--touch);}
+
+  .btn.sm{ min-width: var(--touch);}
+
+  .btn.lg.icon-only{ width: 46px;}
+
+  .btn.field-h.icon-only{ width: var(--input-h);}
+}
+@media (max-width: 599px) {
+  .btn.fold{ flex: none; width: var(--touch); min-width: 0;}
+}
+@container t-table (max-width: 639px) {
+  .btn.tbl.icon-only{ width: 36px;}
+}
+.btn.busy{ position: relative;}

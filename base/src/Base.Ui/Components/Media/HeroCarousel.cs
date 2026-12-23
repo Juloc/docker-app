@@ -13,6 +13,7 @@ public sealed class HeroCarousel(string id, params MediaHero[] slides) : ICompon
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         if (!BottomSheet.IsId(id)) throw new ArgumentException("A carousel id is 1 to 40 characters of a-z, 0-9, dash, underscore.", nameof(id));
         if (slides.Length == 0) throw new ArgumentException("A carousel has at least one slide.", nameof(slides));
         if (Seconds != 0 && Seconds is < 3 or > 60) throw new ArgumentOutOfRangeException(nameof(Seconds), "A slide waits 3 to 60 seconds, or 0 for no advance.");

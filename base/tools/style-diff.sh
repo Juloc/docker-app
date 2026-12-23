@@ -18,8 +18,10 @@ git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "style-diff:
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/style-diff.XXXXXX")"
 tree="$scratch/ref"
-cleanup() { git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1; git -C "$root" worktree prune >/dev/null 2>&1; rm -rf "$scratch"; }
+cleanup() { pkill -P $$ 2>/dev/null; git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1; git -C "$root" worktree prune >/dev/null 2>&1; rm -rf "$scratch"; }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM       # a stop is an exit: the cleanup runs, and with it the stop of the walkthrough and its browser
 git worktree add --detach "$tree" "$ref" >/dev/null 2>&1 || { echo "style-diff: the worktree of '$ref' could not be made" >&2; exit 3; }
 # the same tool measures both sides
 cp "$here/walkthrough.sh" "$here/walkthrough.cs" "$here/probe-db.sh" "$tree/tools/" || exit 3

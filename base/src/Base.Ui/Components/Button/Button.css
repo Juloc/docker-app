@@ -1,27 +1,134 @@
-/* Button: the rules of the button (.btn, its kinds and sizes) that can leave Styles/legacy.css with no change of look, in the order they had there, with their at-rule contexts.
-   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
-   The two identical definitions of `.btn:disabled` are folded into one (at the place of the later).
-   A rule moves only when no rule that stays in legacy.css and comes after it ties with it (same weight, same property, a button it can match): this file is read after legacy.css and would win that tie.
-   Stays in Styles/legacy.css on purpose, about 290 lines that name `.btn`:
-   - the base rules and kinds (`.btn`, `.btn.go|dgo|outline|ghost|neutral|wide|icon-only|busy|sm` with their sizes, spinner and hover/active/focus-visible states): later rules of the same weight set the same
-     properties and match a button too: the shared lists (`a.chip:hover, button.chip:hover`, `.btn:hover, a.chip:hover, ...`, the user-select, forced-colors and no-blur lists), `.quiet`, `.tick`, `.sheet-foot .btn, .sheet-foot .btn-split`,
-     `.step > .btn, .step > button`, `.t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary`, `.selection-bar .btn`, `.act-menu > .btn`. Moving them would let the button win where they win today.
-   - the dark and light scheme rules of the kinds (`:root[data-scheme] .btn.go|dgo|ghost.dgo`, the focus ring of `.btn.go`): they tie with each other and with the box-shadow of the split button.
-   - rules whose subject is the button but whose owner is another part: the split button (`.btn-split`, `.split-pop > .btn`), the stepper (`.step > .btn`), the sheet foot, the table's row actions (`.t-acts .btn.sm`, tick and done),
-     the top bar (`.top-acts`, `.page-acts`), the act and head menus, the toast, the selection bar, the card (`.page.narrow .card .btn`), the notice buttons, the terminal keys, `form.line > .btn`.
-   - `.btn.top-act.top-main:not(.no-icon) { box-sizing }`, `.btn.sm.icon-only` at 40 px and `--touch` (they tie with `.t-explorer .t-more .btn`), `.btn.sm` at 40 px (it ties with `.step > .btn`), `.btn.icon-only:not(.top-act)`.
-   - the lists that name the button among others (`:is(.btn, .chip, ...)`, `.btn, .chip` font and line-height, `.btn .ic`, `a:not(.btn, ...)`). */
-/* ---------- button ---------- */
+/* Button: the ONE definition of the look of `.btn`. Every kind, size and state is written once, here; a stylesheet outside this folder may only PLACE a button
+   (margin, flex or grid placement, order, width, display, position, z-index; OnePartOneLookTests). This file is in the layer parts, which beats the whole legacy text, so it sets NO placement: width, least width, display, position and flex of a button are in Styles/legacy-button.css, where the rules that place a button in a sheet foot, a form line or a row win by their own specificity and order. A place that wants another look chooses another kind or size in the markup.
+   Kinds (classes from ButtonKind): none = white, .go = primary, .dgo = danger, .ghost = quiet, .ghost.dgo = quiet danger (white with red text, as .dgo), .outline, .neutral (white), .sm.strong, .sm.quiet.
+   Sizes: normal, .lg (the large one: dock, pill, sign-in), .field-h (as high as a field), .bar-h (as high as its bar), .sm (small), .cmp (compact: bars and status lines), .tbl (the table's row), .dot (a small round key of the desk); .icon-only makes
+   any of them a square, .wide the full row; .top-act is the key of a page's action bar (a round icon key on a phone, a key with its name on a computer, .dock-act in the dock, .round always the icon).
+   More kinds: .solid (the red of a confirmation), .link (a word in the accent, as the toast's action), .bare (no fill), .screen (a key on a dark screen), .chrome and .glass (a key on the desk's glass or on a picture).
+   Built from three custom properties: --own (the fill, the material reads it: `box-shadow: var(--raised)`), --btn-ink (the colour of the label), --btn-edge (the shadow of the material). */
+
+/* ---------- base: the white button, normal size ---------- */
+.btn {
+  --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised);
+  -webkit-user-select: none; user-select: none; align-items: center; justify-content: center; gap: 8px;
+  height: auto; min-height: 40px; padding: 0 16px;
+  border: 0; border-radius: var(--r-btn);
+  background: var(--own); color: var(--btn-ink); box-shadow: var(--btn-edge);
+  font-family: inherit; font-size: inherit; font-style: inherit; font-variant: inherit; font-stretch: inherit; font-weight: 600; letter-spacing: 0.02em; text-decoration: none;
+  cursor: pointer;}
+.btn .icon { width: 16px; height: 16px; }
+.btn > span:empty { display: none; }
+
+/* ---------- kinds ---------- */
+.btn.go { --own: var(--accent); --btn-ink: var(--on-accent); overflow: hidden; }
+.btn.dgo, .btn.ghost.dgo { --btn-ink: var(--danger); overflow: hidden; }
+.btn.outline { --btn-edge: var(--raised-line); }
+.btn.ghost { --own: transparent; --btn-ink: var(--accent-ink); --btn-edge: none; padding: 0 var(--s3); }
+.btn.ghost.dgo { --own: var(--btn-fill); --btn-edge: var(--raised); }
+.btn.strong { --own: var(--accent); --btn-ink: var(--on-accent); }
+.btn.quiet { --own: transparent; --btn-ink: var(--text-2); --btn-edge: none; }
+.btn.quiet.danger-ink { --btn-ink: var(--danger); }
+.btn.ghost.icon-only, .btn.outline.icon-only { --btn-ink: var(--text-2); }
+/* solid red: the confirmation dialog, where the question is the whole page (a danger button on a page is the white button with red text) */
+.btn.solid, .btn.solid.ghost { --own: var(--danger); --btn-ink: var(--on-danger); --btn-edge: var(--raised); overflow: hidden; }
+/* a word in the accent that acts (the toast's "Undo"): no fill, no edge, no height of its own */
+.btn.link { --own: transparent; --btn-ink: var(--accent-ink); --btn-edge: none; min-height: 0; height: auto; padding: 0 var(--s1); border-radius: var(--r-xs); font-weight: 700;}
+.btn.link:hover { --own: transparent; text-decoration: underline; }
+.btn.link::after { content: ""; position: absolute; inset: -12px -6px; }                         /* the target around the word is 44 px for a finger */
+/* no fill and no edge (a key in a bar that has its own plate: the selection in the head) */
+.btn.bare { --own: transparent; --btn-ink: var(--text); --btn-edge: none; }
+.btn.bare:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
+/* on a dark screen (the terminal's keys) */
+.btn.screen { --own: var(--screen-key); --btn-ink: var(--screen-key-ink); --btn-edge: none; }
+.btn.screen[aria-pressed="true"] { --own: var(--accent-soft); --btn-ink: var(--accent-ink); }
+.btn.screen:focus-visible { outline: none; --btn-edge: var(--focus-soft); }
+/* on the desk's glass and over a picture */
+.btn.chrome { --own: var(--g-strong); --btn-edge: var(--g-edge); }
+.btn.glass { --own: color-mix(in oklab, var(--surface) 86%, transparent); backdrop-filter: blur(6px); }
+
+/* ---------- sizes and shapes ---------- */
+/* a square (icon-only) is as wide as the size is high: normal and small 40 (a finger 44), large 46, field-high, compact 32, table 28 */
+.btn.icon-only { height: 40px; padding: 0; box-sizing: border-box;}
+.btn.icon-only .icon { width: 20px; height: 20px; }
+.btn.sm { min-height: 40px; height: 40px; padding: 0 14px; font-size: 13px; font-weight: 500; letter-spacing: 0; gap: 6px;}
+.btn.sm .icon { width: 16px; height: 16px; }
+.btn.sm.icon-only { padding: 0;}
+.btn.sm.icon-only .icon { width: 18px; height: 18px; }
+.btn.lg { height: 46px; min-height: 46px; padding: 0 var(--s4); }                                   /* the dock, the pill, the sign-in */
+.btn.lg.icon-only { padding: 0;}
+.btn.field-h { height: var(--input-h); min-height: var(--input-h); }                                     /* beside a field: as high as it */
+.btn.field-h.icon-only { padding: 0;}
+.btn.bar-h { height: var(--bar-h); min-height: var(--bar-h); }                                          /* as high as the bar it stands in (the table's bar sets --bar-h) */
+.btn.cmp { height: 32px; min-height: 32px; padding: 0 var(--s3); font-size: var(--text-s); font-weight: 500; letter-spacing: 0; gap: 6px;}     /* compact: the status line, a bar */
+.btn.cmp.icon-only { padding: 0;}
+.btn.cmp .icon { width: 16px; height: 16px; }
+.btn.tbl { height: 28px; min-height: 28px; padding: 0 8px; font-size: 13px; font-weight: 500; letter-spacing: 0; gap: 6px;}          /* the row of a table: a slot of 28 */
+.btn.tbl.icon-only { padding: 0; border-radius: var(--hl-r);}
+.btn.tbl .icon { width: 16px; height: 16px; }
+.btn.tbl.icon-only .icon { width: 18px; height: 18px; }
+.btn.icon-only.dot { height: 22px; min-height: 0; padding: 0; border-radius: 50%;}   /* the small round key on the desk's glass (the "..." of a tile or a window) */
+.btn.icon-only.dot .icon { width: 14px; height: 14px; }
+:is(.sm, .cmp, .tbl)::after { content: ""; position: absolute; inset: -5px -2px; }                  /* the target around a small button is 44 px for a finger (MOBILE-01) */
+.btn.sm.go { overflow: visible; }
+.btn.sm.go::after, .btn.sm.dgo::after { background: none; transform: none; animation: none; }
+/* the split button: the main action and the arrow are one shape with a seam; opened, the alternatives are buttons of the same shape */
+.btn.split-main { border-start-end-radius: 0; border-end-end-radius: 0; }
+.btn.split-more { padding: 0; border-start-start-radius: 0; border-end-start-radius: 0; box-shadow: var(--split-seam); list-style: none; cursor: pointer;}
+.btn.split-more::-webkit-details-marker { display: none; }
+.btn.split-more::marker { content: ""; }
+.btn.split-more .icon { width: 18px; height: 18px; }
+.split-wrap[open] > .btn.split-more .icon { transform: rotate(180deg); }
+/* the key of a page's action bar: on a phone a round icon (its name is for a screen reader) */
+.btn.top-act:not(.no-icon) { flex-direction: row; align-items: center; justify-content: center; white-space: nowrap; height: 40px; min-height: 0; padding: 0; border-radius: 50%;}     /* a button with a text keeps its icon ON the line of the text (a grid stacked it above) */
+.btn.top-act:not(.no-icon) .icon { width: 22px; height: 22px; }
+.btn.top-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.btn.page-more-btn { border-radius: 50%; }
+.btn.page-more-btn .icon { width: 22px; height: 22px; stroke-width: 2.6; }
+@media (min-width: 900px) {
+  /* on a computer: the key with its name (the head of the menu frame keeps the round icon: .round; the dock has its own keys: .dock-act) */
+  .btn.top-act:not(.no-icon, .round, .dock-act) { width: auto; height: auto; min-height: var(--control-h); padding: 0 18px 0 14px; border-radius: var(--r-btn); }
+  .btn.top-act:not(.no-icon, .round, .dock-act) > .act-label { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+  .btn.top-act.round:not(.no-icon) { height: var(--touch);}
+  .btn.dock-act:not(.no-icon) { height: 46px; min-height: 0; gap: var(--s2); padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-btn);}
+  .btn.dock-act:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: nowrap; }
+  .actions-dock.short .btn.dock-act:not(.no-icon) { padding: 0;}
+  .actions-dock.short .btn.dock-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .btn.page-more-btn.dock-act { height: 46px; min-height: 0; padding: 0; border-radius: var(--r-btn);}
+}
+@media (pointer: coarse), (max-width: 899px) {
+  .btn { min-height: var(--touch); }
+  .btn.icon-only, .btn.sm.icon-only { height: var(--touch);}
+  .btn.sm { min-height: var(--touch); height: var(--touch);}
+  .btn.lg { min-height: 46px; }
+  .btn.field-h { min-height: var(--input-h); }
+  .btn.lg.icon-only { height: 46px;}
+  .btn.field-h.icon-only { height: var(--input-h);}
+}
+/* a button of the foot of a dialog at the start (Delete) is an icon on a phone; its words stay for a screen reader */
+@media (max-width: 599px) {
+  .btn.fold { padding: 0; gap: 0; font-size: 0;}      /* the label is a bare text in the button, not a span: it is taken out of sight by its size, and stays for a screen reader */
+  .btn.fold > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* in a narrow table the main action of a row is its icon (a text button took 90 px of the row, MOBILE-02), the "..." is a finger's size */
+@container t-table (max-width: 639px) {
+  .btn.tbl.icon-only { height: 36px; min-height: 0;}
+  .btn.tbl:not(.quiet) { height: var(--touch); min-height: var(--touch); }
+  .btn.tbl:not(.quiet):is(.icon-only, :has(> .btn-text)) { padding: 0; min-width: var(--control-h); justify-content: center; }
+  .btn.tbl:not(.quiet) .btn-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ---------- states ---------- */
+.btn.ghost:hover { --own: var(--accent-soft); transform: none; }
+.btn.ghost.icon-only:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
+.btn.outline.icon-only:hover { --btn-ink: var(--text); }
+.btn.quiet:hover { --own: var(--accent-soft); --btn-ink: var(--text); transform: none; }
+.btn:active { transform: translateY(1px); --btn-edge: var(--raised-down); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }     /* the one disabled look of the kit (decision 810): half opacity, the not-allowed cursor, no hover, no tap; the label stays readable */
-.btn.sm::after { content: ""; position: absolute; inset: -5px -2px; }
-@media (min-width: 900px) { .btn.top-act.top-main { background: var(--accent-fill); color: var(--on-accent); } }
-@media (pointer: coarse), (max-width: 899px) { .btn.sm { min-height: var(--touch); height: var(--touch); min-width: var(--touch); } }
-.btn { line-height: 1.45; min-height: 40px; }
-.btn:not(.sm):not(.icon-only) { height: auto; }
-@media (pointer: coarse), (max-width: 899px) { .btn { min-height: var(--touch); } }
-/* a button with a text keeps its icon ON the line of the text (a grid stacked the icon above it); on a phone the label is hidden and the icon is centred */
-.btn.top-act:not(.no-icon) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; white-space: nowrap; }
 /* the loading spinner sits over the label, which keeps its width (color: transparent), so a button never changes its size */
-.btn.busy { overflow: hidden; }
+.btn.busy { overflow: hidden; pointer-events: none; color: transparent !important;}
 .btn.busy::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text); border-top-color: transparent; background: none; transform: none; animation: spin 0.7s linear infinite; inset: 0; margin: auto; }
-.btn.sm.icon-only { width: 34px; height: 34px; min-height: 34px; }
+.btn.go.busy::after { border-color: var(--on-accent); border-top-color: transparent; }
+.btn.solid.busy::after { border-color: var(--on-danger); border-top-color: transparent; }
+.btn.dgo.busy::after { border-color: var(--danger); border-top-color: transparent; }
+.btn.sm.busy::after { border-color: var(--on-accent-soft); border-top-color: transparent; width: 16px; height: 16px; }
+.btn.ghost.busy::after { border-color: var(--accent-ink); border-top-color: transparent; }

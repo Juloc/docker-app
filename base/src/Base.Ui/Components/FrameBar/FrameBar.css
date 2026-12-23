@@ -1,0 +1,24 @@
+/* ---- the app's bar at the bottom of the frame (BaseAppOptions.FrameBar): the whole look of it, in one place ----
+   On a phone it stands in the pill's box above the places: ONE plate (the pill's own). On a wide screen, where the pill is only a frame, it is a plate of its own over the content column, right of the side list.
+   In a frame without a side list and in a window of the desk it stands at the bottom of the page. The corners: half the pill's height at most, so a taller plate is not a blob (the joined plate of a phone is the pill's own rule, in Dock.css). */
+.frame-bar { box-sizing: border-box; min-width: 0; }
+.frame-bar > b-framebar { display: block; }
+
+/* a plate of its own: a wide screen, and at every width where there is no pill */
+.shell > .frame-bar { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); padding: 7px; border-radius: min(var(--r-btn), calc(var(--pill-h) / 2)); background: var(--plate-fill); box-shadow: var(--plate); }
+@media (min-width: 900px) {
+  .pill > .frame-bar { position: fixed; z-index: 30; left: calc(var(--side-w) + 16px); right: 16px; bottom: 16px; padding: 7px; border-radius: min(var(--r-btn), calc(var(--pill-h) / 2)); background: var(--plate-fill); box-shadow: var(--plate); }
+}
+body:has(.sheet.as-page) .shell > .frame-bar { display: none; }
+
+/* the room for it at the end of the page, and the floating bars above it */
+:root[data-frame-bar] .shell-main::after { content: ""; display: block; flex: none; height: var(--frame-bar); }
+@media (min-width: 900px) {
+  :root[data-frame-bar] .shell-main::after { height: calc(var(--frame-bar) + 16px); }
+}
+:root[data-frame-bar] .shell.topbar .shell-main::after, :root[data-frame-bar] .shell.in-desk .shell-main::after { height: calc(var(--frame-bar) + 16px); }
+:root[data-frame-bar] :is(.action-bar.float-bar, .action-bar.actions-dock, .selection-bar, .add-bar, .foot-bar) { margin-bottom: var(--frame-bar); }
+
+@media (forced-colors: active) {
+  .shell > .frame-bar, .pill > .frame-bar { border: 1px solid CanvasText; }
+}

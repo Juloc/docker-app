@@ -1,0 +1,5 @@
+/* ---------- AutoSave.css: a form that saves at once (decision 877) has no save button; it is there only for a page without script ---------- */
+.autosave-save { display: none; }
+@media (scripting: none) { .autosave-save { display: block; } .autosave-save.form-actions { display: flex; } }
+.autosave-failed { flex-basis: 100%; margin: var(--s2) 0 0; color: var(--danger); font-size: var(--text-s); }
+.autosave-failed[hidden] { display: none; }

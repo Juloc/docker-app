@@ -405,6 +405,15 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>This page's own bar at the bottom of the frame, in place of the app's (<c>BaseAppOptions.FrameBar</c>): the catalogue's demo of it. A soft page change keeps a bar only between pages that both write one.</summary>
+    public PageBody FrameBar(IComponent bar)
+    {
+        OwnBar = bar;
+        return this;
+    }
+
+    internal IComponent? OwnBar { get; private set; }
+
     internal bool FramedBySelf { get; private set; }
     internal string? Scheme { get; private set; }
 
@@ -537,6 +546,21 @@ public sealed class PageBody
     {
         if (!Children.Exists(static c => c is UnseenHeading)) Children.Insert(0, new UnseenHeading(this));
         return WithoutHead();
+    }
+
+    /// <summary>The page's title stands in the phone's bar only (<see cref="HeadInBar"/>): the shell marks it so the stylesheet leaves it out from 900 px.</summary>
+    internal bool BarTitleOnPhoneOnly { get; private set; }
+
+    /// <summary>
+    /// A page whose wide screen starts with its first card: like <see cref="HeadUnseen"/> (no page head, the title once as an unseen <c>h1</c>) and no title in the top row of a wide screen, but a phone's bar shows the page's title,
+    /// also on a place of the menu without a way back (where <see cref="HeadUnseen"/> leaves the app's name). Actions go into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>.
+    /// </summary>
+    public PageBody HeadInBar()
+    {
+        HeadUnseen();
+        NoBarTitle = false;
+        BarTitleOnPhoneOnly = true;
+        return this;
     }
 
     private sealed class UnseenHeading(PageBody page) : IComponent

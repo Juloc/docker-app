@@ -1,0 +1,10 @@
+/* NavGroup.css: foldable groups of the side menu (decision 876, look B). The open group is a soft tray reaching 4 px beyond the list with 4 px padding (icons stay in their column); its places have no icons and no motion on arrival, only a click turns the chevron. */
+.ng-head { width: 100%; border: 0; font-family: inherit; font-size: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ng-head > span { flex: 1 1 auto; }
+.ng-chev { margin-left: auto; transition: transform .2s; opacity: .7; }
+.ng.open > .ng-head .ng-chev { transform: rotate(180deg); }
+.ng-list { display: none; padding: 2px 0 2px 34px; }
+.ng.open > .ng-list { display: flex; flex-direction: column; gap: 2px; }
+.ng.open { margin: 4px -4px; padding: 4px; border-radius: calc(22px * var(--r-k, 1)); background: var(--accent-soft); }
+.ng-sub { min-height: 38px; padding-block: 7px; }
+@media (prefers-reduced-motion: reduce) { .ng-chev { transition: none; } }

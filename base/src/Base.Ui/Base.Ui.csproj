@@ -8,7 +8,6 @@
   <ItemGroup>
     <!-- the Kit (Kit/): the look of every app, CSS and font and one optional script, nothing else: tokens.css, kit.css, kit.js and the font, served under the names tokens.css, kit.css, kit.js, fonts/... -->
     <EmbeddedResource Include="Kit\tokens.css" LogicalName="assets/tokens.css" />
-    <EmbeddedResource Include="Kit\kit.css" LogicalName="assets/kit.css" />
     <EmbeddedResource Include="Kit\kit.js" LogicalName="assets/kit.js" />
     <EmbeddedResource Include="Kit\dock.js" LogicalName="assets/dock.js" />
     <!-- the font of the look: Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md); its licence stands beside it -->
@@ -21,6 +20,10 @@
     <EmbeddedResource Include="Theme\pwa.js" LogicalName="assets/pwa.js" />
     <!-- the scripts that sit beside a component (Components/<Name>/<Name>.js) and the plain helper every scripted part imports: plain modules, served as written (CODE-06). The look of a component is in the Kit -->
     <EmbeddedResource Include="Components\**\*.js" LogicalName="assets/c/%(Filename)%(Extension)" />
+    <!-- the sources of the look's CSS (decision 862): kit.css is put together from Styles/kit.parts at the start (KitCss), it is not a file of the repository; a CSS file of a part that kit.parts does not list is served as it is, as c/<name>.css -->
+    <EmbeddedResource Include="Styles\kit.parts" LogicalName="kitsrc/Styles/kit.parts" />
+    <EmbeddedResource Include="Styles\*.css" LogicalName="kitsrc/Styles/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Components\**\*.css" LogicalName="kitsrc/Components/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

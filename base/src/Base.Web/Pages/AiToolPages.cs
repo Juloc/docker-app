@@ -391,6 +391,8 @@ public static class AiTabs
             new(AiActivityPage.Address, "aimenu.activity", current == AiActivityPage.Address, Ic.Activity),
         });
         if (options.BaseApp.HasFlag(BasePageSet.Settings)) items.Add(new NavLink(AccessTokensPage.Address, "aimenu.tokens", current == AccessTokensPage.Address, Ic.Key));
+        // the person's own switch for the AI and its calls a day (AiCard) is a tab of the area, not a block an app writes on its settings page (decision 859: the list page holds only entries)
+        if (options.BaseApp.HasFlag(BasePageSet.Ai)) items.Add(new NavLink(AiCard.Address, "aimenu.use", current == AiCard.Address, Ic.Spark));
         return new Tabs("aimenu.title", [.. items]);
     }
 }

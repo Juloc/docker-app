@@ -157,6 +157,28 @@ public sealed class Badge : IComponent
     /// <summary>A category badge with a ready text in the soft tint of its colour (<c>cat-soft</c>, no dot); <paramref name="cat"/> is any whole number (taken modulo ten); a guessed category is italic.</summary>
     public static void CategoryText(ref Html h, string text, int cat, bool guess = false) => Write(ref h, null, text ?? throw new ArgumentNullException(nameof(text)), PartWords.Category(cat), null, false, guess, true);
 
+    /// <summary>The warn tone (<c>badge warn</c>) with a chosen icon, for the tags of the update parts: no <see cref="BadgeKind"/> writes this class (the <c>warn</c> of 0.x is <c>gone</c>), and no other badge changes.</summary>
+    internal static void WarnTone(ref Html h, string textKey, string icon)
+    {
+        h.Gap();
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class("warn"u8);
+        Icon.Write(ref h, icon);
+        h.T(textKey);
+        h.Close(Tag.Span);
+        h.Gap();
+    }
+
+    /// <summary>A large tag (<c>badge lg</c>) with a chosen icon, for the facts of an updates page (<see cref="UpdateFacts"/>); <paramref name="n"/> fills <c>{n}</c> of the words.</summary>
+    internal static void Large(ref Html h, string tone, string icon, string textKey, int? n)
+    {
+        h.Gap();
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class("lg"u8); h.Class(tone);
+        Icon.Write(ref h, icon);
+        if (n is { } count) h.T(textKey, ("n", count)); else h.T(textKey);
+        h.Close(Tag.Span);
+        h.Gap();
+    }
+
     private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false)
     {
         h.Gap();
@@ -262,6 +284,15 @@ public sealed class EmptyState(string icon, string titleKey, string? textKey = n
         }
         h.Close(Tag.Div);
     }
+}
+
+/// <summary>
+/// What a list says when a search or filter finds nothing: one calm line "No matches" and, when the list has an address without the filters, the button "Reset filters" (a link to that address). It stands in the body of the list
+/// under the bar that stays; it is the compact <see cref="EmptyState"/>, so a list that is empty with no filter says its own empty state and never this.
+/// </summary>
+public sealed class NoMatches(string? resetHref) : IComponent
+{
+    public void Write(ref Html h) => new EmptyState(Ic.Search, "table.no_matches", null, resetHref, resetHref is null ? null : "table.reset_filters", Ic.X) { Compact = true }.Write(ref h);
 }
 
 /// <summary>
@@ -377,6 +408,11 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     internal string? IconName => iconName;
     internal IReadOnlyList<IComponent> Actions => actions;
 
+    /// <summary>
+    /// The first action of this bar is not "the main action" (no accent) but the page's one quiet key: an icon in the top bar of a phone, a key with its name in the dock of a computer (the notifications page's "Mark all read"). Never a button in the content.
+    /// </summary>
+    public bool FirstIsHeadKey { get; init; }
+
     /// <summary>The pill mode (decision 422); since 2026-12-14 only the switch for <see cref="SelectionForm"/>: every bar's actions stand in the top bar either way.</summary>
     public bool Pill { get; init; }
 
@@ -400,6 +436,17 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         h.Close(Tag.Div);
     }
 
+    /// <summary>A key of the floating bar is a large button, and only the accent and the red are coloured: every other kind is the white one (the bar is a plate, a quiet word had no edge on it).</summary>
+    private static void Key(ref Html h, IComponent a)
+    {
+        switch (a)
+        {
+            case Button b: b.WriteSlot(ref h, b.IconOnly, "lg", as_: b.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
+            case LinkButton l: l.WriteSlot(ref h, l.IconOnly, "lg", as_: l.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
+            default: a.Write(ref h); break;
+        }
+    }
+
     internal void WriteSelection(ref Html h)
     {
         if (!(Pill && SelectionForm is not null)) return;
@@ -409,8 +456,8 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
         h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
         h.Close(Tag.Span);
-        if (SelectionActions is not null) foreach (var a in SelectionActions) a.Write(ref h);
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
+        if (SelectionActions is not null) foreach (var a in SelectionActions) Key(ref h, a);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("neutral"u8); h.Class("icon-only"u8); h.Class("lg"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
         Icon.Write(ref h, Ic.X);
         h.Close(Tag.Button);
         h.Close(Tag.BPillSel);
@@ -421,7 +468,7 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); if (Pill) h.Class("action-pill"u8); if (InHeadWide) h.Class("in-head-wide"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
         if (iconName is not null) Icon.Write(ref h, iconName);
         if (textKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(textKey); h.Close(Tag.Span); }
-        foreach (var a in actions) a.Write(ref h);
+        foreach (var a in actions) Key(ref h, a);
         if (ShowOnChangeOf is { } changing) { h.Use("c/ActionPill.js"); h.Open(Tag.BChanged); h.Set(Attr.DataSelectForm, changing); h.Close(Tag.BChanged); }
         WriteSelection(ref h);
         h.Close(Tag.Div);
@@ -447,25 +494,16 @@ public sealed class FootBar(IComponent? text, params IComponent[] actions) : ICo
 }
 
 /// <summary>
-/// The list of the settings areas a person may open (decision 422): rows with the icon, the name, a line and an arrow, as a phone shows the settings (a wide screen has the same areas in its side menu, so the list is for the phone only
-/// and hidden from 900 px). A page puts it first on its settings page. It is written by the frame, because the places and the person's permissions are the frame's (a page that is no part of a frame writes nothing).
+/// The list of the settings areas a person may open (decisions 422 and 859): rows with the icon, the name, a line and an arrow, as a phone shows the settings (a wide screen has the same areas in its side menu and goes from the list to the first area).
+/// A page puts it first on the list page of the settings, or with <see cref="Admin"/> of the administration. It is written by the frame, because the places and the person's permissions are the frame's (a page that is no part of a frame writes nothing).
 /// </summary>
 public sealed class SettingsAreas : IComponent
 {
-    /// <summary>The address of an area whose sub areas this lists (decision 488): the list of the sub pages of Connections stands on that page. Null: the list of the settings.</summary>
+    /// <summary>The address of an area whose sub areas this lists (decision 488): the list of the sub pages of Connections stands on that page. Null: the list of the settings (or of the administration).</summary>
     public string? Parent { get; init; }
 
-    public void Write(ref Html h) { }
-}
-
-/// <summary>
-/// The settings laid out (UI-12): the list of areas beside the section on a wide screen (320 px, the section at most 720 px); on a phone the list alone, or the section alone with a way back to the list. The area that holds the page is marked
-/// (<c>aria-current</c>). Without a section the list is the whole content on every width. The frame writes it, because the places and the person's permissions are the frame's: an app sets <see cref="ShellInfo.SettingsBeside"/> once and every page
-/// under the settings is laid out so (a page is not wrapped by itself); a page that is no part of a frame writes nothing.
-/// </summary>
-public sealed class SettingsLayout(IComponent? section) : IComponent
-{
-    internal IComponent? Section => section;
+    /// <summary>The list of the administration areas, not of the settings areas (decision 859). The base's page <c>/administration</c> is the one that sets it.</summary>
+    public bool Admin { get; init; }
 
     public void Write(ref Html h) { }
 }
@@ -485,6 +523,9 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     public string? IconName { get; init; }
     public bool IconOnly { get; init; }
     public bool Wide { get; init; }
+
+    /// <summary>The size of the link, see <see cref="Button.Size"/>.</summary>
+    public ButtonSize Size { get; init; }
 
     /// <summary>The small size of a row (<c>sm</c>), like <see cref="PostButton.Mini"/>: a row with a small icon link beside a small post button stays on one line on a phone. False (the default) is the full size.</summary>
     public bool Mini { get; init; }
@@ -516,9 +557,10 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     public string? Id { get; init; }
 
     /// <summary>The link as the top bar writes it (<see cref="PageActions"/>); see <see cref="Button.WriteSlot"/>.</summary>
-    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false)
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false, ButtonKind? as_ = null)
     {
-        h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id); ButtonLook.Classes(ref h, kind, iconOnly, Wide); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id);
+        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); } if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
         if (OwnWindow)
         {
             if (NewTab || !href.StartsWith('/') || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith("/\\", StringComparison.Ordinal)) throw new ArgumentException("A window that keeps its opener is an address of this server (/path), and not a NewTab.", nameof(OwnWindow));
@@ -527,6 +569,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
         if (Rel is { } rel && !NewTab && !OwnWindow) h.Set(Attr.Rel, rel);
         PartWords.Data(ref h, Data);
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+        if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.A); return; }
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
         h.Close(Tag.A);
@@ -570,12 +613,15 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
     /// <summary>The page's actions of its bars, as the frame writes them at the right of the title on a computer (<see cref="PageActions"/>).</summary>
     internal PageActions? Acts { get; init; }
 
+    /// <summary>The way back leads to the list of the settings or of the administration (decision 859): a wide screen has "Back" in its swapped side menu, so the stylesheet hides this one there.</summary>
+    internal bool BackIsList { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8);
         if (back is not null)
         {
-            h.Open(Tag.Span); h.Class("page-back"u8);
+            h.Open(Tag.Span); h.Class("page-back"u8); if (BackIsList) h.Class("page-back-list"u8);
             new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
             h.Close(Tag.Span);
         }
@@ -630,11 +676,25 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         foreach (var b in body) b.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-foot"u8);
-        if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) s.Write(ref h); h.Close(Tag.Div); }
-        h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) e.Write(ref h); h.Close(Tag.Div);
+        if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }
+        h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) SheetFoot.Key(ref h, e, start: false); h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.I); h.Class("sheet-end"u8); h.Flag(Attr.Hidden); h.Close(Tag.I);       // the mark that the browser has read the whole card: a phone's small dialog page shows only then (decision 722)
         h.Close(Tag.Dialog);
+    }
+}
+
+/// <summary>Placed in the foot of a dialog, a quiet button is the white one (a row of three quiet words had no edge), and the icon button at the start folds its words away on a phone (<c>fold</c>).</summary>
+internal static class SheetFoot
+{
+    public static void Key(ref Html h, IComponent c, bool start)
+    {
+        switch (c)
+        {
+            case Button b: b.WriteSlot(ref h, b.IconOnly, start && b.IconName is not null && !b.IconOnly ? "fold" : null, as_: b.Kind == ButtonKind.Quiet && !b.IconOnly ? ButtonKind.Tonal : null); break;
+            case LinkButton l: l.WriteSlot(ref h, l.IconOnly, start && l.IconName is not null && !l.IconOnly ? "fold" : null, as_: l.Kind == ButtonKind.Quiet && !l.IconOnly ? ButtonKind.Tonal : null); break;
+            default: c.Write(ref h); break;
+        }
     }
 }
 
@@ -678,7 +738,7 @@ public sealed class Confirm(string titleKey, string questionKey, string? questio
         new DialogCard(titleKey, cancelHref,
             [new Question(questionKey, questionName, questionValue, QuestionValues), new Form(action, hidden) { Id = id, Layout = "" }],
             [],
-            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = IconName ?? (danger ? null : Ic.Check) }],
+            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Confirm : ButtonKind.Primary) { FormId = id, IconName = IconName ?? (danger ? null : Ic.Check) }],
             size: 's') { TitleValues = TitleValues }.Write(ref h);
     }
 }
@@ -692,7 +752,7 @@ public static class AccentPresets
     public const string SwatchFile = "swatches.css";
 
     internal static byte[] SwatchCss() =>
-        System.Text.Encoding.UTF8.GetBytes(string.Concat(All.Select(c => $".swatch-dot.sw-{c[1..]}{{background:{c}}}\n")));
+        System.Text.Encoding.UTF8.GetBytes(string.Concat(All.Select(c => $".swatch-dot.sw-{c[1..]}{{--own:{c};background:var(--own)}}\n")));
 }
 
 /// <summary>
@@ -750,16 +810,4 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }
-}
-
-/// <summary>The list of the sub areas of an area (<see cref="SettingsAreas.Parent"/>) inside the section of a <see cref="SettingsLayout"/>: the frame writes it, as it writes every list of areas.</summary>
-internal sealed class SubAreas(ShellInfo info, Base.Service.RequestScope scope, string? parent) : IComponent
-{
-    public void Write(ref Html h) => ShellFrame.AreaList(ref h, info, scope, parent);
-}
-
-/// <summary>Several components written one after the other, with no element of their own (the frame hands the page's content to <see cref="SettingsLayout"/> as one section).</summary>
-internal sealed class Many(IReadOnlyList<IComponent> items) : IComponent
-{
-    public void Write(ref Html h) { foreach (var c in items) c.Write(ref h); }
 }

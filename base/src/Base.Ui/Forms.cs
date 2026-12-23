@@ -42,6 +42,9 @@ public sealed class FormState
 
     private readonly Error? _problem;
 
+    /// <summary>The form is shown again after a mistake: what stands in it was typed and is not stored.</summary>
+    internal bool Unsaved => _entered is not null && (_errors is { Count: > 0 } || _problem is not null);
+
     private bool _problemRead, _noticeClaimed;
 
     /// <summary>

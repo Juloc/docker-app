@@ -12,16 +12,15 @@
 .item-bar .ib-ic { display: inline-flex; gap: var(--s1); }
 .item-bar .ib-grow { flex: 1 1 0; }
 @media (max-width: 899px) { .item-bar .ib-i { display: none; } .item-bar .ib-name + .ib-i, .item-bar .chips + .ib-i { display: inline; white-space: normal; min-width: 0; } .item-bar .ib-facts { display: none; } }
-@media (max-width: 899px), (pointer: coarse) { .item-bar .ib-ic .btn.sm.icon-only { width: var(--touch); min-height: var(--touch); } }     /* MOBILE-01: a finger presses a button of the bar */
+@media (max-width: 899px), (pointer: coarse) { .item-bar .ib-ic .btn.sm.icon-only { width: var(--touch); } }     /* MOBILE-01: a finger presses a button of the bar */
 /* =====================================================================================================================
  * LOOK POLISH (the owner's look direction of 14 Dec, decision in docs/DECISIONS.md): brighter, a little airier, icons that sit in the middle, and nothing that sticks out or moves.
  * The rules here come last on purpose: they only correct what the layers above left uneven.
  * ===================================================================================================================== */
 /* icons: one stroke (2, round caps and joins, set on .icon above), a block box so that no baseline drifts, centred in every round or square holder */
-:is(.btn, .chip, .tab, .tab-pill, .badge, .nav-item, .menu-item, .capsule-item, .tabbar-item, .person-button, .chip-x, .plus, .avatar, .ico, .tile-ico, .btile, .step > .btn, .toast, .top-search, .head-more, .head-bell) > :is(.icon, svg.ic) { display: block; flex: none; margin: 0; }
+:is(.btn, .chip, .badge, .nav-item, .menu-item, .capsule-item, .tabbar-item, .chip-x, .plus, .avatar, .ico, .tile-ico, .btile, .step > .btn, .toast, .top-search, .head-more) > :is(.icon, svg.ic) { display: block; flex: none; margin: 0; }
 /* the rule above is stronger than the eye's own (".pw-eye .pw-off"), so both eyes showed side by side; the hidden one of a password eye stays hidden */
 .btn.pw-eye:not([aria-pressed="true"]) > .icon.pw-off, .btn.pw-eye[aria-pressed="true"] > .icon.pw-on { display: none; }
-:is(.btn, .chip, .tab, .badge, .chip-x, .plus, .avatar, .ico, .person-button, .head-bell, .top-search, .head-more):not(.nav-item) { align-items: center; }
 .chip > .icon { width: 16px; height: 16px; stroke-width: 2; }
 .chip-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; display: inline-grid; place-items: center; }
 
@@ -29,15 +28,9 @@
 .add-bar .plus .icon { width: 18px; height: 18px; stroke-width: 2.4; }
 .btn.top-act.top-main:not(.no-icon) { box-sizing: border-box; }
 /* a state never changes a size: the same weight in every state (a bolder word is wider), a lift by shadow only (a transform sticks out of a clipped row) */
-.tab[aria-current="page"], .nav-item, .nav-item[aria-current="page"], .menu-item[aria-current], .menu-item[aria-checked="true"], .capsule-item[aria-current="page"], .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"], .crumbs [aria-current="page"], .d-wlist button, .d-wlist button[aria-current] { font-weight: 560; }
+.nav-item, .nav-item[aria-current="page"], .menu-item[aria-current], .menu-item[aria-checked="true"], .capsule-item[aria-current="page"], .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"], .crumbs [aria-current="page"], .d-wlist button, .d-wlist button[aria-current] { font-weight: 560; }
 .menu-item { -webkit-user-select: none; user-select: none; cursor: pointer; margin-block: var(--hl-gap) 0; font-weight: 560; }
-.btn:hover, a.chip:hover, button.chip:hover, .chip.on:hover, .sheet-foot .btn.ghost:not(.dgo):not(.icon-only):hover { transform: none; }
-
-/* an info mark (a badge or chip with .info): the clear blue of the state colours */
-.chip.info { background: var(--info-soft); color: var(--on-info-soft); }
-.pill .tabs-scroll { align-items: center; }
-.pill .tab, .pill > a { box-sizing: border-box; align-self: center; margin: 0; }
-.pill .tab[aria-current="page"], .pill > a.on { border: 0; }
+.btn:hover { transform: none; }
 
 /* the phone (below 900 px): at most ONE band between the top bar and the content (decision of 14 Dec).
  * The toolbar's filters are icons in the top bar and the lines of its "⋮" are in the top bar's "⋮" (the frame writes them, Shell.FilterLinks); the toolbar itself is drawn only while it has something to show
@@ -57,7 +50,7 @@
   .capsule::-webkit-scrollbar { display: none; }
   .capsule > .capsule-thumb, .capsule > .thumb { display: none; }
   .capsule .capsule-item { flex: none; position: relative; height: 40px; padding: 0 var(--s3); background: none; box-shadow: none; border-radius: var(--r-btn); color: var(--text-2); }
-  .capsule .capsule-item[aria-current="page"] { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+  .capsule .capsule-item[aria-current="page"] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); color: var(--accent-ink); }
   .chips:not(.start-chips) { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .chips:not(.start-chips)::-webkit-scrollbar { display: none; }
   .chips:not(.start-chips) > * { flex: none; }
@@ -65,6 +58,6 @@
   .day-tools { margin: 0; min-height: 0; }
 }
 /* an icon-only button is a square of its own size in every kind (a ghost's side padding made it wider than its row: the top bar ran 4 px out of a phone) */
-.btn.icon-only:not(.top-act), .btn.ghost.icon-only:not(.top-act) { box-sizing: border-box; padding: 0; width: var(--control-h); min-width: 0; height: var(--control-h); min-height: var(--control-h); }     /* a round key is as high as it is wide (a width of its own with the height of the old button made an egg) */
-@media (max-width: 899px) { :is(.top-acts, .page-acts, .top-sel) .btn.top-act:not(.no-icon), .head-more, .top-search { width: var(--touch); height: var(--touch); }
+/* (an icon-only button is a square of its size in every kind: Button.css) */
+@media (max-width: 899px) { .head-more, .top-search { width: var(--touch); height: var(--touch); }
 .top-filter { display: inline-grid; width: var(--touch); height: var(--touch); } }

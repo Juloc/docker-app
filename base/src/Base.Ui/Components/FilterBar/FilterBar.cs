@@ -36,6 +36,14 @@ public sealed class FilterItem
     /// <summary>Several choices (check boxes that share the name); <see cref="CheckRow.On"/> says which are chosen.</summary>
     public static FilterItem Multi(string name, string labelKey, CheckRow[] rows) => new() { Kind = FilterKind.Multi, Name = name, LabelKey = labelKey, Rows = rows };
 
+    /// <summary>Several choices from a list of <see cref="Choice"/>s (the same as the check-box rows): <paramref name="chosen"/> holds the values that are on; the address repeats the name once per value.</summary>
+    public static FilterItem Multi(string name, string labelKey, Choice[] choices, IReadOnlyCollection<string> chosen)
+    {
+        var rows = new CheckRow[choices.Length];
+        for (var i = 0; i < rows.Length; i++) rows[i] = new CheckRow(choices[i].Value, choices[i].Text is null ? choices[i].TextKey : null, chosen.Contains(choices[i].Value), choices[i].Text);
+        return Multi(name, labelKey, rows);
+    }
+
     public bool Active => Kind switch
     {
         FilterKind.Select => Value.Length > 0 && Value != Neutral,
@@ -72,9 +80,12 @@ public sealed class FilterItem
 /// <param name="labelKey">The name of the bar for a screen reader (a text key).</param>
 /// <param name="path">Where the form asks: the path of the list page.</param>
 /// <param name="filters">The filters, in the order they stand.</param>
-public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent
+public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent, IFilterHead
 {
     private const string SheetId = "filter-sheet";
+
+    /// <summary>From this many options a list of several choices has a search field on top.</summary>
+    internal const int SearchFrom = 8;
 
     internal string Path => path;
     internal FilterItem[] Filters => filters;
@@ -87,15 +98,21 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     /// <summary>The other parts of the address (a sort, the look) that every link and the form keep.</summary>
     public IReadOnlyList<(string Name, string Value)> Keep { get; init; } = [];
 
+    /// <summary>True when the search or a filter is on (a table whose rows are none then keeps this bar and says "No matches").</summary>
+    public bool Filtered => SearchValue.Length > 0 || ActiveCount() > 0;
+
+    /// <summary>The address of the list without the search and the filters; what <see cref="Keep"/> holds stays.</summary>
+    public string ResetHref => Address(noSearch: true, noFilters: true);
+
     private int ActiveCount() { var n = 0; foreach (var f in filters) if (f.Active) n++; return n; }
 
     /// <summary>The address of this list: the kept parts, the search and the filters; with <paramref name="without"/> left out (a filter taken off), or without the search (<paramref name="noSearch"/>).</summary>
-    private string Address(FilterItem? without = null, bool noSearch = false, string? more = null)
+    private string Address(FilterItem? without = null, bool noSearch = false, string? more = null, bool noFilters = false)
     {
         var parts = new List<string>(8);
         foreach (var (n, v) in Keep) parts.Add(Esc(n, v));
         if (!noSearch && SearchValue.Length > 0) parts.Add(Esc(SearchName, SearchValue));
-        foreach (var f in filters)
+        foreach (var f in noFilters ? [] : filters)
         {
             if (f == without) { if (f.Kind == FilterKind.Select && f.Neutral.Length > 0) parts.Add(Esc(f.Name, f.Neutral)); continue; }
             foreach (var (n, v) in f.Pairs()) parts.Add(Esc(n, v));
@@ -154,7 +171,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     private void OpenButton(ref Html h, string href)
     {
         var n = ActiveCount();
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("fb-open"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("field-h"u8); h.Class("fb-open"u8); h.Set(Attr.Href, href);
         Icon.Write(ref h, Ic.Sliders);
         h.Open(Tag.Span); h.T("filterbar.title"); h.Close(Tag.Span);
         if (n > 0) { h.Open(Tag.Span); h.Class("list-bar-count"u8); h.Number(n); h.Close(Tag.Span); }
@@ -173,7 +190,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         h.Open(Tag.Div); h.Class("fb-filters"u8);
         foreach (var f in filters) Control(ref h, f, "fb-", inside: true);
         h.Open(Tag.Div); h.Class("fb-actions"u8);
-        Button.Primary("filterbar.apply").Write(ref h);
+        new Button("filterbar.apply", ButtonKind.Primary) { Size = ButtonSize.FieldHigh }.Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
@@ -210,7 +227,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
                 var choices = new Choice[f.Rows.Length];
                 var chosen = new List<string>(f.Rows.Length);
                 for (var i = 0; i < f.Rows.Length; i++) { choices[i] = new Choice(f.Rows[i].Value, f.Rows[i].TextKey ?? "", Text: f.Rows[i].Text); if (f.Rows[i].On) chosen.Add(f.Rows[i].Value); }
-                new FormSelect(f.Name, f.LabelKey, FormState.Empty, choices) { Dropdown = true, Multiple = true, Chosen = chosen, Id = prefix + f.Name, LabelInside = inside }.Write(ref h);
+                new FormSelect(f.Name, f.LabelKey, FormState.Empty, choices) { Dropdown = true, Search = choices.Length >= SearchFrom, Multiple = true, Chosen = chosen, Id = prefix + f.Name, LabelInside = inside }.Write(ref h);
                 break;
         }
         if (wrap) { if (f.Active) Clear(ref h, Address(f), f.LabelKey); h.Close(Tag.Div); }
@@ -226,7 +243,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
             if (bar.SearchValue.Length > 0) Hidden(ref h, bar.SearchName, bar.SearchValue);
             foreach (var f in bar.Filters) bar.Control(ref h, f, prefix);
             h.Open(Tag.Div); h.Class("fb-actions"u8);
-            Button.Primary("filterbar.apply").Write(ref h);
+            new Button("filterbar.apply", ButtonKind.Primary) { Size = ButtonSize.FieldHigh }.Write(ref h);
             h.Close(Tag.Div);
             h.Close(Tag.Form);
         }

@@ -41,6 +41,9 @@ public sealed class HubFlowStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         return verifier is null ? null : new HubFlow(r.GetString(2), verifier, r.GetString(4), r.GetString(1), r.TextOrNull(6), r.GetBoolean(7));
     }
 
+    /// <summary>Notes a token of the hub's order about its Google grant (decision 892). False when it was seen before. The same table as the logout tokens, the ids kept apart.</summary>
+    public Task<bool> RememberGrantAsync(string jti, DateTimeOffset until, CancellationToken ct = default) => RememberLogoutAsync("google-grant\n" + jti, until, ct);
+
     /// <summary>Notes a logout token. False when it was seen before (a repeated token ends nothing).</summary>
     public async Task<bool> RememberLogoutAsync(string jti, DateTimeOffset until, CancellationToken ct = default)
     {

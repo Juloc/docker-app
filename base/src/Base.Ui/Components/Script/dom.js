@@ -31,6 +31,38 @@ export function icon(host, name) {
 }
 
 /**
+ * A part that arrives after the page brings its stylesheets (decision 862): the answer names them in the header X-Base-Styles (addresses of files of this server, comma separated). Each is linked in the head
+ * when the page does not have it yet, and this waits until it has loaded (or failed, or five seconds have passed), so the part is never shown without its look. Call it before the part goes into the page.
+ */
+export async function styled(answer) {
+  const list = (answer.headers.get('X-Base-Styles') || '').split(',').map((u) => u.trim()).filter((u) => /^\/a\/[0-9a-f]{16}\/[A-Za-z0-9._\/-]+\.css$/.test(u));
+  await linked(list);
+}
+
+/** Links each of these stylesheets of this server that the page lacks and waits until all have loaded (or failed, or five seconds have passed). The caller has checked the addresses. */
+export async function linked(list) {
+  await Promise.all(list.map((href) => new Promise((resolve) => {
+    const done = () => resolve();
+    const have = [...document.head.querySelectorAll('link[rel="stylesheet"]')].find((l) => l.getAttribute('href') === href);
+    if (have && have.sheet) return done();
+    const link = have || document.createElement('link');
+    link.addEventListener('load', done, { once: true });
+    link.addEventListener('error', done, { once: true });
+    setTimeout(done, 5000);
+    if (!have) { link.rel = 'stylesheet'; link.href = href; document.head.append(link); }
+  })));
+}
+
+/**
+ * Runs `run` now and again after each soft page change (the event base:page on document, SoftNav.js): for a module that does something once at load for the page's markup. Without a soft change it runs exactly once.
+ * What `run` binds to an element of the page goes away with it; anything on document or window is registered once, outside `run`.
+ */
+export function onPage(run) {
+  run();
+  document.addEventListener('base:page', () => run());
+}
+
+/**
  * The ONE place that turns text into nodes (SEC-05): a fragment that the own server wrote (a part that arrives later). The caller has checked that the answer came from this origin. The markup
  * is parsed inertly (a template), and any script element in it is dropped; the people's own texts in it were encoded by the server's writer.
  */
@@ -39,6 +71,20 @@ export function fragment(markup) {
   template.innerHTML = markup;
   for (const script of template.content.querySelectorAll('script')) script.remove();
   return template.content;
+}
+
+let say = null;
+/** Says a text in the one polite live region of the page (a region a soft page change took away is made again). */
+export function announce(text) {
+  if (!say?.isConnected) {
+    say = document.createElement('div');
+    say.className = 'sr-only';
+    say.setAttribute('role', 'status');
+    say.setAttribute('aria-live', 'polite');
+    document.body.append(say);
+  }
+  say.textContent = '';
+  setTimeout(() => { say.textContent = text; }, 60);
 }
 
 let counter = 0;

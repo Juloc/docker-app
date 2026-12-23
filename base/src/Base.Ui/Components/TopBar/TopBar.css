@@ -1,25 +1,77 @@
 /* The top bar of the menu frame (look 3D, LOOK-SPEC Part 12 and "Whole pages"), PHONE ONLY: a floating RAISED plate (--plate) with the way back and the small title, the page's search, its icon actions, the "⋮" and the avatar of the person with the
    count of the notifications on it (the bell is a line of the person menu). A computer has no bar (owner, 20 Dec): the head is the first row of the page (title at 22 px at the left, the page's actions at the right, scrolling with the page) and
-   the side list carries the app, the avatar and the set-in search "In <app>" at its top. Only the menu frame (the top-bar frame keeps its own rules in legacy.css) and not a window of the desk. Values are tokens. */
-.shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .person-button { position: relative; display: grid; place-items: center; flex: none; width: var(--touch); height: var(--touch); padding: 0; border: 0; border-radius: var(--r-full); background: none; cursor: pointer; }
-.shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .person-button > .bell-count { position: absolute; top: -2px; right: -3px; z-index: 1; box-shadow: 0 0 0 2px var(--surface); }     /* the count sits on the ring of the avatar */
-.shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .person-button > .avatar { position: relative; }
+   the side list carries the app, the avatar and the set-in search "In <app>" at its top. The whole look of the bar is in this file (decision 862): first the rules of the head for every frame (the plate, the title, the brand, the frame of the top bar, a bar that shows a selection, a window of the desk), then the rules of the menu frame, which win over them (a part's file is in the layer parts). Not a window of the desk. Values are tokens. */
+/* ---- every frame: the head, its title and its brand ---- */
+.shell-head { position: sticky; top: calc(var(--s2) + env(safe-area-inset-top)); z-index: 20; display: flex; align-items: center; gap: var(--s1); min-height: var(--head-h); margin: calc(var(--s2) + env(safe-area-inset-top)) var(--s2) 0; padding: var(--s1) var(--s1) var(--s1) var(--s3); border-radius: var(--r-btn); transition: background var(--dur-m) linear, box-shadow var(--dur-m) linear; -webkit-user-select: none; user-select: none; background: var(--surface); box-shadow: var(--plate); }
+.shell-head.scrolled { background: var(--surface); }
+.shell-head.has-back { padding-left: var(--s1); }
+.head-brand { display: flex; align-items: center; gap: var(--s2); min-width: 0; color: var(--text); text-decoration: none; font: 400 var(--text-l)/1.2 var(--font-head); letter-spacing: -0.02em; transition: opacity var(--dur) linear; }
+.head-brand .btile { width: 30px; height: 30px; border-radius: calc(9px * var(--r-k)); }
+.head-brand .btile .icon { width: 17px; height: 17px; }
+.shell-head.has-back .head-brand, .shell-head.scrolled .head-brand { display: none; }
+.shell-title { display: none; min-width: 0; font: 500 var(--text-l)/1.3 var(--font-head); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-head.scrolled .shell-title { display: block; }
+/* where a bar stands above the page (the top bar frame; the phone's head) a sticky table head stops below it, elsewhere at the very top */
+.shell.topbar { --sticky-top: calc(var(--bar-h) + var(--s4)); }
+@media (max-width: 899px) { .shell:not(.in-desk) { --sticky-top: calc(var(--bar-h) + var(--s4)); } }
+.shell.topbar > .shell-head { position: sticky; z-index: 20; background: var(--surface); }
+.shell.topbar > .shell-head > .top-gear.wide-only { display: none; }
+@media (min-width: 900px) {
+  .shell.topbar > .shell-head { display: flex; flex: 0 0 calc(100% - var(--s2) * 2); justify-content: flex-start; min-height: var(--bar-h); padding: var(--s2) var(--s4); }
+  .shell.topbar > .shell-head > .head-brand { display: flex; }
+  .shell.topbar > .shell-head > .btn:first-child, .shell.topbar > .shell-head .shell-title { display: none; }
+  .shell.topbar > .shell-head > :is(.top-gear, .mb-av, .mb-bell) { display: inline-grid; place-items: center; }
+  .shell.topbar > .shell-head > .top-gear.phone-only { display: none; }
+  .shell.topbar > .shell-head > .top-gear.wide-only { display: grid; }
+  .shell.topbar > .shell-head > .top-slot { display: flex; }
+}
+@media (max-width: 899px) {
+  body:has(.list-bar-search) .shell-head > .top-search { display: inline-grid; }
+  .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
+}
+@media (min-width: 900px) {
+  .shell.topbar > .shell-head.has-back > .btn:first-child { display: inline-grid; }
+  .shell.topbar > .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .shell.topbar > .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
+}
+@media (max-width: 899px) {
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head .page-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
+}
+@media (min-width: 900px) {
+  .shell-head { display: flex; justify-content: flex-end; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; position: absolute; top: calc(var(--s5) + var(--s1)); right: var(--s6); min-height: 0; padding: 0; z-index: 20; }
+}
+@media (max-width: 899px) {
+  .shell.topbar > .shell-head > :is(.top-gear, .mb-av, .mb-bell) { display: inline-grid; place-items: center; }     /* the phone's bar of this frame shows the settings, the administration and the profile itself: no person menu holds them (owner, 21 Dec) */
+  .shell-head:has(> .shell-title:not(:empty)) > .head-brand { display: none; }
+  .shell-head > .shell-title:not(:empty) { display: block; flex: 0 1 auto; min-width: min(40%, 10ch); }
+  .shell-head > .top-slot { flex: 1 1 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head > .page-actions { margin-left: auto; }
+}
+.shell.in-desk .head-brand, .shell.in-desk .mb-av, .shell.in-desk .mb-bell { display: none; }
+@media (max-width: 899px) {
+  .shell:has(.page-head.keep-title) > .shell-head > .shell-title, .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title .page-title { display: block; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title:not(:has(.page-sub, .page-actions)) { display: flex; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title:not(:has(.page-actions)) { position: static; width: auto; height: auto; margin: var(--s2) 0; overflow: visible; clip-path: none; }
+}
+
+/* ---- the menu frame ---- */
 @media (min-width: 900px) {
   .top-slot > .slot-phone { display: none; }     /* a part for the phone's bar only (MediaSwitch): a computer has the side list */
   /* no bar on a computer: the head is the first row of the page, not floating and not a plate, and it scrolls with the page: the title (22 px) at the left, the page's actions at the right; the way back stays the first item */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head { position: static; display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); min-height: var(--touch); margin: var(--s5) var(--s6) 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title, .shell:not(.topbar, .in-desk) > .shell-body > .shell-head.has-back > .shell-title { display: block; flex: none; order: 1; max-width: 70%; margin-right: var(--s3); font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.head-brand, .person-button) { display: none; }     /* the app's name, the person and the search stand at the top of the side list */
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.head-brand, .mb-av, .mb-bell) { display: none; }     /* the app's name, the person and the search stand at the top of the side list */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .grow { display: block; flex: 1 1 0; order: 3; }
   /* a page with no head (WithoutHead) writes no title: when nothing else stands in the first row (no slot, no actions in it) the row is not drawn, so no empty gap stays above the page's own heading; a way back does not keep it,
      because the first row never draws its back key on a computer (Notify.css hides every item but the bell and the menu; a details banner has its own key) */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)), .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone))) { display: none; }
   /* the side list (the Jularr draft): the app at the top, the places, and at the foot the person row (avatar, name, count of the notifications) that opens the person menu upward */
-  .side > .nav-foot > .person-button.side-person { position: relative; display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 48px; padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: none; color: var(--text); font: 500 var(--text-m)/1.3 var(--font); text-align: left; cursor: pointer; }
-  .side > .nav-foot > .person-button.side-person:hover { background: var(--accent-soft); }
-  .side > .nav-foot > .person-button.side-person > .avatar { flex: none; width: 32px; height: 32px; font-size: var(--text-s); }
-  .side > .nav-foot > .person-button.side-person > .side-person-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .side > .nav-foot > .person-button.side-person > .bell-count { position: static; flex: none; margin-left: auto; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s2); }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head { padding-right: 0; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main:not(:has(.page-head)) { padding-right: var(--s6); }
@@ -27,28 +79,29 @@
   /* the page's actions are icon buttons in the head row, at its right (the main action as an icon with its name as a tooltip and for a screen reader, the others behind the "⋮"); the page's head does not repeat them */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .top-acts { order: 5; display: flex; margin-left: 0; }
   .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head > .top-acts { display: none; }     /* the dock at the bottom holds the page's actions (BaseAppOptions.ActionsDock, on by default); the head row keeps only the title */
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .top-acts .btn.top-act:not(.no-icon) { width: var(--touch); height: var(--touch); min-height: 0; padding: 0; border-radius: 50%; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .top-acts .btn.top-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head > .page-acts, .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.acts-only { display: none; }
   /* the head row carries the title: the page does not write it again (its sub line and its actions stay, as on a phone) */
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head > .page-actions { margin-left: auto; }
-  .foot-menu .menu-item.phone-only { display: none; }
 }
 @media (max-width: 899px) {
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .person-button { display: grid; width: 40px; height: 40px; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .person-button > .avatar { width: 36px; height: 36px; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.top-search, .head-more, .top-acts .btn.top-act:not(.no-icon), .top-acts .page-more-btn) { width: 40px; height: 40px; }
-  /* the title has the room first: the icons stay 40 px, the title is 17 px and may wrap to a second line before it is cut */
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title:not(:empty) { flex: 1 1 0; min-width: 0; font-size: 17px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .grow { flex: 0 0 0; }
-  /* a place of the app (no way back): the logo tile and the app's name lead the bar and the page writes no title of its own (owner, 20 Dec: no page title or sub line under the bar); a deep page keeps the way back and its title */
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back) > .shell-title { display: none; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back) > .head-brand { display: flex; flex: 1 1 0; min-width: 0; font-size: 17px; font-weight: 600; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back) > .head-brand > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head:not(.has-back)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head:not(.has-back)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.top-search, .head-more) { width: 40px; height: 40px; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.mb-av, .mb-bell) { display: grid; }
+  /* the page's name leads the bar on every page (owner, 21 Dec, variant A; decision 860): the name at the left on one line, ending with "..." and never pushing the buttons out, then the page's main action, the "⋮" and the avatar; no logo and no app name; a deep page has the way back before its name. The page writes no heading of its own under the bar; a page without a head (WithoutHead) writes no page name in the bar and keeps its own heading, so the name stands once; then the app stands there, never an empty bar. */
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:is(.has-back, :has(> .shell-title:not(:empty))) > .head-brand { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title:not(:empty) { display: block; flex: 1 1 0; min-width: 0; padding-inline: var(--s2); font: 600 17px/1.2 var(--font-head); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .grow { flex: 1 1 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title:not(:empty)) > .grow { flex: 0 0 0; }
+  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* ---- the page's own part of the bar (PageBody.TopBarSlot, for example MediaSwitch "Alles") is the LEFT part of the phone's bar: it takes the place of the page's name, and no app icon or name stands before it. The page's heading stays for a screen reader. ---- */
+@media (max-width: 899px) {
+  .shell:not(.in-desk) .shell-head:has(> .top-slot > *) > :is(.head-brand, .shell-title, .grow) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .top-slot > *) > :is(.head-brand, .shell-title:not(:empty), .grow) { display: none; }
+  .shell:not(.in-desk) .shell-head > .top-slot:has(> *) { display: flex; flex: 1 1 0; justify-content: flex-start; min-width: 0; }
 }
 
 /* the narrow side list (Look.Side = Narrow, opt-in; data-side="narrow" on <html>): 197 px wide, the content 22 px after it and 32 px from the right edge, rows of 37 px with icons of 18 px (the Jularr draft) */
@@ -59,3 +112,61 @@
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 
+/* ---- a phone: the page's name and the keys share the bar half and half, and what one side does not need the other takes (decision 877). The server says for every key that may leave from which width on it stands in the bar (kw-N, BarFit);
+   below it the same action is a line of the "⋮". By the width alone: nothing is measured, nothing moves after load. ---- */
+.top-x { display: none; }
+.head-more-menu > .fit-twin { display: none; }
+@media (max-width: 899px) {
+  .shell-head .top-acts > .btn.top-key:not(.no-icon), .shell-head > .top-filter.top-key { display: var(--k, inline-flex); }
+  body:has(.list-bar-search) .shell-head > .top-search.top-key { display: var(--k, inline-grid); }
+  body:not(:has(.list-bar-search)) .shell-head > .top-search.top-key { display: none; }     /* a page with no search has no search key (decision 748; the button's own display showed it) */
+  .head-more-menu > .fit-twin { display: var(--m, none); }
+  body:not(:has(.list-bar-search)) .head-more-menu > .search-twin { display: none; }
+  .shell-head > .head-more.rest-fit { display: var(--r, none); }
+}
+@media (max-width: 263px) { .kw-264 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 271px) { .kw-272 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 279px) { .kw-280 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 287px) { .kw-288 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 295px) { .kw-296 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 303px) { .kw-304 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 311px) { .kw-312 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 319px) { .kw-320 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 327px) { .kw-328 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 335px) { .kw-336 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 343px) { .kw-344 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 351px) { .kw-352 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 359px) { .kw-360 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 367px) { .kw-368 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 375px) { .kw-376 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 383px) { .kw-384 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 391px) { .kw-392 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 399px) { .kw-400 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 407px) { .kw-408 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 415px) { .kw-416 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 423px) { .kw-424 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 431px) { .kw-432 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 439px) { .kw-440 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 447px) { .kw-448 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 479px) { .kw-480 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 511px) { .kw-512 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 543px) { .kw-544 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 575px) { .kw-576 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 607px) { .kw-608 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 639px) { .kw-640 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 671px) { .kw-672 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 703px) { .kw-704 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 735px) { .kw-736 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 767px) { .kw-768 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 799px) { .kw-800 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 831px) { .kw-832 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 863px) { .kw-864 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width: 895px) { .kw-896 { --k: none; --m: flex; --r: inline-grid; } }
+/* PageBody.HeadInBar: no title and no first row from 900 px */
+@media (min-width: 900px) {
+  .shell:not(.in-desk) .shell-head > .shell-title.shell-title.bar-only { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone), > .top-acts)), .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
+  /* room above the first card */
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page,
+  .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
+}

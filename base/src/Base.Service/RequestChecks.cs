@@ -141,6 +141,19 @@ public static class Cookies
         IsEssential = true,
     };
 
+    /// <summary>The cookie of the place the person worked in last (decision 859): the "Back" of the swapped side menu under the settings leads there. It holds only the address of a place of the app (no secret); it is checked against the places the person may open before it is used.</summary>
+    public static string FromName(AppId app, bool https) => Name(app, "from", https);
+
+    /// <summary>The cookie of the last place: HttpOnly, SameSite=Strict, over https <c>Secure</c> with the prefix; it ends with the browser's session.</summary>
+    public static CookieOptions FromOptions(HttpRequest request) => new()
+    {
+        HttpOnly = true,
+        Secure = request.IsHttps,
+        SameSite = SameSiteMode.Strict,
+        Path = "/",
+        IsEssential = true,
+    };
+
     /// <summary>The path the cookie of the pending second step of a sign-in is limited to: it goes to the sign-in pages and nowhere else (decision 417).</summary>
     public const string StepPath = "/sign-in";
 

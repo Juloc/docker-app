@@ -5,7 +5,7 @@
 //     normal form POST: this script sends nothing but the request for more days.
 //  3. The band of the day that is stuck under the top bar gets the glass look (class stuck).
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
-import { fragment, h, icon, word } from './dom.js';
+import { fragment, h, icon, styled, word } from './dom.js';
 
 const LIMIT_MS = 20000;
 
@@ -117,6 +117,7 @@ class BDays extends HTMLElement {
         signal: AbortSignal.timeout(LIMIT_MS),
       });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const piece = fragment(await answer.text());
       if (!this.isConnected) return;
       this.#put(piece, later);

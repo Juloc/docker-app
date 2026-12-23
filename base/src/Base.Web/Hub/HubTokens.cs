@@ -19,6 +19,9 @@ internal sealed record HubStatement(string Sub, string Azp, string ClientId, str
 /// <summary>The checked statements of a logout token.</summary>
 public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
 
+/// <summary>The checked statements of the hub's order about its Google grant (decision 892): the person, and whether it is to be revoked (else only asked about).</summary>
+public sealed record HubGoogleGrant(string Sub, bool Revoke, string Jti, DateTimeOffset ExpiresAt);
+
 /// <summary>
 /// Checks the tokens of the hub, strictly (AUTH-13). The signature is checked by Microsoft's token library against the keys the hub publishes, with the algorithm
 /// fixed to ES256 (never "none", never a symmetric one); issuer, audience (this app's client id) and lifetime are checked by the same call. What is left
@@ -45,7 +48,15 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
     internal static bool IsToolType(string? typ) =>
         typ is not null && (typ.Equals(ToolType, StringComparison.OrdinalIgnoreCase) || typ.Equals("application/" + ToolType, StringComparison.OrdinalIgnoreCase));
 
-    private async Task<Result<JsonWebToken>> ValidateAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct)
+    /// <summary>The header <c>typ</c> of the hub's order about its Google grant (decision 892). The ID token, the logout token and the statement checks refuse it.</summary>
+    public const string GoogleGrantType = "google-grant+jwt";
+
+    private static readonly TimeSpan GoogleGrantLife = TimeSpan.FromMinutes(2);
+
+    private static bool IsGrantType(string? typ) =>
+        typ is not null && (typ.Equals(GoogleGrantType, StringComparison.OrdinalIgnoreCase) || typ.Equals("application/" + GoogleGrantType, StringComparison.OrdinalIgnoreCase));
+
+    private async Task<Result<JsonWebToken>> ValidateAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct, bool grant = false)
     {
         if (string.IsNullOrEmpty(jwt) || jwt.Length > 8192) return Invalid;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -65,7 +76,7 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
                 LifetimeValidator = (notBefore, expires, _, _) => expires is { } end && end.ToUniversalTime() > clock.GetUtcNow().UtcDateTime - Skew && (notBefore is null || notBefore.Value.ToUniversalTime() < clock.GetUtcNow().UtcDateTime + Skew),
             });
             // a statement for a tool call (typ tool+jwt) is signed with the same keys but is no ID token and no logout token: a token of the hub counts for exactly what its type says (SEC-07, TOOL-03)
-            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return IsToolType(valid.Typ) ? Invalid : valid;
+            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return IsToolType(valid.Typ) || IsGrantType(valid.Typ) != grant ? Invalid : valid;
             // an unknown key: the hub may have rotated, read its keys once more (the directory allows this once a minute)
             if (attempt == 0 && result.Exception is SecurityTokenSignatureKeyNotFoundException or SecurityTokenInvalidSignatureException) continue;
             return Invalid;
@@ -134,6 +145,27 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             var issued = DateTimeOffset.FromUnixTimeSeconds(iat);
             if (issued > now + Skew || now - issued > LogoutMaxAge) return Invalid;
             return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero));
+        }
+    }
+
+    /// <summary>
+    /// Checks the hub's order about its Google grant (decision 892): signature, issuer, audience and lifetime as for the logout token, the header <c>typ</c> exactly <c>google-grant+jwt</c>, <c>sub</c>, <c>jti</c>, <c>action</c> <c>status</c> or <c>revoke</c>, and
+    /// <c>exp</c> at most two minutes after <c>iat</c>. That it is used once is the door's (it remembers the <c>jti</c>).
+    /// </summary>
+    public async Task<Result<HubGoogleGrant>> ValidateGoogleGrantAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct = default)
+    {
+        var checkedToken = await ValidateAsync(jwt, meta, clientId, ct, grant: true);
+        if (!checkedToken.Ok) return checkedToken.Error!;
+        var t = checkedToken.Value;
+        if (!string.Equals(t.Typ, GoogleGrantType, StringComparison.Ordinal)) return Invalid;
+        var p = Read(t, out var doc);
+        using (doc)
+        {
+            var action = p.Text("action");
+            if (p.Text("sub") is not { } sub || p.Text("jti") is not { } jti || action is not ("status" or "revoke")) return Invalid;
+            if (p.Number("iat") is not { } iat || p.Number("exp") is not { } exp || iat is <= 0 or >= 253402300799 || exp <= iat || exp - iat > (long)GoogleGrantLife.TotalSeconds) return Invalid;
+            if (DateTimeOffset.FromUnixTimeSeconds(iat) > clock.GetUtcNow() + Skew) return Invalid;
+            return new HubGoogleGrant(sub, action == "revoke", jti, DateTimeOffset.FromUnixTimeSeconds(exp));
         }
     }
 

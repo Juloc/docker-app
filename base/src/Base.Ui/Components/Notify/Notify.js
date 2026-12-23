@@ -2,7 +2,7 @@
 // the page is that state and the count is current at the next page. With it the element follows the person's live stream (stream.js: one connection per address) for the event "notify" whose data is {"id":n,"unread":m}: it keeps the
 // numbers of the bells current, asks the base's part for the toast of the new notification (the marker header, this origin only) and shows it in its own region, and refills the centre (data-src, the list the page shows) when it is open
 // and when it opens. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
-import { fragment } from './dom.js';
+import { fragment, styled } from './dom.js';
 import { subscribe, framed } from './stream.js';
 
 const LIMIT_MS = 15000;
@@ -17,13 +17,16 @@ class BNotify extends HTMLElement {
   #panel = null;
   #panelRun = null;
   #seen = 0;
+  #timer = 0;
+  #profileRun = null;
 
   connectedCallback() {
     // a page in a window of the desk opens no bell stream: the desk's own page shows the notices and the ring (a stream per window ran into the limit of streams per person)
     if (!framed()) {
       this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
-      this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#activity);
+      this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#changed);
     }
+    document.addEventListener('click', this.#card);
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
     this.#panel?.addEventListener('toggle', this.#toggled);
@@ -33,6 +36,9 @@ class BNotify extends HTMLElement {
   disconnectedCallback() {
     if (this.#off) { this.#off(); this.#off = null; }
     if (this.#offActivity) { this.#offActivity(); this.#offActivity = null; }
+    document.removeEventListener('click', this.#card);
+    clearTimeout(this.#timer);
+    this.#profileRun?.abort();
     for (const control of this.#run) control.abort();
     this.#run.clear();
     this.#panelRun?.abort();
@@ -45,86 +51,105 @@ class BNotify extends HTMLElement {
     try { event = JSON.parse(data); } catch { return; }
     if (!Number.isSafeInteger(event?.id) || !Number.isSafeInteger(event?.unread)) return;
     this.#counts(event.unread);
+    this.#changed();
     if (this.#panel?.matches(':popover-open')) this.#fill();
     else if (event.id > this.#seen) this.#toast(event.id);
     this.#seen = Math.max(this.#seen, event.id);
   };
 
-  // what the app runs (decision 775): data is [{"l":"Update Calendar","p":40}], {p} left out when not known, [] when nothing runs. The ring of the person button, its name and the lines of the person menus follow it, in the markup
-  // ActivityRing.cs writes (keep both in step). Labels are put in as text.
-  #activity = (data) => {
-    let list;
-    try { list = JSON.parse(data); } catch { return; }
-    if (!Array.isArray(list)) return;
-    list = list.filter((a) => a && typeof a.l === 'string').map((a) => ({ l: a.l, p: Number.isFinite(a.p) ? Math.min(100, Math.max(0, Math.round(a.p))) : null }));
-    const say = list.map((a) => (a.p === null ? a.l : `${a.l}, ${a.p} %`)).join('; ');
-    const known = list.length > 0 && list.every((a) => a.p !== null);
-    const arc = known ? Math.round(list.reduce((sum, a) => sum + a.p, 0) / list.length) : 25;
-    // the ring: around the avatar of each person button and row, and on the "⋮" button of a phone
-    for (const host of document.querySelectorAll('.person .avatar, .person-button .avatar, .head-more-menu .menu-item .avatar, .head-more')) {
-      host.querySelector(':scope > .act-ring')?.remove();
-      if (list.length > 0) host.append(this.#ring(known, arc));
-    }
-    // the name and tooltip of the buttons: the idle name is kept the first time it changes
-    for (const button of document.querySelectorAll('.person, .person-button, .head-more')) {
-      button.dataset.idleName ??= button.getAttribute('aria-label') ?? '';
-      if (list.length > 0) { const name = `${button.dataset.idleName}: ${say}`; button.setAttribute('aria-label', name); button.setAttribute('title', name); }
-      else {
-        button.setAttribute('aria-label', button.dataset.idleName);
-        if (button.matches('.head-more')) button.setAttribute('title', button.dataset.idleName); else button.removeAttribute('title');
-      }
-    }
-    // the lines on top of the person menus
-    for (const menu of document.querySelectorAll('.foot-menu, .head-more-menu')) {
-      menu.querySelector(':scope > .act-list')?.remove();
-      if (list.length === 0) continue;
-      const box = document.createElement('div');
-      box.className = 'act-list';
-      box.setAttribute('role', 'group');
-      for (const a of list) {
-        const row = document.createElement('div');
-        row.className = 'act-row';
-        const name = document.createElement('span');
-        name.className = 'act-name';
-        name.textContent = a.l;
-        row.append(name);
-        if (a.p !== null) { const pct = document.createElement('span'); pct.className = 'act-pct'; pct.textContent = `${a.p} %`; row.append(pct); }
-        box.append(row);
-      }
-      const line = document.createElement('div');
-      line.className = 'menu-sep';
-      line.setAttribute('role', 'separator');
-      box.append(line);
-      menu.prepend(box);
-    }
+  // the profile (the sign at the avatar, the line under the name, the number at the bell, what runs in the popover): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it
+  // once (a burst of events is one ask) and the places are swapped in place. A ring that stays a ring only moves its arc, so its turn is not restarted at every percent.
+  #changed = () => {
+    if (!this.dataset.profile || !(document.querySelector('[data-profile]') || document.querySelector('[data-np]'))) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#profile(), 150);
   };
 
-  #ring(known, arc) {
-    const svg = 'http://www.w3.org/2000/svg';
-    const ring = document.createElementNS(svg, 'svg');
-    ring.setAttribute('class', known ? 'act-ring' : 'act-ring act-spin');
-    ring.setAttribute('viewBox', '0 0 40 40');
-    ring.setAttribute('aria-hidden', 'true');
-    ring.setAttribute('focusable', 'false');
-    for (const [kind, extra] of [['act-track', null], ['act-arc', arc]]) {
-      const circle = document.createElementNS(svg, 'circle');
-      circle.setAttribute('class', kind);
-      circle.setAttribute('cx', '20'); circle.setAttribute('cy', '20'); circle.setAttribute('r', '18.5');
-      if (extra !== null) { circle.setAttribute('pathLength', '100'); circle.setAttribute('stroke-dasharray', `${extra} 100`); }
-      ring.append(circle);
+  async #profile() {
+    const address = new URL(this.dataset.profile, location.href);
+    if (address.origin !== location.origin) return;
+    if (document.querySelector('[data-np]')) address.searchParams.set('open', '1');           // the page of the notifications is open: a result that arrives is seen at once
+    this.#profileRun?.abort();
+    const control = new AbortController();
+    this.#profileRun = control;
+    try {
+      const answer = await fetch(address, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]) });
+      if (!answer.ok) return;
+      await styled(answer);
+      const root = fragment(await answer.text()).querySelector('[data-profile-state]');
+      if (root && this.#profileRun === control) this.#paint(root);
+      await this.#tray(control);
+    } catch {
+      // the state is as the page was written until the next change
+    } finally {
+      if (this.#profileRun === control) this.#profileRun = null;
     }
-    return ring;
+  }
+
+  // the page of the notifications: the tray (what runs, what ended, the notifications) is swapped for the one the server writes now; the page stays where it is
+  async #tray(control) {
+    const old = document.querySelector('[data-np="tray"]');
+    if (!old || !this.dataset.tray) return;
+    const address = new URL(old.dataset.src || this.dataset.tray, location.href);
+    if (address.origin !== location.origin) return;
+    const answer = await fetch(address, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]) });
+    if (!answer.ok) return;
+    await styled(answer);
+    const next = fragment(await answer.text()).querySelector('[data-np="tray"]');
+    if (next && old.isConnected && !next.isEqualNode(old)) old.replaceWith(next);
+  }
+
+  // a click on an unread notice marks it read (the form of "Mark all read" carries the session's token; a link still opens, a card with none only changes)
+  #card = (e) => {
+    const card = e.target instanceof Element ? e.target.closest('.np-card[data-id]') : null;
+    const form = document.getElementById('read-all');
+    if (!card || !(form instanceof HTMLFormElement)) return;
+    const address = new URL(form.action, location.href);
+    if (address.origin !== location.origin) return;
+    const body = new URLSearchParams(new FormData(form));
+    body.set('do', 'read');
+    body.set('id', card.dataset.id);
+    card.classList.remove('unread');
+    fetch(address, { method: 'POST', body, credentials: 'same-origin', redirect: 'manual', keepalive: true }).then(() => this.#changed(), () => this.#changed());
+  };
+
+  #paint(root) {
+    const part = (name) => root.querySelector(`[data-for="${name}"]`);
+    for (const host of document.querySelectorAll('.act-host[data-sign-host]')) {
+      const next = part('sign')?.firstElementChild ?? null;
+      const now = host.querySelector(':scope > .act-ring, :scope > .av-sign');
+      if (now?.classList.contains('act-ring') && next?.classList.contains('act-ring') && now.getAttribute('class') === next.getAttribute('class')) {
+        now.querySelector('.act-arc')?.setAttribute('stroke-dasharray', next.querySelector('.act-arc')?.getAttribute('stroke-dasharray') ?? '25 100');
+        continue;
+      }
+      if (now && next && now.isEqualNode(next)) continue;
+      now?.remove();
+      if (next) host.append(next.cloneNode(true));
+    }
+    const line = part('line')?.firstElementChild;
+    for (const old of document.querySelectorAll('[data-profile="row"] .pr-line')) if (line) old.replaceWith(line.cloneNode(true));
+    const bell = part('bell');
+    if (bell) {
+      this.#counts(Number.parseInt(bell.dataset.count, 10) + (bell.dataset.count.endsWith('+') ? 1 : 0));
+      for (const link of document.querySelectorAll('[data-profile="bell"]')) link.setAttribute('aria-label', bell.dataset.label);
+    }
+    // what runs, in the popover: swapped only when it changed, so an open popover does not flicker
+    const act = part('act')?.querySelector('[data-pop-act]');
+    const slot = document.querySelector('.prof-pop [data-pop-act]');
+    if (act && slot && !slot.isEqualNode(act)) slot.replaceWith(act.cloneNode(true));
+    const label = part('label')?.dataset.label;
+    if (label) for (const key of document.querySelectorAll('[data-profile="avatar"], [data-profile="row"] > .pr-open')) key.setAttribute('aria-label', label);
   }
 
   // every bell of the page shows the same number: the badge that is there changes, one that is missing is made (inside the bell's own box), one at 0 goes
   #counts(unread) {
     const text = unread > 99 ? '99+' : String(unread);
-    for (const bell of document.querySelectorAll('a.bell, .d-rel, .person-button, .notif-line')) {
+    for (const bell of document.querySelectorAll('a.bell, .d-rel, [data-profile="bell"]')) {
       let badge = bell.querySelector('[data-bell="count"]');
       if (unread <= 0) { badge?.remove(); continue; }
       if (!badge) {
         badge = document.createElement('span');
-        badge.className = bell.matches('.d-rel') ? 'd-cnt' : 'bell-count';
+        badge.className = bell.matches('.d-rel') ? 'd-cnt' : bell.matches('[data-profile="bell"]') ? 'nav-badge count bell-count' : 'bell-count';
         badge.dataset.bell = 'count';
         bell.append(badge);
       }
@@ -144,7 +169,9 @@ class BNotify extends HTMLElement {
       headers: { 'X-Base-Part': '1', Accept: 'text/html' },
       signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]),
     });
-    return answer.ok ? answer.text() : null;
+    if (!answer.ok) return null;
+    await styled(answer);
+    return answer.text();
   }
 
   async #toast(id) {

@@ -9,6 +9,9 @@ namespace Base.Web;
 /// <summary>Where the client of an outside provider comes from: the installation's <see cref="Own"/> (stored here, always first) or the <see cref="Hub"/> the app is linked to (decision 857).</summary>
 public enum OutsideClientSource { Own, Hub }
 
+/// <summary>What the worker does with a queued token (decision 892): send it, drop it unsent (it is on the hub's client), or leave it and look again later (the hub's client is not known now).</summary>
+internal enum OutsideRevokeVerdict { Send, Drop, Wait }
+
 /// <summary>A client of a provider and where it came from. The secret is in <see cref="Client"/>: it goes to the provider's token door and nowhere else.</summary>
 public sealed record ResolvedOutsideClient(OutsideClientRow Client, OutsideClientSource Source)
 {
@@ -35,6 +38,37 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
     /// <summary>The client as <see cref="OutsideStore.GetClientAsync"/> gave it, from whichever source.</summary>
     public async Task<OutsideClientRow?> GetClientAsync(string provider, CancellationToken ct) => (await ResolveAsync(provider, ct))?.Client;
 
+    /// <summary>The client of the linked hub, also when the app has its own (the copy is kept, the own one still wins): null when the hub gives none.</summary>
+    public Task<OutsideClientRow?> HubClientAsync(string provider, CancellationToken ct) => hub.GetAsync(provider, ct);
+
+    /// <summary>Registers the start of a connect with the hub's client (decision 892): the address Google must send the browser to (the hub's one), or null when the hub cannot be used now. See <see cref="OutsideHubClient.RegisterReturnAsync"/>.</summary>
+    public Task<string?> RegisterReturnAsync(string origin, string stateHash, CancellationToken ct) => hub.RegisterReturnAsync(origin, stateHash, ct);
+
+    /// <summary>
+    /// Called before a moment that would revoke (decision 892): an app with its OWN client learns the id of the hub's, so that a client that is the same one is not revoked at Google. Does nothing without an own client (what came from the hub is marked on the connection already).
+    /// </summary>
+    public async Task LearnHubClientAsync(string provider, CancellationToken ct)
+    {
+        if (await store.HasClientAsync(provider, ct)) await hub.GetAsync(provider, ct);
+    }
+
+    /// <summary>
+    /// The one question before a queued token goes to the provider (decision 892): is the client it was made with (<paramref name="clientId"/>, null: the own one) the hub's? The hub's client is learned here (when a call is due). A row without a client where
+    /// no own client is stored can only have been made with the hub's. An app without the right <c>google</c> at a hub shares no client and sends as ever, and so does one whose hub answered that it has no Google client; one that holds the right but does not know
+    /// the hub's client now (no copy, a refusal, a fault, no answer) does not send.
+    /// </summary>
+    internal async Task<OutsideRevokeVerdict> RevokeVerdictAsync(string provider, string? clientId, CancellationToken ct)
+    {
+        if (await hub.GetAsync(provider, ct) is { } theirs)
+        {
+            // compared with the copy that was just given, never read a second time: it may be gone in between
+            var made = clientId ?? await store.OwnClientIdAsync(provider, ct);
+            return made is null || made == theirs.ClientId ? OutsideRevokeVerdict.Drop : OutsideRevokeVerdict.Send;
+        }
+        if (hub.HasNone) return OutsideRevokeVerdict.Send;
+        return await hub.HoldsRightAsync(provider, ct) ? OutsideRevokeVerdict.Wait : OutsideRevokeVerdict.Send;
+    }
+
     /// <summary>Tells the hub's copy that the provider does not know its client (<see cref="OutsideFailure.Rejected"/>: invalid_client or a 401 of the token door): it is fetched again as soon as the floor between two calls allows. Anything else (a grant that is refused, a fault) says nothing about the client. Does nothing for an own client.</summary>
     public void NoteFailure(ResolvedOutsideClient? used, OutsideFailure failure)
     {
@@ -59,6 +93,9 @@ public sealed class OutsideHubClient : IDisposable
     public const string Scope = "google";
 
     public const string Path = "/api/apps/v1/google-client";
+
+    /// <summary>Where the start of a connect is registered, so that the hub passes Google's answer on to this app (decision 892).</summary>
+    public const string ReturnPath = "/api/apps/v1/google-return";
 
     public const int MaxAnswerBytes = 8192;
 
@@ -93,6 +130,10 @@ public sealed class OutsideHubClient : IDisposable
     private int _failures;
     private int _suspected;                 // set by Suspect from any thread, applied under the lock
     private bool _noCopy;                   // the copy is known to be absent: no delete per use
+    private volatile bool _none;            // the hub's last answer on this link was 404: it has no Google client
+
+    /// <summary>Whether the hub's last answer was that it has no Google client (404): a known answer, unlike a refusal, a fault or silence.</summary>
+    internal bool HasNone => _none;
 
     public OutsideHubClient(OutsideStore store, AppConnectionStore connections, HubKeyStore keys, OutsideRegistry registry, OutsideStandInGuard standIn, TimeProvider clock, ILogger<OutsideHubClient> log)
     {
@@ -140,7 +181,7 @@ public sealed class OutsideHubClient : IDisposable
                 var now = _clock.GetUtcNow();
                 if (link != _link)
                 {
-                    _link = link; _nextCall = DateTimeOffset.MinValue; _failures = 0; _version = null;       // another link (or the first look since the start): ask at once
+                    _link = link; _nextCall = DateTimeOffset.MinValue; _failures = 0; _version = null; _none = false;       // another link (or the first look since the start): ask at once
                     if (await _store.RemoveHubClientOfOtherLinkAsync(provider, link, ct)) _log.LogInformation("OutsideHubClient: a copy of another link was dropped");
                 }
                 if (Interlocked.Exchange(ref _suspected, 0) == 1 && _nextCall > _lastCall + Floor) _nextCall = _lastCall + Floor;
@@ -157,6 +198,49 @@ public sealed class OutsideHubClient : IDisposable
             return null;
         }
     }
+
+    /// <summary>
+    /// <c>POST {hub}/api/apps/v1/google-return</c> with this app's <paramref name="origin"/> and the SHA-256 (hex) of the state (CONTRACT.md, "One return address for the hub's Google client", point 1). Returns the address to send Google, but only when the hub answers
+    /// 200 with exactly its own public address and <c>/outside/google/callback</c>: anything else (no right, an error, a redirect, no answer in time, another address) is null, and the person is not sent to Google (it would show an error page). Never the app's own
+    /// address instead. A log line holds a fixed word only.
+    /// </summary>
+    public async Task<string?> RegisterReturnAsync(string origin, string stateHash, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            if (await HeldAsync(ct) is not { Url: { } address } hub) return null;
+            using var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + ReturnPath);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
+            req.Headers.Accept.ParseAdd("application/json");
+            req.Content = new StringContent(JsonSerializer.Serialize(new Dictionary<string, string> { ["origin"] = origin, ["state"] = stateHash }), Encoding.UTF8, "application/json");
+            limit.CancelAfter(Timeout);
+            using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            var expected = address.TrimEnd('/') + OutsidePaths.Callback(OutsideProviders.GoogleName);
+            var given = (int)res.StatusCode == 200 ? RedirectOf(await ReadCappedAsync(res, limit.Token)) : null;
+            if (given == expected) return expected;
+            _log.LogWarning("OutsideHubClient: the hub did not register the start of a connect ({Status}{Why})", (int)res.StatusCode, given is null ? "" : ", another return address");
+            return null;
+        }
+        catch (Exception x) when (!ct.IsCancellationRequested)
+        {
+            _log.LogWarning("OutsideHubClient: the start of a connect could not be registered ({Type})", x.GetType().Name);
+            return null;
+        }
+    }
+
+    private static string? RedirectOf(string? body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body ?? "");
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("redirectUri", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>Whether this app holds the right <c>google</c> at a hub for this provider, so that the hub may give it a client (whether or not it does now).</summary>
+    public async Task<bool> HoldsRightAsync(string provider, CancellationToken ct) => Applies(provider) && await HeldAsync(ct) is not null;
 
     /// <summary>The connection to ask through: the hub with its key, or null while the app does not hold the right <c>google</c> (<see cref="AskRules.HoldsHubScope"/>).</summary>
     private async Task<HubConnection?> HeldAsync(CancellationToken ct)
@@ -183,6 +267,7 @@ public sealed class OutsideHubClient : IDisposable
                 var body = await ReadCappedAsync(res, limit.Token);
                 if (Parse(body) is not { } fresh) { Failed(now, "shape"); return; }
                 _failures = 0;
+                _none = false;
                 _nextCall = now + RefreshEvery;
                 var held = await _store.GetHubClientAsync(provider, link, ct);
                 // the version tells that nothing changed: the copy is then not touched; a new version (or no copy) replaces it, sealed
@@ -193,10 +278,12 @@ public sealed class OutsideHubClient : IDisposable
                     _log.LogInformation("OutsideHubClient: the client of the hub was kept (version {Version})", fresh.Version);
                 }
                 _version = fresh.Version;
+                await _store.MarkHubConnectionsAsync(provider, fresh.ClientId, ct);          // what was connected with this very client id stays protected also when the copy goes (decision 892)
                 return;
             }
             if (status is 401 or 403 or 404)
             {
+                _none = status == 404;
                 _failures = 0;
                 _nextCall = now + AfterRefusal;
                 _version = null;
@@ -215,6 +302,7 @@ public sealed class OutsideHubClient : IDisposable
     /// <summary>The call did not bring a client but nothing to drop either: the last good copy stays and the next call waits (a log line holds a fixed word only).</summary>
     private void Failed(DateTimeOffset now, string code, TimeSpan? retryAfter = null)
     {
+        _none = false;
         _failures = Math.Min(_failures + 1, 6);
         var wait = TimeSpan.FromSeconds(Math.Min(LongestWait.TotalSeconds, BackoffStart.TotalSeconds * Math.Pow(2, _failures - 1)));
         if (retryAfter is { } r && r > wait) wait = r > LongestWait ? LongestWait : r;

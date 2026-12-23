@@ -1,6 +1,6 @@
 /* The states of the parts (UI plan step 5b, decision 810): one look for loading, empty, error and disabled. The rules of a state that belongs to one part stand with that part; what has no part of its own stands here. */
 /* disabled: everything that cannot be used now fades to half, shows the not-allowed cursor and takes no hover or tap; the label stays readable. Button, fields, switch and check box have it in their own rules; a chip and a menu item had none (a link without href is no tab stop, so a keyboard does not reach it either) */
-.chip:is(:disabled, [aria-disabled="true"]), .menu-item:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.menu-item:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 /* loading: whatever waits looks the same. A button shows its spinner (Button.css), a place that waits for content is a skeleton (Deferred, the Notify panel, .loading), and anything busy (a form being sent, a day list fetching more, the notification panel) fades to 60 percent with the working cursor and takes no tap */
 [aria-busy="true"] { opacity: 0.6; cursor: progress; pointer-events: none; transition: opacity 0.15s ease; }
 /* empty: every empty place is the one EmptyState (icon, one sentence, an action when it helps); in a small place (a chart, a feed, a day, a spark) it is the compact size: less room, a smaller mark and words, no frame */

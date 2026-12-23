@@ -1,3 +1,6 @@
+// Runs now and after each soft page change (event base:page); the same as onPage of dom.js, written here because this file imports nothing (the kit folder stands alone).
+const onPage = (run) => { run(); document.addEventListener('base:page', () => run()); };
+
 // A visit that landed with ?nodesk=1 (the desk led it here, decision 503): the mark is taken out of the address, the rest stays, so a copied address or a reload is the plain page (decision 509).
 {
   const u = new URL(location.href);
@@ -12,7 +15,7 @@ const share = (input) => {
   input.style.setProperty('--p', (span > 0 ? Math.min(100, Math.max(0, ((Number(input.value) - min) / span) * 100)) : 0) + '%');
 };
 document.addEventListener('input', (e) => { if (e.target instanceof HTMLInputElement && e.target.classList.contains("rng")) share(e.target); });
-for (const input of document.querySelectorAll('input.rng')) share(input);
+onPage(() => { for (const input of document.querySelectorAll('input.rng')) share(input); });
 
 // The sheet (class "sheet" on a <dialog>): a button with data-sheet-open="<id>" opens the sheet of that id (the open attribute: the page stays usable, DIALOG-01), a button with data-sheet-close inside it closes it.
 // A sheet that is a page of its own (class "as-page") is open already and needs none of this. The segmented choice (.mini) and the switch move without script.
@@ -45,7 +48,7 @@ const place = (m) => {
   if (!t) { t = document.createElement('span'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); m.prepend(t); }
   t.style.transform = 'translateX(' + Math.max(0, bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true')) * 100 + '%)';
 };
-for (const m of document.querySelectorAll('.mini')) place(m);
+onPage(() => { for (const m of document.querySelectorAll('.mini')) place(m); });
 document.addEventListener('click', (e) => {
   const t = e.target instanceof Element ? e.target : null;
   const seg = t?.closest('.mini > button');
@@ -57,7 +60,7 @@ document.addEventListener('click', (e) => {
 });
 
 // The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The button stays hidden until this script has marked the page (data-live on the root), so without script the field is the plain password field.
-document.documentElement.setAttribute('data-live', '');     // on the page, not on each field: a field that comes later (a dialog fetched over the page) has its eye too
+onPage(() => document.documentElement.setAttribute('data-live', ''));     // on the page, not on each field: a field that comes later (a dialog fetched over the page) has its eye too
 document.addEventListener('click', (e) => {
   const eye = e.target instanceof Element ? e.target.closest('.pw-eye') : null;
   const input = eye ? document.getElementById(eye.getAttribute('aria-controls') || '') : null;

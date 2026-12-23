@@ -40,13 +40,11 @@
 .media-pick > input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .selecting .media-pick { inset: 0; width: auto; height: auto; cursor: pointer; }     /* select mode: a tap anywhere on the card ticks or unticks it (above the cover link, the title link and the heart) */
 .selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
-.media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked card: an accent ring on the cover */
+.media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised-ticked); }     /* a ticked card: an accent ring on the cover */
 /* the top corners of the cover: the availability mark at the top left, at the top right one column with the heart and under it the "..." menu (the same size, the kit's gap, so they never overlap) */
 .media-corner { position: absolute; z-index: 2; top: var(--s2); inset-inline: var(--s2) calc(var(--s2) + 34px); display: flex; align-items: flex-start; pointer-events: none; }
 .media-tools { position: absolute; z-index: 2; top: var(--s2); inset-inline-end: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
 .media-tools > * { margin: 0; pointer-events: auto; }
-.media-tools :is(.menu-wrap > summary, .media-heart > .btn):is(.btn, .icon-only):not(.top-act) { position: relative; width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 0; border-radius: 50%; }     /* the heart and the menu key: the same round 34 px (a circle, not an egg), the hit area 44 px by the pseudo element */
-.media-tools :is(.menu-wrap > summary, .media-heart > .btn)::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 .media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
 .media-tools .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
@@ -129,14 +127,7 @@
 /* the controls lie inside the banner: the nav covers the carousel and lets clicks through; the arrows sit at the sides (wide only, vertically centred), pause and dots in one glass pill at the bottom centre (the dark scrim and white marks of the cover) */
 .hero-controls { position: absolute; inset: 0; pointer-events: none; }
 .hero-controls > * { pointer-events: auto; }
-.hero-controls > a.btn:not(.top-act) { display: none; position: absolute; top: 50%; translate: 0 -50%; width: 34px; height: 34px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); border: 0; backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); color: var(--on-scrim); }     /* a glass key with a lift (3D), a white chevron */
-.hero-controls > a.btn:not(.top-act) .icon { width: 18px; height: 18px; }
-.hero-controls > a.btn:first-child { inset-inline-start: var(--s3); }
-.hero-controls > a.btn:last-child { inset-inline-end: var(--s3); }
-.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: 32px; padding-inline: var(--s1) var(--s2); border-radius: var(--r-full); background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); border: 0; backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); color: var(--on-scrim); }     /* dark glass with a ring and a lift */
-.hero-pill > .btn.hero-pause:not(.top-act) { width: 22px; height: 22px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; border: 0; background: transparent; box-shadow: none; color: inherit; }     /* really 22 px (the kit's round key rule is as specific, so this one has one class more), no fill, a small icon */
-.hero-pill > .btn.hero-pause:not(.top-act) .icon { width: 12px; height: 12px; stroke-width: 2.6; }
-.hero-pill > .btn.hero-pause:not(.top-act):hover { background: color-mix(in oklab, var(--on-scrim) 14%, transparent); }
+.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: 32px; padding-inline: var(--s1) var(--s2); border-radius: var(--r-full); background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); border: 0; backdrop-filter: blur(10px); box-shadow: var(--glass-key); color: var(--on-scrim); }     /* dark glass with a ring and a lift */
 .hero-dots { display: flex; margin: 0; padding: 0; list-style: none; }
 .hero-dot { display: grid; place-items: center; width: 14px; height: var(--s6); }
 .hero-dot::before { content: ""; grid-area: 1 / 1; width: 6px; height: 6px; border-radius: 3px; background: var(--on-scrim); opacity: 0.5; }
@@ -145,7 +136,6 @@
 .hero-dot:focus-visible { outline: 2px solid var(--on-scrim); outline-offset: -2px; border-radius: var(--r-full); }
 .hero-carousel:has(.hero-controls) .media-hero { padding-block-end: var(--s7); }
 @media (min-width: 900px) { .hero-carousel:has(.hero-controls) .media-hero { padding-inline-start: calc(var(--s3) + var(--s5) + var(--s2) + var(--s3)); } }
-@media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
 /* waiting for the next slide (HeroCarousel.js, only with Seconds): the current dot is a longer track and fills as the time runs; the fill stops with the pause button */
 .hero-dot::after { content: ""; grid-area: 1 / 1; display: none; width: 6px; height: 6px; border-radius: 3px; background: var(--on-scrim); }
 .hero-carousel.playing .hero-dot[aria-current="true"]::before { width: 20px; opacity: 0.35; }     /* the track of the fill: a dim tint, so it never reads as a white streak */
@@ -281,8 +271,6 @@
   .media-card:hover .media-plate > .media-pic { translate: 0 -3px; }
   .media-card:hover .media-plate > .media-pic > img { scale: 1.045; clip-path: inset(2.15% round calc(var(--r-card) / 1.045)); }
 }
-.media-tools .media-heart > .btn.icon-only:not(.top-act) { width: 30px; height: 30px; min-width: 30px; min-height: 30px; border: 0; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(10px); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); }     /* off: a glass circle, not a white key */
-.media-tools .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }     /* on: the same glass circle with a filled heart in the favourite colour (no plate) */
 .media-heart [aria-pressed="true"] .icon { --icon-area: currentColor; }
 @media (min-width: 600px) {     /* from 600 px wide the heart, the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
   .media-tools > .media-heart, .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus) { opacity: 0; }
@@ -296,9 +284,7 @@
 .media-row-tools { flex: none; flex-wrap: nowrap; align-items: center; gap: var(--s1); }
 .media-row-tools > a.media-all { display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); color: var(--accent-ink); font-weight: 600; font-size: var(--text-s); text-decoration: none; }     /* "See all" in the accent with the chevron AFTER the words */
 .media-row-tools > a.media-all .icon { width: 1rem; height: 1rem; }
-.media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
 .media-arrow[hidden] { display: none; }
-@media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
 
 /* the top ten in a row: the pair of a big digit (the accent's tint) and a full card; the digit stands at the start behind the card's lower part, the card takes 70 % of the pair; a pair is wider than a card, so fewer fit (a phone: 1.7 pairs) */
 .media-list:has(.ranked) { --cols: 1.7; }
@@ -318,7 +304,6 @@
 @container (max-width: 599px) { .media-bar-search:not(:target, :focus-within, :has(input[value]:not([value=""]))) { display: none; } }     /* a narrow bar: the search is a round key at the start of the buttons' row; the key links to the field (no script), which shows over the full width while it is the target, has focus or holds a query */
 .media-bar-find { display: inline-flex; }
 .media-bar-search > .icon { top: 50%; translate: 0 -50%; }
-.media-bar-search .input { width: 100%; border-radius: var(--r-full); }
 .media-bar-row > .capsule { flex: 1 1 100%; min-width: 0; }
 .media-bar-tools { display: flex; flex: 1 1 100%; align-items: center; gap: var(--s1); min-width: 0; }
 .media-bar-tools > * { flex: none; }
@@ -329,8 +314,7 @@
 .media-bar-sort > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-bar .media-bar-sort > summary > .icon:last-child { width: 1rem; height: 1rem; transition: transform var(--dur) var(--ease); }
 .media-bar-sort[open] > summary > .icon:last-child { transform: rotate(180deg); }
-.media-bar-tools .btn { padding-inline: var(--s2); }
-@container (max-width: 419px) { .media-bar:not(.media-bar-roomy) .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } .media-bar .media-bar-sort > summary > .icon:first-child { display: none; } .media-bar-tools .media-bar-dir > .btn.icon-only { min-width: 36px; width: 36px; height: 36px; min-height: 36px; } }     /* a phone: the view button shows its icon only (the label stays in the link for a screen reader) */
+@container (max-width: 419px) { .media-bar:not(.media-bar-roomy) .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } .media-bar .media-bar-sort > summary > .icon:first-child { display: none; } }     /* a phone: the view button shows its icon only (the label stays in the link for a screen reader) */
 @container (min-width: 600px) { .media-bar-search { flex: 0 1 280px; min-width: 160px; order: 0; } .media-bar-find { display: none; } .media-bar-row > .capsule { flex: 0 1 auto; } }
 @container (min-width: 720px) {
   .media-bar-row { flex-flow: row nowrap; }
@@ -370,34 +354,22 @@ b-viewsize { display: contents; }
   .media-bar .capsule .capsule-item { min-height: 30px; height: 30px; position: relative; }
   .media-bar .capsule .capsule-item::before { content: ""; position: absolute; inset: -7px 0; }
   .media-bar-tools { align-items: center; }
-  .media-bar-tools :is(.btn, .media-bar-find) { min-height: 36px; height: 36px; }
-  .media-bar .media-bar-tools .btn:not(.icon-only) { padding-inline: 8px; font-size: 0.875rem; }     /* the draft's 14 px: "Empfohlen" fits whole */
   .media-bar .media-bar-sort > summary > .icon:last-child { width: 14px; height: 14px; }
-  .media-bar .media-bar-tools .media-bar-dir > .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
-  .media-bar-tools .btn { position: relative; }
-  .media-bar-tools .btn::before { content: ""; position: absolute; inset: -4px 0; }
 }
 /* a phone's hero: the pill is smaller (the draft) */
 @media (max-width: 599px) {
   .hero-pill { height: 28px; bottom: var(--s2); }
-  .hero-pill > .btn.hero-pause:not(.top-act) { width: 22px; height: 22px; }
   .hero-dot { height: 28px; }
 }
 /* the phone's top bar holds the search (MediaListBar.TopBarSearch): the buttons' row has the room for the words, as in the draft; only a bar under 340 px goes back to icons */
 @container (max-width: 339px) { .media-bar-roomy .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar-roomy .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar-roomy .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } }
-/* the dropdown in the phone's top bar (MediaSwitch): a small accent pill after the app's icon; the app's name beside the icon makes room for it */
+/* the dropdown in the phone's top bar (MediaSwitch): a small accent pill at the start of the bar (TopBar.css: the slot is the left part of the phone's bar) */
 .media-switch { flex: none; min-width: 0; }
 .media-switch .menu-wrap > summary { min-height: var(--s6); padding-inline: var(--s3) var(--s2); border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
 .media-switch .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
-.shell-head:has(> .top-slot > .media-switch) > .head-brand > b { display: none; }
-.shell-head:has(> .top-slot > .media-switch) > .grow { display: none; }     /* the switch stands at the left, right after the app icon */
-.shell-head > .top-slot:has(> .media-switch) { justify-content: flex-start; }
-.shell-head:has(> .top-slot > .media-switch) > .head-brand { flex: none; }
-.shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back):has(> .top-slot > .media-switch) > .head-brand { flex: none; }     /* as specific as the phone rule of TopBar.css (flex: 1 1 0) plus the :has, so it wins there too */     /* just the icon: the switch follows it at once (the brand had flex 1 and pushed the switch to the middle) */
 /* the back key of a details banner: a glass pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */
 .media-hero-back { position: absolute; z-index: 2; top: var(--s2); inset-inline-start: var(--s2); }
 b-back { display: contents; }
-.media-hero > .media-hero-back a.btn.ghost { gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(10px); font-size: var(--text-s); font-weight: 500; }
 .card.media-hero.has-back { padding-block-start: calc(var(--s5) + var(--s2) * 3); }     /* the key (10 px from the top, 39 px high) and a gap: the words start below it */
 /* a details banner (not compact): wide, the poster stands at the LEFT, upright and large, the text column at the right; the facts are small glass pills, the progress block and the buttons stand inside the banner (the buttons glass keys, the main one the accent) */
 .media-hero:not(.compact) > .media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: none; }
@@ -407,7 +379,7 @@ b-back { display: contents; }
   .media-hero:not(.compact) > .media-hero-poster { position: static; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
 }
 .media-tags { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s1); margin: 0; }
-.media-tag { display: inline-flex; align-items: center; gap: var(--s1); height: calc(var(--s5) - var(--s1)); padding-inline: var(--s2); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring); backdrop-filter: blur(10px); font: 500 var(--text-xs)/1 var(--font); white-space: nowrap; text-decoration: none; }
+.media-tag { display: inline-flex; align-items: center; gap: var(--s1); height: calc(var(--s5) - var(--s1)); padding-inline: var(--s2); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-line); backdrop-filter: blur(10px); font: 500 var(--text-xs)/1 var(--font); white-space: nowrap; text-decoration: none; }
 a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transparent); }
 .media-tag .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
 .media-dot { flex: none; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); border-radius: 50%; background: var(--text-3); }
@@ -417,14 +389,12 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 .media-hero-progress > p > b { font-weight: 650; }
 .media-hero-progress > p > span { margin-inline-start: var(--s2); color: color-mix(in oklab, var(--on-scrim) 78%, transparent); }
 .media-hero-progress .meter { height: 6px; margin: 0; background: var(--glass-fill); box-shadow: none; }
-.media-hero:not(.compact) .media-actions > .btn:not(.go) { background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(14px); }
 /* a details banner on a phone: no poster, lower, the text with all its lines */
 @media (max-width: 599px) {
   .media-hero.has-image:not(.compact) { min-height: calc(var(--media-w) * 1.75); }
   .media-hero:not(.compact) h2 { font-size: var(--text-l); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .media-hero:not(.compact) > .media-hero-poster { display: none; }
   .media-hero:not(.compact) .media-actions { display: grid; grid-template-columns: 1fr 1fr; }     /* the main button over the full width, the others two to a row */
-  .media-hero:not(.compact) .media-actions > .btn.go { grid-column: 1 / -1; }
   .media-hero:not(.compact) .media-facts { flex-wrap: wrap; white-space: normal; }     /* every fact stays to be read: the line wraps instead of being cut */
 }
 
@@ -434,7 +404,7 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 @container (min-width: 560px) { .episode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 840px) { .episode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .episode-tile { position: relative; display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: var(--s1); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); }
-.episode-tile.current { box-shadow: inset 0 0 0 2px var(--accent), var(--raised); }
+.episode-tile.current { box-shadow: var(--raised-current); }
 .episode-tile.missing { opacity: 0.75; }
 .episode-tile > .media-pic { flex: 0 0 7rem; border-radius: var(--r-s); }
 .episode-tile > .media-pic::after { border-radius: var(--r-s); }
@@ -489,10 +459,8 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 .media-item-prog .mfill { border-radius: var(--r-full); background: var(--accent); background-image: none; box-shadow: none; }
 .media-item-acts { grid-area: acts; position: relative; z-index: 2; display: flex; align-items: center; align-self: center; gap: var(--s2); }
 .media-item-acts .media-heart { margin: 0; }
-.media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-2); }
-.media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }
 .media-item:is(:hover, :focus-within, .selecting) .media-pick > input { opacity: 1; }
-.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked row: an accent ring, as a ticked card has */
+.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised-ticked); }     /* a ticked row: an accent ring, as a ticked card has */
 @media (min-width: 900px) { .media-item-text { -webkit-line-clamp: 3; } }     /* a wide row has room for more of the description */
 /* the steps of the list view (MediaItemList.Size, ?size=N): the cover's width, the text sizes and the description's lines together; step 4 is the list's own look, step 1 has no description */
 .media-item-list.media-size-1 { --item-cover: 40px; --item-title: var(--text-s); --item-body: var(--text-xs); }
@@ -528,5 +496,4 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
   .media-item-text { display: none; }
   .media-item-prog .meter-row { flex-basis: 35%; }     /* a short bar, so "S1 · F1 · noch 11 Min." fits beside it */
   .media-item-acts { flex-direction: column; gap: var(--s1); }
-  .media-item-acts .btn.go:not(.top-act) { width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; gap: 0; }     /* the main key is a circle with its icon (its word stays for a screen reader) */
 }

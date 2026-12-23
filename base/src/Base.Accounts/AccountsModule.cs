@@ -52,6 +52,9 @@ public static class AccountsModule
         services.AddSingleton<FirstAccountService>();     // the first account of the guided first start: with a password (second factor optional) or with a passkey (decision 802)
         services.AddSingleton<PeopleService>();
         services.AddSingleton<PeopleImport>();            // an app's people that come over once with their old password hash (decision 757)
+        services.AddSingleton<PersonGroupStore>();        // groups of people, a household (decision 906)
+        services.AddSingleton<OwnGroupDirectory>();       // the people of the own groups, id and name only (decision 906)
+        services.AddSingleton<PersonShareStore>();        // one thing shared with one person of an own group (decision 907)
         services.AddSingleton(new RegistrationPolicy(registration));
         services.AddSingleton<RegistrationService>();
         services.AddSingleton<HubAccounts>();

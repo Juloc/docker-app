@@ -17,7 +17,7 @@
 //     for the side panel; it answers the details alone), again closes it, another row closes the first. The address gets ?panel=<id> the same way; the server writes the same two rows (the details and a hidden one that keeps the tint of every
 //     second row) when the address has it. Links, buttons, forms and the speaker inside a row do not open it.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
-import { h, icon, word, fragment } from './dom.js';
+import { h, icon, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 import { subscribe } from './stream.js';
 
@@ -48,6 +48,8 @@ class BTable extends HTMLElement {
 
   #last = null;
   #bulk = null;
+  #filled = new WeakSet();          // the cells that have their copy of the row menu
+  #under = new Map();               // a row of details a script made -> the row it belongs to
   #timer = 0;
   #from = null;
   #swallow = false;
@@ -72,6 +74,8 @@ class BTable extends HTMLElement {
     this.addEventListener('pointercancel', this.#cancel);
     this.addEventListener('click', this.#after, true);
     this.addEventListener('toggle', this.#toggled, true);
+    this.addEventListener('change', this.#ticked);
+    this.addEventListener('b-updated', this.#updated);
     if (this.classList.contains('has-select')) this.#startChoosing();
     this.#fillMenus();
     if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
@@ -84,6 +88,7 @@ class BTable extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#room?.disconnect();
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('click', this.#range);
     this.removeEventListener('contextmenu', this.#contextmenu);
@@ -94,6 +99,8 @@ class BTable extends HTMLElement {
     this.removeEventListener('pointercancel', this.#cancel);
     this.removeEventListener('click', this.#after, true);
     this.removeEventListener('toggle', this.#toggled, true);
+    this.removeEventListener('change', this.#ticked);
+    this.removeEventListener('b-updated', this.#updated);
     document.removeEventListener('click', this.#onDoc);
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
@@ -112,15 +119,36 @@ class BTable extends HTMLElement {
       // without a "⋯" button (TableMenu.Button = false) the menu stands hidden in the cell: only the pointer, the long press and the menu key open it
       const slot = row.querySelector('td.c-act .t-more') ?? row.querySelector('td.c-act');
       if (!slot) continue;
+      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
+      if (this.#filled.has(slot)) {                            // a row a live region changed: its menu says the new title
+        const label = slot.querySelector('.menu-row-name');
+        if (label && name && label.textContent !== name) label.textContent = name;
+        continue;
+      }
+      this.#filled.add(slot);
       const copy = tpl.content.cloneNode(true);
       for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);
       // the sheet a phone shows says whose menu it is: the row's title as a quiet first line (the stylesheet shows it only there, round 2b)
-      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
       const panel = copy.querySelector('.menu');
       if (name && panel) { const label = document.createElement('div'); label.className = 'menu-label menu-row-name'; label.textContent = name; panel.prepend(label); }
       slot.append(copy);
     }
   }
+
+  // a live region put new or changed rows into this table (LiveRegion.js): they get what every row got at the start, and the count of the chosen ones is said again
+  #updated = () => {
+    this.#fillMenus();
+    const heads = [...this.querySelectorAll('thead th')];
+    for (const row of this.querySelectorAll('tbody tr.t-row')) heads.forEach((th, at) => { if (th.dataset.col) row.children[at]?.classList.toggle('t-hid', th.classList.contains('t-hid')); });
+    for (const [under, row] of this.#under) {
+      const gap = under.nextElementSibling?.classList.contains('t-under-gap') ? under.nextElementSibling : null;
+      if (row.isConnected && under.isConnected) { if (row.nextElementSibling !== under) row.after(...[under, gap].filter(Boolean)); continue; }
+      gap?.remove(); under.remove(); this.#under.delete(under);
+    }
+    if (this.#select || this.#bar || this.#boxes().some((b) => b.checked)) this.#changed();
+  };
+
+  #ticked = (e) => { if (this.#select && e.target.matches?.('tbody input.t-check')) this.#changed(); };
 
   // the page the person is on may have changed since (a panel opened): a form of the menu returns to it
   #open(details, x, y, right = false) {
@@ -262,6 +290,7 @@ class BTable extends HTMLElement {
     try {
       const answer = await fetch(url, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(15000)]) });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return null;
       this.#run = null;
@@ -300,7 +329,9 @@ class BTable extends HTMLElement {
     const id = 'u-' + row.dataset.id;
     const columns = this.querySelectorAll('thead th:not(.t-hid)').length;     // as the server writes it; Table.css keeps a folded column in that count
     const body = h('div', { class: 't-under-body' }, fragment(markup));
-    row.after(h('tr', { class: 't-under', id }, h('td', { colspan: columns }, body)), h('tr', { class: 't-under-gap', hidden: true }));
+    const under = h('tr', { class: 't-under', id }, h('td', { colspan: columns }, body));
+    row.after(under, h('tr', { class: 't-under-gap', hidden: true }));
+    this.#under.set(under, row);
     row.classList.add('opened');
     this.#chevron(row, id);
     this.#remember(row.dataset.id);
@@ -388,7 +419,6 @@ class BTable extends HTMLElement {
       this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
       (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
     }
-    for (const box of this.#boxes()) box.addEventListener('change', () => this.#changed());
   }
 
   #setSelecting(on) {
@@ -443,15 +473,29 @@ class BTable extends HTMLElement {
     document.addEventListener('keydown', this.#onKey);
   }
 
+  #room = null;
+
   // ---- widths of the columns (explorer): a grip at the end of every header cell that has room to be widened; kept per table in this browser
   #startResizing() {
     const key = this.dataset.key ? 'b-table:' + this.dataset.key : null;
     const heads = [...this.querySelectorAll('thead th')];
     let saved = {};
     try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
+    // the kept widths, never wider than the room: a width chosen in a wide window would push the last columns out of a narrower one, so what is too much is taken from the widest kept column first
+    const fit = () => {
+      const kept = heads.filter((th, i) => { const w = saved[i] >= MIN_WIDTH; th.style.width = w ? saved[i] + 'px' : ''; return w; });
+      if (this.classList.contains('t-pinned')) return;     // a pinned table scrolls sideways, so a wide column takes nothing from the others (decision 941)
+      const table = this.querySelector('table'), over = () => Math.ceil(table.offsetWidth - table.parentElement.clientWidth);
+      kept.sort((a, b) => b.offsetWidth - a.offsetWidth);
+      for (const th of kept) { const o = over(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }
+    };
+    fit();
+    let room = this.clientWidth;
+    this.#room?.disconnect();
+    this.#room = new ResizeObserver(() => { if (this.clientWidth !== room && !this.querySelector('.t-grip.drag')) { room = this.clientWidth; fit(); } });
+    this.#room.observe(this);
     heads.forEach((th, i) => {
       if (th.classList.contains('c-sel') || th.classList.contains('c-act') || th.classList.contains('c-active')) return;
-      if (saved[i] >= MIN_WIDTH) th.style.width = saved[i] + 'px';
       const grip = h('span', { class: 't-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': this.dataset.resize, title: this.dataset.resize, tabindex: '0' });
       grip.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -464,7 +508,8 @@ class BTable extends HTMLElement {
           grip.removeEventListener('pointermove', move);
           grip.removeEventListener('pointerup', end);
           grip.removeEventListener('pointercancel', end);
-          if (key) { saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
+          saved[i] = Math.round(th.getBoundingClientRect().width); fit();
+          if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
         };
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', end);
@@ -475,8 +520,8 @@ class BTable extends HTMLElement {
         if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return;
         k.preventDefault();
         const next = Math.max(MIN_WIDTH, Math.round(th.getBoundingClientRect().width + (k.key === 'ArrowRight' ? 16 : -16)));
-        th.style.width = next + 'px';
-        if (key) { saved[i] = next; try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
+        saved[i] = next; fit();
+        if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
       });
       th.append(grip);
     });

@@ -1,0 +1,54 @@
+/* ---------- Profile.css: the bell (its own key, the base's number badge), the row and picture that open the profile popover, the sign at the picture and the popover itself, placed by rules alone (decision 877). No motion on arrival. ---------- */
+.person-row { --cut: var(--side-fill); display: flex; align-items: center; height: 48px; min-height: 0; padding: 0 var(--s1) 0 0; gap: 0; color: var(--text); }
+.person-row:hover { background: none; }
+.person-row > .pr-open { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: var(--s4); padding: 0 0 0 var(--s4); border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.person-row > .pr-open:hover, .person-row > .pr-open[aria-expanded="true"] { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.person-row > .pr-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.person-row > .pr-open > .avatar { flex: none; width: 30px; height: 30px; font-size: 12px; margin-inline: calc((16px - 30px) / 2); }
+.pr-bell-btn { --cut: var(--side-fill); position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; margin-left: var(--s1); overflow: visible; }
+.pr-bell-btn[aria-current="page"] { color: var(--accent-ink); }
+.pr-bell-btn > .icon, .mb-bell > .icon { width: 20px; height: 20px; }
+.pr-bell-btn > .bell-count { position: absolute; top: 0; right: -2px; margin: 0; box-shadow: var(--cut-own); }
+.pr-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.pr-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--text-m)/18px var(--font); }
+.pr-line { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font: 500 var(--text-xs)/14px var(--font); }
+.pr-line.ok { color: var(--ok); }
+.pr-line.err { color: var(--danger); }
+@media (max-width: 899px) { .nav-foot > .person-row { display: none; } }
+
+.avatar > .av-l { display: block; }
+
+.av-sign { position: absolute; right: -6px; bottom: -6px; z-index: 2; box-sizing: border-box; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: var(--cut-own); }
+.av-sign > .sg { display: block; width: 10px; height: 10px; max-width: none; margin: 0; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.av-sign.err { background: var(--danger); color: var(--on-danger); }
+.av-sign.err > .sg { width: 12px; height: 12px; stroke-width: 3.6; }
+.av-sign.done { background: var(--ok); color: var(--on-danger); }
+
+.mb-bell { --cut: var(--plate-fill); position: relative; overflow: visible; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; flex: none; }
+.mb-bell > .bell-count { position: absolute; top: var(--s1); right: 0; margin: 0; box-shadow: var(--cut-own); }
+.mb-bell[aria-current="page"] { color: var(--accent-ink); }
+.mb-av { --cut: var(--plate-fill); position: relative; overflow: visible; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; flex: none; }
+.mb-av .avatar { width: 30px; height: 30px; font-size: 12px; }
+@media (min-width: 900px) { .shell:not(.topbar) .mb-bell { display: none; } }
+
+@media (min-width: 900px) { .side .nav-item:not(.person-row) { gap: var(--s4); padding-left: var(--s4); } }
+
+.prof-pop.prof-pop { position: fixed; inset: calc(var(--head-h) + var(--s5) + env(safe-area-inset-top)) var(--s2) auto auto; margin: 0; width: 312px; max-width: calc(100vw - var(--s4)); max-height: calc(100dvh - var(--head-h) - var(--s7)); overflow-y: auto; padding: var(--s2); }
+.prof-pop:popover-open { display: flex; flex-direction: column; gap: var(--s1); }
+@media (min-width: 900px) { .shell:not(.topbar) > .prof-pop.prof-pop { inset: auto auto calc(48px + var(--s5)) var(--s2); max-height: calc(100dvh - 48px - var(--s7)); } }
+.prof-pop > .menu-item, .prof-pop form > .menu-item { min-height: 44px; margin-block: 0; }
+.prof-pop > .menu-sep { margin: var(--s2) var(--s3); background: color-mix(in oklab, var(--text) 10%, transparent); }
+.prof-pop .pop-me { min-height: 60px; gap: var(--s3); }
+.prof-pop .pop-me > .avatar { flex: none; width: 38px; height: 38px; font-size: 14px; }
+.prof-pop .chev { margin-left: auto; width: 16px; height: 16px; flex: none; color: var(--text-2); }
+.pop-act-slot { display: contents; }
+.prof-pop .pop-act { margin-block: var(--s1) var(--s2); padding: var(--s3) var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s3); border-radius: var(--r-s); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.prof-pop .pa-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.prof-pop .pa-head .rn { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-pop .pa-head .rm { color: var(--text-2); font-size: var(--text-s); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prof-pop .pop-theme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s1) 0 var(--s3); font: 560 var(--text-s)/1.3 var(--font); }
+.prof-pop .pop-theme > .icon { flex: none; }
+.prof-pop .pop-theme > .grow { flex: 1 1 auto; }
+.prof-pop .mini.sm { min-width: 0; width: auto; flex: none; }
+.prof-pop .mini.sm > label > span { min-height: 30px; height: 30px; width: 36px; padding: 0; display: grid; place-items: center; }
+.prof-pop .mini.sm .icon { width: 16px; height: 16px; }

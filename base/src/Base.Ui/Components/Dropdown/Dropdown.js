@@ -2,7 +2,7 @@
 // works without it. A button in the look of a field covers the select; its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
 // that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
-// stays open (Escape or a press outside closes it); the field says "any", the chosen names, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
+// stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they do not fit, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
 import { h, icon, nextId, word } from './dom.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -40,6 +40,7 @@ class BDropdown extends HTMLElement {
     this.#button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
     select.addEventListener('change', () => this.#paint());
     this.#paint();
+    if (select.multiple && window.ResizeObserver) new ResizeObserver(() => this.#paint()).observe(this.#button);      // the names are shortened to the room the field has now
     if (select.autofocus) this.#button.focus();
   }
 
@@ -54,11 +55,18 @@ class BDropdown extends HTMLElement {
   get #multi() { return this.#select.multiple; }
 
   #paint() {
-    if (this.#multi) {                                            // "any", the names when they are few, else "n chosen"
-      const names = [...this.#select.selectedOptions].map((o) => o.textContent), joined = names.join(', ');
-      this.#fill(!names.length ? word(this, 'any') : joined.length <= 26 ? joined : word(this, 'chosen').replace('{n}', String(names.length)));
+    if (this.#multi) {                                            // "any", the names ("Open, Done"), "Open +2" when they do not fit, "n chosen" when even that does not
+      const names = [...this.#select.selectedOptions].map((o) => o.textContent);
+      this.#fill(names.length ? names.join(', ') : word(this, 'any'));
       this.#valueEl.classList.remove('two');
       this.#valueEl.classList.toggle('none', !names.length);
+      this.#button.title = names.length > 1 ? names.join(', ') : '';
+      const v = this.#valueEl.querySelector('.dd-v') || this.#valueEl;
+      const cramped = () => v.clientWidth > 0 && v.scrollWidth > v.clientWidth + 1;      // not measured while hidden (the phone's strip): nothing is shortened then
+      if (names.length > 1 && cramped()) {
+        this.#fill(names[0] + ' +' + (names.length - 1));
+        if (cramped()) this.#fill(word(this, 'chosen').replace('{n}', String(names.length)));
+      }
       return;
     }
     const chosen = this.#select.selectedOptions[0];
@@ -190,7 +198,7 @@ class BDropdown extends HTMLElement {
     const phone = !isWide(), id = this.#id, listId = id + '-list';
     const label = document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent || '';
     const searchEl = this.#useSearch
-      ? h('input', { type: 'text', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': listId, 'aria-label': word(this, 'searchLabel'), placeholder: word(this, 'searchLabel'), autocomplete: 'off', spellcheck: 'false' })
+      ? h('input', { class: 'dd-input', type: 'text', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': listId, 'aria-label': word(this, 'searchLabel'), placeholder: word(this, 'searchLabel'), autocomplete: 'off', spellcheck: 'false' })
       : null;
     const made = new Map();
     this.#items = this.#options().map((option, n) => {
@@ -235,7 +243,10 @@ class BDropdown extends HTMLElement {
     };
     this.#ui = { list, scrim, search: searchEl, none, groups, off };
     if (searchEl) { searchEl.addEventListener('keydown', (e) => this.#onKey(e)); searchEl.addEventListener('input', () => this.#filter()); }
-    document.body.append(...(scrim ? [scrim] : []), list);
+    // the list lives in the top layer (a popover), inside the dialog when the field stands in one (a modal dialog makes everything outside it inert); without popover support it is a fixed box
+    for (const el of [scrim, list]) if (el && el.showPopover) el.setAttribute('popover', 'manual');
+    (this.closest('dialog') || document.body).append(...(scrim ? [scrim] : []), list);
+    for (const el of [scrim, list]) if (el && el.showPopover) el.showPopover();
     this.classList.add('open');
     this.#button.setAttribute('aria-expanded', 'true');
     this.#place();

@@ -1,4 +1,4 @@
-// <b-speak>: a button that speaks its text with the browser's speech synthesis (CODE-06). The button is written hidden and shown only where the browser can speak, so without script or without speech nothing that does not work is on the page.
+// <b-speak>: a button that speaks its text with the browser's speech synthesis (CODE-06). The server writes the button as it stays (nothing moves after the first paint); without script the style leaves it out, and where the browser cannot speak it is taken away here.
 // A press picks the voice of the exact language, else one of the same language (Indonesian also as "in-", some systems name it so), and with none shows the quiet line next to the button and speaks nothing: never with a wrong voice.
 // A press while it speaks stops it. The speed comes from data-rate, which the server has already cut to its range.
 const VOICES_WAIT_MS = 1000;
@@ -44,11 +44,10 @@ class BSpeak extends HTMLElement {
 
   connectedCallback() {
     const synth = window.speechSynthesis;
-    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { this.hidden = true; return; }
     this.#button = this.querySelector('button[data-speak]');
     this.#hint = this.querySelector('.speak-hint');
     if (!this.#button) return;
-    this.#button.hidden = false;
     this.#button.addEventListener('click', this.#onClick);
     addEventListener('pagehide', this.#stop);
     synth.getVoices();      // ask once so the first press already finds them

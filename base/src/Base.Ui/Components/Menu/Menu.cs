@@ -5,7 +5,7 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// <summary>
 /// One line of a <see cref="Menu"/>: a link, a button that posts (a small form), a line between groups, or a heading. Make them with <see cref="Link"/>, <see cref="Post"/>, <see cref="Separator"/> and <see cref="Heading"/>.
 /// </summary>
-public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false)
+public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false, string? Needs = null)
 {
     /// <summary>A link. <paramref name="current"/> marks the choice the page is on (a check mark and <c>aria-current</c>); <paramref name="text"/> is words from data and is used when no key is given.</summary>
     public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null, bool dialog = false) =>
@@ -33,6 +33,9 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     public ButtonKind Kind { get; init; } = ButtonKind.Quiet;
     public bool AlignStart { get; init; }
 
+    /// <summary>The size or look of the button that opens the menu, as classes of the button (<c>tbl</c> in a row of a table, <c>dot chrome</c> on the desk); null: the normal size.</summary>
+    public string? KeyClasses { get; internal set; }
+
     /// <summary>The entries, for a frame that shows them in another place (a page's toolbar on a phone: they move into the top bar's one "⋮").</summary>
     internal MenuItem[] Entries => items;
 
@@ -41,7 +44,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         Begin(ref h, AlignStart);
-        h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: true, wide: false);
+        h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: true, wide: false); if (KeyClasses is not null) h.Class(KeyClasses);
         h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         Icon.Write(ref h, IconName);
         h.Close(Tag.Summary);
@@ -84,6 +87,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var it = ref items[i];
+            if (it.Needs is { } needs && !FilePick.Offers(ref h, needs)) continue;      // a line the app has no use for here (the save in Files without a connection) is not written
             switch (it.Kind)
             {
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;

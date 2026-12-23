@@ -24,7 +24,18 @@ public sealed record OutsideAccountRow(Guid UserId, string Provider, string Labe
 }
 
 /// <summary>What a person may be shown of a connection: never a token.</summary>
-public sealed record OutsideAccountView(string Provider, bool Connected, string? Label, string[] Scopes, string State, string? StateReason, DateTimeOffset? ConnectedAt);
+public sealed record OutsideAccountView(string Provider, bool Connected, string? Label, string[] Scopes, string State, string? StateReason, DateTimeOffset? ConnectedAt)
+{
+    /// <summary>The connection is on the hub's client (decision 892): a disconnect here only forgets it, so the page says <c>outside.disconnect_hub</c> before it.</summary>
+    public bool HubClient { get; init; }
+}
 
 /// <summary>A token waiting to be revoked at its provider, opened for the worker.</summary>
-public sealed record OutsideRevokeRow(long Id, Guid UserId, string Provider, string Token, int Attempts);
+public sealed record OutsideRevokeRow(long Id, Guid UserId, string Provider, string Token, int Attempts)
+{
+    /// <summary>The client the token was made with; null for a row queued before migration 036 (it counts as the own client's).</summary>
+    public string? ClientId { get; init; }
+
+    /// <summary>The hub's own order to end its grant (decision 892): sent without asking whose client it is.</summary>
+    public bool ByHub { get; init; }
+}

@@ -116,7 +116,7 @@ var pageList = ReadPageList(Environment.GetEnvironmentVariable("WALK_PAGES") is 
 var startPath = pageList.Start;
 
 var pictures = (Environment.GetEnvironmentVariable("WALK_PICTURES") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-    .Select(x => x.Split('=', 2)).Where(x => x.Length == 2 && x[0].Length > 0 && x[1].Length > 0).Select(x => (Name: x[0], Path: x[1])).ToList();
+    .Select(x => x.Split('=', 2)).Where(x => x.Length == 2 && x[0].Length > 0 && x[1].Length > 0).Select(x => (Name: x[0], Path: System.Text.RegularExpressions.Regex.Replace(x[1], @"\{\{[^}]*\}\}", m => m.Value.Replace('~', ' ')))).ToList();       // a query in {{...}} writes its spaces as ~ (the list is split at spaces)
 // the budget of the server time of a warm page (PERF-01), and how often it is asked: some requests to warm it, then the ones whose median counts
 const double ServerMsLimit = 30;
 const int WarmRuns = 3, MeasuredRuns = 10;
@@ -124,8 +124,10 @@ const int WarmRuns = 3, MeasuredRuns = 10;
 var fullPage = Environment.GetEnvironmentVariable("WALK_FULLPAGE") == "1";
 // WALK_STYLES=<folder>: the style dump (see the header) instead of the walk
 var styleDir = Environment.GetEnvironmentVariable("WALK_STYLES") is { Length: > 0 } stylesFolder ? stylesFolder : null;
+// WALK_WIDE=<px> (with WALK_PICTURES): the width of the wide pictures, 1440 by default
+var PicWide = int.TryParse(Environment.GetEnvironmentVariable("WALK_WIDE"), out var picWide) && picWide is >= 600 and <= 3000 ? picWide : 1440;
 var views = pictures.Count > 0
-    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big-light", 2560, 1440, false, 1) }
+    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", PicWide, 900, false, 1), ("wide-dark", PicWide, 900, true, 1), ("big-light", 2560, 1440, false, 1) }
     : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big", 2560, 1440, false, 1)];     // big: the owner's screen (WQHD, 22 Dec 2026), where a page shows whether it uses the room
 var timings = new List<Timing>();
 var measuredParts = new HashSet<string>();
@@ -665,6 +667,9 @@ var skippedBehaviours = new List<string>();
             if (pictures.Count > 0 && page.EndsWith("select")) { await Eval("for (const b of [...document.querySelectorAll('input[type=checkbox]:not([data-all])')].slice(0, 2)) { b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); }"); await Task.Delay(400); }
             if (pictures.Count > 0 && page.EndsWith("morehead")) { await Eval("document.getElementById('page-more-head')?.showPopover() ?? document.getElementById('head-more')?.showPopover()"); await Task.Delay(400); }
             if (pictures.Count > 0 && page.EndsWith("morepage")) { await Eval("document.getElementById('page-more-page')?.showPopover()"); await Task.Delay(400); }
+            // "splitopen" opens the first split button's menu; "scrolled" scrolls the page 700 px (the sticky head of a table over its rows)
+            if (pictures.Count > 0 && page.EndsWith("splitopen")) { await Eval("document.querySelector('details.split-wrap')?.setAttribute('open', '')"); await Task.Delay(400); }
+            if (pictures.Count > 0 && page.EndsWith("scrolled")) { await Eval("window.scrollTo(0, 700)"); await Task.Delay(500); }
             if (pictures.Count > 0 && page.EndsWith("menu")) { await Eval("document.getElementById('person-menu')?.showPopover()"); await Task.Delay(400); }
             if (takePicture)
             {
@@ -815,8 +820,9 @@ var skippedBehaviours = new List<string>();
         await Cases(cases);
 
         // part 3, signed out again: the sign-in and an address nobody answers
+        await SetView(375, 900, false);                              // the sign-out stands in the profile popover (decision 877)
         await Open(address + "/settings");
-        await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+        await Navigate("document.querySelector('#prof-pop form[action=\"/sign-out\"] button').click()");
         await Cases([("door-sign-in", Page("/sign-in")), ("door-unknown-address", Page("/this-address-is-not-a-page"))]);
         return null;
     }
@@ -887,9 +893,10 @@ var skippedBehaviours = new List<string>();
             recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
             if (!await AfterSetup()) return "The step after the setup failed (WALK_AFTER_SETUP).";
 
-            // the door with an account: sign out through the form that ends the settings menu (decision 423), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code (the second factor was set on the account page above)
+            // the door with an account: sign out through the form in the profile popover (decisions 423 and 877), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code (the second factor was set on the account page above)
+            await SetView(375, 900, false);
             await Open(address + "/settings");
-            await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+            await Navigate("document.querySelector('#prof-pop form[action=\"/sign-out\"] button').click()");
             if (pictures.Count == 0 && recovery.Count > 0) await WalkAsync("sign-in", "/sign-in");
             await Open(address + "/sign-in");
             await Behave("the sign-in, step 1: the password has an eye and there is no code input", expect => DoorFields(expect, "the sign-in", password: true, code: false, codes: false));
@@ -1211,8 +1218,8 @@ var skippedBehaviours = new List<string>();
             await SetView(1100, 800);
             await Open(address + "/people");
             // the add button is not a dialog link in the base; marked as one here, as an app's would be
-            // (and the dialog script loaded, which a page loads only when it has a dialog link)
-            await Eval("window.__walkMark = 1; [...document.querySelectorAll('a[href=\"/people/new\"]')].forEach(a => a.setAttribute('data-dialog', '')); const u = [...document.scripts].map(x => x.src).find(x => /\\/a\\/[^/]+\\//.test(x)); import(u.replace(/(\\/a\\/[^/]+\\/).*/, '$1c/DialogHost.js')).then(() => window.__walkDialog = 1)");
+            // (and the dialog script loaded, which a page loads only when it has a dialog link; every file has an address of its own, decision 862, so it is read from the form's page)
+            await Eval("window.__walkMark = 1; [...document.querySelectorAll('a[href=\"/people/new\"]')].forEach(a => a.setAttribute('data-dialog', '')); fetch('/people/new').then(r => r.text()).then(t => import(t.match(/\\/a\\/[^\"]+\\/c\\/DialogHost\\.js/)[0])).then(() => window.__walkDialog = 1)");
             await Until("window.__walkDialog === 1", 3000);
             await Eval("[...document.querySelectorAll('a[href=\"/people/new\"]')].find(a => a.checkVisibility())?.click()");
             expect(await Until("document.querySelector('dialog.blocking[open] [name=name]') !== null", 4000), "done: the add dialog did not open over the people page: " + await Eval("location.pathname + ' ' + document.querySelectorAll('a[href=\"/people/new\"]').length + ' ' + [...document.querySelectorAll('dialog')].map(d => d.className).join(';')"));
@@ -1335,6 +1342,136 @@ var skippedBehaviours = new List<string>();
 
     async Task BehaveAsync()
     {
+        // ONE BUTTON (the catalogue's "Buttons in every place"): the same kind and size of a button looks the same in every place, at rest, hovered and pressed, in light and dark, in the accent violet and in black or white.
+        // The computed background colour, shadow, border, radius, colour, weight and height of each button are compared with the first button of its kind and size on the page (the matrix); any difference is a fault.
+        {
+            const string Props = "['backgroundColor', 'boxShadow', 'border', 'borderRadius', 'color', 'fontWeight', 'height']";
+            // the kind and the size of a button, read from its classes: the same words are the same look. A shape of its own (split, fold, wide) is part of the size, the state (busy, disabled) is left out.
+            var describe = "(e) => { const c = e.classList; const kind = c.contains('solid') ? 'confirm' : c.contains('dgo') ? (c.contains('ghost') ? 'quiet-danger' : 'danger') : c.contains('go') ? 'primary' : c.contains('ghost') ? 'quiet' : c.contains('outline') ? 'outline' : c.contains('bare') ? 'bare' : c.contains('link') ? 'link' : c.contains('screen') ? 'screen' : (c.contains('chrome') || c.contains('glass')) ? 'glass' : 'white'; "
+                + "const size = ['lg', 'sm', 'cmp', 'tbl', 'dot', 'field-h', 'bar-h', 'top-act', 'dock-act', 'round', 'icon-only', 'split-main', 'split-more', 'fold', 'wide', 'quiet', 'danger-ink'].filter((x) => c.contains(x)).sort().join('+') + ((e.closest('b-table')?.offsetWidth ?? 9999) < 640 ? '+in-narrow-table' : ''); return kind + ' ' + size; }";
+            async Task<string> OneButtonScenario(string name, int width, bool dark, string? accent)
+            {
+                await SetView(width, 900, dark);
+                await Open(address + "/base/catalog?only=buttons-in-every-place");
+                await Eval("(() => { const s = new CSSStyleSheet(); s.replaceSync('*, *::before, *::after { transition: none !important; animation: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; " + (accent is null ? "" : "document.documentElement.style.setProperty('--accent-person', '" + accent + "');") + " })()");
+                await Task.Delay(accent is null ? 400 : 1800);                 // a person's colour is mixed in over a moment
+                // one button of each kind and size in each place; the matrix (the first place) is the reference
+                var list = await Q("(() => { const d = " + describe + "; const seen = new Set(), out = []; document.querySelectorAll('[data-place] .btn').forEach((e) => { if (e.disabled || e.classList.contains('busy') || e.getAttribute('aria-disabled') === 'true' || e.closest('template, [hidden]') || (e.closest('details:not([open])') && !e.matches('summary'))) return; const b = e.getBoundingClientRect(); if (b.width === 0 || b.height === 0) return; const k = d(e), p = e.closest('[data-place]').dataset.place, id = p + '|' + k; if (seen.has(id)) return; seen.add(id); e.dataset.oneButton = out.length; out.push({ i: out.length, place: p, key: k }); }); return out; })()");
+                var items = list!.AsArray();
+                var faults = new List<string>();
+                var reference = new Dictionary<string, (string Place, JsonNode Style)>();
+                async Task<JsonNode?> Style(int i) => await Q("(() => { const e = document.querySelector('[data-one-button=\"" + i + "\"]'); const c = getComputedStyle(e); const o = {}; for (const p of " + Props + ") o[p] = c[p]; return o; })()");
+                // numbers to one decimal: a colour that is a hair's breadth off (a mix over another ground) is not another look
+                static string? Rounded(string? v) => v is null ? null : System.Text.RegularExpressions.Regex.Replace(v, @"-?\d+\.\d+", m => Math.Round(double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture), 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                async Task Compare(string state)
+                {
+                    foreach (var it in items)
+                    {
+                        int i = (int)it!["i"]!; string place = (string)it["place"]!, key = (string)it["key"]!;
+                        if (state != "rest")
+                        {
+                            var (x, y) = await Center($"[data-one-button=\"{i}\"]");
+                            await Task.Delay(80);                                                   // a sticky foot settles after the scroll: aim again
+                            (x, y) = await Center($"[data-one-button=\"{i}\"]");
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = x, ["y"] = y, ["button"] = "none" });
+                            if (state == "pressed") await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mousePressed", ["x"] = x, ["y"] = y, ["button"] = "left", ["buttons"] = 1, ["clickCount"] = 1 });
+                            await Task.Delay(state == "pressed" ? 400 : 150);
+                        }
+                        var st = await Style(i);
+                        if (state == "pressed")
+                        {
+                            // let go away from the button, so nothing is sent
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = 1, ["y"] = 1, ["button"] = "left", ["buttons"] = 1 });
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseReleased", ["x"] = 1, ["y"] = 1, ["button"] = "left", ["clickCount"] = 1 });
+                        }
+                        var id = state + "|" + key;
+                        if (!reference.TryGetValue(id, out var first)) { reference[id] = (place, st!); continue; }
+                        foreach (var prop in new[] { "backgroundColor", "boxShadow", "border", "borderRadius", "color", "fontWeight", "height" })
+                            if (Rounded((string?)st![prop]) != Rounded((string?)first.Style[prop])) faults.Add($"{name} {state}: {key}: {prop} in '{place}' is {(string?)st[prop]}, in '{first.Place}' it is {(string?)first.Style[prop]}");
+                    }
+                }
+                await Compare("rest");
+                await Compare("hover");
+                await Compare("pressed");
+                return $"{items.Count} kinds and sizes\n" + string.Join("\n", faults);
+            }
+            var scenarios = new (string Name, int Width, bool Dark, string? Accent)[]
+            {
+                ("375 light violet", 375, false, null), ("375 dark violet", 375, true, null),
+                ("1280 light violet", 1280, false, null), ("1280 dark violet", 1280, true, null),
+                ("1280 light black", 1280, false, "#000000"), ("1280 dark white", 1280, true, "#ffffff"),
+            };
+            await Behave("one button: the same kind and size looks the same in every place of the catalogue entry, at rest, hovered and pressed, light and dark, violet and black or white (background, shadow, border, radius, colour, weight, height)", async expect =>
+            {
+                foreach (var (name, width, dark, accent) in scenarios)
+                {
+                    var report = (await OneButtonScenario(name, width, dark, accent)).Split('\n');
+                    // the part files served on their own (Dock.css, TopBar.css, Button.css, RowTick.css) are on the entry: the matrix reads the computed look with them applied
+                    var sheets = (await Q("[...document.styleSheets].map((s) => s.href || '')"))?.AsArray().Select(x => (string?)x ?? "").ToList() ?? [];
+                    foreach (var file in new[] { "c/Dock.css", "c/TopBar.css" }) expect(sheets.Any(h => h.Contains("/" + file, StringComparison.Ordinal)), $"{name}: {file} is not linked on the entry, so a rule in it could change a button unseen");
+                    expect(!report[0].StartsWith("0 ", StringComparison.Ordinal), $"{name}: no button was found on the entry");
+                    var differences = report.Skip(1).Where(l => l.Length > 0).ToList();
+                    if (differences.Count > 0) expect(false, $"{differences.Count}+ differences, e.g. " + string.Join(" | ", differences.Take(3)));
+                    Console.WriteLine($"one button, {name}: {report[0]}, {differences.Count} differences");
+                    foreach (var line in differences.Take(40)) Console.WriteLine("  " + line);
+                }
+            });
+        }
+        // ONE LOOK OF THE OTHER PARTS (the catalogue's "Parts in every place"): the switch, the badge, the field and the select, the segmented choice (capsule, tabs, the mini choice of a form), the chip and the pill look the same in every place,
+        // Two places choose on purpose and are left out or told apart: the second line of a narrow table row (.t-sub-m) writes a badge as plain text, and a search field is rounder than a field of a form (type=search).
+        // at rest and hovered, light and dark. The computed colour, background, shadow, border, radius and weight of each part are compared with the first one of its kind in the entry; a place may only place a part (OnePartOneLookTests).
+        {
+            const string Props = "['backgroundColor', 'boxShadow', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'color', 'fontWeight']";
+            // the part and its kind, read from its classes: the same words are the same look; a size that a place chooses on purpose (the table row, the narrow strip) is part of the key
+            var parts = "[['switch', '.switch'], ['badge', '.badge'], ['input', '.input'], ['select', '.select'], ['mini', '.mini'], ['capsule', '.seg'], ['tabbar', '.tabbar'], ['chip', '.chip'], ['pill', '.action-pill']]";
+            async Task<string> OtherPartsScenario(string name, int width, bool dark)
+            {
+                await SetView(width, 900, dark);
+                await Open(address + "/base/catalog?only=parts-in-every-place");
+                await Eval("(() => { const s = new CSSStyleSheet(); s.replaceSync('*, *::before, *::after { transition: none !important; animation: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; })()");
+                await Task.Delay(400);
+                var list = await Q("(() => { const seen = new Set(), out = []; for (const [part, sel] of " + parts + ") document.querySelectorAll('[data-place] ' + sel).forEach((e) => { if (e.disabled || e.closest('template, [hidden], .t-sub-m')) return; const b = e.getBoundingClientRect(); if (b.width === 0 || b.height === 0) return; const kind = [...e.classList].filter((c) => !/^(ok|warn|danger)$/.test(c) || part === 'chip' || part === 'badge').sort().join('.') + (e.type === 'search' ? '.search' : ''), p = e.closest('[data-place]').dataset.place, id = p + '|' + part + '|' + kind; if (seen.has(id)) return; seen.add(id); e.dataset.onePart = out.length; out.push({ i: out.length, place: p, key: part + ' ' + kind }); }); return out; })()");
+                var items = list!.AsArray();
+                var faults = new List<string>();
+                var reference = new Dictionary<string, (string Place, JsonNode Style)>();
+                static string? Rounded(string? v) => v is null ? null : System.Text.RegularExpressions.Regex.Replace(v, @"-?\d+\.\d+", m => Math.Round(double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture), 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                foreach (var state in new[] { "rest", "hover" })
+                    foreach (var it in items)
+                    {
+                        int i = (int)it!["i"]!; string place = (string)it["place"]!, key = (string)it["key"]!;
+                        if (state == "hover")
+                        {
+                            var (x, y) = await Center($"[data-one-part=\"{i}\"]");
+                            await Task.Delay(80);
+                            (x, y) = await Center($"[data-one-part=\"{i}\"]");
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = x, ["y"] = y, ["button"] = "none" });
+                            await Task.Delay(150);
+                        }
+                        var st = await Q("(() => { const e = document.querySelector('[data-one-part=\"" + i + "\"]'); const c = getComputedStyle(e); const o = {}; for (const p of " + Props + ") o[p] = c[p]; return o; })()");
+                        var id = state + "|" + key;
+                        if (!reference.TryGetValue(id, out var first)) { reference[id] = (place, st!); continue; }
+                        foreach (var prop in new[] { "backgroundColor", "boxShadow", "borderTopColor", "borderTopWidth", "borderTopLeftRadius", "color", "fontWeight" })
+                            if (Rounded((string?)st![prop]) != Rounded((string?)first.Style[prop])) faults.Add($"{name} {state}: {key}: {prop} in '{place}' is {(string?)st[prop]}, in '{first.Place}' it is {(string?)first.Style[prop]}");
+                    }
+                await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = 1, ["y"] = 1, ["button"] = "none" });
+                return $"{items.Count} parts\n" + string.Join("\n", faults);
+            }
+            var scenarios = new (string Name, int Width, bool Dark)[] { ("375 light", 375, false), ("375 dark", 375, true), ("1280 light", 1280, false), ("1280 dark", 1280, true) };
+            await Behave("one look of the other parts: a switch, badge, field, select, segmented choice, chip and pill look the same in every place of the catalogue entry, at rest and hovered, light and dark (background, shadow, border, radius, colour, weight)", async expect =>
+            {
+                foreach (var (name, width, dark) in scenarios)
+                {
+                    var report = (await OtherPartsScenario(name, width, dark)).Split('\n');
+                    var sheets = (await Q("[...document.styleSheets].map((s) => s.href || '')"))?.AsArray().Select(x => (string?)x ?? "").ToList() ?? [];
+                    foreach (var file in new[] { "c/Switch.css", "c/Badge.css", "c/Field.css", "c/Tabs.css", "c/ActionPill.css", "c/Chips.css" }) expect(sheets.Any(h => h.Contains("/" + file, StringComparison.Ordinal)), $"{name}: {file} is not linked on the entry");
+                    expect(!report[0].StartsWith("0 ", StringComparison.Ordinal), $"{name}: no part was found on the entry");
+                    var differences = report.Skip(1).Where(l => l.Length > 0).ToList();
+                    if (differences.Count > 0) expect(false, $"{differences.Count}+ differences, e.g. " + string.Join(" | ", differences.Take(3)));
+                    Console.WriteLine($"one look of the other parts, {name}: {report[0]}, {differences.Count} differences");
+                    foreach (var line in differences.Take(40)) Console.WriteLine("  " + line);
+                }
+            });
+        }
         // the head of a phone lies over the page's text once the page scrolled (found when looking at step 5: the app name stood on top of a row). It must be a glass surface from the first byte, with no script:
         // the check reads the colour of the head while the page is scrolled and wants it mostly opaque, and takes one more picture of a long page scrolled down. Tried against the see-through head first.
         // the pill of a phone holds every place and is swiped sideways; the dock script centres the current place in the row (decision 806, which undoes the More slot of 477; 444 had it start at the first place)
@@ -1365,7 +1502,6 @@ var skippedBehaviours = new List<string>();
                   while (row.querySelectorAll('a.tab').length < 9) { const c = first.cloneNode(true); c.removeAttribute('aria-current'); c.setAttribute('href', '/walk-more' + row.children.length); row.appendChild(c); }
                   row.querySelectorAll('a.tab').forEach(t => t.removeAttribute('aria-current'));
                   row.lastElementChild.setAttribute('aria-current', 'page');
-                  row.parentElement.classList.add('many');
                 });
                 """ });
             try
@@ -1411,6 +1547,103 @@ var skippedBehaviours = new List<string>();
             await Shot("pill-current-phone");
         });
 
+        // the phone bar uses its whole width with 2 to 8 places (decision 818): the places are written into the row before Dock.js runs (names of different length), at 320 and 375 px. When the least widths fit, the slots
+        // fill the inner width exactly (no empty ends); no name is cut or touches its neighbour; the key (slot minus 8 px) keeps 10 px at each side of its name; the last place can be scrolled fully into view; and the row scrolls only when they do not fit.
+        foreach (var width in new[] { 320, 360, 375, 412 })
+        {
+            await SetView(width, 812);
+            await Behave($"the pill of a phone at {width} px with 2 to 8 places: the slots fill the row, no name is cut, the last place is reachable", async expect =>
+            {
+                var candidates = new[] { startPath }.Concat(pageList.Paths.Select(l => SplitStatus(l)).Where(l => l.Status == 200 && l.Path.StartsWith('/') && !l.Path.Contains("{{", StringComparison.Ordinal)).Select(l => l.Path));
+                var (frame, found) = await FirstShellPage(candidates, async path =>
+                {
+                    await Open(address + path);
+                    if (await Eval("String(!!document.querySelector('.shell.topbar'))") == "true") return "topbar";
+                    return await Eval("String(!!document.querySelector('.shell-tabs a.tab'))") == "true" ? "pill" : "none";
+                });
+                if (frame != "pill") { expect(false, "no page with the phone bar was found"); return; }
+                var inject = await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = """
+                    document.addEventListener('readystatechange', () => {
+                      const n = +(sessionStorage.getItem('walkBar') || 0);
+                      if (document.readyState !== 'interactive' || !n) return;
+                      const row = document.querySelector('.shell-tabs .tabs-scroll');
+                      if (!row) return;
+                      const names = ['Overview', 'List', 'Timeline', 'Ask the AI', 'Files', 'Notes', 'Mail', 'Calendar'];
+                      const first = row.querySelector('a.tab');
+                      while (row.children.length < n) row.appendChild(first.cloneNode(true));
+                      while (row.children.length > n) row.lastElementChild.remove();
+                      [...row.children].forEach((a, i) => { a.removeAttribute('aria-current'); a.setAttribute('href', '/walk-bar' + i); a.querySelector(':scope > span:last-child').textContent = names[i]; });
+                      row.children[Math.min(2, n - 1)].setAttribute('aria-current', 'page');
+                    });
+                    """ });
+                var bad = new List<string>();
+                try
+                {
+                    for (var n = 2; n <= 8; n++)
+                    {
+                        await Eval($"sessionStorage.setItem('walkBar', '{n}')");
+                        await Open(address + found);
+                        await Task.Delay(300);
+                        var r = await Q("""
+                            (() => {
+                              const row = document.querySelector('.shell-tabs .tabs-scroll'), tabs = [...row.children], inner = row.clientWidth;
+                              const slots = tabs.map(a => a.getBoundingClientRect().width), need = tabs.map(a => parseFloat(a.style.minWidth) || 46);
+                              const cut = tabs.filter(a => { const s = a.querySelector(':scope > span:last-child'); return s.scrollWidth > s.clientWidth; }).length;
+                              const cur = row.querySelector('[aria-current="page"]'), cw = cur.getBoundingClientRect().width - 8, cs = cur.querySelector(':scope > span:last-child').scrollWidth;
+                              row.scrollLeft = row.scrollWidth;
+                              const last = tabs[tabs.length - 1].getBoundingClientRect(), rr = row.getBoundingClientRect();
+                              row.scrollLeft = 0;
+                              return { inner, sum: slots.reduce((a, b) => a + b, 0), fits: need.reduce((a, b) => a + b, 0) <= inner + 0.5, scrolls: row.scrollWidth > row.clientWidth + 0.5, cut, keyHolds: cs + 20 <= cw + 0.5, gap: Math.min(99, ...tabs.slice(1).map((a, i) => a.querySelector(':scope > span:last-child').getBoundingClientRect().left - tabs[i].querySelector(':scope > span:last-child').getBoundingClientRect().right)), reach: last.right <= rr.right + 0.5, slots: slots.map(x => Math.round(x)).join('/') };
+                            })()
+                            """);
+                        if (r is null) { bad.Add($"{n}: no row"); continue; }
+                        var fits = (bool)r["fits"]!;
+                        Console.WriteLine($"bar-measure {width}px {n} places: slots {r["slots"]} = {r["sum"]} of {r["inner"]} px, fits {fits}, scrolls {r["scrolls"]}, cut {r["cut"]}, key holds name+20 {r["keyHolds"]}, least gap between names {r["gap"]} px, last reachable {r["reach"]}");
+                        if (fits && Math.Abs((double)r["sum"]! - (double)r["inner"]!) > 1) bad.Add($"{n} places: the slots add up to {r["sum"]} of {r["inner"]} px");
+                        if (fits && (bool)r["scrolls"]!) bad.Add($"{n} places fit but the row scrolls");
+                        if (!fits && !(bool)r["scrolls"]!) bad.Add($"{n} places do not fit and the row does not scroll");
+                        if ((int)r["cut"]! > 0) bad.Add($"{n} places: a name is cut ({r["slots"]})");
+                        if (!(bool)r["keyHolds"]!) bad.Add($"{n} places: the key of the current place has less than 10 px at each side of its name");
+                        if ((double)r["gap"]! < 8) bad.Add($"{n} places: two names are {r["gap"]} px apart");
+                        if (!(bool)r["reach"]!) bad.Add($"{n} places: the last place cannot be scrolled fully into view");
+                    }
+                }
+                finally
+                {
+                    await cdp.Send("Page.removeScriptToEvaluateOnNewDocument", new JsonObject { ["identifier"] = (string?)inject?["identifier"] });
+                    await Eval("sessionStorage.removeItem('walkBar')");
+                }
+                expect(bad.Count == 0, string.Join("; ", bad));
+            });
+        }
+
+        // the top bar of a phone leads with the page's name (decision 860): no logo, no app name, the name on one line that never pushes the buttons out, the same height when the page scrolls
+        foreach (var width in new[] { 320, 375 })
+        {
+            await SetView(width, 812);
+            await BehaveOwn($"the top bar of a phone at {width} px leads with the page's name, not the app, on one line, and keeps its height when the page scrolls", async expect =>
+            {
+                await Open(address + startPath);
+                var r = await Q("""
+                    (() => {
+                      const h = document.querySelector('.shell-head'); if (!h || h.getBoundingClientRect().width === 0) return null;
+                      const t = h.querySelector(':scope > .shell-title'), b = h.querySelector(':scope > .head-brand'), top = h.getBoundingClientRect().height;
+                      window.scrollTo(0, 400);
+                      const kids = [...h.children].filter(e => e.getBoundingClientRect().width > 0);
+                      return { title: !!t && t.getBoundingClientRect().width > 0 && t.textContent.trim().length > 0, brand: !!b && b.getBoundingClientRect().width > 0, top, after: h.getBoundingClientRect().height,
+                               one: !t || t.getBoundingClientRect().height < 30, out: kids.filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).length };
+                    })()
+                    """);
+                expect(r is not null, "the page has no top bar on a phone");
+                if (r is null) return;
+                expect((bool)r["title"]!, "the top bar shows no page name");
+                expect(!(bool)r["brand"]!, "the top bar still shows the logo and the app name");
+                expect((bool)r["one"]!, "the page name takes more than one line");
+                expect((int)r["out"]! == 0, "a button of the top bar is pushed out of the screen");
+                expect(Math.Abs((double)r["top"]! - (double)r["after"]!) < 0.5, $"the top bar changes its height when the page scrolls ({r["top"]} to {r["after"]} px)");
+                await Shot($"topbar-{width}");
+            });
+        }
         await SetView(375, 812);
         await BehaveOwn("the head of a phone is a glass surface over scrolled content (a long page, scrolled down)", async expect =>
         {
@@ -1441,8 +1674,8 @@ var skippedBehaviours = new List<string>();
 
         // the bell stands at the top right of the page on a wide screen; the guided-setup banner above the page head keeps room for it (fixed: the bell lay over the banner's right end)
         var noBanner = new List<int>();
-        // the bell is gone from the head of a wide screen (look 3D, no top bar there): the count of the notifications stands on the person's button (the row at the foot of the side list); that button is what is checked now
-        await Behave("the person's button with the notification count on a wide screen does not touch the setup banner or anything in it, nor the ⋮ of the page head (900 and 1440 px)", async expect =>
+        // the bell and the picture of a wide screen stand in the row at the foot of the side list (decision 877): that row is what is checked
+        await Behave("the profile row (picture and bell) on a wide screen does not touch the setup banner or anything in it, nor the ⋮ of the page head (900 and 1440 px)", async expect =>
         {
             foreach (var w in new[] { 900, 1440 })
             {
@@ -1450,7 +1683,7 @@ var skippedBehaviours = new List<string>();
                 await Open(address + startPath);
                 var r = await Q("""
                     (() => {
-                      const bell = [...document.querySelectorAll('.person-button, .shell-head .head-bell')].find(e => e.getBoundingClientRect().width > 0), banner = document.querySelector('.shell-main > .setup-banner');
+                      const bell = [...document.querySelectorAll('.side .person-row, .shell-head .mb-av')].find(e => e.getBoundingClientRect().width > 0), banner = document.querySelector('.shell-main > .setup-banner');
                       if (!bell) return { bell: false, banner: !!banner };
                       const box = e => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
                       const hit = (x, y) => x.l < y.r && y.l < x.r && x.t < y.b && y.t < x.b;
@@ -1459,16 +1692,16 @@ var skippedBehaviours = new List<string>();
                       return { bell: true, banner: !!banner, inside, more };
                     })()
                     """);
-                expect(r?["bell"]?.GetValue<bool>() == true, $"{w} px: the page has no person button or bell on show");
+                expect(r?["bell"]?.GetValue<bool>() == true, $"{w} px: the page has no profile row or picture on show");
                 // an app without guided steps shows no setup banner: then only the ⋮ of the page head is checked
                 if (r?["banner"]?.GetValue<bool>() != true) noBanner.Add(w);
                 if (r?["inside"] is not JsonArray inside) continue;
-                expect(inside.Count == 0, $"{w} px: the person's button (bell) lies over the setup banner ({string.Join(", ", inside.Select(x => x?.ToString()))})");
-                expect(r["more"]!.GetValue<int>() == 0, $"{w} px: the person's button (bell) lies over a button of the page head (the ⋮)");
+                expect(inside.Count == 0, $"{w} px: the profile row lies over the setup banner ({string.Join(", ", inside.Select(x => x?.ToString()))})");
+                expect(r["more"]!.GetValue<int>() == 0, $"{w} px: the profile row lies over a button of the page head (the ⋮)");
             }
             await SetView(1440, 900);
         });
-        if (noBanner.Count > 0) skippedBehaviours.Add($"Skipped in part: the person's button against the setup banner at {string.Join(" and ", noBanner)} px (the instance shows no setup banner); the ⋮ of the page head was checked.");
+        if (noBanner.Count > 0) skippedBehaviours.Add($"Skipped in part: the profile row against the setup banner at {string.Join(" and ", noBanner)} px (the instance shows no setup banner); the ⋮ of the page head was checked.");
 
         await BehaveOwn("a click anywhere on a row opens the entry's own page (wide)", async expect =>
         {
@@ -2007,7 +2240,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval(Accent()) == "#aa11bb" && await Eval("document.querySelectorAll('input[name=accent]:checked').length") == "0", "the free colour did not show at once or left a swatch chosen");
             await Click("input[name=accent][value='#1e6fd9']");
             expect(await Eval(Accent()) == "#1e6fd9" && await Eval("document.querySelector('input[name=accent_custom]').value") == await Eval("document.querySelector('input[name=accent_custom_was]').value"), "a swatch chosen after the free colour did not put the free colour back");
-            expect(await Eval("location.pathname") == appearance.Split('?')[0], "choosing a colour left the page (nothing is sent by script)");
+            expect(await Eval("location.pathname") == appearance.Split('?')[0], "choosing a colour left the page");
+            await Click("input[name=accent][value='']");        // the test account keeps the app's colour for the pictures that follow
         });
 
         // ---- step 7b: the chart, the day list, the category picker and the file drop of the catalogue (the live feed needs a stream of an app; its markup is tested, not walked) ----
@@ -2406,7 +2640,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                 : 'button, a[href], summary, input[type=submit], input[type=button], input[type=reset], input[type=image], [role=button], [role=link], [role=menuitem], [role=tab]';
               D.querySelectorAll('[data-flow-target]').forEach((e) => e.removeAttribute('data-flow-target'));
               const seen = [...D.querySelectorAll(what)].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert]'));
-              const wants = wanted.split(' | ').map((w) => norm(w).toLowerCase());     // "More | Menu": the name differs between a phone and a wide screen
+              const wants = wanted.split(' | ').map((w) => (/\S\*$/.test(w.trim()) ? norm(w) + '*' : norm(w)).toLowerCase());     // "More | Menu": the name differs between a phone and a wide screen
               // a "*" in a name stands for any text ("* Open": the count tile "12 Open", whose number changes)
               const same = (n, w) => w.includes('*') ? new RegExp('^' + w.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(n) : n === w;
               const hits = seen.filter((e) => wants.some((w) => same(nameOf(e).toLowerCase(), w)));

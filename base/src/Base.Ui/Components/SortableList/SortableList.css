@@ -8,7 +8,6 @@ b-sortable.armed .sort-grip { display: flex; }
 .sortable .sort-n { flex: none; min-width: 1.5em; font: 600 var(--text-xs)/1 var(--font); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sortable .sort-row > .row > .g { flex: 1 1 auto; min-width: 0; }
 .sortable .sort-up .icon { transform: rotate(180deg); }
-.sortable .switch { flex: none; min-height: 0; }
 .sortable .sort-row.dragging > .row { background: var(--surface-3); border-radius: var(--r-row); cursor: grabbing; }
 .sortable .sort-row.dragging .sort-grip { cursor: grabbing; }
 @media (max-width: 599px) { .sortable .sort-n { display: none; } }

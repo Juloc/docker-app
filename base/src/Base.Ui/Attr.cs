@@ -54,7 +54,7 @@ public sealed class Attr
         X = Of("x"), Y = Of("y"), Width = Of("width"), Height = Of("height"), ShapeRendering = Of("shape-rendering"), Focusable = Of("focusable"), AriaHidden = Of("aria-hidden");
 
     // popover (the person's menu opens without script), the states a screen reader hears, and the few more a form control needs
-    public static readonly Attr Popover = Of("popover"), PopoverTarget = Of("popovertarget"), Open = Of("open"), Selected = Of("selected"), Min = Of("min"), Max = Of("max"), Step = Of("step"),
+    public static readonly Attr Popover = Of("popover"), PopoverTarget = Of("popovertarget"), PopoverTargetAction = Of("popovertargetaction"), Open = Of("open"), Selected = Of("selected"), Min = Of("min"), Max = Of("max"), Step = Of("step"),
         FormId = Of("form"), Tabindex = Of("tabindex"), Hidden = Of("hidden"), Colspan = Of("colspan"), AriaLive = Of("aria-live"), AriaModal = Of("aria-modal"),
         AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
         DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataSide = Data("side"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");

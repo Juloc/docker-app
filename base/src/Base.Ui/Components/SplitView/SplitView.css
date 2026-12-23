@@ -1,0 +1,37 @@
+/* SplitView (decision 929): the list at the left, the opened entry at the right. Below the breakpoint the list is not displayed and the entry is an ordinary page. The breakpoint is 1280 px of window: some 900 px of content beside the side list
+   A media query, not a container query, because the page around it (its height, the title in the head row) changes with it. */
+.split-view { min-width: 0; }
+.split-pane, .split-scroll { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.split-side { display: none; }     /* after the line above: the side is a pane too */
+.split-title { display: none; margin: 0; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.split-entry .split-scroll p, .split-entry .split-scroll .locked-text { max-width: 86ch; }
+.split-list { list-style: none; }
+.split-list .row > .avatar { align-self: flex-start; }
+.split-list .rn { display: flex; align-items: baseline; gap: var(--s2); }
+.split-list .row .rm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+.split-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.split-when { flex: none; color: var(--text-2); font: 400 var(--text-xs)/1.45 var(--font); }
+.split-mark { flex: none; align-self: center; color: var(--text-2); }
+.split-mark .icon { display: block; width: 14px; height: 14px; }
+.split-list .split-who.unread { font-weight: 700; }
+.split-list .split-when.unread { color: var(--accent-ink); font-weight: 700; }
+.split-list .rn + .rm { color: var(--text); font-size: var(--text-s); }
+.split-list .rn:has(> .unread) + .rm { font-weight: 600; }
+.split-list a.row[aria-current] { background: var(--accent-soft); box-shadow: var(--raised); }
+@media (min-width: 1280px) {
+  .split-view.two { display: grid; grid-template-columns: clamp(360px, 34%, 620px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s5); }
+  .split-view.two > .split-side { display: flex; }
+  .split-view.two .split-title { display: block; }
+  .split-view.two .split-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -8px; padding: 4px 8px calc(var(--s5) * 2 + var(--pill-h)); }
+  .split-view.two .split-scroll > * { flex: none; }
+  /* the page around it: the window's height, no scrollbar of its own; the room for the pill is at the end of each side */
+  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page > .split-view.two) { height: 100dvh; }
+  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page > .split-view.two) > .shell-body { min-height: 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-main:has(> .page > .split-view.two) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-main > .page > .split-view.two { flex: 1 1 0; min-height: 0; }
+  /* the two headings stand in the columns: the head row and the page do not repeat the entry's title (its h1 stays for a screen reader) */
+  .shell:has(.split-view.two .split-entry > .split-title) > .shell-body > .shell-head > .shell-title { display: none; }
+  .shell:has(.split-view.two .split-entry > .split-title) .shell-main > .page-head .page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell:has(.split-view.two .split-entry > .split-title):has(.actions-dock) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
+}

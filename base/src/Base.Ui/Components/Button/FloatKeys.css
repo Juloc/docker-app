@@ -1,0 +1,5 @@
+/* The keys of the floating window's foot on a phone (FloatWindow, decision 930): round, the quiet ones without a plate. Their look stands with the button (one look per part). Served on its own as c/FloatKeys.css, linked by FloatWindow. */
+@media (max-width: 899px) {
+  .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
+  .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
+}

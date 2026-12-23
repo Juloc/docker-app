@@ -16,7 +16,6 @@
 /* A browser that does not know the popover attribute cannot open the menu, and a page does not carry a script for it (PAGE-01, CODE-06: script improves, it never completes). There the menu is not
  * a popover but the last block of the page, always open, and the two buttons that would open it are not drawn. */
 @supports not selector(:popover-open) {
-  .person, .person-button { display: none; }
   /* a phone: the last block of the page, above the room the bar needs */
   .menu[popover] { position: static; inset: auto; display: block; width: auto; max-width: none; margin: var(--s5) var(--s3) calc(var(--pill-h) + var(--s6)); }
   /* wide: in the side column at its foot, scrolling if the window is low, so the page beside it keeps its width */
@@ -54,7 +53,6 @@
   .sheet.as-page.size-s:not(:has(> .sheet-end)) { visibility: hidden; }       /* the card stands on the bottom edge and grows upward: it shows once the browser has read all of it, so it does not move up while the page loads (decision 722, SHELL-02) */
   .sheet.as-page.size-s .sheet-foot { position: static; border-top-color: transparent; padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
 }
-body:has(.sheet.as-page) :is(.pill:not(.inline)) { display: none; }
 body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 
 /* ---------- a table of the server ----------
@@ -66,12 +64,12 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 /* on two-line rows 0.x showed the main action beside the row and put the rest into a menu that needs script; here the main action stays and the quiet ones are reached on the row's page */
 @container t-table (max-width: 639px) {
   .table.rich .t-acts { display: inline-flex; }
-  .table.rich .t-acts .btn.quiet:not(.done) { display: none; }
+  .table.rich .t-acts .btn.quiet { display: none; }
 }
 
 /* ---------- the colour of the person ----------
  * A colour of their own (not one of the presets) shows in the last swatch; the stylesheet of the person (/accent/rrggbb.css) holds it as --accent-person. */
-.swatch-dot.free.chosen { background: var(--accent-person); }
+.swatch-dot.free.chosen { --own: var(--accent-person); background: var(--own); }
 
 /* ---------- a link to copy ----------
  * The invitation link is shown once as text. It wraps (it is longer than a phone is wide) and a tap or a click selects all of it, so it can be copied without script. */

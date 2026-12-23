@@ -13,6 +13,12 @@ public sealed class PageUses
 
     /// <summary>The workspace the page being written names in its attribute (zero for a page that names none). Set by the pipeline; a part of a test has no collector and checks nothing.</summary>
     internal Workspace Workspace { get; set; }
+
+    /// <summary>What the file pick can use in this app (decision 886); set by the pipeline from the app's service, null where the app has none: <c>FilePick.Field</c> is then a plain file input.</summary>
+    internal IFilePickView? FilePick { get; set; }
+
+    /// <summary>A component of this page may show a frame of the Files app (the dialog of the pick or of the save): the answer then allows that origin, and only that one, in <c>frame-src</c> (SEC-02, decision 887).</summary>
+    internal bool FramesFiles { get; set; }
 }
 
 /// <summary>
@@ -72,6 +78,12 @@ public ref struct Html
         if (_uses is { } u && u.Workspace != workspace)
             throw new InvalidOperationException($"This page shows the {workspace} workspace without naming it: [Page(route, permission) {{ Workspace = Workspace.{workspace} }}] (PAGE-01).");
     }
+
+    /// <summary>What the file pick can use in this app, or null (a writer without a collector, an app without the pick).</summary>
+    internal readonly IFilePickView? FilePick => _uses?.FilePick;
+
+    /// <summary>Says that this page may show a frame of the Files app: the pipeline then writes its origin into <c>frame-src</c> (and no other page gets one). A writer without a collector ignores it.</summary>
+    internal readonly void UseFilesFrame() { if (_uses is { } u) u.FramesFiles = true; }
 
     /// <summary>The icon file and the pack of the app (KIT-01).</summary>
     public readonly IconSet Icons { get; }
@@ -408,6 +420,13 @@ public ref struct Html
     {
         Span<char> b = stackalloc char[Format.BufferSize];
         return new string(b[..Format.Stamp(b, value, Context.Now, Context.Zone, Texts.Format)]);
+    }
+
+    /// <summary>A notice's time as a string, short (<see cref="Format.Notice"/>): <c>Vor 2 Std.</c>, <c>Gestern, 18:30</c>, <c>Montag, 14:05</c>, <c>17. Dez.</c>.</summary>
+    public readonly string NoticeText(DateTimeOffset value)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Notice(b, value, Context.Now, Context.Zone, Texts.Format)]);
     }
 
     /// <summary>A moment as <c>yyyy-MM-dd HH:mm</c> in UTC, whoever reads it. A page uses <see cref="When"/>, which is in the person's zone.</summary>

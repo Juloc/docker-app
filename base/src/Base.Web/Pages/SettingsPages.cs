@@ -37,16 +37,26 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
 
     private static readonly Choice[] Zone = [new(Zones.Device, "settings.zone_device"), .. Zones.Offered.Select(z => new Choice(z, "settings.zone", Text: z.Replace('_', ' ')))];
 
-    public void Write(ref Html h) =>
-        new Card(Titled ? "settings.appearance" : null,
-            new Form(Action,
+    private sealed class LanguageSelect(FormState state, string language) : IComponent
+    {
+        public void Write(ref Html h) => new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true }.Write(ref h);
+    }
+
+    public void Write(ref Html h)
+    {
+        var saves = Action == Address;       // saves at once (decision 877); the catalogue's own address saves nothing and keeps the button
+        IComponent[] fields =
+        [
                 new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
                 new FormSegmented("scheme", "settings.scheme", state, Schemes, scheme),
                 new ColorChoice("settings.accent", "settings.accent_hint", state, accent),
                 new FormSegmented("density", "settings.density", state, Densities, density),
-                new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true },
+                new LanguageSelect(state, language),
                 new FormSelect(Zones.Key, "settings.zone", state, Zone, zone).Hint("settings.zone_hint"),
-                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
+                .. saves ? [] : new IComponent[] { new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions") },
+        ];
+        new Card(Titled ? "settings.appearance" : null, new Form(Action, fields) { Autosave = saves, Reload = "density lang " + Zones.Key }).Write(ref h);
+    }
 }
 
 /// <summary>
@@ -201,15 +211,10 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
     }
 }
 
-/// <summary>
-/// The way back of a settings page of the base (<c>/settings/appearance</c>, <c>/settings/installation</c>, <c>/settings/connections</c>, <c>/settings/ai</c>), as an app's own settings subpage has: to the app's settings place, the place of the menu that
-/// stands in the foot group (<see cref="Place.Foot"/>). An app without one has no way back to draw.
-/// </summary>
 internal static class SettingsBack
 {
-    public static void Apply(PageBody page, ShellInfo? shell)
-    {
-        var place = shell?.Places.FirstOrDefault(p => p.Foot && !p.MenuOnly);
-        if (place is not null) page.Back(place.Path.Split('#')[0]);
-    }
+    /// <summary>
+    /// Since decision 859 the frame writes the way back of every page under the settings or the administration itself (to the list it belongs to, or to the parent area), so the page names none; kept so the pages that call it stay as they are.
+    /// </summary>
+    public static void Apply(PageBody page, ShellInfo? shell) { }
 }

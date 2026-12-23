@@ -7,8 +7,8 @@ namespace Base.Web.Notifications;
 
 /// <summary>
 /// The card "Quiet hours" (decision 783, SHELL-05), the person's own: a switch, the two times as 24-hour text fields (<c>HH:MM</c>, never the browser's time control, which shows AM or PM by the device), the weekdays as seven toggle chips that share the row,
-/// the line that says what still comes through (<see cref="QuietHours.UrgentKinds"/>), while notices wait the line "N notices wait until HH:MM" and the button. It is ONE form that posts to <c>/settings/notifications</c> and leads back to <paramref name="next"/>; it
-/// works without script, and every wrong field is shown at once (FORM-02). An app puts the card on its own notification settings; the page of the base shows it alone.
+/// the line that says what still comes through (<see cref="QuietHours.UrgentKinds"/>), while notices wait the line "N notices wait until HH:MM" and the button. It is ONE form that posts to <c>/settings/notifications</c> and saves at once (decision 877);
+/// without script it has a save button, leads back to <paramref name="next"/> and works, and every wrong field is shown at once (FORM-02). An app puts the card on its own notification settings; the page of the base shows it alone.
 /// </summary>
 public sealed class QuietHoursCard(FormState state, QuietHoursView view, string next) : IComponent
 {
@@ -39,8 +39,9 @@ public sealed class QuietHoursCard(FormState state, QuietHoursView view, string 
             new Notice(NoticeKind.Info, new T("quiet.urgent")) { IconName = Ic.Shield },
         };
         if (view.Waiting > 0 && view.WaitingUntil is { } until) body.Add(new Notice(NoticeKind.Warn, new Say(WaitingKey(view.Waiting), ("n", view.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("time", until))) { IconName = Ic.Clock });
-        body.Add(new El(Tag.Div, Button.Primary("common.save")).Class("form-actions"));
-        new Card("quiet.title", new Form(Action, [.. body])).Write(ref h);
+        // saves at once (decision 877); the catalogue's own address saves nothing, so there it keeps its button
+        if (Action != Address) body.Add(new El(Tag.Div, Button.Primary("common.save")).Class("form-actions"));
+        new Card("quiet.title", new Form(Action, [.. body]) { Autosave = Action == Address }).Write(ref h);
     }
 }
 

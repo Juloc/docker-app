@@ -156,7 +156,7 @@ public sealed class ListBody<T>(ListSpec<T> spec) : IComponent
             h.Open(Tag.Section); h.Class("card"u8); h.Class("flush"u8); h.Class("t-explorer"u8);
             if (barPart is not null) { h.Open(Tag.Div); h.Class("table-bar"u8); barPart.Write(ref h); h.Close(Tag.Div); }
             spec.Above?.Write(ref h);
-            if (empty) spec.Empty?.Part().Write(ref h);
+            if (empty) Nothing(ref h);
             else new RowList(spec.Items!.Select(i => (IComponent)rows.Row(i)).ToArray()).Write(ref h);
             h.Close(Tag.Section);
         }
@@ -165,21 +165,30 @@ public sealed class ListBody<T>(ListSpec<T> spec) : IComponent
             // the app's own body stands as it is (a day list is a card of its own for every day); the bar is above it
             barPart?.Write(ref h);
             spec.Above?.Write(ref h);
-            if (empty) spec.Empty?.Part().Write(ref h); else spec.Body!.Write(ref h);
+            if (empty) Nothing(ref h); else spec.Body!.Write(ref h);
         }
         new Pager(spec.Next).Write(ref h);
     }
+
+    // no rows: with a search or filter on, "No matches" and the way back (the bar above stays); else the list's own empty state
+    private void Nothing(ref Html h)
+    {
+        if (Toolbar() is { Filtered: true } toolbar) new NoMatches(toolbar.ResetHref).Write(ref h);
+        else spec.Empty?.Part().Write(ref h);
+    }
+
+    private Toolbar? Toolbar() => spec.Bar is { } bar ? new Toolbar(spec.TitleKey, bar.Action)
+    {
+        Search = bar.SearchPlaceholderKey is not null, SearchPlaceholderKey = bar.SearchPlaceholderKey, SearchValue = bar.SearchValue, SearchName = bar.SearchName, Keep = bar.Keep,
+        Filters = bar.FilterButtons, Chips = bar.ActiveChips, Menu = bar.Menu,
+    } : null;
 
     private IComponent? Bar()
     {
         var bar = spec.Bar;
         var chips = spec.Filters.Count > 0 ? new FilterChips(spec.FiltersLabelKey ?? throw new InvalidOperationException("Filter chips need the key of their group's name (FiltersLabelKey)."), [.. spec.Filters]) : null;
         if (bar is null) return chips;
-        var toolbar = new Toolbar(spec.TitleKey, bar.Action)
-        {
-            Search = bar.SearchPlaceholderKey is not null, SearchPlaceholderKey = bar.SearchPlaceholderKey, SearchValue = bar.SearchValue, SearchName = bar.SearchName, Keep = bar.Keep,
-            Filters = bar.FilterButtons, Chips = bar.ActiveChips, Menu = bar.Menu,
-        };
+        var toolbar = Toolbar()!;
         return chips is null ? toolbar : new El(Tag.Div, toolbar, chips).Class("table-bar-head");
     }
 }

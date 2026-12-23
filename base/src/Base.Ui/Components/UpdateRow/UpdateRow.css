@@ -1,0 +1,76 @@
+/* Update list and row (UpdateRow.cs): a place is a set-in well with its updates as raised rows (on a phone only the rows are 3D); a row has one height in every state */
+.ur-arrow { color: var(--text-3); padding: 0 4px; }
+/* a machine: its head, then its updates */
+.ur-gh { display: flex; align-items: center; gap: var(--s3); }
+.ur-gpic { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent-ink); box-shadow: var(--raised); }
+.ur-gpic .icon { width: 22px; height: 22px; }
+.ur-gt { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ur-gt .ct { margin: 0; font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+.ur-gt .muted { font-size: var(--text-m); }
+.ur-gn { font-size: var(--text-m); color: var(--text-2); white-space: nowrap; }
+/* the well */
+.card.ur-group:not(.ur-current) { background: var(--set-in-fill-deep); box-shadow: var(--set-in); border-radius: var(--r-xl); padding: 8px; gap: 8px; }
+.ur-group:not(.ur-current) > .ur-gh { padding: 4px 8px 4px 4px; }
+/* a place with nothing to do: its head alone */
+.card.ur-group.ur-current { padding-block: var(--s3); }
+/* one update */
+.ur-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ur-list > li { display: flex; margin: 0; padding: 0; border: 0; }
+.ur-list > li > .row { flex: 1; min-width: 0; margin: 0; width: auto; height: 68px; gap: var(--s3); align-items: center; padding: 8px 8px 8px 12px; overflow: hidden; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
+.ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); }
+.ur-list .row > .g { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ur-nl { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: start; max-width: 100%; }
+.ur-name { font-weight: 600; font-size: var(--text-ml); color: var(--text); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ur-name::after { content: ""; position: absolute; inset: 0; }          /* the whole row opens the detail; the keys sit above it */
+.ur-row { position: relative; }
+.ur-row .row-end > * { position: relative; z-index: 1; }
+.ur-list .row .ur-sub { display: block; font-size: var(--text-m); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-list .ur-sub b { color: var(--text); font-weight: 650; }
+.ur-tags { position: relative; z-index: 1; display: flex; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
+.ur-tags:empty { display: none; }
+.ur-list .row-end { margin-left: 0; display: flex; align-items: center; gap: 8px; flex: none; }
+.ur-pic { flex: none; width: 40px; height: 40px; display: grid; place-items: center; }
+.ur-img { width: 40px; height: 40px; display: block; }
+.ur-pic.sym { border-radius: 12px; background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent-ink); box-shadow: var(--raised); }
+/* the room of the first key holds the percent and the state too: they stand over the hidden key, at its end */
+.ur-slot { display: grid; align-items: center; justify-items: end; }
+.ur-slot > * { grid-area: 1 / 1; }
+.ur-one, .ur-skip, .ur-undo { display: inline-flex; }
+.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
+.ur-state:empty { display: none; }
+.ur-pct { text-align: right; font: 650 var(--text-s)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
+/* phone: no well, only the raised rows are 3D; round keys; a skipped row keeps its tags as icons; the words of a failure need the room of the badge */
+@media (max-width: 899px) {
+  .card.ur-group:not(.ur-current) { background: none; box-shadow: none; padding: 0; }
+  .ur-group:not(.ur-current) > .ur-gh { padding: 4px 8px; }
+  .ur-list > li > .row { gap: var(--s2); padding-inline: 12px 8px; }
+  .ur-list .row-end { gap: 4px; }
+  .ur-tags { display: none; }
+  .ur-row.is-skip .ur-tags { display: flex; }
+  .ur-row.is-fail.has-now .ur-state { display: none; }
+  .ur-list .ur-live { gap: 4px; }
+  .ur-list .ur-strip i { width: 8px; }
+}
+.ur-row.is-run > .row { --own: var(--key-fill); box-shadow: var(--raised-step-run); }
+.ur-row.is-fail > .row { --own: color-mix(in oklab, var(--danger) 9%, var(--surface)); box-shadow: var(--raised-step-fail); }
+/* a row that runs: five short marks (the steps), the words of the step now */
+.ur-live { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-m); color: var(--accent-ink); min-width: 0; }
+.ur-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-strip { flex: none; display: inline-flex; gap: 4px; }
+.ur-strip i { width: 18px; height: 7px; border-radius: 3px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.ur-strip i.ok { --own: var(--tile-ok); background: var(--own); box-shadow: var(--raised-small); }
+.ur-strip i.run { --own: linear-gradient(90deg, var(--accent) var(--sp, 0%), color-mix(in oklab, var(--accent) 25%, transparent) 0); background: var(--own); box-shadow: var(--raised-small); }
+.ur-strip i.fail { --own: var(--danger); background: var(--own); box-shadow: var(--raised-small); }
+/* a class per ten percent: a page writes no style */
+.ur-sp-0 { --sp: 0%; }
+.ur-sp-10 { --sp: 10%; }
+.ur-sp-20 { --sp: 20%; }
+.ur-sp-30 { --sp: 30%; }
+.ur-sp-40 { --sp: 40%; }
+.ur-sp-50 { --sp: 50%; }
+.ur-sp-60 { --sp: 60%; }
+.ur-sp-70 { --sp: 70%; }
+.ur-sp-80 { --sp: 80%; }
+.ur-sp-90 { --sp: 90%; }
+.ur-sp-100 { --sp: 100%; }

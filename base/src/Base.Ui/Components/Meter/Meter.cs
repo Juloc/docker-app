@@ -49,6 +49,7 @@ public sealed class Meter : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/Meter.css");
         if (Tone is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A meter has no tone '" + Tone + "' (empty, ok, warn or danger).", nameof(Tone));
         if (_whole) { WriteWhole(ref h, (int)_value, (int)_max); return; }
         var total = _max > 0 ? _max : 1;

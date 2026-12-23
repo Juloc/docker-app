@@ -1,7 +1,7 @@
 // <b-deferred>: a part of a page that arrives right after the page (PERF-01, PERF-02). The element holds a skeleton of a fixed height; this script fetches the part, from this origin only,
 // and puts it in the skeleton's place. A failure keeps the room (the box stays as tall as it was) and says so with a button to try again. Without script the element holds a plain link to the
 // part's own address (Deferred.css, Deferred.cs). The words come from the server (data-failed, data-retry).
-import { h, fragment, word, icon } from './dom.js';
+import { h, fragment, word, icon, styled } from './dom.js';
 
 const LIMIT_MS = 20000;
 
@@ -34,6 +34,7 @@ class BDeferred extends HTMLElement {
         signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]),
       });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return;
       this.#run = null;

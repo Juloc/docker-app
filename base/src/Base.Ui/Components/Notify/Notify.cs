@@ -114,7 +114,7 @@ public sealed class NoticeToast(NoticeEntry entry) : IComponent
         h.Close(Tag.Span);
         if (linked)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("link"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
         }
         h.Close(Tag.Div);
     }
@@ -157,13 +157,13 @@ public static class Bell
 /// </summary>
 public static class NotifyHost
 {
-    public const string Stream = "/api/live/notifications", ToastAt = "/notifications/toast", PanelAt = "/notifications/panel";
+    public const string Stream = "/api/live/notifications", ToastAt = "/notifications/toast", PanelAt = "/notifications/panel", ProfileAt = "/notifications/profile", TrayAt = "/notifications/tray", ActivitiesAt = "/activities/tray", ActivitiesPageAt = "/activities";
 
     public static void Write(ref Html h)
     {
         h.Use("c/Notify.js");
         h.Open(Tag.BNotify); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
-        h.Set(Attr.UrlOf("data-stream"), Stream); h.Set(Attr.UrlOf("data-toast"), ToastAt);
+        h.Set(Attr.UrlOf("data-stream"), Stream); h.Set(Attr.UrlOf("data-toast"), ToastAt); h.Set(Attr.UrlOf("data-profile"), ProfileAt); h.Set(Attr.UrlOf("data-tray"), TrayAt);
         h.Close(Tag.BNotify);
     }
 }

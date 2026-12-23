@@ -21,9 +21,9 @@ public sealed class Toast(IComponent text, HintAction? action = null) : ICompone
     /// <summary>The action of a toast: a link, or a small form with one button when the action is a post.</summary>
     internal static void WriteAction(ref Html h, HintAction action)
     {
-        if (!action.Post) { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("toast-action"u8); h.Set(Attr.Href, action.Href); h.T(action.LabelKey); h.Close(Tag.A); return; }
+        if (!action.Post) { h.Open(Tag.A); h.Class("btn"u8); h.Class("link"u8); h.Class("toast-action"u8); h.Set(Attr.Href, action.Href); h.T(action.LabelKey); h.Close(Tag.A); return; }
         Form.Begin(ref h, action.Href, "toast-form");
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("toast-action"u8); h.Set(Attr.Type, "submit"); h.T(action.LabelKey); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("link"u8); h.Class("toast-action"u8); h.Set(Attr.Type, "submit"); h.T(action.LabelKey); h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
 }

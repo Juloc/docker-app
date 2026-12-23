@@ -3,7 +3,7 @@ namespace Base.Ui;
 /// <summary>
 /// A sheet over its page that a link opens by the address, <c>#&lt;id&gt;</c> (decision 732; Todo's quick-add sheet taken into the base). The sheet is written into the page and hidden; <c>:target</c> shows it over the page (kit.css): a scrim that is a link back to <c>#</c>,
 /// the page's own scroll locked by <c>:has</c>, and the card rising from the bottom edge on a phone (above the pill, with room for the safe area) or centred like a <c>.sheet</c> on a wide window. So it works WITHOUT script (PAGE-01): the opener is a plain link,
-/// the content is a plain form. With script (<c>BottomSheet.js</c>) Escape closes it, the focus goes into it and back to the link that opened it, the page keeps its scroll place, and a form of <see cref="Swap"/> inside it closes it after a good post.
+/// the content is a plain form. With script (<c>BottomSheet.js</c>) Escape closes it, the focus goes into it within the opener's tap (so a phone shows its keyboard at once) and back to the link that opened it, the page keeps its scroll place, and a form of <see cref="Swap"/> inside it closes it after a good post.
 /// Open it with <see cref="Opener"/>, <see cref="AddBar"/> or any <c>a href="#id"</c>.
 /// </summary>
 /// <param name="id">The id of the sheet and the fragment of its address: 1 to 40 characters of a-z, 0-9, dash, underscore (no dot, so the address is a valid fragment of a selector).</param>

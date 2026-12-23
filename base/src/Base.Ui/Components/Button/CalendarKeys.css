@@ -1,0 +1,7 @@
+/* The keys of a calendar's bar (CalendarBar): their sizes stand with the button (one look per part). Served on its own as c/CalendarKeys.css, linked by CalendarBar. */
+.calbar > .calbar-today, .calbar summary.btn { flex: none; gap: 4px; height: 40px; min-height: 40px; }
+.calbar-step .btn.icon-only, .calbar-extra .btn.icon-only { width: 40px; height: 40px; min-width: 0; }
+@media (max-width: 899px) {
+  .calbar > .calbar-today, .calbar summary.btn { padding: 0 8px; }
+  .calbar-step .btn.icon-only { width: 32px; height: 40px; }
+}
