@@ -137,9 +137,13 @@ public partial class OverviewPageTests
     [GeneratedRegex(@"<span class=""grow"">([^<]+)</span>")]
     private static partial Regex MenuWords();
 
-    /// <summary>The words of the actions behind the top bar's three dots: the text after each icon of a link or a button.</summary>
-    [GeneratedRegex(@"</svg>([^<]+)</(?:a|button)>")]
-    private static partial Regex TopWords();
+    /// <summary>The names of the actions that stand as keys in a phone's top bar (the search is not one of the page's actions).</summary>
+    [GeneratedRegex(@"class=""[^""]*\btop-act\b[^""]*\btop-key\b[^""]*""[^>]*aria-label=""([^""]+)""")]
+    private static partial Regex KeyWords();
+
+    /// <summary>The words of the pill's actions: its buttons' labels and the entries behind its three dots.</summary>
+    [GeneratedRegex(@"<span class=""(?:act-label|grow)"">([^<]+)</span>")]
+    private static partial Regex PillWords();
 
     [Fact]
     public async Task The_row_menu_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
@@ -154,17 +158,22 @@ public partial class OverviewPageTests
         var row = list.IndexOf("data-name=\"demo\"", StringComparison.Ordinal);
         var menu = list.IndexOf("class=\"menu\"", row, StringComparison.Ordinal);
         var inMenu = MenuWords().Matches(list[menu..list.IndexOf("</b-menu>", menu, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
-        var at = page.IndexOf("act-menu", StringComparison.Ordinal);           // the page's actions stand behind the top bar's three dots (base decision 748); the head has no row of its own
+        // the page's actions stand in the top bar (base decisions 748, 877): on a phone as keys, the rest and the keys' twins behind the three dots; on a computer in the pill. The head has no row of its own
+        var at = page.IndexOf("act-menu", StringComparison.Ordinal);
         Assert.True(at >= 0, "the page has its actions in the top bar");
         Assert.DoesNotContain("stk-pa-row", page);
-        var block = page[at..page.IndexOf("</div>", at, StringComparison.Ordinal)];
-        var inHead = TopWords().Matches(block).Select(m => m.Groups[1].Value).ToArray();
+        var behindDots = MenuWords().Matches(page[at..page.IndexOf("</div>", at, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
+        var keys = KeyWords().Matches(page).Select(m => m.Groups[1].Value).ToArray();
+        var pillAt = page.IndexOf("actions-dock", StringComparison.Ordinal);
+        var pill = PillWords().Matches(page[pillAt..page.IndexOf("</div></div></div>", pillAt, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
         Assert.True(inMenu.Length > 6, "the menu has the whole set");
-        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the menu's set in the menu's order
+        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the menu's set in the menu's order, once in each place
         string[] tabs = ["Compose", "Env", "Versionen"];
         var expected = inMenu.Where(b => !tabs.Contains(b)).ToArray();
-        Assert.Equal(expected, inHead.Take(expected.Length).ToArray());
-        Assert.DoesNotContain(inHead, b => tabs.Contains(b));
+        Assert.Equal(expected, behindDots);
+        Assert.Equal(expected, pill);
+        Assert.NotEmpty(keys);
+        Assert.Equal(expected.Take(keys.Length).ToArray(), keys);
     }
 
     [Fact]

@@ -70,7 +70,12 @@ public class ScheduleTests
         Assert.Contains("Sunday clean-up", list);
         Assert.Contains("jeden Sonntag 03:00", list);                                                     // no cron text
         Assert.DoesNotContain("* *", list);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(list, "href=\"/schedules/new\"").Count);   // one per place (InHeadWide): the head on a computer, the pill on a phone
+        // one link per place (base decision 877), none twice in one: the key in the phone's top bar, its twin behind that bar's dots (shown only when the key does not fit) and the pill on a computer
+        var links = System.Text.RegularExpressions.Regex.Matches(list, "<a class=\"([^\"]*)\" href=\"/schedules/new\"").Select(m => m.Groups[1].Value.Split(' ')).ToList();
+        Assert.Equal(3, links.Count);
+        Assert.Single(links, c => c.Contains("top-key"));
+        Assert.Single(links, c => c.Contains("fit-twin"));
+        Assert.Single(links, c => c.Contains("dock-act"));
         Assert.Contains($"/schedules/{id}/run", list);
         Assert.Contains($"/schedules/{id}/toggle", list);
 
