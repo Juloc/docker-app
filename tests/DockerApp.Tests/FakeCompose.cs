@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace DockerApp.Tests;
 
 /// <summary>
-/// A stand-in for <c>docker compose</c>: a folder with a copy of <c>fake-compose.sh</c> named <c>docker</c> (the app's <c>DOCKER_CLI</c> points at it), the fixtures it prints and the record of what it was asked.
+/// A stand-in for <c>docker compose</c>: a folder with a link to <c>fake-compose.sh</c> named <c>docker</c> (the app's <c>DOCKER_CLI</c> points at it), the fixtures it prints and the record of what it was asked.
 /// Every test has its own folder. An <c>up</c> can tell the stand-in engine (<see cref="FakeEngine"/>) that a container now runs another image, as a real one would.
 /// </summary>
 internal sealed class FakeCompose : IDisposable
@@ -13,8 +13,14 @@ internal sealed class FakeCompose : IDisposable
 
     public FakeCompose(FakeEngine? engine = null)
     {
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "fake-compose.sh"), Cli, overwrite: true);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // a link, never a copy: a program that another test starts holds every file this process has open for writing until it execs, and a script written here then fails to start with "text file busy"
+        var script = Path.Combine(AppContext.BaseDirectory, "fake-compose.sh");
+        if (OperatingSystem.IsWindows()) File.Copy(script, Cli, overwrite: true);
+        else
+        {
+            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);       // no file is opened for this
+            File.CreateSymbolicLink(Cli, script);
+        }
         if (engine is not null) File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "engine.sock"), engine.Path);
     }
 
