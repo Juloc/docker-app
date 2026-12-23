@@ -4,7 +4,7 @@ The catalog (`/data/catalog.json`, read by `CatalogFile`; see `catalog.example.j
 
 ## Versions
 
-`X.Y.Z` (a release) or `X.Y.Z-dev.N` (a pre-release, made by a dev release). A dev version sorts after every older release and before its own release (`0.5.0-dev.9` < `0.5.0`). An install takes the newest version that is not vetoed and may run now, preferring a release to any dev version; an app with only dev versions installs the newest dev version. The store marks a pre-release in the version column.
+`X.Y.Z` (a release) or `X.Y.Z-dev.N` (a pre-release, made by a dev release). A dev version sorts after every older release and before its own release (`0.5.0-dev.9` < `0.5.0`). An install, a reinstall, a take-over and the store's list take the newest version that is not vetoed and may run now, dev versions included (decision 220); an update offers the same one, or a newer one that still waits with its day. The store marks a pre-release in the version column.
 
 ## The builder
 

@@ -42,11 +42,27 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 
     public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
 
+    /// <summary>Whether a version may run now: the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough (the first line and the catalog come from the same place, DESIGN 3).</summary>
+    public static bool MayRun(CatalogVersion v, DateTimeOffset now) => v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now;
+
     /// <summary>
-    /// The version an install takes: the newest that is not vetoed and may run now (the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough, the first line and the catalog come from the same place, DESIGN 3).
+    /// THE rule of which version of an app of the catalog is meant (decision 220): the newest that is not vetoed and may run now, by <see cref="CatalogFile.Order"/> (dev versions included; a release stands above its own <c>-dev.n</c>). The store shows it,
+    /// an install, a reinstall and a take-over take it.
     /// </summary>
-    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) =>
-        Versions.Where(v => v.AppId == app && !v.Vetoed && (v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now)).OrderBy(v => CatalogFile.IsPreRelease(v.Version)).ThenByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
+    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) => Versions.Where(v => v.AppId == app && !v.Vetoed && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version));
+
+    /// <summary>
+    /// What is offered to an app that runs <paramref name="running"/> (decision 220): <see cref="InstallVersion"/> when it is newer, else the newest version that is not vetoed and newer but still waits for its day (shown with that day, applied by nobody);
+    /// null when there is nothing newer.
+    /// </summary>
+    public CatalogVersion? Offered(string app, string running, DateTimeOffset now)
+    {
+        bool Newer(CatalogVersion? v) => v is not null && CatalogFile.Order(v.Version) > CatalogFile.Order(running);
+        var may = InstallVersion(app, now);
+        if (Newer(may)) return may;
+        var waiting = Versions.Where(v => v.AppId == app && !v.Vetoed).MaxBy(v => CatalogFile.Order(v.Version));
+        return Newer(waiting) ? waiting : null;
+    }
 }
 
 /// <summary>
