@@ -11,11 +11,11 @@ namespace DockerApp.Updates;
 
 /// <summary>
 /// What the page "Updates" shows (slice 6, decision 74): the last check (in memory: <see cref="UpdateScanner.Current"/>), every candidate with the state it is in (ready, waiting for the catalog's days, a major version a person must take, a file that cannot be rewritten, the core,
-/// held because auto-update is off, or failed and held back by the window), what was done lately (the history's <c>update.run</c> lines), the window with its next start in the installation's time zone, and what the core program and JulOS said. Three reads of the
-/// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry.
+/// held because auto-update is off, or failed and held back by the window, or <c>runs_other</c> with no update at all), what was done lately (the history's <c>update.run</c> lines), the window with its next start in the installation's time zone, and what the core program and JulOS said. Three reads of the
+/// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry. The check may be older than the stored versions, so a row whose image is no longer the stored one is left out (decision 219; one more read, when the check found anything).
 /// </summary>
 [Tool(Main = true)]
-public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
+public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -26,7 +26,10 @@ public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRe
         var done = await store.DoneAsync(c.Sql, 12, c.Ct);
         var window = UpdateRules.Read(await c.Sql.InstanceAsync(rules, c.Ct));
         var now = time.GetUtcNow();
-        var rows = scan.Candidates.Select(x => Row(x, failures, now, core)).OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
+        var composes = scan.Candidates.Count + scan.Others.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
+        // a stack's rows that are no update come first: the panel of a stack opens on its first row
+        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
+            .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
         var running = runner.Running;
@@ -47,7 +50,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRe
 
 /// <summary>The question before a run: for every stack what changes, which volumes are copied first and how big they are, and why a stack is left out.</summary>
 [NoTool("it only feeds the question page")]
-public sealed class ReadUpdateAsk(UpdateScanner scanner, MachineSnapshot machine, VolumeCopies copies, SettingRules rules) : Service<UpdateNow, UpdateAsk>
+public sealed class ReadUpdateAsk(UpdateScanner scanner, StackStore stacks, MachineSnapshot machine, VolumeCopies copies, SettingRules rules) : Service<UpdateNow, UpdateAsk>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -57,7 +60,7 @@ public sealed class ReadUpdateAsk(UpdateScanner scanner, MachineSnapshot machine
     protected override async ValueTask<Result<UpdateAsk>> Run(Call<UpdateNow> c)
     {
         var view = machine.Current;
-        var all = scanner.Current.Candidates;
+        var all = UpdateRules.Fitting(scanner.Current.Candidates, await stacks.CurrentComposesAsync(c.Sql, c.Ct));
         var items = new List<UpdateAskItem>();
         var stopped = false;
         foreach (var stack in c.In.Stacks)

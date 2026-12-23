@@ -172,4 +172,11 @@ public static partial class UpdateRules
         var models = all.Select(c => c.Stack).Distinct(StringComparer.Ordinal).Where(composes.ContainsKey).ToDictionary(s => s, s => ComposeModel.Parse(composes[s]).Model, StringComparer.Ordinal);
         return [.. all.Where(c => models.TryGetValue(c.Stack, out var model) && Fits(c, model))];
     }
+
+    /// <summary>The rows that are no update and still fit: the same rule as for a candidate, so a row goes away when the stored file no longer names the image it speaks of.</summary>
+    public static List<UpdateRow> Fitting(IReadOnlyList<UpdateRow> rows, IReadOnlyDictionary<string, string> composes)
+    {
+        var fit = Fitting([.. rows.Select(r => r.Candidate)], composes).ToHashSet();
+        return [.. rows.Where(r => fit.Contains(r.Candidate))];
+    }
 }
