@@ -17,6 +17,7 @@ public sealed class YearMonths(string labelKey, int year, DateOnly today, IReadO
 
     public void Write(ref Html h)
     {
+        h.Use("c/YearMonths.css");
         var y = Math.Clamp(year, 1, 9999);
         h.Open(Tag.Div); h.Class("ygrid12"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         for (var m = 1; m <= 12; m++) WriteMonth(ref h, y, m);

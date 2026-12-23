@@ -1,0 +1,9 @@
+/* DocRail: the waiting documents beside the one in work (DocBeside.Rail); DocBeside.css says when it is shown. */
+.doc-rail { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.doc-rr { display: flex; flex: none; align-items: center; gap: var(--s3); min-width: 0; padding: 10px; border-radius: var(--r-card); color: var(--text); text-decoration: none; }
+.doc-rr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.doc-rr[aria-current] { background: var(--surface); box-shadow: var(--raised); }
+.doc-rr:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; box-shadow: none; }
+.doc-rr > .doc-pic { flex: none; width: 54px; margin: 0; box-shadow: none; outline: 1px solid var(--hair); outline-offset: -1px; }
+.doc-rt { display: flex; flex-direction: column; min-width: 0; }
+.doc-rt > .doc-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

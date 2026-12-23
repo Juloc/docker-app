@@ -1,0 +1,29 @@
+/* The glance parts (decision 852): the big time with the next appointment, a card of tasks and a card of a day's appointments. They sit on the base's plate (the glance on the launcher's plate, the cards in a widget tile) and carry no plate of their own. Only tokens. */
+.gl-glance { display: flex; align-items: center; gap: var(--s3); min-width: 0; width: 100%; }
+.gl-clock { display: grid; gap: 4px; flex: none; }
+.gl-clock > b { font: 300 40px/1 var(--font-head); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.gl-clock > span { font: 400 var(--text-xs)/1.2 var(--font); color: var(--text-2); white-space: nowrap; }
+.gl-clock > b time, .gl-clock > span time { font: inherit; }
+.gl-next { flex: 1; min-width: 0; display: grid; gap: 5px; padding-left: var(--s3); }
+.gl-cap { font: 600 var(--text-s)/1.3 var(--font); color: var(--text-2); }
+.gl-ev { display: flex; gap: 9px; align-items: stretch; min-width: 0; }
+.gl-ev > div { flex: 1; min-width: 0; }
+.gl-ev b { display: block; font: 600 var(--text-s)/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-sub { display: block; font: 400 var(--text-xs)/1.3 var(--font); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-bar { display: block; flex: none; width: 4px; border-radius: 4px; background: var(--c, var(--accent)); }
+.gl-c0 { --c: var(--cat-0); } .gl-c1 { --c: var(--cat-1); } .gl-c2 { --c: var(--cat-2); } .gl-c3 { --c: var(--cat-3); } .gl-c4 { --c: var(--cat-4); }
+.gl-c5 { --c: var(--cat-5); } .gl-c6 { --c: var(--cat-6); } .gl-c7 { --c: var(--cat-7); } .gl-c8 { --c: var(--cat-8); } .gl-c9 { --c: var(--cat-9); }
+.gl-card { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.gl-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.gl-head > b { flex: 1; min-width: 0; font: 600 var(--text-s)/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.gl-tasks li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gl-tasks li > span { min-width: 0; font: 500 var(--text-s)/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-tick { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--set-in-fill); box-shadow: var(--set-in); color: transparent; }
+.gl-tick .icon { width: 13px; height: 13px; }
+.gl-tick.on { background: var(--accent-fill); box-shadow: var(--raised-accent-small); color: var(--on-accent-mark); }
+.gl-more { margin-top: auto; font: 400 var(--text-xs)/1.2 var(--font); color: var(--text-2); }
+.gl-done { margin: auto 0; display: flex; align-items: center; gap: 8px; color: var(--text-2); font: 400 var(--text-s)/1.3 var(--font); }
+.gl-day { display: flex; align-items: baseline; gap: 6px; }
+.gl-day > b { font: 300 30px/1 var(--font-head); letter-spacing: -0.03em; color: var(--accent-ink); }
+.gl-day > span { font: 600 var(--text-s)/1 var(--font); color: var(--text-2); }

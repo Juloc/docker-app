@@ -4,9 +4,9 @@
   .ur-skip > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
   .ur-skip > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
-@container ur-list (max-width: 719px) {
-  .ur-row.is-retry .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
-  .ur-row.is-retry .ur-one > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+@container ur-list (max-width: 899px) {
+  .ur-row.is-retry .ur-one > form > .btn.phone-round, .ur-row.is-retry .ur-skip > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-row.is-retry .ur-one > form > .btn.phone-round > .icon, .ur-row.is-retry .ur-skip > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
 @container ur-list (max-width: 559px) {
   .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }

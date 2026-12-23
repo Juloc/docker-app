@@ -1,0 +1,26 @@
+/* DocCards and DocCard: a document as a card with its whole page beside its facts. The page box itself is the .doc-pic of DocTile.css. */
+.doc-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
+.card.doc-card { display: grid; grid-template-columns: 82px minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "pic body" "acts acts"; gap: var(--s3); min-width: 0; margin: 0; }
+.dc-pic { grid-area: pic; align-self: start; display: block; border-radius: var(--r-xs); }
+.dc-pic:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+/* an edge that shows on white paper: an outline inside the box, the shadow stays the token of .doc-pic */
+.doc-card .doc-pic { margin: 0; outline: 1px solid var(--hair); outline-offset: -1px; }
+.dc-body { grid-area: body; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.dc-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px var(--s2); }
+.dc-t { min-width: 0; hyphens: auto; color: var(--text); font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+.doc-card .facts { margin: 0; gap: 0 var(--s3); }
+.doc-card .facts dd { min-width: 0; margin: 0 0 6px; hyphens: auto; overflow-wrap: break-word; }
+.dc-note { margin: 0; color: var(--text-2); font-size: var(--text-s); overflow-wrap: anywhere; }
+.dc-acts { grid-area: acts; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dc-acts > * { min-width: 0; margin: 0; }
+@media (min-width: 600px) {
+  .doc-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); }
+  .card.doc-card { grid-template-columns: 148px minmax(0, 1fr); grid-template-areas: "pic body" "pic acts"; column-gap: var(--s4); }
+  .dc-acts { gap: var(--s2); }
+  .doc-card .facts { row-gap: var(--s1); }
+  .doc-card .facts dd { margin-bottom: 0; }
+}
+@media (min-width: 1600px) {
+  .doc-cards { grid-template-columns: repeat(auto-fill, minmax(620px, 1fr)); }
+  .card.doc-card { grid-template-columns: 250px minmax(0, 1fr); }
+}

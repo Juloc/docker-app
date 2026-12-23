@@ -9,7 +9,7 @@
 .ur-gt .muted { font-size: var(--text-m); }
 .ur-gn { font-size: var(--text-m); color: var(--text-2); white-space: nowrap; }
 .ur-gtag { flex: none; }
-.ur-brief { display: none; }
+.ur-brief, .ur-cut { display: none; }
 .ur-group { container: ur-place / inline-size; }
 @container ur-place (max-width: 519px) {
   .ur-gh { flex-wrap: wrap; row-gap: 4px; }
@@ -61,6 +61,8 @@
   .ur-row:is(.is-skip, .is-retry) .ur-tags { display: flex; }
   .ur-row.is-retry .ur-tags > .badge ~ .badge { display: none; }
   .ur-row.has-short.is-retry .ur-tags { display: none; }      /* the short words say it */
+  .ur-row.is-skip .ur-tags > .badge.info { display: none; }      /* security is what a skipped one must keep; the name needs the rest */
+  .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip { display: none; }      /* finished: the tag with its word stands at the end of the row */
   .ur-long { display: none; }
   .ur-brief { display: inline; }
   .ur-list .ur-live { gap: 4px; }
@@ -69,6 +71,12 @@
 @container ur-list (max-width: 379px) {
   .ur-list > li > .row { gap: 4px; padding-inline: 8px; }
   .ur-row.is-retry .ur-tags { display: none; }
+}
+@container ur-list (min-width: 340px) and (max-width: 379px) { .ur-pic { margin-right: 6px; } }      /* 10 px between picture and name, as wider rows have */
+/* "Show it again" becomes "Show", without its symbol: the name never gives way */
+@container ur-list (max-width: 419px) {
+  .ur-full, .ur-undo .btn > .icon { display: none; }
+  .ur-cut { display: inline; }
 }
 @container ur-list (max-width: 339px) { .ur-pic, .ur-img { width: 32px; height: 32px; } }
 .ur-row.is-run > .row { --own: var(--key-fill); box-shadow: var(--raised-step-run); }

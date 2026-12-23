@@ -17,6 +17,9 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     public IComponent? Values { get; init; }
     public bool Open { get; init; }
 
+    /// <summary>A few fields folded away quietly: no card, one small accent line with a chevron (the look of "more", <c>more-toggle</c>). The title is its words; lead, actions, values and the sub line are a card's and are left out. Open it when a field in it has a value or an error.</summary>
+    public bool Quiet { get; init; }
+
     /// <summary>The id of the card (<c>details</c>), written escaped.</summary>
     public string? Id { get; init; }
 
@@ -28,7 +31,20 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
 
     public void Write(ref Html h)
     {
-        
+        if (Quiet)
+        {
+            h.Use("c/FoldQuiet.css");
+            h.Open(Tag.Details); if (Id is { } quiet) h.Set(Attr.Id, quiet); h.Class("more-toggle"u8); h.Class("fold-quiet"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
+            h.Open(Tag.Summary);
+            Icon.Write(ref h, Ic.Down, "fold-chevron");
+            if (TitleText is not null) h.Text(TitleText); else h.T(titleKey);
+            h.Close(Tag.Summary);
+            h.Open(Tag.Div); h.Class("fold-quiet-body"u8);
+            foreach (var c in body) c.Write(ref h);
+            h.Close(Tag.Div);
+            h.Close(Tag.Details);
+            return;
+        }
         h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
         h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Values is not null) h.Class("has-values"u8);
         Icon.Write(ref h, Ic.Down, "fold-chevron");

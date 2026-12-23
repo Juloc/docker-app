@@ -1,6 +1,7 @@
-/* Gallery (KIT-04, decision 824): fixed-size thumbnails of pictures of THIS server, a caption of plain text under each; and the picture of an app icon (.ico-img) over its symbol or letter. */
-.ico.has-img { position: relative; overflow: hidden; }
-.ico > .ico-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }       /* no background: the symbol or letter under it stays visible until the picture paints (or when it never does) */
+/* Gallery (KIT-04, decision 824): fixed-size thumbnails of pictures of THIS server, a caption of plain text under each; and the picture of an app icon (.ico-img) that is the tile, over its symbol or letter (the fallback). */
+.ico.has-img { position: relative; }
+.ico.themed.has-img, .ico.fold > .ico.themed.has-img { background: none; box-shadow: none; }       /* the 3D picture IS the tile (decision 843): no plate, no border behind it */
+.ico > .ico-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }       /* no background: the symbol or letter under it stays visible until the picture paints (or when it never does) */
 
 .gallery { --gal-w: 9rem; --gal-h: 6.75rem; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, var(--gal-w)); gap: 0.75rem; justify-content: start; }
 .gallery > li { margin: 0; min-width: 0; }
@@ -8,3 +9,4 @@
 a.gal-item:hover .gal-cap { text-decoration: underline; }
 .gal-img { display: block; width: var(--gal-w); height: var(--gal-h); object-fit: cover; border-radius: var(--r-s); background: var(--surface-2); }
 .gal-cap { font-size: 0.8125rem; line-height: 1.3; color: var(--text-2); overflow-wrap: anywhere; }
+.ico.themed.has-img > :not(.ico-img) { visibility: hidden; }       /* the symbol or letter under a picture is the fallback only: kit.js takes has-img away when the picture fails; else it shows through the picture's soft edges (the owner, 21 Dec) */

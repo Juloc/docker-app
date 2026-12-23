@@ -87,5 +87,5 @@ document.addEventListener('click', async (e) => {
 // on the document catches it in the capture phase. Without this script an empty alt already draws nothing for a failed picture; this only makes it certain.
 document.addEventListener('error', (e) => {
   const t = e.target;
-  if (t instanceof HTMLImageElement && t.classList.contains('ico-img')) t.remove();
+  if (t instanceof HTMLImageElement && t.classList.contains('ico-img')) { t.parentElement?.classList.remove('has-img'); t.remove(); }
 }, true);

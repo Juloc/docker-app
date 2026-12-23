@@ -4,6 +4,9 @@
 /* a phone: the list's search is a line of the page, not a key of the bar */
 @media (max-width: 899px) {
   .page.search-stays .list-bar-search:not(:target) { display: flex; flex: 1 1 100%; }
+  /* a Toolbar wraps its search in a row and a form that a phone hides too (ItemBar.css): both stay while they hold a search */
+  .page.search-stays .list-bar:has(.list-bar-search) { display: flex; }
+  .page.search-stays .list-bar-row:has(.list-bar-search) { display: flex; }
   /* a long name is one step smaller before it is cut: the width of its room over its letters */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title.fit-name:not(:empty) { container-type: inline-size; padding-inline: 4px; }
   .tl-10 > span { font-size: clamp(var(--text-m), 18.0cqi, 1.0625rem); }

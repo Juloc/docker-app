@@ -1,0 +1,6 @@
+/* A tag that fits its room (Badge.Fit): one line, the whole tag in view, dots at the end of the words. A flex box cannot end its words in dots, so it is an inline block here.
+   Served on its own as c/BadgeFit.css, linked by Badge.Fit (a row writer that writes the class itself links it). */
+.badge.fit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 24px; vertical-align: middle; }
+.badge.fit:not(.cat-soft)::before { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.badge.fit > .icon { margin-right: 6px; vertical-align: middle; }
+.t-sub-m .badge.fit { line-height: inherit; }

@@ -78,7 +78,14 @@ public sealed class QuietLine(string icon, IComponent words) : IComponent
 }
 
 /// <summary>One number of <see cref="NumberTrio"/> with its label under it; with <paramref name="Href"/> the box is a link.</summary>
-public readonly record struct TrioItem(IComponent Number, IComponent Label, string? Href = null);
+public readonly record struct TrioItem(IComponent Number, IComponent Label, string? Href = null)
+{
+    /// <summary>The colour of the number itself: <c>ok</c>, <c>warn</c>, <c>danger</c>, or empty/null (the default). A tone needs <see cref="ToneWords"/>: the colour is never the only signal.</summary>
+    public string? Tone { get; init; }
+
+    /// <summary>What the colour says, in the app's words ("better than before"), read after the number by a screen reader only; written only with a <see cref="Tone"/>.</summary>
+    public IComponent? ToneWords { get; init; }
+}
 
 /// <summary>The strip of numbers (<c>trio</c>): a number and its label, side by side (one, two, three or four).</summary>
 public sealed class NumberTrio(params TrioItem[] items) : IComponent
@@ -90,7 +97,17 @@ public sealed class NumberTrio(params TrioItem[] items) : IComponent
         foreach (var item in items)
         {
             h.Open(item.Href is null ? Tag.Div : Tag.A); if (item.Href is not null) h.Set(Attr.Href, item.Href);
-            h.Open(Tag.B); item.Number.Write(ref h); h.Close(Tag.B);
+            h.Open(Tag.B);
+            if (!string.IsNullOrEmpty(item.Tone))
+            {
+                if (item.Tone is not ("ok" or "warn" or "danger")) throw new ArgumentException("A number has no tone '" + item.Tone + "' (empty, ok, warn or danger).", nameof(items));
+                if (item.ToneWords is null) throw new ArgumentException("A tone needs words for a screen reader (ToneWords).", nameof(items));
+                h.Use("c/TrioTone.css"); h.Class(item.Tone switch { "ok" => "tone-ok"u8, "warn" => "tone-warn"u8, _ => "tone-danger"u8 });
+                item.Number.Write(ref h);
+                h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(" "); item.ToneWords.Write(ref h); h.Close(Tag.Span);
+            }
+            else item.Number.Write(ref h);
+            h.Close(Tag.B);
             h.Open(Tag.Span); item.Label.Write(ref h); h.Close(Tag.Span);
             h.Close(item.Href is null ? Tag.Div : Tag.A);
         }

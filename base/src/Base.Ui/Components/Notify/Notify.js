@@ -9,6 +9,8 @@ const LIMIT_MS = 15000;
 const MOST_TOASTS = 3;          // more at once would cover the page; the older ones are taken away first
 const SHOWN_MS = 7000;
 const SHOWN_WITH_LINK_MS = 12000;
+const SHOWN_WITH_ANSWERS_MS = 21000;
+const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays
 
 class BNotify extends HTMLElement {
   #off = null;
@@ -26,6 +28,7 @@ class BNotify extends HTMLElement {
       this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
       this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#changed);
     }
+    this.addEventListener('submit', this.#submit);        // the buttons of a toast
     document.addEventListener('click', this.#card);
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
@@ -36,6 +39,7 @@ class BNotify extends HTMLElement {
   disconnectedCallback() {
     if (this.#off) { this.#off(); this.#off = null; }
     if (this.#offActivity) { this.#offActivity(); this.#offActivity = null; }
+    this.removeEventListener('submit', this.#submit);
     document.removeEventListener('click', this.#card);
     clearTimeout(this.#timer);
     this.#profileRun?.abort();
@@ -101,6 +105,7 @@ class BNotify extends HTMLElement {
 
   // a click on an unread notice marks it read (the form of "Mark all read" carries the session's token; a link still opens, a card with none only changes)
   #card = (e) => {
+    if (e.target instanceof Element && e.target.closest('form')) return;           // a button of the notice answers it itself
     const card = e.target instanceof Element ? e.target.closest('.np-card[data-id]') : null;
     const form = document.getElementById('read-all');
     if (!card || !(form instanceof HTMLFormElement)) return;
@@ -163,7 +168,7 @@ class BNotify extends HTMLElement {
     const address = new URL(path, location.href);
     if (address.origin !== location.origin) return null;           // a part comes from this server only
     if (id !== null) address.searchParams.set('id', String(id));
-    else address.searchParams.set('next', location.pathname + location.search);
+    address.searchParams.set('next', location.pathname + location.search);
     const answer = await fetch(address, {
       credentials: 'same-origin',
       headers: { 'X-Base-Part': '1', Accept: 'text/html' },
@@ -185,11 +190,48 @@ class BNotify extends HTMLElement {
       if (!toast) return;
       while (this.children.length >= MOST_TOASTS) this.firstElementChild.remove();
       this.append(piece);
-      setTimeout(() => toast.remove(), toast.querySelector('a') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
+      this.#later(toast, toast.querySelector('form') ? SHOWN_WITH_ANSWERS_MS : toast.querySelector('a') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
     } catch {
       // a toast that fails is only a toast that is missing: the bell has the number and the page has the line
     } finally {
       this.#run.delete(control);
+    }
+  }
+
+  // the page's notice: in the region, or inside the open centre (which lies over every region of the page)
+  #tell(hint, open) {
+    const list = open ? this.#panel.querySelector('.notice-panel[data-src]') : null;
+    if (list) {
+      this.#panel.querySelector(':scope > .toast')?.remove();
+      hint.classList.add('still');
+      list.before(hint);
+    } else this.append(hint);
+    this.#later(hint, hint.querySelector('a, form') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
+  }
+
+  #later(toast, ms) {
+    setTimeout(() => {
+      if (toast.querySelector('form') && toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
+      else toast.remove();
+    }, ms);
+  }
+
+  // a button of a notice with script: the post goes from here and the person stays as they are (a window of the desk is not loaded again). The answer is a redirect back to this page, whose notice (the hint of the app's page) is taken
+  // from it and shown here. Anything else (a form shown again, a question, a refusal) changed nothing: the form is then sent as a browser sends it, so the person sees what the page says.
+  async #answer(form, address) {
+    const buttons = form.parentElement.querySelectorAll('button');
+    for (const b of buttons) b.disabled = true;
+    try {
+      const answer = await fetch(address, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(LIMIT_MS) });
+      if (!answer.ok || !answer.redirected) { form.submit(); return; }
+      const hint = fragment(await answer.text()).querySelector('.toast.hint:not(.has-answers)');
+      form.closest('.toast')?.remove();
+      const open = this.#panel?.matches(':popover-open');
+      if (hint) this.#tell(hint, open);
+      if (open) await this.#fill();
+      this.#changed();
+    } catch {
+      for (const b of buttons) b.disabled = false;          // no answer: the buttons stay, the person presses again
     }
   }
 
@@ -205,6 +247,8 @@ class BNotify extends HTMLElement {
     const address = new URL(form.action, location.href);
     if (address.origin !== location.origin) return;
     e.preventDefault();
+    if (form.querySelector('input[name="_notice"]')) { await this.#answer(form, address); return; }
+    if (form.closest('b-notify')) { HTMLFormElement.prototype.submit.call(form); return; }
     const body = this.#panel?.querySelector('.notice-panel[data-src]');
     body?.setAttribute('aria-busy', 'true');
     try {

@@ -92,3 +92,5 @@ window.close = Tutup, draf tetap ada
 window.more = Lainnya
 window.saved = Tersimpan
 window.unsaved = Belum tersimpan
+foldrow.add = tambahkan
+foldrow.check = Mohon periksa

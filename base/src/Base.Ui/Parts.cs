@@ -115,13 +115,19 @@ public sealed class Badge : IComponent
     /// <summary>Every badge of this kind has the same width, so a column of badges is even (decision 422).</summary>
     public bool Fixed { get; init; }
 
+    /// <summary>A tag in a table column or another narrow place: one line that ends in dots inside the whole tag when the room is too small (never cut by the cell), and in full when there is room. A row writer that writes the tag itself gives it the class <c>fit</c> and links <see cref="FitCss"/>.</summary>
+    public bool Fit { get; init; }
+
+    /// <summary>The part file of <see cref="Fit"/>; a writer of its own that writes the class links it: <c>h.Use(Badge.FitCss)</c>.</summary>
+    public const string FitCss = "c/BadgeFit.css";
+
     private IComponent? Content { get; init; }
 
     public void Write(ref Html h)
     {
-        if (Content is null) { Write(ref h, _textKey, _text, _kind, IconName, Fixed, soft: _soft); return; }
+        if (Content is null) { Write(ref h, _textKey, _text, _kind, IconName, Fixed, soft: _soft, fit: Fit); return; }
         h.Gap();
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(_kind)); if (Fixed) h.Class("fixed"u8);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(_kind)); if (Fixed) h.Class("fixed"u8); if (Fit) { h.Class("fit"u8); h.Use(FitCss); }
         if ((IconName ?? IconOf(_kind)) is { Length: > 0 } name) Icon.Write(ref h, name);
         Content.Write(ref h);
         h.Close(Tag.Span);
@@ -182,10 +188,10 @@ public sealed class Badge : IComponent
         h.Gap();
     }
 
-    private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false)
+    private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false, bool fit = false)
     {
         h.Gap();
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (soft) h.Class("cat-soft"u8); if (fixedWidth) h.Class("fixed"u8); if (guess) h.Class("guess"u8);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (soft) h.Class("cat-soft"u8); if (fixedWidth) h.Class("fixed"u8); if (guess) h.Class("guess"u8); if (fit) { h.Class("fit"u8); h.Use(FitCss); }
         var name = icon ?? IconOf(kind);
         if (!string.IsNullOrEmpty(name)) Icon.Write(ref h, name);
         PartWords.Put(ref h, textKey, text);

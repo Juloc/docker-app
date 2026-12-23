@@ -1,5 +1,5 @@
 // The list of the settings (or of the administration) on a wide screen (UI-12, decisions 830 and 859): the side menu holds the areas, so the list page itself goes to the first area the person may open. The server cannot know the
-// width, so it writes the first area as data-first on the list, and this module, at load, goes there with replace() (Back does not return to the empty list) when the screen is 900 px wide or more. A phone, and a page without
+// width, so it writes the first area as data-first on the list, and this module, at load, goes there with replace() (Back does not return to the empty list) when the screen is 900 px wide or more (in a window of the desk 640 px, where the side list of SettingsWindow.css begins). A phone, and a page without
 // script, keep the list (PAGE-01). It never loops: an area page has no such list, and the address of this page is never the goal.
 // The decision is one pure function, run in node by SettingsLayoutTests.
 export function settingsFirst(first, wide, here) {
@@ -12,7 +12,7 @@ export function settingsFirst(first, wide, here) {
 function goFirst() {
   const list = document.querySelector('.area-list[data-first]');
   if (list) {
-    const to = settingsFirst(list.dataset.first, matchMedia('(min-width: 900px)').matches, location.pathname);
+    const to = settingsFirst(list.dataset.first, matchMedia(document.querySelector('.shell.in-desk > .win-side') ? '(min-width: 640px)' : '(min-width: 900px)').matches, location.pathname);
     if (to) location.replace(to);
   }
 }

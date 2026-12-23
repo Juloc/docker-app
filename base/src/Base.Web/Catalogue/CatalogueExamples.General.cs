@@ -82,7 +82,7 @@ internal static partial class CatalogueExamples
     }
 
     /// <summary>Writes what a function makes of the language of the page: an example whose sample values depend on it.</summary>
-    private sealed class ByLanguage(Func<string, IComponent> make) : IComponent
+    private sealed class ByWords(Func<string, IComponent> make) : IComponent
     {
         public void Write(ref Html h) => make(h.Texts.Language).Write(ref h);
     }
@@ -100,7 +100,7 @@ internal static partial class CatalogueExamples
             new("amount", "catalog.lines.amount", LineKind.Money, 16),
         ];
         // the amounts and the sum are written the way the page language writes them (the sum keeps the mark of its first text)
-        return new ByLanguage(language =>
+        return new ByWords(language =>
         {
             var de = language == "de";
             string[][] rows =

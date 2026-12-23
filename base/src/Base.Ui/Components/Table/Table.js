@@ -28,6 +28,7 @@ const KINDS = ['ok', 'gone', 'danger', 'no', 'wait'];
 const LONG_PRESS = 500;
 const SLOP = 8;
 const MIN_WIDTH = 56;
+const FLEX_WIDTH = 160;      // the column that takes what is left keeps at least this much before the others give
 const QUERY = 'panel';
 const INSIDE = 'a, button, input, label, select, textarea, summary, [role="button"], .t-acts';
 const UNDER_INSIDE = INSIDE + ', form, details, b-speak, audio, video';
@@ -475,53 +476,103 @@ class BTable extends HTMLElement {
 
   #room = null;
 
-  // ---- widths of the columns (explorer): a grip at the end of every header cell that has room to be widened; kept per table in this browser
+  // ---- widths of the columns (explorer): a grip on the border between two columns. What one column gains the next one gives, so the border stays where it was let go and nothing else moves. One column (the flexible one: the
+  // widest without a width of its own) takes what is left, so the table always fills its room; the widths of the others are kept per table in this browser. A pinned table scrolls sideways, so there a column grows alone (decision 941).
   #startResizing() {
     const key = this.dataset.key ? 'b-table:' + this.dataset.key : null;
     const heads = [...this.querySelectorAll('thead th')];
+    const own = (th) => !th.matches('.c-sel, .c-act, .c-active');
+    const pinned = () => this.classList.contains('t-pinned');
+    const fixed = (th) => th.matches('.c-w-n, .c-w-m, .c-w-s, .c-state');
+    const width = (th) => th.getBoundingClientRect().width;
+    const seen = () => heads.filter((th) => own(th) && th.offsetWidth > 0);
     let saved = {};
     try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
-    // the kept widths, never wider than the room: a width chosen in a wide window would push the last columns out of a narrower one, so what is too much is taken from the widest kept column first
+    if (!saved || typeof saved !== 'object') saved = {};
+    const keep = () => { if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } } };
+
+    // measured without kept widths, so it is the same column at every visit
+    let flex = null;
+    const choose = () => {
+      const all = seen(), free = all.filter((th) => !fixed(th));
+      flex = (free.length ? free : all).reduce((a, b) => (!a || width(b) > width(a) + 0.5 ? b : a), null);
+    };
+    // the kept widths, as long as the flexible column keeps room to be read: what is missing (a smaller window) is taken from the widest kept column first, for now only
     const fit = () => {
-      const kept = heads.filter((th, i) => { const w = saved[i] >= MIN_WIDTH; th.style.width = w ? saved[i] + 'px' : ''; return w; });
-      if (this.classList.contains('t-pinned')) return;     // a pinned table scrolls sideways, so a wide column takes nothing from the others (decision 941)
-      const table = this.querySelector('table'), over = () => Math.ceil(table.offsetWidth - table.parentElement.clientWidth);
+      for (const th of heads) th.style.width = '';
+      if (!pinned()) choose();
+      const kept = heads.filter((th, i) => { const on = own(th) && saved[i] >= MIN_WIDTH && (pinned() || th !== flex); if (on) th.style.width = saved[i] + 'px'; return on; });
+      if (pinned() || !flex) return;
+      if (kept.length) flex.style.width = 'auto';          // what is left, not the page's share for a title
+      const table = this.querySelector('table');
+      const missing = () => Math.ceil(Math.max(0, FLEX_WIDTH - flex.offsetWidth) + Math.max(0, table.offsetWidth - table.parentElement.clientWidth));
       kept.sort((a, b) => b.offsetWidth - a.offsetWidth);
-      for (const th of kept) { const o = over(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }
+      for (const th of kept) { const o = missing(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }
     };
     fit();
     let room = this.clientWidth;
     this.#room?.disconnect();
     this.#room = new ResizeObserver(() => { if (this.clientWidth !== room && !this.querySelector('.t-grip.drag')) { room = this.clientWidth; fit(); } });
     this.#room.observe(this);
-    heads.forEach((th, i) => {
-      if (th.classList.contains('c-sel') || th.classList.contains('c-act') || th.classList.contains('c-active')) return;
+
+    // moves the border at the end of a column: begin() freezes what is seen, to(dx) moves it, end() keeps it
+    const border = (th) => {
+      const all = seen(), next = pinned() ? null : all[all.indexOf(th) + 1] ?? null;
+      const from = new Map(all.map((x) => [x, width(x)]));
+      if (!pinned()) for (const [x, w] of from) x.style.width = w + 'px';
+      const a = from.get(th), b = next ? from.get(next) : Infinity;
+      const least = (x) => (!pinned() && x === flex ? FLEX_WIDTH : MIN_WIDTH);
+      return {
+        to: (dx) => {
+          const d = Math.min(Math.max(dx, Math.min(0, least(th) - a)), Math.max(0, b - least(next)));
+          th.style.width = a + d + 'px';
+          if (next) next.style.width = b - d + 'px';
+        },
+        end: () => {
+          for (const x of all) {
+            const i = heads.indexOf(x);
+            if (!pinned() && x === flex) { delete saved[i]; x.style.width = 'auto'; continue; }
+            // a column that was not touched and has a width of its own from the page keeps that one
+            if (x === th || x === next || saved[i] || (!fixed(x) && !pinned())) saved[i] = Math.round(width(x)); else x.style.width = '';
+          }
+          keep();
+        },
+      };
+    };
+    heads.forEach((th) => {
+      if (!own(th)) return;
       const grip = h('span', { class: 't-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': this.dataset.resize, title: this.dataset.resize, tabindex: '0' });
+      const last = () => !pinned() && seen().at(-1) === th;
       grip.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || last()) return;
         e.preventDefault();
-        const startX = e.clientX, start = th.getBoundingClientRect().width;
+        const startX = e.clientX, line = border(th);
+        let moved = false;
         grip.setPointerCapture(e.pointerId);
         grip.classList.add('drag');
-        const move = (m) => { th.style.width = Math.max(MIN_WIDTH, Math.round(start + m.clientX - startX)) + 'px'; };
+        const move = (m) => { moved = true; line.to(m.clientX - startX); };
         const end = () => {
           grip.classList.remove('drag');
           grip.removeEventListener('pointermove', move);
           grip.removeEventListener('pointerup', end);
           grip.removeEventListener('pointercancel', end);
-          saved[i] = Math.round(th.getBoundingClientRect().width); fit();
-          if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
+          if (moved) line.end(); else fit();
         };
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', end);
         grip.addEventListener('pointercancel', end);
       });
-      // the keyboard widens and narrows by 16 px with the arrows
+      // a click that ends a drag is no click on the header's sort link
+      grip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+      // twice on the border: the page's own widths again
+      grip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); saved = {}; fit(); keep(); });
+      // the keyboard moves the border by 16 px with the arrows
       grip.addEventListener('keydown', (k) => {
-        if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return;
+        if ((k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') || last()) return;
         k.preventDefault();
-        const next = Math.max(MIN_WIDTH, Math.round(th.getBoundingClientRect().width + (k.key === 'ArrowRight' ? 16 : -16)));
-        saved[i] = next; fit();
-        if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
+        const line = border(th);
+        line.to(k.key === 'ArrowRight' ? 16 : -16);
+        line.end();
       });
       th.append(grip);
     });

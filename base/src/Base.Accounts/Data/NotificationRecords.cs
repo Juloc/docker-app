@@ -6,10 +6,17 @@ namespace Base.Accounts;
 /// What an app's code tells a person (<c>Notifier.SendAsync</c> of the web module, decision 399). <see cref="Kind"/> is the app's own word for the sort (a plain id), <see cref="Title"/> and <see cref="Body"/> are plain text in the person's language
 /// as the app chose it, <see cref="Link"/> a path of this server or an https address, <see cref="Level"/> one of <c>info</c>, <c>ok</c>, <c>warn</c>, <c>danger</c>. With a <see cref="Key"/> a later notification of the same kind and key replaces this one.
 /// </summary>
-public sealed record NotificationDraft(string Kind, string Title, string Body = "", string? Link = null, string Level = "info", string? Key = null);
+public sealed record NotificationDraft(string Kind, string Title, string Body = "", string? Link = null, string Level = "info", string? Key = null, IReadOnlyList<NotificationAction>? Actions = null);
+
+/// <summary>
+/// One button of a notification (decision 949), at most two: <see cref="Text"/> in the person's language, <see cref="Path"/> a page of THIS server that takes the post (a query may say which answer it is), <see cref="Kind"/>
+/// <c>primary</c> or <c>outline</c>, <see cref="Icon"/> a name of the icon set. <see cref="Confirms"/> is the purpose of the dangerous step the page takes, when it has one: the press of this button is then its confirmation, as of a
+/// button of a page (decision 465), so the person presses once. The page checks the person's right itself: the notification gives none.
+/// </summary>
+public sealed record NotificationAction(string Text, string Path, string Kind = "outline", string? Icon = null, string? Confirms = null);
 
 /// <summary>One notification as it is stored and shown.</summary>
-public sealed record NotificationRow(long Id, string App, string Kind, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read);
+public sealed record NotificationRow(long Id, string App, string Kind, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read, IReadOnlyList<NotificationAction>? Actions = null);
 
 /// <summary>What waits for the end of a person's quiet hours: the number of unread notices held and when the first of them is told (null while none waits).</summary>
 public sealed record NotificationWaiting(int Count, DateTimeOffset? Until);
@@ -20,7 +27,7 @@ public static class NotificationRules
     /// <summary>How many a person keeps: the older ones go in the write that adds a new one.</summary>
     public const int Keep = 200;
 
-    public const int MaxKind = 40, MaxKey = 100, MaxTitle = 120, MaxBody = 300, MaxLink = 500;
+    public const int MaxKind = 40, MaxKey = 100, MaxTitle = 120, MaxBody = 300, MaxLink = 500, MaxActions = 2, MaxActionText = 40, MaxIcon = 40;
 
     public static readonly string[] Levels = ["info", "ok", "warn", "danger"];
 
@@ -29,6 +36,24 @@ public static class NotificationRules
     /// <summary>Whether a link may be stored and shown: a path of this server or an https address.</summary>
     public static bool LinkOk(string link) =>
         link.Length <= MaxLink && (RequestChecks.IsLocalPath(link) || link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(link, UriKind.Absolute, out _));
+
+    /// <summary>
+    /// Whether a button may post there: a path of this server ("/...", never "//"), written as it travels (visible ASCII, anything else percent-encoded; no backslash, no fragment, no ".."), at most <see cref="MaxLink"/> characters. So never a
+    /// scheme, a host or a control character.
+    /// </summary>
+    public static bool ActionPathOk(string? path) =>
+        path is not null && path.Length <= MaxLink && RequestChecks.IsLocalPath(path) && !path.Contains("..", StringComparison.Ordinal) && path.All(c => c is > ' ' and < '\u007f' and not ('"' or '<' or '>' or '\\' or '^' or '`' or '{' or '|' or '}' or '#'));
+
+    private static string? ActionProblem(NotificationAction? a)
+    {
+        if (a is null) return "actions: no empty entry";
+        if (string.IsNullOrWhiteSpace(a.Text) || a.Text.Length > MaxActionText || a.Text.Any(char.IsControl)) return "action text: 1 to " + MaxActionText + " characters of text";
+        if (!ActionPathOk(a.Path)) return "action path: a path of this server";
+        if (a.Kind is not ("primary" or "outline")) return "action kind: primary or outline";
+        if (a.Icon is { } icon && (!Plain(icon) || icon.Length > MaxIcon)) return "action icon: a name of the icon set";
+        if (a.Confirms is { } purpose && (!Plain(purpose) || purpose.Length > MaxKind)) return "action confirms: the purpose of a step";
+        return null;
+    }
 
     /// <summary>The first thing that is wrong with a draft, or null.</summary>
     public static string? Problem(NotificationDraft d)
@@ -39,6 +64,11 @@ public static class NotificationRules
         if (d.Body.Length > MaxBody || d.Body.Any(c => char.IsControl(c) && c is not '\n')) return "body: at most " + MaxBody + " characters of text";
         if (d.Link is { } link && !LinkOk(link)) return "link: a path of this server or an https address";
         if (Array.IndexOf(Levels, d.Level) < 0) return "level: info, ok, warn or danger";
+        if (d.Actions is { } actions)
+        {
+            if (actions.Count > MaxActions) return "actions: at most " + MaxActions;
+            foreach (var a in actions) if (ActionProblem(a) is { } wrong) return wrong;
+        }
         return null;
     }
 }

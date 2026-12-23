@@ -233,6 +233,7 @@
   --shadow-1: none;
   --shadow-field: var(--set-in);
   --shadow-float: var(--plate-float);     /* what floats: a menu, a dropdown list, a dialog, a toast */
+  --shadow-window: 0 0 var(--s7) var(--scrim-cover);     /* the picture that stands as a window on a banner (MediaHero.Shot) */
   --shadow-card: var(--plate);     /* a panel: table, chart, folding card */
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);     /* the focus: a clear ring, only where the focus is (:focus-visible) */
   --shadow-3: 0 24px 70px -26px var(--glow);
@@ -321,6 +322,10 @@
   --ring-cell: inset 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent);
   --ring-current: inset 0 0 0 1.5px currentColor;
   --ring-wait: inset 0 0 0 2px var(--surface-4);                                    /* a step that waits */
+  --ring-drop-pin: inset 0 0 0 2px var(--accent-fill);                              /* the taskbar while an icon is held over it to be pinned */
+  --ring-key-on: inset 0 0 0 1px color-mix(in oklab, var(--accent-ink) 30%, transparent);      /* the active app's key under the pointer */
+  --ring-group: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent);           /* the thin edge of the remote group in the taskbar */
+  --ring-battery: inset 0 0 0 1.4px currentColor;                                   /* the shell of the battery sign */
   --ring-now: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);                /* today in the year grid */
   --hairline-2: inset 0 0 0 1px var(--hair-2);
   --glass-line: 0 0 0 1px var(--glass-edge);
@@ -425,7 +430,7 @@
 }
 
 /* elevation: none has no shadow at all; soft is the look as it stands above; strong gives the coloured shadows more weight (the same materials, deeper falls) */
-:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --plate: none; --plate-float: none; --set-in: none; }
+:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --set-in: none; }
 :root[data-elevation="none"] :is(*, ::before, ::after) { --raised: none; --raised-small: none; --raised-down: none; --raised-line: none; --raised-tag: var(--ring-tone); --raised-halo: 0 0 0 6px var(--accent-soft); --raised-chosen: 0 0 0 2px var(--accent); --raised-swatch: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); --raised-swatch-on: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); --raised-small-filled: inset 0 0 0 100vmax var(--own); --raised-step-glow: 0 0 0 5px color-mix(in oklab, var(--accent) 16%, transparent); --raised-step-run: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 45%, transparent); --raised-step-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); --raised-result-ok: inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent); --raised-result-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); }     /* a tag keeps its thin border: it is no shadow */
 :root[data-elevation="soft"] { --shadow-1: none; }
 :root[data-elevation="strong"] {

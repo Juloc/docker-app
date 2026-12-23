@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Ui;
 
 namespace Base.Web.Notifications;
 
@@ -71,4 +72,30 @@ public sealed class ClearNotifications : Service<None, int>
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
     protected override async ValueTask<Result<int>> Run(Call<None> c) => await NotificationStore.ClearAsync(c.Tx, c.UserId, c.Ct);
+}
+
+/// <summary>A button of a notification was pressed and its page answered: the notification's id and the path of that page.</summary>
+public sealed record NotificationAnswer(long Id, string Path);
+
+/// <summary>Marks the caller's notification read and takes its buttons away when one of them posts to this path (decision 949); the answer is the number of unread ones now, or -1 when nothing changed.</summary>
+[NoTool("the notifications are the person's own, shown in the shell")]
+public sealed class AnswerNotification : Service<NotificationAnswer, int>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<int>> Run(Call<NotificationAnswer> c)
+    {
+        if (!await NotificationStore.AnswerAsync(c.Tx, c.UserId, c.In.Id, c.In.Path, c.Ct)) return -1;
+        return (await c.Tx.QueryAsync(NotificationStore.UnreadSql, static r => (int)r.GetInt64(0), c.Ct, c.UserId))[0];
+    }
+}
+
+/// <summary>What the page pipeline tells after a page took the post of a notification's button: the bookkeeping and the number for the open pages.</summary>
+internal sealed class NoticeAnswers(AnswerNotification answer, LiveHub live) : INoticeAnswers
+{
+    public async ValueTask AnsweredAsync(RequestScope scope, Caller caller, long id, string path, CancellationToken ct)
+    {
+        var result = await scope.Run(answer, new NotificationAnswer(id, path), ct);
+        if (result.Ok && result.Value >= 0) live.Publish(Notifier.Topic(caller.UserId), Notifier.EventName, Notifier.Changed(result.Value));
+    }
 }

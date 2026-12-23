@@ -19,6 +19,7 @@ public sealed class Agenda(string labelKey, DateOnly today, IReadOnlyList<Agenda
 
     public void Write(ref Html h)
     {
+        h.Use("c/Agenda.css");
         h.Open(Tag.Section); h.Class("card"u8); h.Class("sched"u8); h.AttrT(Attr.AriaLabel, labelKey);
         var month = (Year: 0, Month: 0);
         foreach (var d in days)

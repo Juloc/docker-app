@@ -1,0 +1,20 @@
+/* PersonMenu.css: the person's own groups in the menu (decision 946). In the side menu they are the groups of NavGroup.css, with a count and one inner group; on a phone's page each group is a plate that folds. */
+.side .nav:has(> .pm) > * { flex: none; }     /* a long menu scrolls, its entries never shrink into each other */
+.ng-head > .nav-badge { flex: none; }
+.pm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.pm > .ng-head > .ng-chev { margin-left: 0; }
+.pm.open > .ng-head > .nav-badge { display: none; }     /* open, its entries say it themselves */
+.pm .pm.open { margin: 0; padding: 0; background: none; }
+.pm .pm > .ng-list { padding-left: 14px; }
+.pm .pm > .ng-head { min-height: 38px; padding-block: 7px; }
+.pm-list { display: flex; flex-direction: column; gap: var(--s3); }
+.pm-card { padding: var(--s1); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
+.pm-row { display: flex; align-items: center; gap: var(--s3); min-height: 48px; padding: 0 var(--s3); border-radius: var(--r-m); color: var(--text); text-decoration: none; list-style: none; cursor: pointer; }
+.pm-row::-webkit-details-marker { display: none; }
+.pm-row > .icon { flex: none; width: 20px; height: 20px; }
+summary.pm-row { font-weight: 600; }
+.pm-sub { padding-left: calc(20px + var(--s3) * 2); }
+.pm-in > .pm-row { padding-left: calc(20px + var(--s3) * 2); }
+.pm-in > .pm-sub { padding-left: calc(40px + var(--s3) * 3); }
+.pm-list details[open] > summary > .ng-chev { transform: rotate(180deg); }
+.pm-row:is(:hover, :focus-visible) { background: var(--accent-soft); }

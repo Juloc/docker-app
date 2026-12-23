@@ -37,6 +37,11 @@ a.np-card:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
   .np-card.note .rm > .rb::before { content: " · "; }
 }
 @container nptray (min-width: 461px) { .np-card.note > .np-end { height: auto; justify-content: flex-start; align-self: center; grid-row: 1 / span 2; margin-block: 0; flex-direction: row; align-items: center; gap: var(--s2); } }
+/* the buttons of a notice (decision 949) stand under its text, from the text's edge */
+.np-card > .notice-answers { grid-column: 2 / -1; grid-row: 3; margin-top: var(--s2); }
+.np-card.answers > .dot { align-self: start; }
+.np-card .rn a { color: inherit; text-decoration: none; }
+.np-card .rn a:hover { text-decoration: underline; }
 .np-page { padding-bottom: var(--s2); }
 /* the way back of this page is for a phone; a computer has the side list */
 @media (min-width: 900px) { .shell-body:has(.np-tray) > .shell-head > .btn:first-child { display: none; } }

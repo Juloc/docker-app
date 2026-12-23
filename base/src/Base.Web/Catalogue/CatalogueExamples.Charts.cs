@@ -100,6 +100,23 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Charts", "Chart with gaps", "Two lines on one axis where a series has days without a value (double.NaN): the line ends and begins again, a day alone is a dot, the hidden table says \"no value\" and the scale ignores it. Only a chart of lines.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint))]
+    private static IComponent ChartGapsExample()
+    {
+        // show
+        var no = double.NaN;
+        double[] file = [84.3, 83.8, 84.0, 83.1, no, no, 82.0, no, 80.9, 80.4];
+        double[] there = [no, no, no, 83.4, 82.9, 82.6, 81.9, 81.3, no, no];
+        var points = file.Select((kg, i) => new ChartPoint("", [kg, there[i]]) { Day = ChartSample.Today.AddDays(i - file.Length + 1) }).ToArray();
+        return new Chart("catalog-gaps", [ChartSeries.Keyed("catalog.gaps.file") with { Cat = 1 }, ChartSeries.Keyed("catalog.gaps.there") with { Cat = 0 }], points)
+        {
+            TitleKey = "catalog.gaps.title",
+            Kind = ChartKind.Lines,
+            Scale = ChartScale.Close,
+        };
+        // end
+    }
+
     [Example("Charts", "Chart donut", "A ring (Kind = ChartKind.Donut): each series is a raised slice of its total over the places, on a set-in track, the sum in the middle and a legend with the value and the share of each.", typeof(Chart), typeof(ChartKind))]
     private static IComponent ChartDonutExample() =>
         // show

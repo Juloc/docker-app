@@ -61,16 +61,28 @@ b-pillsel.top-sel .pill-sel-count { flex: 1 1 auto; min-width: 0; padding-inline
 
 /* tiles: each row is a tile in a grid (two columns on a phone); the tile is the lead and the tag on its first line, the name and the lines under them */
 .list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s2); }
-.list.v-tiles > li > :is(.row, .addrow), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > :is(.row, .addrow) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--s3); width: auto; min-height: 104px; margin: 0; padding: var(--s4); border-radius: var(--r-l); background: var(--tint, var(--surface-1)); }
-.list.v-tiles > li > .row > :is(.dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :is(.dot, .app-lead) { grid-column: 1; grid-row: 1; }
-.list.v-tiles > li > .row > .g, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .g { grid-column: 1 / -1; grid-row: 2; }
-.list.v-tiles > li > .row > :not(.g, .dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot, .app-lead) { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+.list.v-tiles > li > :is(.row, .addrow), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > :is(.row, .addrow) { flex: 1 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--s3); width: auto; min-height: 104px; margin: 0; padding: var(--s4); border-radius: var(--r-l); background: var(--tint, var(--surface-1)); }
+/* every tile of a line is as high as the highest; the lead and the tags stand in the first line and a tag that does not fit beside the lead goes below it, never onto it (decision 909) */
+.list.v-tiles > li, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li { display: flex; flex-direction: column; container-type: inline-size; }
+.list.v-tiles > li > .row, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row { display: flex; flex-flow: row wrap; align-content: flex-start; }
+.list.v-tiles > li > .row > .g, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .g { order: 1; flex: 1 0 100%; min-width: 0; }
+.list.v-tiles > li > .row > :not(.g, .dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot, .app-lead) { flex: 0 1 auto; max-width: 100%; margin: 0 0 0 auto; }
+.list.v-tiles > li > .row > .g > .meter-row, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .g > .meter-row { margin-top: var(--s3); }
+/* a narrow tile: every tag goes below the lead, so the names of a line stand level */
+@container (max-width: 199px) { .list.v-tiles > li > .row > :is(.dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :is(.dot, .app-lead) { flex: none; margin-right: 100%; } .list.v-tiles > li > .row > :not(.g, .dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot, .app-lead) { margin-left: 0; } }
 .list.v-tiles > li > .row.danger, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row.danger { background: var(--danger-soft); }
 .list.v-tiles > li > .addrow, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow { grid-template-rows: auto 1fr; align-items: center; font: inherit; }
 .list.v-tiles > li > .addrow::after, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow::after { display: none; }
 @media (max-width: 600px) {
   .list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* tiles with buttons (a store): wide enough for the lead, two tags and the buttons in one line; as many as fit, one on a phone */
+.list.v-tiles:has(> li > .row > .g > :is(.btn, form)) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.list.v-tiles > li > .row:has(> .g > :is(.btn, form)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.list.v-tiles > li > .row > .g:has(> :is(.btn, form)) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.list.v-tiles > li > .row > .g > :is(.rn, .rm, .muted) { flex: 1 0 100%; }
+.list.v-tiles > li > .row > .g:has(> :is(.btn, form)) + :last-child { grid-column: 2 / -1; }
+.list.v-tiles > li > .row > .g + * + * { grid-column: 3; }      /* the second tag stands beside the first, not on it */
 
 /* table (zebra): every second row is tinted instead of a line between rows; a chosen or opened row keeps its own colour. On a phone the row is the block, so the tint goes on it */
 .table-panel.v-table .table.rich td, .table-panel.v-dense .table.rich td, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td { border-top: 0; }

@@ -21,21 +21,28 @@ public sealed class UpdateFacts : IComponent
     /// <summary>When it was looked for, as a whole line of the app ("Last looked today 01:30"); null writes none.</summary>
     public string? Checked { get; init; }
 
+    /// <summary>Keeps the row of the tags at its height although no tag is there, so the first tag that appears during a run moves nothing: set it while something runs and for a while after.</summary>
+    public bool KeepRoom { get; init; }
+
     public void Write(ref Html h)
     {
-        if (Security <= 0 && Restart <= 0 && PutBack <= 0 && !Done && Checked is null) return;
+        if (Security <= 0 && Restart <= 0 && PutBack <= 0 && !Done && Checked is null && !KeepRoom) return;
         h.Use("c/UpdateFacts.css");
         h.Use("c/UpdateBadge.css");
         h.Use("c/Swipe.js");
+        h.Use("c/Dock.css");       // the fades of the edges
         h.Open(Tag.Div); h.Class("ur-facts"u8);
-        // one row of a fixed height (a phone swipes it), written also while there is no tag, so one that appears moves nothing
-        h.Open(Tag.Div); h.Class("ur-tagrow"u8); h.Class("swipe"u8);
-        if (Security > 0) Badge.Large(ref h, "warn", Ic.Shield, "updatefacts.security", Security);
-        if (Restart > 0) Badge.Large(ref h, "info", "power", "updatefacts.restart", Restart);
-        if (PutBack > 0) Badge.Large(ref h, "warn", "refund", "updatefacts.put_back", PutBack);
-        if (Done) Badge.Large(ref h, "ok", Ic.CheckCircle, "updatefacts.done", null);
-        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
-        h.Close(Tag.Div);
+        // one row of a fixed height (a phone swipes it); none without a tag, so no empty strip stands above the line
+        if (Security > 0 || Restart > 0 || PutBack > 0 || Done || KeepRoom)
+        {
+            h.Open(Tag.Div); h.Class("ur-tagrow"u8); h.Class("swipe"u8); if (KeepRoom) h.Class("keep"u8);
+            if (Security > 0) Badge.Large(ref h, "warn", Ic.Shield, "updatefacts.security", Security);
+            if (Restart > 0) Badge.Large(ref h, "info", "power", "updatefacts.restart", Restart);
+            if (PutBack > 0) Badge.Large(ref h, "warn", "refund", "updatefacts.put_back", PutBack);
+            if (Done) Badge.Large(ref h, "ok", Ic.CheckCircle, "updatefacts.done", null);
+            h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
+            h.Close(Tag.Div);
+        }
         if (Checked is not null) { h.Open(Tag.Span); h.Class("ur-when"u8); h.Text(Checked); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }

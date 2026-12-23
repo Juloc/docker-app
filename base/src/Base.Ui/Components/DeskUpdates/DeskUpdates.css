@@ -1,0 +1,21 @@
+/* the updates on the desk (DeskUpdates, decision 903; the owner's approved draft of 22 Dec): the key left of the clock and the sheet over the screen while the desk's own server is updated */
+.du-key { position: relative; display: inline-flex; text-decoration: none; }
+.du-key[hidden], .du-key > [hidden], .du-sheet[hidden] { display: none; }
+.du-n { position: absolute; z-index: 1; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px; background: var(--accent-fill); color: var(--on-accent); font: 700 10px/1 var(--font); }
+.du-ring, .du-pic::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--ring-p) * 1%), color-mix(in oklab, var(--accent) 16%, transparent) 0); -webkit-mask: radial-gradient(closest-side, transparent var(--hole, 84%), black calc(var(--hole, 84%) + 2%)); mask: radial-gradient(closest-side, transparent var(--hole, 84%), black calc(var(--hole, 84%) + 2%)); }
+.du-sheet { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: color-mix(in oklab, var(--surface-4) 55%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2); color: var(--text); }
+.du-card { box-sizing: border-box; width: min(620px, calc(100% - 32px)); padding: var(--s6) var(--s5) var(--s5); border-radius: 28px; --own: var(--surface); background: var(--own); box-shadow: var(--plate-float); display: grid; justify-items: center; gap: var(--s2); text-align: center; }
+.du-card > h2 { margin: 0; font: 650 var(--text-xl)/1.15 var(--font-head); letter-spacing: -0.02em; }
+.du-pic { --hole: 89%; position: relative; width: 120px; height: 120px; display: grid; place-items: center; margin-bottom: var(--s2); }
+.du-sheet.done .du-pic::before { background: var(--ok); }
+.du-v { margin: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.du-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: var(--s3) 0 var(--s2); padding: 0; list-style: none; }
+.du-steps > li { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: var(--r-full); background: var(--set-in-fill); color: var(--text-2); font-size: var(--text-xs); }
+.du-mark { width: 20px; height: 20px; display: grid; place-items: center; box-sizing: border-box; border: 2px solid var(--text-3); border-radius: 50%; }
+.du-mark > .icon { width: 12px; height: 12px; visibility: hidden; }
+.du-steps > .run { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.du-steps > .run > .du-mark { border: 6px solid var(--accent); }
+.du-steps > .ok { color: var(--ok); }
+.du-steps > .ok > .du-mark { border-color: var(--ok); background: var(--ok); color: var(--surface); }
+.du-steps > .ok .icon { visibility: visible; }
+.du-hint { margin: 0; color: var(--text-2); font-size: var(--text-s); }

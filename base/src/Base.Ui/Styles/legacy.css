@@ -782,7 +782,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .t-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
 .t-acts > * { flex: none; }
 .t-gap { display: block; flex: none; width: 34px; height: 1px; }     /* the empty place of an action a row lacks (RowAction.Gap, UI-19): one small icon button wide and high */
-.table.rich td.c-act > b-menu > details > summary { display: none; }     /* a row menu without its "⋯" (TableMenu.Button = false): only the pointer opens it */
+.table.rich td.c-act > b-menu > details > summary { display: none; }     /* TableMenu.Button = false */
 .t-acts-m { align-items: center; justify-content: flex-end; gap: 4px; display: none; }
 .table.rich .c-active { width: 1%; }
 .t-switch { min-height: 0; }

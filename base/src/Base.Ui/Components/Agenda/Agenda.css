@@ -12,9 +12,9 @@ a.sd:hover .sd-n { background: var(--surface-2); }
 a.sd.today:hover .sd-n { background: var(--accent); }
 .se-list { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .se { --own: var(--cat); display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 6px 12px; border-radius: 10px; background: var(--cat); color: var(--on-cat); text-decoration: none; box-shadow: var(--raised-small); }
-.se > b { display: flex; align-items: center; gap: var(--s1); font: 600 14px/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se > b { display: block; font: 600 14px/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .se > span { font-size: 12.5px; color: color-mix(in oklab, currentColor 72%, transparent); }
-.se .bm { flex: none; width: 12px; height: 12px; }
+.se .bm { display: inline-block; width: 12px; height: 12px; margin-right: var(--s1); vertical-align: -1px; }
 a.se:hover { background: color-mix(in oklab, var(--cat) 86%, black); }
 a.se:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .se.is-done, .se.is-skipped { color: var(--text); background: color-mix(in oklab, var(--cat) 38%, var(--surface)); box-shadow: var(--raised-small); }
@@ -32,3 +32,5 @@ a.se:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .se.is-done > b, .se.is-skipped > b { color: var(--text-2); }
   .se-list { gap: 0; }
 }
+/* a very wide screen (decision 909): the days run in two columns, read down and then across */
+@media (min-width: 1900px) { .sched { columns: 2; column-gap: var(--s6, 40px); column-rule: 1px solid var(--hair-2); } .srow { break-inside: avoid; border-bottom: 1px solid var(--hair-2); } .srow + .srow { border-top: 0; } .sm-title { break-after: avoid; } .sched > .sm-title:first-child { margin-top: 0; } }

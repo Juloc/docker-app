@@ -8,13 +8,21 @@ namespace Base.Ui;
 /// (done: pale with a check; skipped: pale, the title struck; busy: grey stripes, for time that is taken by someone else), <paramref name="Mark"/> is the name of a small icon before the title (<c>spark</c>) and
 /// <paramref name="Sub"/> is text after the time ("11:00–12:00 · Practice"). The last three are optional: older calls with five values read as before.
 /// </summary>
-public readonly record struct TimeBlock(string Title, int Start, int Minutes, int Cat = 0, string? Href = null, BlockState State = BlockState.Normal, string? Mark = null, string? Sub = null);
+public readonly record struct TimeBlock(string Title, int Start, int Minutes, int Cat = 0, string? Href = null, BlockState State = BlockState.Normal, string? Mark = null, string? Sub = null)
+{
+    /// <summary>A mouse may move and stretch this block (decision 947); null (the default): it stays put.</summary>
+    public BlockMove? Move { get; init; }
+}
 
 /// <summary>What became of a <see cref="TimeBlock"/> or an <see cref="AgendaEntry"/>: it stands (normal), is done, was skipped, or is time that someone else holds (busy).</summary>
 public enum BlockState { Normal, Done, Skipped, Busy }
 
 /// <summary>The head of a day column of a <see cref="WeekGrid"/> or a <see cref="WeekStrip"/>: the weekday (1 Monday to 7 Sunday) and the day of the month, whether it is today and, perhaps, the page of that day (the head is then a link).</summary>
-public readonly record struct DayHead(int Weekday, int DayOfMonth, bool Today = false, string? Href = null);
+public readonly record struct DayHead(int Weekday, int DayOfMonth, bool Today = false, string? Href = null)
+{
+    /// <summary>The date of the column; needed for <see cref="BlockMove"/> and for <c>{date}</c> in a <see cref="SlotHref"/>.</summary>
+    public DateOnly? Date { get; init; }
+}
 
 /// <summary>
 /// One entry of the all-day row of a <see cref="WeekGrid"/> or a <see cref="DayRail"/>: a small plate in the category colour (<paramref name="Cat"/>), a link when it has an <paramref name="Href"/>. With a <see cref="TickAction"/> it is a
@@ -120,24 +128,58 @@ public static class TimeGrid
         }
     }
 
-    internal static void Track(ref Html h, int column, int rows, bool today)
+    internal static void Track(ref Html h, int column, int rows, bool today, string? slot = null, DateOnly? date = null)
     {
-        h.Open(Tag.Div); h.Class("tg-track"u8); if (today) h.Class("today"u8); h.Class(ColumnClass(column)); h.Class(RowClass(1)); h.Class(SpanClass(rows)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("tg-track"u8); if (today) h.Class("today"u8); h.Class(ColumnClass(column)); h.Class(RowClass(1)); h.Class(SpanClass(rows)); h.Set(Attr.AriaHidden, "true");
+        if (slot is not null) h.Set(SlotAttr, slot);
+        if (date is { } d) h.Set(DateAttr, d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        h.Close(Tag.Div);
     }
 
-    internal static void Block(ref Html h, in TimeBlock block, int column, int from, int to, int lane, int lanes)
+    private static readonly Attr SlotAttr = Attr.Data("slot"), DateAttr = Attr.Data("date"), MoveAttr = Attr.Data("mv"), StartAttr = Attr.Data("start"), LenAttr = Attr.Data("len"), DraggableAttr = Attr.Of("draggable"), FromAttr = Attr.Data("from"), ToAttr = Attr.Data("to");
+
+    /// <summary>What a grid with a <see cref="SlotHref"/> or movable blocks adds after its hours: the script's element, which holds one small form for each movable block. Nothing else is written without them.</summary>
+    internal static void Actions(ref Html h, List<(TimeBlock Block, DateOnly Date)>? moves, bool slot, int from, int to)
+    {
+        if (moves is null && !slot) return;
+        h.Use("c/TimeGridActions.css"); h.Use("c/TimeGrid.js"); h.Use("c/DialogHost.js");
+        h.Open(Tag.BTimeGrid); h.Flag(Attr.Hidden); h.Set(FromAttr, Int(from * 60)); h.Set(ToAttr, Int(to * 60));
+        if (moves is not null)
+            foreach (var (block, _) in moves)
+            {
+                var move = block.Move!;
+                Form.Begin(ref h, move.Action, "", dialog: true);
+                Hidden(ref h, BlockMove.IdField, move.Id);
+                foreach (var (name, value) in move.Fields) Hidden(ref h, name, value);
+                Hidden(ref h, BlockMove.DayField, ""); Hidden(ref h, BlockMove.StartField, ""); Hidden(ref h, BlockMove.EndField, "");
+                h.Close(Tag.Form);
+            }
+        h.Close(Tag.BTimeGrid);
+    }
+
+    private static string Int(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static void Hidden(ref Html h, string name, string value)
+    {
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+    }
+
+    internal static void Block(ref Html h, in TimeBlock block, int column, int from, int to, int lane, int lanes, int move = -1)
     {
         var row = Row(block.Start, from, to);
         h.Open(block.Href is null ? Tag.Div : Tag.A); h.Class("tg-block"u8); h.Class(PartWords.Category(block.Cat)); h.Class(ColumnClass(column)); h.Class(RowClass(row)); h.Class(SpanClass(Span(block.Minutes, row, from, to)));
         StateClass(ref h, block.State);
         if (lanes > 1) h.Class(LaneClass(lane, lanes));
         if (block.Href is not null) h.Set(Attr.Href, block.Href);
+        if (move >= 0) { h.Set(MoveAttr, Int(move)); h.Set(StartAttr, Int(block.Start)); h.Set(LenAttr, Int(block.Minutes)); h.Set(DraggableAttr, "false"); }
         h.Open(Tag.B);
         Marks(ref h, block.Mark, block.State);
         h.Text(block.Title);
         StateWord(ref h, block.State);
         h.Close(Tag.B);
-        h.Open(Tag.Span); h.Text(Range(block.Start, block.Minutes)); if (block.Sub is { Length: > 0 } sub) { h.Text(" · "); h.Text(sub); } h.Close(Tag.Span);
+        // the end is an element of its own: a narrow block drops it, then the whole time, so a time is never cut (TimeGrid.css)
+        h.Open(Tag.Span); h.Open(Tag.I); h.Text(Clock(block.Start)); h.Open(Tag.I); h.Text("–"); h.Text(Clock(block.Start + block.Minutes)); h.Close(Tag.I); h.Close(Tag.I);
+        if (block.Sub is { Length: > 0 } sub) { h.Open(Tag.Small); h.Text(" · "); h.Text(sub); h.Close(Tag.Small); } h.Close(Tag.Span);
         h.Close(block.Href is null ? Tag.Div : Tag.A);
     }
 
@@ -237,8 +279,15 @@ public sealed class DayRail(string labelKey, IReadOnlyList<TimeBlock> blocks) : 
     /// <summary>The all-day items of the day (small plates and task chips between the hours and the top); null or empty: no row.</summary>
     public IReadOnlyList<AllDayItem>? AllDay { get; init; }
 
+    /// <summary>The date of the day; needed for <see cref="BlockMove"/> and for <c>{date}</c> in <see cref="SlotHref"/>.</summary>
+    public DateOnly? Date { get; init; }
+
+    /// <summary>A tap on an empty time opens this address as a dialog (decision 947); null: nothing happens.</summary>
+    public SlotHref? SlotHref { get; init; }
+
     public void Write(ref Html h)
     {
+        h.Use("c/TimeGrid.css");
         var (from, to) = TimeGrid.Window(FromHour, ToHour);
         var rows = (to - from) * 4;
         var lanes = TimeGrid.Lanes(blocks);
@@ -246,10 +295,18 @@ public sealed class DayRail(string labelKey, IReadOnlyList<TimeBlock> blocks) : 
         TimeGrid.AllDayRow(ref h, AllDay is null ? null : [AllDay], 1);
         h.Open(Tag.Div); h.Class("tg"u8); h.Class("tg-day"u8); h.Class(TimeGrid.RowsClass(rows));
         TimeGrid.Rail(ref h, from, to);
-        TimeGrid.Track(ref h, 2, rows, false);
-        for (var i = 0; i < blocks.Count; i++) TimeGrid.Block(ref h, blocks[i], 2, from, to, lanes[i].Lane, lanes[i].Lanes);
+        List<(TimeBlock, DateOnly)>? moves = null;
+        var slot = SlotHref?.For(0, Date);
+        TimeGrid.Track(ref h, 2, rows, false, slot, slot is not null || blocks.Any(static b => b.Move is not null) ? Date : null);
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var index = -1;
+            if (blocks[i].Move is not null) { index = (moves ??= []).Count; moves.Add((blocks[i], Date ?? throw new ArgumentException("A movable block needs the Date of its day."))); }
+            TimeGrid.Block(ref h, blocks[i], 2, from, to, lanes[i].Lane, lanes[i].Lanes, index);
+        }
         TimeGrid.Now(ref h, Now, 2, from, to);
         h.Close(Tag.Div);
+        TimeGrid.Actions(ref h, moves, slot is not null, from, to);
         h.Close(Tag.Div);
     }
 }
@@ -272,8 +329,12 @@ public sealed class WeekGrid(string labelKey, IReadOnlyList<DayHead> days, IRead
     /// <summary>The all-day items of each day, in the order of <c>days</c> (a day without any: an empty list or none); null: no row.</summary>
     public IReadOnlyList<IReadOnlyList<AllDayItem>>? AllDay { get; init; }
 
+    /// <summary>A tap on an empty time opens this address as a dialog (decision 947); null: nothing happens.</summary>
+    public SlotHref? SlotHref { get; init; }
+
     public void Write(ref Html h)
     {
+        h.Use("c/TimeGrid.css");
         var (from, to) = TimeGrid.Window(FromHour, ToHour);
         var rows = (to - from) * 4;
         var n = Math.Clamp(days.Count, 1, 7);
@@ -293,25 +354,41 @@ public sealed class WeekGrid(string labelKey, IReadOnlyList<DayHead> days, IRead
         TimeGrid.AllDayRow(ref h, AllDay, n);
         h.Open(Tag.Div); h.Class("tg"u8); h.Class(n == 1 ? "tg-day" : "tg-week"); h.Class(TimeGrid.RowsClass(rows));
         TimeGrid.Rail(ref h, from, to);
-        for (var d = 0; d < Math.Min(7, days.Count); d++) TimeGrid.Track(ref h, d + 2, rows, days[d].Today);
+        var movable = blocks.Any(static b => b.Block.Move is not null);
+        for (var d = 0; d < Math.Min(7, days.Count); d++)
+        {
+            var slot = SlotHref?.For(d, days[d].Date);
+            TimeGrid.Track(ref h, d + 2, rows, days[d].Today, slot, slot is not null || movable ? days[d].Date : null);
+        }
+        List<(TimeBlock, DateOnly)>? moves = null;
         for (var d = 0; d < Math.Min(7, days.Count); d++)
         {
             var mine = new List<TimeBlock>();
             foreach (var (day, block) in blocks) if (day == d) mine.Add(block);
             var lanes = TimeGrid.Lanes(mine);
-            for (var i = 0; i < mine.Count; i++) TimeGrid.Block(ref h, mine[i], d + 2, from, to, lanes[i].Lane, lanes[i].Lanes);
+            for (var i = 0; i < mine.Count; i++)
+            {
+                var index = -1;
+                if (mine[i].Move is not null) { index = (moves ??= []).Count; moves.Add((mine[i], days[d].Date ?? throw new ArgumentException("A movable block needs the Date of its day."))); }
+                TimeGrid.Block(ref h, mine[i], d + 2, from, to, lanes[i].Lane, lanes[i].Lanes, index);
+            }
             if (days[d].Today) TimeGrid.Now(ref h, Now, d + 2, from, to);
         }
         h.Close(Tag.Div);
+        TimeGrid.Actions(ref h, moves, SlotHref is not null && days.Count > 0, from, to);
         h.Close(Tag.Div);
     }
 }
 
 /// <summary>One day of a <see cref="WeekStrip"/>: its head, how many things are due (shown as up to three dots), whether it is the day chosen, and where a press leads (the page of that day; null: not a link).</summary>
-public readonly record struct StripDay(DayHead Head, int Due = 0, bool Chosen = false, string? Href = null);
+public readonly record struct StripDay(DayHead Head, int Due = 0, bool Chosen = false, string? Href = null)
+{
+    /// <summary>What the day holds is done: a small check stands in place of the dots, with words for a screen reader. Off by default: a dot says "something is on this day".</summary>
+    public bool Done { get; init; }
+}
 
 /// <summary>
-/// The days of one week in a row (<c>wstrip</c>): the weekday, the date in a round mark (today in the colour of the accent, the chosen day filled) and, under it, a dot for each thing that is due (at most three). The count is also in words for a screen
+/// The days of one week in a row (<c>wstrip</c>): the weekday, the date in a round mark (today in the colour of the accent, the chosen day filled) and, under it, a dot for each thing that is due (at most three), or a check when the day is <see cref="StripDay.Done"/>. Both are also in words for a screen
 /// reader. A day with an address is a link, so the choice lives in the address and works without script.
 /// </summary>
 public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : IComponent
@@ -332,9 +409,11 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
             h.Open(Tag.Span); h.Class("ws-name"u8); h.T(WeekdayKeys[Math.Clamp(d.Head.Weekday, 1, 7)]); h.Close(Tag.Span);
             h.Open(Tag.B); h.Class("ws-num"u8); h.Number(d.Head.DayOfMonth); h.Close(Tag.B);
             h.Open(Tag.Span); h.Class("ws-dots"u8); h.Set(Attr.AriaHidden, "true");
-            for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
+            if (d.Done) Icon.Write(ref h, Ic.Check);
+            else for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
             h.Close(Tag.Span);
-            if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("strip.due", d.Due); h.Close(Tag.Span); }
+            if (d.Done) { h.Open(Tag.Span); h.Class("sr-only"u8); h.T("strip.done"); h.Close(Tag.Span); }
+            else if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("strip.due", d.Due); h.Close(Tag.Span); }
             h.Close(link ? Tag.A : Tag.Div);
         }
         h.Close(Tag.Nav);

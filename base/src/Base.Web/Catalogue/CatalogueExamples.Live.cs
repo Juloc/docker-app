@@ -244,11 +244,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "File pick", "The one \"choose a file\" of every app (decision 886): FilePick.Field in a multipart form is a plain file input without script; with script its button opens the dialog behind /base/pick (an app that sets BaseAppOptions.FilePick) with the sources of the person: this device (a drop field and the browser's own chooser; on a phone the camera, the photos and the files), the Files app and, through it, Google Drive when the Files app is connected. What was chosen shows as chips with a cross; the files of the device stay in the real input, a file of another source becomes a hidden value {name}.pick (files:{ticket}). The page that takes the post reads every source with PickedFiles.ReadAsync, through the intake of the files.", typeof(FilePick), typeof(FilePickDialog))]
+    [Example("Parts with script", "File pick", "The one \"choose a file\" of every app (decision 886): FilePick.Field in a multipart form is a plain file input without script; with script its button opens the dialog behind /base/pick (an app that sets BaseAppOptions.FilePick) with the sources of the person: this device (a drop field and the browser's own chooser; on a phone the camera, the photos and the files), the Files app and, through it, Google Drive when the Files app is connected. What was chosen shows as chips with a cross; the files of the device stay in the real input, a file of another source becomes a hidden value {name}.pick (files:{ticket}). The page that takes the post reads every source with PickedFiles.ReadAsync, through the intake of the files. A form that already has files passes them as HeldFile: chips with a cross, what stays comes back as {name}.keep.", typeof(FilePick), typeof(FilePickDialog))]
     private static IComponent FilePickExample()
     {
         // show
-        return new Form("/base/catalog", FilePick.Field("attach", "catalog.live.pick.label", multiple: true, accept: "image/*,.pdf"), Button.Primary("common.save")) { Multipart = true };
+        return new Form("/base/catalog", FilePick.Field("attach", "catalog.live.pick.label", [new HeldFile("1", "Agenda.pdf", 86_016)], multiple: true, accept: "image/*,.pdf"), Button.Primary("common.save")) { Multipart = true };
         // end
     }
 

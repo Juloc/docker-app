@@ -4,5 +4,5 @@
 .badge.lg .icon { width: 20px; height: 20px; flex: none; }
 @media (max-width: 899px) { .ur-tagrow > .badge.lg { height: 36px; padding: 0 12px 0 8px; font-size: var(--text-m); } }
 @container ur-list (max-width: 759px) { .ur-tags > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }
-@container ur-list (max-width: 899px) { .ur-row.is-retry .ur-tags > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }     /* "Try again" is longer */
-@container ur-list (max-width: 479px) { .ur-state > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }
+@container ur-list (max-width: 999px) { .ur-row.is-retry .ur-tags > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }     /* "Try again" is longer */
+@container ur-list (max-width: 479px) { .ur-row:not(.is-ok) .ur-state > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }

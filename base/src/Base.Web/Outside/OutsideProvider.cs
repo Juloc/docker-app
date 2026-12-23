@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Base.Accounts;
+using Base.Data;
 using Base.Service;
+using Npgsql;
 
 namespace Base.Web;
 
@@ -27,6 +29,11 @@ public static class OutsidePaths
 /// </summary>
 public sealed record OutsideIdentity(string Label);
 
+/// <summary>
+/// What the app's hook gets when a connection of a person ends (<see cref="OutsideProvider.OnDisconnect"/>): the transaction the connection is deleted in, the person and the number of the account (<see cref="OutsideAccountView.Id"/>).
+/// </summary>
+public sealed record OutsideDisconnected(SqlTx Tx, Guid UserId, string Provider, Guid Account);
+
 /// <summary>What the app's hook gets to tell which account a fresh grant is for: the access token, once, and the base's own client of the network (no redirect, a time limit). The hook must not keep or log the token.</summary>
 public sealed record OutsideAccountRequest(string Provider, string AccessToken, HttpClient Http);
 
@@ -45,6 +52,30 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     /// <summary>Extra fields of the authorization address (Google: <c>access_type=offline</c>). Never one of the fields the base writes itself.</summary>
     public IReadOnlyDictionary<string, string> AuthorizeParams { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>The most accounts of this provider an app may let one person connect.</summary>
+    public const int MaxAccountsLimit = 5;
+
+    /// <summary>
+    /// How many accounts of this provider ONE person may connect (decision 912), 1 to <see cref="MaxAccountsLimit"/>. 1 (the default): one account, and another one replaces it. More: the app opts in; a start adds an account beside the ones there are, and
+    /// each has its own id, tokens, state and disconnect (<see cref="OutsideStore.ListAsync"/>).
+    /// </summary>
+    public int MaxAccounts { get; init; } = 1;
+
+    /// <summary>
+    /// Larger sets of permissions a person may give ONE connected account later, each under a plain name (<c>["write"] = [...]</c>). A start names one (<see cref="OutsideAsk.ScopeSet"/>, form field <c>more</c>); only a name from here is taken, never a scope
+    /// from a request. What is asked then is <see cref="Scopes"/>, the sets the account holds already and the named one, and the grant must be exactly that.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ScopeSets { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>What a flow asks: <see cref="Scopes"/>, the declared sets <paramref name="held"/> (the account's scopes) holds in full, and the set <paramref name="more"/>. Null when <paramref name="more"/> is not a set of this provider.</summary>
+    internal IReadOnlyList<string>? AskedScopes(IEnumerable<string> held, string? more)
+    {
+        if (more is not null && !ScopeSets.ContainsKey(more)) return null;
+        var has = held.ToHashSet(StringComparer.Ordinal);
+        var sets = ScopeSets.Where(x => x.Key == more || x.Value.All(has.Contains)).OrderBy(x => x.Key, StringComparer.Ordinal);
+        return [.. Scopes.Concat(sets.SelectMany(x => x.Value)).Distinct(StringComparer.Ordinal)];
+    }
+
     /// <summary>The permission a person needs to connect (default: any signed-in person). An app that sends a person's data out names the permission to change it.</summary>
     public string Permission { get; init; } = Permissions.Session;
 
@@ -53,6 +84,21 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     /// cannot be checked otherwise). Required.
     /// </summary>
     public Func<OutsideAccountRequest, CancellationToken, Task<OutsideIdentity?>>? ReadAccount { get; init; }
+
+    /// <summary>
+    /// Where the app forgets what it keeps for one account (decision 912): called once for every connection the base ends, INSIDE the transaction that deletes it (<see cref="OutsideDisconnected.Tx"/>), so both happen or neither: a disconnect, another account that
+    /// replaced the one of an app with one account, the removal of the client, the hub's order to end its grant. Not for a person who is deleted (the app's rows reference <c>users</c> with <c>on delete cascade</c>). Only statements on the given transaction, no call
+    /// over the network; a hook that throws keeps the connection.
+    /// </summary>
+    public Func<OutsideDisconnected, CancellationToken, Task>? OnDisconnect { get; init; }
+
+    /// <summary>Tells the app's hook inside <paramref name="tx"/>. A failing statement of the hook is not taken for one of the base (a unique value there is not "account in use").</summary>
+    internal async Task ForgottenAsync(SqlTx tx, Guid userId, Guid account, CancellationToken ct)
+    {
+        if (OnDisconnect is null) return;
+        try { await OnDisconnect(new OutsideDisconnected(tx, userId, Name, account), ct); }
+        catch (PostgresException e) { throw new InvalidOperationException($"The disconnect hook of the outside provider '{Name}' failed.", e); }
+    }
 
     /// <summary>
     /// The APIs the guide page tells the administrator to turn on in the provider's console (their host names, <c>tasks.googleapis.com</c>), one link each. <see cref="OutsideProviders.Google"/> fills it from the scopes; an app that asks for scopes
@@ -88,7 +134,10 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
             if (ConnectRules.UriProblem(url) is { } p) return $"{what}: {p}";
             if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) && !development) return $"{what}: http is only for this machine in Development.";
         }
-        if (Scopes.Count is 0 or > 20 || Scopes.Any(s => string.IsNullOrEmpty(s) || s.Length > 200 || s.Any(c => c <= ' ' || c == 0x7f))) return "Scopes: one to twenty names without space or control character.";
+        static bool BadScopes(IReadOnlyList<string> scopes) => scopes.Count is 0 or > 20 || scopes.Any(s => string.IsNullOrEmpty(s) || s.Length > 200 || s.Any(c => c <= ' ' || c == 0x7f));
+        if (BadScopes(Scopes)) return "Scopes: one to twenty names without space or control character.";
+        if (ScopeSets.Count > 10 || ScopeSets.Any(x => !NameOk(x.Key) || BadScopes(x.Value))) return "ScopeSets: at most ten sets, each with a plain name (as a provider's) and one to twenty names without space or control character.";
+        if (MaxAccounts is < 1 or > MaxAccountsLimit) return $"MaxAccounts: 1 to {MaxAccountsLimit}.";
         if (!RequestChecks.IsLocalPath(ReturnPath) || ReturnPath.Length > 200) return "ReturnPath: a path of this app (starts with one slash).";
         if (AuthorizeParams.Keys.Any(k => Reserved.Contains(k, StringComparer.OrdinalIgnoreCase) || k.Length is 0 or > 60 || k.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-')))) return "AuthorizeParams: a name that is not plain or one the base writes itself.";
         if (AuthorizeParams.Values.Any(v => v.Length > 200 || v.Any(char.IsControl))) return "AuthorizeParams: a value that is too long or holds a control character.";

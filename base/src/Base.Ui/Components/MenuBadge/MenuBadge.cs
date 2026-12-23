@@ -12,7 +12,12 @@ public interface IMenuBadges
 }
 
 /// <summary>The colour of a count on a place of the menu: <c>Alert</c> (red, the one every app has), <c>Accent</c> (something waits) or <c>Amber</c> (something that closes a security hole waits). Only a count has a tone.</summary>
-public enum MenuBadgeTone { Alert, Accent, Amber }
+public enum MenuBadgeTone
+{
+    Alert, Accent, Amber,
+    /// <summary>A plain grey number without a plate (decision 946): a count that is only good to know, such as the unread mails of each account.</summary>
+    Quiet,
+}
 
 /// <summary>
 /// A mark or a count on a place of the menu (<c>navBadge()</c> of 0.x): <see cref="Dot"/> (the name stays) is the small info icon in the accent (something new; it was a dot, which the owner forbids as a status), a count is a red number (99 or more shows <c>99+</c>), <see cref="Mark"/> a red <c>!</c> (needs a look).
@@ -50,7 +55,7 @@ public readonly record struct MenuBadge
         if (IsNone) return;
         if (Tone != MenuBadgeTone.Alert) h.Use("c/MenuBadge.css");
         // something new is the small icon "info" in the size of the count's pill, never a dot (the owner forbids a dot as a status)
-        h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); if (IsDot) h.Class("glyph"u8); if (Tone == MenuBadgeTone.Accent) h.Class("nv-accent"u8); else if (Tone == MenuBadgeTone.Amber) h.Class("nv-amber"u8);
+        h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); if (IsDot) h.Class("glyph"u8); if (Tone == MenuBadgeTone.Accent) h.Class("nv-accent"u8); else if (Tone == MenuBadgeTone.Amber) h.Class("nv-amber"u8); else if (Tone == MenuBadgeTone.Quiet) h.Class("nv-quiet"u8);
         if (IsDot) Icon.Write(ref h, Ic.Info);
         else
         {

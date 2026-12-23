@@ -3,3 +3,5 @@
   .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
   .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
 }
+/* without script the action that opens a file field is not shown: the plain input stands in the body */
+@media (scripting: none) { .cw-acts .cw-pick, .cw-more .cw-pick { display: none; } }

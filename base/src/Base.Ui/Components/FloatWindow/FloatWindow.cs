@@ -35,6 +35,9 @@ public sealed record WindowAction(string LabelKey, string Icon, WindowActionKind
     public string? Action { get; init; }
     public string? Name { get; init; }
     public string? Value { get; init; }
+
+    /// <summary>The name of a <see cref="FilePick.Field(string, string, bool, string)"/> in the body: the action opens that field's choice of files (and sends nothing). Without script it is not shown; the plain input stands in the body.</summary>
+    public string? PickField { get; init; }
 }
 
 /// <summary>What an <see cref="IFloatWindow"/> answers: the open window of this caller.</summary>
@@ -129,14 +132,15 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
     public bool Inline { get; init; }
 
     private static readonly Attr DataState = Attr.Data("state"), DataFocus = Attr.Data("focus"), DataSave = Attr.Data("save"), DataForm = Attr.Data("form"),
-        DataSaved = Attr.Data("saved"), DataUnsaved = Attr.Data("unsaved");
+        DataSaved = Attr.Data("saved"), DataUnsaved = Attr.Data("unsaved"), DataPick = Attr.Data("pick");
 
     public void Write(ref Html h)
     {
         var w = window;
         if (!FloatWindows.IsKey(w.Key)) throw new ArgumentException("A window key is 1 to 64 characters of letters, digits, dash, underscore.");
         Local(w.CloseHref); Local(w.PageHref); Local(w.SaveHref); Local(Next);
-        if (w.FormId is null && (w.SaveHref is not null || w.Actions.Any(a => a.Href is null))) throw new ArgumentException("A window whose actions or saving use its form names it (FormId).");
+        foreach (var a in w.Actions) if (a.PickField is not null && (a.Href is not null || !FilePick.NameOk(a.PickField))) throw new ArgumentException("A file action names a pick field and has no address.");
+        if (w.FormId is null && (w.SaveHref is not null || w.Actions.Any(a => a.Href is null && a.PickField is null))) throw new ArgumentException("A window whose actions or saving use its form names it (FormId).");
 
         h.Use("c/FloatWindow.js"); h.Use("c/FloatKeys.css"); h.Use("c/FloatField.css");
         h.Open(Tag.BWindow); h.Class("cw"u8); if (Inline) h.Class("cw-inline"u8);
@@ -260,6 +264,7 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
             h.Class(a.Kind == WindowActionKind.Main ? "cw-main" : "cw-act");
         }
         if (a.Href is not null) h.Set(Attr.Href, a.Href);
+        else if (a.PickField is not null) { h.Class("cw-pick"u8); h.Set(Attr.Type, "button"); h.Set(DataPick, "pick-" + a.PickField); }
         else
         {
             h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, w.FormId!);

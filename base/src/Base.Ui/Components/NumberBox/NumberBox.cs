@@ -48,6 +48,9 @@ public sealed class NumberBox : IComponent
     /// <summary>Draws the constructor's icon as the icon tile (<see cref="Lead"/>, 44 px) at the left over two rows, with the number and the name right of it, the second line under them and the <see cref="Badge"/> at the end of that line: one flat block. Default false: the icon is not drawn, as before.</summary>
     public bool ShowIcon { get; init; }
 
+    /// <summary>A category colour, 0 to 9 (<c>--cat-N</c>, as <see cref="Avatar"/> takes it), for the icon tile of <see cref="ShowIcon"/> and the <see cref="Spark"/>; null (the default): the colours as before.</summary>
+    public int? Cat { get; init; }
+
     /// <summary>The values of a mini graph under the second line, the full width of the box (the <see cref="Ui.Spark"/> part); null or empty: none is written.</summary>
     public IReadOnlyList<double>? Spark { get; init; }
 
@@ -60,6 +63,11 @@ public sealed class NumberBox : IComponent
         h.Open(tag);
         if (ShowIcon) h.Class("has-icon"u8);
         if (Selected) h.Class("selected"u8);
+        if (Cat is { } kind)
+        {
+            if (kind is < 0 or > 9) throw new ArgumentOutOfRangeException(nameof(Cat), "A category colour is 0 to 9.");
+            h.Use("c/NumberCat.css"); h.Class(PartWords.Category(kind));
+        }
         if (_href is not null) { h.Set(Attr.Href, _href); if (Selected) h.Set(Attr.AriaCurrent, "true"); }
         if (ShowIcon)
         {
@@ -83,7 +91,7 @@ public sealed class NumberBox : IComponent
         h.Close(Tag.B);
         h.Open(Tag.Span); if (ShowIcon) h.Class("number-name"u8); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
         if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
-        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel }.Write(ref h); h.Close(Tag.Div); }
+        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel, Cat = Cat }.Write(ref h); h.Close(Tag.Div); }
         h.Close(tag);
     }
 }

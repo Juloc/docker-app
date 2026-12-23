@@ -69,7 +69,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     public bool Security { get; init; }
     public bool Restart { get; init; }
 
-    /// <summary>Failed and the old version runs again: the badge says "put back" with its symbol, and with an <see cref="ActionAddress"/> the row keeps the first key, now "Try again".</summary>
+    /// <summary>Failed and the old version runs again: the badge says "put back" with its symbol (so <see cref="Now"/> says only why), and with an <see cref="ActionAddress"/> the row keeps the first key, now "Try again".</summary>
     public bool PutBack { get; init; }
 
     /// <summary>The step that runs (0 to 4: backup, download, install, restart, check); for Failed the step that failed. The marks before it are done.</summary>
@@ -186,7 +186,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (_skip is not null)
         {
             h.Open(Tag.Span); h.Class(Undo ? "ur-undo" : "ur-skip");
-            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, IconName = Undo ? "refund" : Ic.SkipNext, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title" }.Write(ref h);
+            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, IconName = Undo ? "refund" : Ic.SkipNext, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title", ShortKey = Undo ? "updaterow.undo_short" : null }.Write(ref h);
             h.Close(Tag.Span);
         }
         h.Close(Tag.Span);

@@ -78,6 +78,49 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Number trio with a tone", "A number may carry a tone (ok, warn or danger) on the number itself; the app gives the words a screen reader hears with it, so the colour is never the only signal.", typeof(NumberTrio), typeof(TrioItem))]
+    private static IComponent KitTrioToneExample()
+    {
+        // show
+        return new Card("catalog.tone.title",
+            new NumberTrio(
+                new TrioItem(new Text("82,4 kg"), new T("catalog.tone.now")),
+                new TrioItem(new Text("−1,7 kg"), new T("catalog.tone.month")) { Tone = "ok", ToneWords = new T("catalog.tone.better") },
+                new TrioItem(new Text("82,8 kg"), new T("catalog.tone.average"))));
+        // end
+    }
+
+    [Example("Lists", "Rows with a small middle", "A row with something small between the text and the number at the end (a spark). It shows where the row is at least 420 px wide and is left out below that, so say the same in words in the second line.", typeof(RowList), typeof(ListRow), typeof(Spark))]
+    private static IComponent KitRowMidExample()
+    {
+        // show
+        return new Card("catalog.mid.title",
+            new RowList(
+                new ListRow(new Lead(Ic.Activity), new T("catalog.mid.weight"), new T("catalog.mid.weight_sub"), new Text("82,4 kg")) { Mid = new Spark([84.1, 83.7, 83.9, 83.1, 82.8, 82.4]) { Cat = 1, Min = null } },
+                new ListRow(new Lead(Ic.Moon), new T("catalog.mid.sleep"), new T("catalog.mid.sleep_sub"), new Text("7:10 h")) { Mid = new Spark([6.5, 7.2, 6.1, 7.8, 7.0, 7.2]) { Cat = 6 } }));
+        // end
+    }
+
+    [Example("Building blocks", "Only wide and only phone", "Content that shows on a wide screen only, and content that shows on a phone only (the shell's own breakpoint, 900 px), with no script; what is not shown is not read either. Both are in the page, so for small things.", typeof(OnlyWide), typeof(OnlyPhone))]
+    private static IComponent KitOnlyAtExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new OnlyWide(new Card("catalog.only.wide", new Text("3 389"))),
+            new OnlyPhone(new Card("catalog.only.phone", new Text("3 389")))).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Number boxes in a category colour", "A number box with its icon tile and its spark in a category colour (Cat 0 to 9).", typeof(NumberStrip), typeof(NumberBox))]
+    private static IComponent KitNumberCatExample()
+    {
+        // show
+        return new NumberStrip("catalog.tone.title",
+            new NumberBox(Ic.Activity, "82,4 kg", "catalog.mid.weight") { ShowIcon = true, Cat = 1, Spark = [84, 83.5, 83, 82.4] },
+            new NumberBox(Ic.Moon, "7:10 h", "catalog.mid.sleep") { ShowIcon = true, Cat = 6, Spark = [6.5, 7.2, 6.8, 7.2] });
+        // end
+    }
+
     [Example("Lists", "Filter chips with counts", "Chips that say how many each one holds (All · 14). Links, so the choice lives in the address and works without script.", typeof(FilterChips), typeof(CountChip))]
     private static IComponent KitCountChipsExample()
     {
@@ -201,7 +244,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d")).Class("elrow");
+            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d"), new Lead(Ic.Bookmark, "cat-3 cat-soft")).Class("elrow");
         // end
     }
 }

@@ -226,4 +226,43 @@ internal static partial class CatalogueExamples
             new MediaHero("Signal Fires", "A small game about keeping a chain of beacons alight through one long night.") { Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) }) { Seconds = 8 };
         // end
     }
+
+    [Example("Media", "App shelf", "A shelf of a store (AppShelf): a set-in well with a title, a quiet note and the number of apps, the apps as raised rows in as many columns as fit. Each row has the app's picture (ImageHref, a path of this server; without it the first letter), its name as the link to its page (the whole plate opens it), one line, few tags and ONE key above the link. On a phone only the rows are raised.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfExample()
+    {
+        // show
+        return new AppShelf("Family apps", [
+            new ShelfApp("Lantern", "/base/catalog") { ImageHref = "/base/app-icons/to-do.svg", Line = "Lists and reminders for the whole house", Tags = [Badge.OfText("Update 2.3")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Harbour", "/base/catalog") { ImageHref = "/base/app-icons/calendar.svg", Line = "Dates and birthdays in one view", Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Quill", "/base/catalog") { Line = "A notebook without a picture of its own", Tags = [Badge.OfText("New")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } }]) { Note = "One sign-in, one look" };
+        // end
+    }
+
+    [Example("Media", "App shelf large", "The same shelf with Large: cards with a picture of the app at work on top (Preview, 16:10, a path of this server; the tags lie on it) and the row under it. An app without a preview shows its own picture on a plain ground. All cards of a grid row have one height.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfLargeExample()
+    {
+        // show
+        return new AppShelf("Family apps", [
+            new ShelfApp("Lantern", "/base/catalog") { ImageHref = "/base/app-icons/to-do.svg", Preview = "/icon.svg", Line = "Lists and reminders for the whole house", Tags = [Badge.OfText("Update 2.3")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Harbour", "/base/catalog") { ImageHref = "/base/app-icons/calendar.svg", Line = "Dates and birthdays in one view, with the tasks of the day beside them", Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } }]) { Large = true };
+        // end
+    }
+
+    [Example("Media", "App pictures", "The pictures of an app on its page (AppGallery): large, 16:10, side by side in a well that is swiped, scrolled or, with the focus on it, moved with the arrow keys; each opens in full in a new tab. At most 12, each a path of this server with a caption.", typeof(AppGallery))]
+    private static IComponent AppGalleryExample()
+    {
+        // show
+        return new AppGallery([("/icon.svg", "Lantern, the lists"), ("/base/app-icons/to-do.svg", "Lantern, one list"), ("/base/app-icons/calendar.svg", "Lantern, the week")]);
+        // end
+    }
+
+    [Example("Media", "Media hero with a shot", "The banner of an app (MediaHero with Shot and Tone): the ground runs from one of the eight category colours (Tone 0 to 7) into a dark shade of it and the picture (Shot, a path of this server) stands at the right as a window, cut at the right and bottom edge. On a phone the picture lies dimmed behind the words like Image. It works inside a HeroCarousel. Shot and Tone come together, and not with Image.", typeof(MediaHero))]
+    private static IComponent MediaHeroShotExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new MediaHero("Lantern reads whole sentences now", "Write when and how often, and it becomes a date with a repeat.") { Shot = "/icon.svg", Tone = 0, Primary = new LinkButton("/base/catalog", "catalog.media.details", true) },
+            new MediaHero("Plan your rooms in 3D", "Draw the plan, furnish it and walk through.") { Shot = "/icon.svg", Tone = 5, Primary = new LinkButton("/base/catalog", "catalog.media.details", true) }).Class("stack");
+        // end
+    }
 }

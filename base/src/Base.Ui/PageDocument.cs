@@ -106,6 +106,9 @@ internal static class PageDocument
     /// <summary>The name of the header that lists the stylesheets of the parts an answer holds (addresses, comma separated).</summary>
     public const string StylesHeader = "X-Base-Styles";
 
+    /// <summary>The name of the header that lists the scripts of the parts an answer holds (addresses, comma separated).</summary>
+    public const string ScriptsHeader = "X-Base-Scripts";
+
     /// <summary>
     /// A part that arrives after the page (a deferred part, a swap, a stream, a dialog fetched by script) brings its stylesheets: the answer names them in this header, and the script of the part waits for them before it
     /// shows the part (<c>styled()</c> in dom.js), so nothing ever appears without its look. A file the page has linked is not linked twice (the script looks), a page that holds the part itself links it in its head.
@@ -116,6 +119,11 @@ internal static class PageDocument
         foreach (var file in uses.Files)
             if (IsStyle(file) && assets.Has(file)) list = list is null ? assets.Url(file) : list + "," + assets.Url(file);
         if (list is not null) response.Headers[StylesHeader] = list;
+        // its modules too: a part the page did not hold (a button of a dialog that copies) would otherwise never start. Not a "*.first.js" file: that runs before the first paint or not at all
+        string? scripts = null;
+        foreach (var file in uses.Files)
+            if (file.EndsWith(".js", StringComparison.Ordinal) && !file.EndsWith(".first.js", StringComparison.Ordinal) && assets.Has(file)) scripts = scripts is null ? assets.Url(file) : scripts + "," + assets.Url(file);
+        if (scripts is not null) response.Headers[ScriptsHeader] = scripts;
     }
 
     private static bool IsStyle(string file) => file.EndsWith(".css", StringComparison.Ordinal);

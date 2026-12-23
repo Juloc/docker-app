@@ -25,9 +25,6 @@ a.notice-title:hover { text-decoration: underline; }
 .notice-summary { margin: 0 0 var(--s2); color: var(--text-2); font-size: var(--text-s); }
 .notice-loading[hidden] { display: none; }
 .d-notices .notice-list { gap: var(--s2); }
-.d-notices .notice-item { background: color-mix(in oklab, var(--text) 6%, transparent); }
-.d-notices .notice-item.warn { background: var(--warn-soft); }
-.d-notices .notice-item.danger { background: var(--danger-soft); }
 .notice-from { display: none; }
 /* a phone (the mockup of the lock screen): no group heading; each app's entries are cards joined with a 3 px seam, rounded at the ends of the block, the card says "App · time" above its title */
 @media (max-width: 599px) {
@@ -59,3 +56,17 @@ b-notify.toasts { display: flex; }
 @media (min-width: 900px) {
   .shell-head > :not(.menu), .shell-head.has-back .shell-title { display: none; }
 }
+/* the desk's notices panel, wide and phone (the owner, 21 Dec: like his mock-up): one raised white card per notice, "App · time" above the title, no group headings, no dot (an unread title is bold) */
+.d-notices .notice-app { display: none; }
+.d-notices .notice-items { gap: var(--s2); }
+.d-notices .notice-item, .d-notices .notice-item:first-child, .d-notices .notice-item:last-child, .d-notices .notice-item:only-child { --own: var(--surface); background: var(--own); box-shadow: var(--plate); border-radius: var(--r-l); padding: 14px 16px; }
+.d-notices .notice-item.warn { background-image: linear-gradient(var(--warn-soft), var(--warn-soft)); }      /* the soft tint over the card's own fill: never see-through */
+.d-notices .notice-item.danger { background-image: linear-gradient(var(--danger-soft), var(--danger-soft)); }
+.d-notices .notice-item.ok { background-image: linear-gradient(var(--ok-soft), var(--ok-soft)); }
+.d-notices .notice-item.unread::before { display: none; }
+.d-notices .notice-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 0; }
+.d-notices .notice-from { display: block; order: -2; color: var(--text-2); font: 500 var(--text-xs)/1.2 var(--font); }
+.d-notices .notice-time { display: block; order: -1; color: var(--text-2); font: 500 var(--text-xs)/1.2 var(--font); }
+.d-notices .notice-time::before { content: "\00b7"; margin: 0 var(--s1); }
+.d-notices .notice-body { flex: 0 0 100%; }
+.d-notices .notice-title { flex: 0 0 100%; font-size: var(--text-m); line-height: 1.25; }

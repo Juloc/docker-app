@@ -1,3 +1,4 @@
 /* The tones a count of the menu can ask for (MenuBadgeTone), served only to a page that has one (c/MenuBadge.css) */
 .nav-badge.count.nv-accent { min-width: 20px; height: 20px; border-radius: calc(10px * var(--r-k)); font-size: var(--text-xs); background: var(--accent); color: var(--on-accent); }
 .nav-badge.count.nv-amber { min-width: 20px; height: 20px; border-radius: calc(10px * var(--r-k)); font-size: var(--text-xs); background: var(--tile-sec); color: var(--on-tile); }
+.nav-badge.count.nv-quiet { background: none; color: var(--text-2); font-size: var(--text-xs); }

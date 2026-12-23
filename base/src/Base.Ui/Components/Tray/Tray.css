@@ -1,0 +1,47 @@
+/* The status area (decision 850): the status, the remote chip, the clock key with the number of notices and the time over the date. Only tokens; the phone's compact bar reads the same part. */
+.tray { display: inline-flex; align-items: center; gap: var(--s2); flex: none; }
+.tray-status, .d-status { display: inline-flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); color: var(--text-2); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.tray-remote { display: inline-flex; align-items: center; gap: var(--s1); height: 28px; padding: 0 var(--s2); border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-ink); font: 600 var(--text-xs)/1 var(--font); }
+.tray-remote .icon { width: 14px; height: 14px; }
+.tray-key { display: inline-flex; align-items: center; gap: var(--s2); }
+.tray .d-clock { display: grid; justify-items: end; gap: 1px; padding: 0; line-height: 1.15; text-align: right; }
+.tray .d-clock > b { font: 650 var(--text-s)/1.15 var(--font); }
+.tray .d-clock > span { font: 400 var(--text-xs)/1.15 var(--font); color: var(--text-2); }
+.tray .d-clock > b time, .tray .d-clock > span time { font: inherit; }
+.tray-apps { display: inline-flex; align-items: center; gap: var(--s1); }
+.tray-app { position: relative; display: inline-grid; margin-right: var(--s1); }
+.tray-app .ico { --i: 18px; }
+.tray.compact .tray-app .ico { --i: 16px; }
+.tray.compact { gap: var(--s2); width: 100%; }
+.tray.compact .tray-key { order: 0; }
+.tray.compact .tray-apps { order: 1; }
+.tray.compact .tray-remote { order: 2; margin-left: auto; height: 22px; padding: 0 9px 0 7px; gap: 5px; background: var(--ok-soft); color: var(--on-ok-soft); }
+.tray.compact .tray-remote .icon { display: none; }
+.tray.compact .tray-remote::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.tray.compact:has(.tray-apps) .d-rel { display: none; }
+.tray.compact .d-rel .d-cnt { position: static; box-shadow: none; }
+.tray.compact .d-clock > b { font: 650 var(--text-s)/1 var(--font); }
+.tray.compact .d-clock > span { font: 400 var(--text-xs)/1 var(--font); }
+.tray.compact .tray-app .d-kn { display: none; }       /* the status bar shows which apps have notices, the panel says how many (the mock-up) */
+.tray-app .d-kn { position: absolute; top: -5px; right: -6px; min-width: 14px; height: 14px; padding: 0 3px; display: grid; place-items: center; border-radius: 7px; background: var(--accent-fill); color: var(--on-accent); font: 650 9px/1 var(--font); }
+.tray.compact .d-clock { display: inline-flex; gap: var(--s2); align-items: baseline; }
+.tray-more { font: 600 var(--text-xs)/1 var(--font); color: var(--text-2); }
+button.tray-key { height: 44px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: inherit; cursor: pointer; }
+button.tray-key:hover, button.tray-key:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+.tray-key .d-clock { white-space: nowrap; }
+/* the right end of the phone's status bar (decision 852): the connection and the battery, shown only when the device (or a fixed demo) says */
+.tray-sys { order: 3; display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.tray-net, .tray-batt { display: inline-flex; align-items: center; gap: 1px; position: relative; }
+.tray-net[hidden], .tray-batt[hidden] { display: none; }
+.tray-net .icon { width: 16px; height: 16px; }
+.tray-net.off { color: var(--text-3); }
+.tray-net.off::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1.6px; border-radius: 1px; background: currentColor; rotate: -45deg; }
+.tray-batt i { display: block; box-sizing: border-box; width: 22px; height: 11px; padding: 2px; border-radius: 3px; box-shadow: var(--ring-battery); }
+.tray-batt i::before { content: ""; display: block; height: 100%; width: var(--lvl, 100%); border-radius: 1px; background: currentColor; }
+.tray-batt::after { content: ""; width: 1.6px; height: 4px; border-radius: 0 1px 1px 0; background: currentColor; }
+.tray-batt.low { color: var(--danger); }
+.tray-batt.charging { color: var(--ok); }
+.tray-div { flex: none; position: relative; width: 14px; height: 36px; margin: 0 0 0 var(--s1); padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.tray-div::before { content: ""; position: absolute; left: 6px; top: 4px; width: 2px; height: 28px; border-radius: 1px; background: color-mix(in oklab, var(--text) 12%, transparent); }
+.tray-div:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.tray.compact .tray-div { display: none; }

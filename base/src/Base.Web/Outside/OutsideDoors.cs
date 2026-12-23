@@ -11,7 +11,7 @@ namespace Base.Web;
 /// <summary>
 /// The two doors of the connect of an outside account and the hub's door about its Google grant (<see cref="OutsideHubGrant"/>), which are not pages (SEC-03, decision 367), in the shape of the hub's flow (<see cref="HubDoors"/>), mapped only while the app names a provider and listed in <see cref="RawDoors.Outside"/>:
 /// <list type="bullet">
-/// <item><c>POST /outside/{provider}/connect</c>: the form of a page of a signed-in person (its own origin, the session, the session's form token, and the provider's permission). It makes the flow (<see cref="OutsideConnect.BeginAsync"/>), sets a short
+/// <item><c>POST /outside/{provider}/connect</c>: the form of a page of a signed-in person (its own origin, the session, the session's form token, and the provider's permission; the fields <c>add</c>, <c>account</c> and <c>more</c> say what it is for, <see cref="OutsideAsk"/>). It makes the flow (<see cref="OutsideConnect.BeginAsync"/>), sets a short
 /// <c>SameSite=Lax</c> cookie that holds the state (the one cookie that must come along with the navigation back from the provider), and answers with a page that moves on (<see cref="GoOn"/>: a 303 from a form to another server is refused by
 /// <c>form-action 'self'</c>, decision 239) to the provider's host and no other (<see cref="OutRedirect"/>, decision 363). The state is a random value; only its hash is kept.</item>
 /// <item><c>GET /outside/{provider}/callback</c>: the provider sends the browser here, OUTSIDE <c>/api</c>. The session cookie is <c>SameSite=Strict</c> and does not come on that cross-site navigation, so this door never reads a session. The state is looked up (once, ten
@@ -69,11 +69,16 @@ internal static class OutsideDoors
         // SEC-04 (c): the session's token in the form; and the permission the provider names (what is connected may send the person's data out)
         if (!RequestChecks.TokenEquals(HubDoors.OneOf(form, RequestChecks.TokenField), caller.FormToken) || !scope.Allows(p.Permission)) { await HubDoors.Refuse(ctx, caller); return Results.Empty; }
 
-        var begun = await connect.BeginAsync(caller, p, $"{request.Scheme}://{request.Host}", ctx.RequestAborted);
+        // what the start is for (decision 912): nothing, one more account, or one account again (with a larger set of permissions when named). A value that is not one of these is not a start
+        var (account, more) = (HubDoors.OneOf(form, "account"), HubDoors.OneOf(form, "more"));
+        Guid? again = Guid.TryParse(account, out var id) ? id : null;
+        var begun = form.ContainsKey("account") && again is null
+            ? Error.Invalid("outside.ask", "This connect cannot be started.")
+            : await connect.BeginAsync(caller, p, $"{request.Scheme}://{request.Host}", new OutsideAsk(HubDoors.OneOf(form, "add") == "1", again, more.Length > 0 ? more : null), ctx.RequestAborted);
         if (!begun.Ok)
         {
-            // the hub did not take the start (decision 892): the page the person lands on says so once, in words
-            if (begun.Error!.Code == "outside.hub_unreachable")
+            // a start that was refused for a reason the person can act on, or the hub not taking it (decision 892): the page the person lands on says so once, in words
+            if (begun.Error!.Code is "outside.hub_unreachable" or "outside.too_many" or "outside.account_gone")
                 ctx.Response.Cookies.Append(Cookies.HintName(ctx.RequestServices.GetRequiredService<AppId>(), request.IsHttps), HintCookie.Encode("err." + begun.Error.Code, [], null), Cookies.Options(request, TimeSpan.FromSeconds(30)));
             return new GoOnResult(p.LandingFor(begun.Error.Code == "outside.no_client" ? "noclient" : "failed"));
         }

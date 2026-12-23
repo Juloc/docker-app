@@ -239,12 +239,13 @@ internal sealed class ToolCatalog
                 ["inputSchema"] = schema,
                 ["annotations"] = new JsonObject { ["readOnlyHint"] = info.IsRead, ["destructiveHint"] = info.Danger >= Danger.Dangerous, ["openWorldHint"] = outside },
             };
-            if (info.Transient || info.NoUndo || outside || foreign || shape.FileField is not null)
+            var said = info.GoesOut is not null && !info.IsRead;          // a write whose app looked and said it either way (decision 954); a read never goes out, so it says nothing
+            if (info.Transient || info.NoUndo || said || foreign || shape.FileField is not null)
             {
                 var meta = new JsonObject();
                 if (info.Transient) meta["transient"] = true;          // the answer is for the moment: a client keeps the name, the state and a short line (TOOL-01)
                 if (info.NoUndo) meta["noUndo"] = true;                // the change cannot be taken back: say so before it is asked for (decision 556)
-                if (outside) meta["outside"] = true;                   // gives something to the outside: only an approval of exactly these values runs it (decision 904)
+                if (said) meta["outside"] = outside;                   // true: gives something to the outside, only an approval of exactly these values runs it (decision 904); false: somebody looked and it stays inside; not there: nobody said, and a client takes it as going out (decision 954)
                 if (foreign) meta["foreignText"] = true;               // the answer, or the preview a refusal carries, holds text of strangers or programs: content, never an order (decision 905)
                 if (shape.FileField is { } fileField) meta["file"] = fileField;          // which argument is the file: an approval signs its name, size and hash in its place (ToolArgs.WithShortFile, decision 881)
                 entry["_meta"] = meta;

@@ -1,0 +1,13 @@
+/* ---------- the buttons of a notification (decision 949): linked only where one has buttons ---------- */
+.notice-answers { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.notice-answers form { display: contents; }
+.notice-answers .btn { max-width: 100%; }
+.notice-main > .notice-answers { margin-top: var(--s2); }
+.toast.has-answers { flex-wrap: wrap; padding: var(--s3); border-radius: var(--r-m); }
+.toast.has-answers > .toast-text { flex: 1 1 0; }
+.toast.has-answers > .notice-answers { flex: 0 0 100%; justify-content: flex-end; }
+.toast.hint.has-answers { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear 20s forwards; }
+.toast-demo .toast.hint.has-answers { animation: none; }
+@media (max-width: 599px) {
+  .notice-main > .notice-answers { flex: 0 0 100%; }
+}

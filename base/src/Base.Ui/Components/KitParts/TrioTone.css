@@ -1,0 +1,4 @@
+/* The tone of a number of the trio (decision 948); only a page with a tone links it. The warn colour is the text one: the amber of --warn is not for text. */
+.trio b.tone-ok { color: var(--ok); }
+.trio b.tone-warn { color: var(--on-warn-soft); }
+.trio b.tone-danger { color: var(--danger); }

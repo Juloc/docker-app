@@ -27,7 +27,7 @@ public readonly record struct ChartSeries(string Label, int Colour = -1, string 
 /// <summary>How a <see cref="Chart"/> draws its series: stacked <see cref="Area"/> layers (the default), <see cref="Bars"/> (a group of vertical bars per point, one bar per series side by side), <see cref="BarsHorizontal"/> (one row per point, a bar per series), their stacked forms <see cref="BarsStacked"/> and <see cref="BarsHorizontalStacked"/> (one bar per point, the series on top of each other), <see cref="Lines"/> (one smooth line per series with dots) and <see cref="Donut"/> (one ring: each series is a slice of its total over all points).</summary>
 public enum ChartKind { Area, Bars, BarsHorizontal, BarsStacked, BarsHorizontalStacked, Lines, Donut }
 
-/// <summary>One place on the x axis: its label, the title the tip shows (the label when null) and one value per series, in the order of the series.</summary>
+/// <summary>One place on the x axis: its label, the title the tip shows (the label when null) and one value per series, in the order of the series. In a chart of lines a value that is not a number (<see cref="double.NaN"/>) is a gap: no value on that day (decision 948).</summary>
 public readonly record struct ChartPoint(string Label, double[] Values, string? Title = null)
 {
     /// <summary>The title of the tip as a text key of the person's language (an hour "00-01" from <c>{from}</c> and <c>{to}</c>); wins over <see cref="Title"/>. Translated when written, so the page's <c>Define</c> needs no text set.</summary>
@@ -561,10 +561,17 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         {
             if (Kind == ChartKind.Lines)          // a course does not add up: where it began and ended, how low and how high it went
             {
-                double min = double.MaxValue, max = double.MinValue;
-                for (var i = 0; i < n; i++) { var v = points[i].Values[s]; min = Math.Min(min, v); max = Math.Max(max, v); }
+                double min = double.MaxValue, max = double.MinValue, first = double.NaN, last = double.NaN;
+                for (var i = 0; i < n; i++)
+                {
+                    var v = points[i].Values[s];
+                    if (!double.IsFinite(v)) continue;          // a gap
+                    if (double.IsNaN(first)) first = v;
+                    last = v; min = Math.Min(min, v); max = Math.Max(max, v);
+                }
                 h.Text(" ");
-                h.T("chart.series.line", [("name", series[s].NameIn(h)), ("first", format(points[0].Values[s])), ("last", format(points[n - 1].Values[s])), ("min", format(min)), ("max", format(max))]);
+                if (double.IsNaN(first)) h.T("chart.series.none", [("name", series[s].NameIn(h))]);
+                else h.T("chart.series.line", [("name", series[s].NameIn(h)), ("first", format(first)), ("last", format(last)), ("min", format(min)), ("max", format(max))]);
                 continue;
             }
             double total = 0, peak = double.MinValue;
@@ -631,14 +638,35 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
                 var y = 100 - (points[i].Values[s] - from) / (top - from) * 100;
                 if (n == 1) { pts[0] = (0, y); pts[1] = (100, y); } else pts[i] = ((double)i / (n - 1) * 100, y);
             }
-            h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class("ch-line"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture)); h.Set(Attr.D, ChartMath.LinePath(pts)); h.Close(Tag.Path);
+            var gaps = false;
+            for (var i = 0; i < n; i++) gaps |= !double.IsFinite(points[i].Values[s]);
+            var d = gaps ? GappedPath(pts, s, n) : ChartMath.LinePath(pts);
+            if (d.Length > 0) { h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class("ch-line"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture)); h.Set(Attr.D, d); h.Close(Tag.Path); }
             if (n > 16) continue;
             for (var i = 0; i < n; i++)
             {
+                if (!double.IsFinite(points[i].Values[s])) continue;
                 h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class("ch-dot"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture));
                 h.Set(Attr.D, "M" + ChartMath.Num(n == 1 ? 50 : pts[i].X) + " " + ChartMath.Num(pts[n == 1 ? 0 : i].Y) + "h0"); h.Close(Tag.Path);
             }
         }
+    }
+
+    /// <summary>The line of a series with gaps: one curve for every run of days that have a value, ending and beginning again at a gap; a day alone between gaps is a dot (the round end of a line of no length).</summary>
+    private string GappedPath((double X, double Y)[] pts, int s, int n)
+    {
+        var sb = new StringBuilder();
+        if (n == 1) return "";
+        for (var i = 0; i < n; i++)
+        {
+            if (!double.IsFinite(points[i].Values[s])) continue;
+            var end = i;
+            while (end + 1 < n && double.IsFinite(points[end + 1].Values[s])) end++;
+            sb.Append(ChartMath.LinePath(pts.AsSpan(i, end - i + 1)));
+            if (end == i) sb.Append("h0");
+            i = end;
+        }
+        return sb.ToString();
     }
 
     /// <summary>The ring: each series is a slice (its total over all points) as a stroke of a circle of path length 100; the middle says the sum, the legend every slice with value and share.</summary>
@@ -699,7 +727,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
             h.Open(Tag.Th); h.Set(Attr.Scope, "row"); if (p.TitleKey is not null) { if (p.TitleValues is { Length: > 0 } values) h.AttrT(DataTitle, p.TitleKey, values); else h.AttrT(DataTitle, p.TitleKey); }
             else if (p.Title is not null) h.Set(DataTitle, p.Title); h.Text(p.Label); h.Close(Tag.Th);
             double sum = 0;
-            foreach (var v in p.Values) { sum += v; h.Open(Tag.Td); h.Text(format(v)); h.Close(Tag.Td); }
+            foreach (var v in p.Values) { sum += v; h.Open(Tag.Td); if (Kind == ChartKind.Lines && !double.IsFinite(v)) h.T("chart.no_value"); else h.Text(format(v)); h.Close(Tag.Td); }
             if (series.Count > 1 && Kind is ChartKind.Area or ChartKind.BarsStacked or ChartKind.BarsHorizontalStacked) { h.Open(Tag.Td); h.Text(format(sum)); h.Close(Tag.Td); }
             foreach (var t in targets) { h.Open(Tag.Td); h.Text(format(t.Value)); h.Close(Tag.Td); }
             h.Close(Tag.Tr);

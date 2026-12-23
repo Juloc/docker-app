@@ -54,8 +54,7 @@ b-table { display: block; }
 
 
 /* ---------- Explorer table (decision 421; the owner's mockups of 8 December 2026) ---------- */
-/* The same table with the class t-explorer (Table.Explorer): a card around the bar, the rows and the foot; rows of 34 px, every second one tinted and no line anywhere; a header that sorts (links) and, with script, a grip to widen a
- * column; the check boxes always there on a wide card; the "⋯" of the row's menu at the end of the row. Under 640 px of its own width the rows are the two lines of every table. Only tokens. */
+/* Table.Explorer: a card around bar, rows and foot; rows of 34 px, every second one tinted. Under 640 px of its own width: the two lines of every table. */
 .table-panel.t-explorer { display: flex; flex-direction: column; overflow: visible; border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .t-explorer .table-foot { display: flex; align-items: center; padding: var(--s2) var(--s3) var(--s3); color: var(--text-2); font-size: var(--text-xs); }
 .t-explorer .table-foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; min-height: 28px; }
@@ -176,9 +175,8 @@ b-table { display: block; }
 .table.rich .switch input:checked + .sw, .table.rich .switch[aria-checked="true"] > .sw { animation: none; }
 .table.rich .switch .switch-text { display: none; }
 .t-ghead > form { display: flex; align-items: center; }
-.t-explorer .t-more { display: inline-flex; }
 .t-explorer .t-more .icon { width: 18px; height: 18px; }
-/* the "⋯" that script puts into a row has its room and its dots from the first paint (decision 878), off the font's baseline; without script it stays empty and takes no room */
+/* the "⋯" has its room and its dots from the first paint (decision 878); without script it takes no room */
 .table.rich .t-more { display: inline-flex; }
 .table.rich .t-acts:has(> .t-more) { vertical-align: middle; }
 @media (scripting: enabled) {
@@ -188,6 +186,10 @@ b-table { display: block; }
     .table.rich .t-more:empty { height: var(--touch); }
     @container t-table (max-width: 639px) { .table.rich .t-more:empty { width: var(--touch); } }
   }
+}
+@container t-table (min-width: 640px) {     /* TableMenu.PhoneOnly */
+  .table.rich .t-more.t-narrow { position: absolute; width: 0; height: 0; background: none; }
+  .table.rich .t-narrow summary { display: none; }
 }
 /* groups: a header row of the same columns as the rows (name and count over the first columns, the group's buttons in the buttons' column, its switch in the switch column), no box, no background; the rows below stand one step of 16 px in */
 .t-explorer .table.rich tr.t-group > td { height: var(--t-h); padding: 0 var(--s3); border: 0; background: none; font-weight: 650; }
@@ -320,4 +322,9 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
   b-table.has-under .table.rich tr.t-under { display: block; }
   b-table.has-under .table.rich tr.t-under > td { display: block; width: auto; padding: 0 0 var(--s2); }
   b-table.has-under .table.rich tr.t-group > td.c-under { display: none; }
+}
+/* phone: one level of depth, no tray */
+@media (max-width: 639px) {
+  .table-panel.t-explorer:not(.t-pinned) { background: none; box-shadow: none; }
+  .t-explorer:not(.t-pinned) .table-wrap { margin-inline: calc(-1 * (var(--s2) + var(--s1))); }
 }

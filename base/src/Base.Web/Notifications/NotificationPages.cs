@@ -9,7 +9,9 @@ namespace Base.Web.Notifications;
 internal static class NoticeEntries
 {
     public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, BaseAppOptions options, AppId app) =>
-        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? options.Name : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read))];
+        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? options.Name : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read,
+            // only this app's own rows ever have a button: a button posts HERE (decision 949)
+            r.App == app.Value && r.Actions is { } actions ? [.. actions.Select(a => new NoticeAction(a.Text, a.Path, a.Kind == "primary", a.Icon, a.Confirms))] : null))];
 }
 
 /// <summary>
@@ -98,12 +100,14 @@ internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOpti
 internal sealed class NotificationToastPart(ReadNotifications read, BaseAppOptions options, AppId app) : Part
 {
     private NoticeEntry? _entry;
+    private string? _next;
 
     // opened by its address it is a small page that needs its heading too (PAGE-01, decision 462)
     public override string? TitleKey => "notif.title";
 
     public override async ValueTask Load(PageContext c)
     {
+        _next = RequestChecks.LocalOrNull(c.Query("next"));
         if (!long.TryParse(c.Query("id"), out var id) || id <= 0) { c.Fail(Base.Core.Error.NotFound()); return; }
         var result = await c.Run(read, new NotificationQuery(null, id, 1));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -111,7 +115,7 @@ internal sealed class NotificationToastPart(ReadNotifications read, BaseAppOptio
         _entry = NoticeEntries.Of(result.Value.Items, options, app)[0];
     }
 
-    public override IComponent Define() => new NoticeToast(_entry!);
+    public override IComponent Define() => new NoticeToast(_entry!) { Next = _next };
 }
 
 /// <summary>

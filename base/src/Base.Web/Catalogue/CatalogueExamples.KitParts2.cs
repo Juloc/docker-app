@@ -18,6 +18,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Actions that fit their card, and the keys at a row's end", "FitActions: the actions of one thing as keys side by side; below 560 px of the card one \"⋮\" holds them all, so a phone shows one key. RowEnd: the keys at the end of a list row (two answers of a request), at the right where there is room and on a line of their own under the text on a phone. Without script both work (a menu is a details element).", typeof(FitActions), typeof(RowEnd))]
+    private static IComponent KitFitActionsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Card(null, new FitActions("bar.more",
+                new FitAction("/base/catalog", "common.edit", Ic.Edit),
+                new FitAction("/base/catalog", "common.delete", Ic.Trash, Danger: true))),
+            new Card(null, new RowList(new ListRow(new Avatar("Alex"), new Text("Alex asks for Calendar"), new Text("today 09:12"),
+                new RowEnd(new LinkButton("/base/catalog", "common.save", ButtonKind.Primary), new LinkButton("/base/catalog", "common.cancel", ButtonKind.Outline)))))).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date picker (with script: the day in the page's language with a calendar icon, a month calendar as a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
     private static IComponent KitPickersExample()
     {
@@ -66,7 +79,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
+    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen, or, where the app marks a day as done, a check in place of the dots; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
     private static IComponent KitWeekExample()
     {
         // show
@@ -75,6 +88,9 @@ internal static partial class CatalogueExamples
             new WeekStrip("catalog.kp2.week", [
                 new StripDay(days[0], 0, false, "/base/catalog"), new StripDay(days[1], 2, false, "/base/catalog"), new StripDay(days[2], 1, false, "/base/catalog"),
                 new StripDay(days[3], 3, true, "/base/catalog"), new StripDay(days[4], 5, false, "/base/catalog"), new StripDay(days[5], 0, false, "/base/catalog"), new StripDay(days[6], 1, false, "/base/catalog")]),
+            new WeekStrip("catalog.kp2.week", [
+                new StripDay(days[0]) { Done = true }, new StripDay(days[1]) { Done = true }, new StripDay(days[2]), new StripDay(days[3], Chosen: true) { Done = true },
+                new StripDay(days[4]), new StripDay(days[5]), new StripDay(days[6])]),
             new WeekGrid("catalog.kp2.week", days, [
                 (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
                 (2, new TimeBlock("Mail check", 9 * 60 + 15, 15, 4)), (2, new TimeBlock("Pay rent", 9 * 60 + 30, 15, 1)),

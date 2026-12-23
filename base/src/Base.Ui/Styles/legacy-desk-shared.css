@@ -1,0 +1,24 @@
+/* The shared part of the desktop's stylesheet (SHELL-03): the glass tokens, the app icon tile and the context menu. Pages without the desk use them too (the app grid, the one button, the table menus), so they stay in kit.css;
+ * all else of the desk is Components/DeskFrame/DeskFrame.css, served as c/DeskFrame.css to the pages that show it. */
+:root {
+  --g: color-mix(in oklab, var(--surface) 56%, transparent);               /* frosted glass, thin */
+  --g-strong: color-mix(in oklab, var(--surface) 76%, transparent);        /* frosted glass for panels that carry text */
+  --g-blur: blur(30px) saturate(175%);
+  --g-edge: inset 0 1px 0 var(--hi-2), inset 0 0 0 1px var(--hi);          /* the light edge of glass */
+  --lift-1: 0 1px 2px var(--sh-3), 0 6px 18px -8px var(--sh-1);
+  --lift-2: var(--shadow-float), 0 30px 70px -30px var(--scrim-block);
+  --lift-3: var(--shadow-float), 0 60px 120px -34px var(--scrim-block);   /* the focused window */
+}
+span.ico { display: grid; place-items: center; background: var(--accent-fill); color: var(--on-accent-mark); }
+span.ico > .icon { width: calc(var(--i) * 0.5); height: calc(var(--i) * 0.5); }
+.ico.themed { --own: var(--ico-bg); background: var(--own); color: var(--ico-fg); font: 600 calc(var(--i) * 0.4)/1 var(--font); user-select: none; }
+.ico.themed > .icon { width: calc(var(--i) * 0.54); height: calc(var(--i) * 0.54); }
+.ico.fold > .ico.themed > .icon { width: 60%; height: 60%; }
+.ico.soft { background: var(--g-strong); color: var(--text); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--glass-key); }
+/* the context menu: the Menu inside <b-context> is the "⋯" at the corner of its host; with script it is hidden until the keyboard reaches it and opens at the pointer instead (ContextMenu.js) */
+b-context { display: block; position: relative; }
+b-context > b-menu > .menu-wrap { position: absolute; top: 0; right: 0; z-index: 2; }
+b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible) { opacity: 0; pointer-events: none; }
+b-context:defined > b-menu > .menu-wrap:not([open]) { pointer-events: none; }      /* the closed box of the "⋯" never takes a click meant for the key under it */
+b-context:defined > b-menu > .menu-wrap:not([open]) > summary:focus-visible { pointer-events: auto; }
+.menu-wrap > .menu.at-pointer { position: fixed; inset: auto; margin: 0; z-index: 60; }

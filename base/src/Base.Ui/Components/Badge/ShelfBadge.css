@@ -1,0 +1,2 @@
+/* The tags of a shelf row (AppShelf), served on their own (c/ShelfBadge.css, linked by AppShelf): no room above and below, so a tag stands in the line of the name */
+.as-top .badge { padding-block: 0; }

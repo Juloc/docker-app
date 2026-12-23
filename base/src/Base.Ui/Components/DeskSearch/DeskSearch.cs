@@ -39,6 +39,7 @@ public sealed class SearchResults(string query, IReadOnlyList<SearchGroup> group
 {
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css");
         h.Open(Tag.Div); h.Class("search-results"u8); h.Set(Attr.AriaLive, "polite");
         if (DeskFrame.Searching(query) && groups.Count == 0)
         {
@@ -100,6 +101,7 @@ public sealed class SearchSourceForm(string action, string? query, IReadOnlyList
 {
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css");
         if (sources.Count == 0) return;
         h.Open(Tag.Div); h.Class("search-sources"u8);
         h.Open(Tag.H2); h.Class("grid-title"u8); h.T("search.sources"); h.Close(Tag.H2);
@@ -138,6 +140,7 @@ internal static class SearchPanel
 
     public static void Write(ref Html h, string searchAt)
     {
+        h.Use("c/DeskFrame.css");
         h.Use("c/Search.js");
         h.Open(Tag.Div); h.Class("d-spot"u8); h.Set(Attr.Id, Id); h.Flag(Attr.Popover);
         h.Open(Tag.BSearch); h.Set(Attr.Data("src"), searchAt.TrimEnd('/') + "/results");

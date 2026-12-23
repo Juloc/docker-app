@@ -26,4 +26,21 @@ internal static partial class CatalogueExamples
                 Item(Ic.Inbox, "catalog.navgroup.downloads", "/downloads")).Class("nav")).Class("side inline");
         // end
     }
+
+    [Example("Frame", "Menu with the person's own entries", "What an app cannot name in its places because each person has other ones: the accounts of a mail app with their folders (IPersonMenu, decision 946). Each group folds as a group of places, shows its count while it is closed and may hold one inner group. On a phone the place leads to a page with the same groups as plates.", typeof(PersonMenuNav), typeof(PersonMenuList), typeof(MenuFold), typeof(MenuEntry))]
+    private static IComponent PersonMenuExample()
+    {
+        // show
+        MenuFold Account(string id, string name, int unread, params string[] folders) =>
+            new(id, Ic.User, [new MenuEntry($"/box/{id}/inbox", "catalog.navgroup.start") { Badge = MenuBadge.Of(unread, MenuBadgeTone.Quiet) }, new MenuEntry($"/box/{id}/all", "catalog.navgroup.all")], Text: name)
+            {
+                Badge = MenuBadge.Of(unread, MenuBadgeTone.Quiet),
+                Inner = new MenuFold(id + "-folders", Ic.Folder, [.. folders.Select((f, n) => new MenuEntry($"/box/{id}/{n}", Text: f))], "catalog.navgroup.library"),
+            };
+        MenuFold[] accounts = [Account("private", "Private", 5, "Family", "Bills", "Travel"), Account("work", "Work", 7, "Offers", "Contracts")];
+        return new El(Tag.Div,
+            new El(Tag.Div, new El(Tag.Nav, new PersonMenuNav(accounts, "/box/private/inbox")).Class("nav")).Class("side inline"),
+            new PersonMenuList(accounts));
+        // end
+    }
 }

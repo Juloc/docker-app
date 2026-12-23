@@ -1,0 +1,11 @@
+/* The small middle of a list row (ListRow.Mid, decision 948); only a page that has one links it. The row's item is the container: below 420 px the middle is not there, so a phone's row is as without it.
+   The item is also the container of the row's tag rule (row-tag), so it keeps that name. */
+li.has-mid { container: row-mid row-tag / inline-size; }
+.row-mid { display: none; }
+/* a row with a middle is a row of a value: the end stays beside the text, which wraps in its own column (a row with a button keeps the kit's own wrap) */
+.row.wrap:has(> .row-mid):not(:has(> :is(.btn, .row-end), > form > .btn)) { flex-wrap: nowrap; }
+.row.wrap:has(> .row-mid) > .g { flex: 1 1 0; }
+@container row-mid (min-width: 420px) {
+  .row.wrap > .row-mid { display: block; flex: 0 0 7rem; min-width: 0; }
+  .row-mid > .spark { height: 28px; }
+}

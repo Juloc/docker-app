@@ -1,7 +1,7 @@
 /* ---------- Update facts (UpdateFacts.cs): large tags under the page's title; when it was looked for stands at the end, on a phone below. The size of the tags is the badge's (.badge.lg, UpdateBadge.css) ---------- */
 .ur-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ur-tagrow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.ur-tagrow:has(> .badge) { min-height: 38px; }
+.ur-tagrow:has(> .badge), .ur-tagrow.keep { min-height: 38px; }
 .ur-tagrow > .badge { flex: none; }
 .ur-when { margin-left: auto; color: var(--text-2); font-size: var(--text-ml); line-height: 1.4; }
 /* the title of a page with these facts, as the draft has it (the phone's bar keeps its own) */
@@ -11,4 +11,10 @@
 /* a row you swipe: one height, with room for the tags' shadow */
 @media (max-width: 479px) {
   .ur-facts > .ur-tagrow { flex: 0 0 100%; flex-wrap: nowrap; align-items: center; height: 44px; padding: 0 2px; margin: -4px -2px; }
+}
+/* the soft edge where more tags follow, drawn by the row's own scroll position (the fades of the phone's bar, Dock.css), so it is there also after a part of the page was swapped in; Swipe.js stays for browsers without it */
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 479px) {
+    .ur-facts > .ur-tagrow.swipe { animation: fade-l linear both, fade-r linear both; animation-timeline: scroll(self inline), scroll(self inline); animation-range: 0 var(--s5), calc(100% - var(--s5)) 100%; }
+  }
 }

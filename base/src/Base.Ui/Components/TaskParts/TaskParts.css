@@ -1,0 +1,71 @@
+/* The shared parts of the desktop's taskbar (decision 817): the round close button, the anchored popover, the window-list row and the taskbar key with its strokes. Only tokens; the same key, fill, rounding, strokes and menu for a local and a remote app. */
+
+/* the round close button: a 28 px circle (a small raised key), a 44 px hit area around it; pressed it moves one pixel down and takes the -down shadow (the one press of the look) */
+.rx { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-full); background: var(--key-fill); color: var(--text-2); box-shadow: var(--raised-small); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rx::after { content: ""; position: absolute; inset: -8px; border-radius: var(--r-full); }
+.rx .icon { width: 14px; height: 14px; }
+.rx:hover { color: var(--text); }
+.rx:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.rx:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+
+/* a panel that opens at its button: above it (a taskbar) or under it; the script puts it at the button, without script a corner above the taskbar */
+.anchored { position: fixed; inset: auto; margin: 0; z-index: 25; border: 0; color: var(--text); overflow-y: auto; }
+.anchored:not(.placed) { right: 10px; bottom: 58px; }
+.anchored:not(.placed)[data-align="start"] { right: auto; left: 10px; }
+
+/* one row of the window list: the title (it activates), at the right a tick (the active window) or "Minimised" and the small round X (it closes only this window); the active window's row is coloured; no app head, no "⋮" */
+.wrow { display: flex; align-items: center; gap: var(--s1); min-height: 44px; padding: 0 var(--s1) 0 0; border-radius: var(--r-s); }
+.wrow-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s2); align-self: stretch; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: 500 var(--text-s)/1.2 var(--font); text-align: left; cursor: pointer; }
+.wrow-t > span { min-width: 0; align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrow-t > em { display: none; flex: none; align-self: center; margin-left: auto; font-style: normal; font-size: var(--text-xs); color: var(--text-2); }
+.wrow.min .wrow-t > em { display: block; }
+.wrow-ck { display: none; flex: none; align-self: center; margin-left: auto; width: 15px; height: 15px; }
+.wrow.cur .wrow-ck { display: block; }
+.wrow.cur .wrow-t > em { display: none; }
+.wrow .rx:hover { background: var(--danger); color: var(--on-accent); }
+.wrow:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.wrow-t:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.wrow.cur { background: var(--accent-soft); }
+.wrow.cur .wrow-t { color: var(--accent-ink); font-weight: 650; }
+
+/* the strokes under a key of the taskbar (the key itself is .d-dk in DeskFrame.css) */
+.d-strokes { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; align-items: center; gap: 3px; pointer-events: none; }
+.d-strokes i { display: block; width: 8px; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--text-2) 70%, transparent); transition: width 0.15s var(--ease-soft); }
+.d-strokes i.on { width: 16px; background: var(--accent-ink); }
+.d-strokes:has(i.on:nth-child(2)) i.on { width: 9px; }      /* several windows: two short strokes */
+
+@media (prefers-reduced-motion: reduce) { .d-dock .d-strokes i { transition: none; } }
+
+/* while a drag runs nothing is selected and no ghost picture of a link starts (Drag.js) */
+.drag-on, .drag-on * { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.drag-on iframe { pointer-events: none; }
+
+/* the catalogue's examples */
+b-dragdemo.drag-box { display: block; position: relative; height: 96px; border-radius: var(--r-s); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.drag-chip { position: absolute; left: 12px; top: 12px; padding: 8px 14px; border-radius: var(--r-full); background: var(--key-fill); box-shadow: var(--raised-small); cursor: grab; touch-action: none; }
+.anchor-demo { width: 260px; padding: var(--s3); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--plate-float); }
+
+/* one row of the list a click on a key opens: the picture (the app's icon, or the small screen of a session), the title in bold, under it small active, open or minimised, a tick for the active one */
+.wch { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 10px; border: 0; border-radius: 14px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.wch:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.wch:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.wch.cur { background: var(--accent-soft); color: var(--accent-ink); }
+.wch-i { flex: none; display: grid; place-items: center; }
+.wch-i .ico { --i: 34px; }
+.wch-i.screen { width: 45px; height: 34px; border-radius: 9px; color: var(--on-accent); background: linear-gradient(145deg, var(--accent-fill), color-mix(in oklab, var(--accent-fill) 55%, var(--info))); }
+.wch-i.screen.alt { background: linear-gradient(145deg, color-mix(in oklab, var(--info) 80%, var(--text)), color-mix(in oklab, var(--ok) 60%, var(--info))); }
+.wch-i.screen .icon { width: 18px; height: 18px; }
+.wch-t { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.wch-t > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wch-s { font-size: var(--text-xs); color: var(--text-2); }
+.wch-ck { display: none; flex: none; width: 15px; height: 15px; }
+.wch.cur .wch-ck { display: block; }
+
+/* one line of the right-click menu of a key: an icon and a word */
+.d-ml { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 37px; padding: 0 11px; border: 0; border-radius: 11px; background: none; color: var(--text); text-align: left; font: 500 var(--text-s)/1.2 var(--font); cursor: pointer; }
+.d-ml:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.d-ml:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.d-ml-i { flex: none; display: grid; place-items: center; }
+.d-ml-i .icon { width: 17px; height: 17px; }
+.d-ml-i .ico { --i: 24px; }
+.d-wlist :is(.wrow-t, .wch, .d-ml) { font-weight: 560; }      /* in a list over a key every line has the weight of the list (ItemBar.css says 560 for its buttons; a part file wins over that text, so it is said again here) */

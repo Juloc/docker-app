@@ -57,6 +57,9 @@ html body .pillbox > nav.pill { display: flex !important; }
 .pill .tab[aria-current="page"]::before, .pill > a.on::before { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 .pill .tab[aria-current="page"]:active::before, .pill > a.on:active::before { box-shadow: var(--raised-down); }
 
+/* in a frame of the PHONE shell (Dock.js sets in-phone-shell from the frame's name; a computer's window keeps its bar at any width) the shell's three buttons are the navigation (decision 851): the page keeps its head and its page actions, not a second bar of places at the bottom */
+@media (max-width: 599px) { html.in-phone-shell .shell.hub-framed .pill { display: none; } }
+
 @media (forced-colors: active) {
   .pill { border: 1px solid CanvasText; }
   .tab[aria-current="page"] .tab-pill { outline: 2px solid Highlight; }

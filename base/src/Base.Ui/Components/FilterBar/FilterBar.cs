@@ -104,13 +104,17 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     /// <summary>The address of the list without the search and the filters; what <see cref="Keep"/> holds stays.</summary>
     public string ResetHref => Address(noSearch: true, noFilters: true);
 
+    /// <summary>The switch between forms of this list, at the end of the row (opt-in). The bar keeps its value in every link and in the form, so it is not in <see cref="Keep"/>.</summary>
+    public ViewSwitch? Views { get; init; }
+
     private int ActiveCount() { var n = 0; foreach (var f in filters) if (f.Active) n++; return n; }
 
     /// <summary>The address of this list: the kept parts, the search and the filters; with <paramref name="without"/> left out (a filter taken off), or without the search (<paramref name="noSearch"/>).</summary>
-    private string Address(FilterItem? without = null, bool noSearch = false, string? more = null, bool noFilters = false)
+    private string Address(FilterItem? without = null, bool noSearch = false, string? more = null, bool noFilters = false, string? view = null)
     {
         var parts = new List<string>(8);
         foreach (var (n, v) in Keep) parts.Add(Esc(n, v));
+        if (Views is not null) parts.Add(Esc(Uri.EscapeDataString(Views.Name), view ?? Views.Current));
         if (!noSearch && SearchValue.Length > 0) parts.Add(Esc(SearchName, SearchValue));
         foreach (var f in noFilters ? [] : filters)
         {
@@ -153,13 +157,21 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         return [.. chips];
     }
 
+    /// <summary>What both forms carry along unseen: the kept parts and the chosen view.</summary>
+    private void Carried(ref Html h)
+    {
+        foreach (var (n, v) in Keep) Hidden(ref h, n, v);
+        if (Views is not null) Hidden(ref h, Views.Name, Views.Current);
+    }
+
     public void Write(ref Html h)
     {
+        if (Views is not null) foreach (var (n, _) in Keep) if (n == Views.Name) throw new InvalidOperationException($"'{n}' is the name of the view switch: the bar keeps it itself, leave it out of Keep.");
         h.Use("c/FilterBar.js");
         h.Open(Tag.Div); h.Class("fbar"u8);
         Form.Begin(ref h, path, "fb-form", get: true);
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, labelKey);
-        foreach (var (n, v) in Keep) Hidden(ref h, n, v);
+        Carried(ref h);
         OpenRow(ref h);
         h.Open(Tag.Div); h.Class("fb-chips"u8); Toolbar.WriteChips(ref h, ActiveChips(ref h)); h.Close(Tag.Div);
         h.Close(Tag.Form);
@@ -193,6 +205,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         new Button("filterbar.apply", ButtonKind.Primary) { Size = ButtonSize.FieldHigh }.Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
+        Views?.Write(ref h, value => Address(view: value));
         h.Close(Tag.Div);
     }
 
@@ -239,7 +252,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         public void Write(ref Html h)
         {
             Form.Begin(ref h, bar.Path, "fb-stack", get: true);
-            foreach (var (n, v) in bar.Keep) Hidden(ref h, n, v);
+            bar.Carried(ref h);
             if (bar.SearchValue.Length > 0) Hidden(ref h, bar.SearchName, bar.SearchValue);
             foreach (var f in bar.Filters) bar.Control(ref h, f, prefix);
             h.Open(Tag.Div); h.Class("fb-actions"u8);

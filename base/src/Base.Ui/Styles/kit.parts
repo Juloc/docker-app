@@ -33,11 +33,8 @@ Components/Timeline/Timeline.css
 Styles/legacy-late.css
 Components/Catalogue/Catalogue.css
 Styles/legacy-late-2.css
-Components/DeskFrame/DeskFrame.css
+Styles/legacy-desk-shared.css
 Components/MonthGrid/MonthGrid.css
-Components/TimeGrid/TimeGrid.css
-Components/YearMonths/YearMonths.css
-Components/Agenda/Agenda.css
 Components/Files/Files.css
 Styles/legacy-late-3.css
 Components/MonthSquares/MonthSquares.css

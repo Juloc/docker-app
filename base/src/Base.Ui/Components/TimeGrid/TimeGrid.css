@@ -39,14 +39,14 @@ a.ad-chip[class*="cat-"]:hover { background: color-mix(in oklab, var(--cat) 86%,
 .tg-track { border-radius: 0; box-shadow: none; background: repeating-linear-gradient(to bottom, var(--hair-2) 0 1px, transparent 1px 48px); }
 .tg-track.today { background: repeating-linear-gradient(to bottom, var(--hair-2) 0 1px, transparent 1px 48px), color-mix(in oklab, var(--accent) 5%, transparent); }
 /* blocks */
-.tg-block { --own: var(--cat); background: var(--cat); color: var(--on-cat); box-shadow: var(--raised-small); z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; min-width: 0; margin: 1px 2px 2px; padding: var(--s1) 8px; overflow: hidden; border-radius: 9px; font-size: 12px; line-height: 1.25; text-decoration: none; }
+.tg-block { container-type: inline-size; --own: var(--cat); --fill: var(--cat); background: var(--fill); color: var(--on-cat); box-shadow: var(--raised-small); z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; min-width: 0; margin: 1px 2px 2px; padding: var(--s1) 8px; overflow: hidden; border-radius: 9px; font-size: 12px; line-height: 1.25; text-decoration: none; }
 .tg-block > b { display: flex; align-items: center; gap: 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-block > span { color: color-mix(in oklab, currentColor 72%, transparent); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-a.tg-block:hover { background: color-mix(in oklab, var(--cat) 86%, black); }
+a.tg-block:hover { --fill: color-mix(in oklab, var(--cat) 86%, black); }
 a.tg-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bm { flex: none; width: 12px; height: 12px; }
-.tg-block.is-done, .tg-block.is-skipped { color: var(--text); background: color-mix(in oklab, var(--cat) 38%, var(--surface)); box-shadow: var(--raised-small); }
-a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { background: color-mix(in oklab, var(--cat) 48%, var(--surface)); }
+.tg-block.is-done, .tg-block.is-skipped { color: var(--text); --fill: color-mix(in oklab, var(--cat) 38%, var(--surface)); box-shadow: var(--raised-small); }
+a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { --fill: color-mix(in oklab, var(--cat) 48%, var(--surface)); }
 .tg-block.is-skipped > b { text-decoration: line-through; }
 .tg-block.is-busy { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface) 6px 12px); color: var(--text-2); box-shadow: var(--hairline-2); }
 /* a block of 15 or 30 minutes is one or two rows high (12 or 24 px): one line. One row shows its title alone (a smaller size). It is at least 17 px high and so covers the first pixels of the next quarter; its title stands at
@@ -61,6 +61,9 @@ a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { background: color-mix(in
 .calgrid.tg-cols-7 .tg-block, .calgrid.tg-cols-3 .tg-block, .calgrid.tg-cols-4 .tg-block, .calgrid.tg-cols-5 .tg-block, .calgrid.tg-cols-6 .tg-block { padding-inline: var(--s1); }
 .calgrid.tg-cols-7 .tg-block > b, .calgrid.tg-cols-6 .tg-block > b { font-size: 11px; }
 .calgrid.tg-cols-7 .tg-block > span, .calgrid.tg-cols-6 .tg-block > span, .calgrid.tg-cols-7 .tg-block .bm, .calgrid.tg-cols-6 .tg-block .bm { display: none; }
+/* more than one column: a title or time that does not fit fades into its plate before the edge instead of being cut through a letter (decision 909) */
+.calgrid:not(.tg-cols-1) .tg-block:not(.is-busy) { position: relative; }
+.calgrid:not(.tg-cols-1) .tg-block:not(.is-busy)::after { content: ""; position: absolute; top: 1px; bottom: 1px; right: 0; width: 7px; border-radius: 0 8px 8px 0; background: linear-gradient(to right, transparent, var(--fill) 75%); pointer-events: none; }
 .tg-now { z-index: 2; position: relative; align-self: start; height: 2px; margin-top: 5px; border-radius: 1px; background: var(--danger); pointer-events: none; }
 .tg-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 @media (max-width: 899px) {
@@ -75,4 +78,42 @@ a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { background: color-mix(in
   .calgrid.tg-cols-3 .tg-block > b { font-size: 11.5px; }
   .calgrid .ad-label { font-size: 9px; padding-right: var(--s1); }
   .calgrid.tg-cols-3 .ad-chip { font-size: 11px; padding: 2px var(--s1); }
+}
+/* a computer's screen (decision 909): the hours grow with the window (the rows count as 12 px each until the free height is known: size containment). The grid is at least as high as the window less what stands above and below it (--tg-free, the head of the page and the action pill); the rows share what the
+   head of the days and the all-day row leave, a quarter of an hour from 12 px to at most 24 px. A low window keeps 12 px, and so does everything narrower than 900 px */
+@media (min-width: 900px) {
+  .calgrid { display: flex; flex-direction: column; min-height: calc(100dvh - var(--tg-free, 240px)); }
+  .calgrid .tg { flex: 1 0 auto; contain: size; contain-intrinsic-height: calc(var(--tg-n, 40) * 12px); grid-template-rows: repeat(var(--tg-n, 40), minmax(12px, 24px)); grid-auto-rows: minmax(12px, 24px); }
+  .calgrid .tg-track { background: linear-gradient(var(--hair-2) 0 1px, transparent 1px) 0 0 / 100% calc(400% / var(--tg-n, 40)); }
+  .calgrid .tg-track.today { background: linear-gradient(var(--hair-2) 0 1px, transparent 1px) 0 0 / 100% calc(400% / var(--tg-n, 40)), color-mix(in oklab, var(--accent) 5%, transparent); }
+}
+/* and on a tall one half an hour has room for two lines: the time goes below the title, or out of sight when the block is too low for it */
+@media (min-width: 900px) and (min-height: 1200px) {
+  .calgrid.tg-cols-1 .tg-block.tg-s-2 { flex-flow: column wrap; align-content: flex-start; align-items: flex-start; justify-content: flex-start; row-gap: 0; column-gap: 100%; padding-top: var(--s1); }
+  .calgrid.tg-cols-1 .tg-block.tg-s-2 > b, .calgrid.tg-cols-1 .tg-block.tg-s-2 > span { flex: none; max-width: 100%; line-height: 1.15; }
+}
+@media (min-width: 1900px) {
+  .calgrid .tg-hour { font-size: 12px; }
+  .calgrid .tg-block { font-size: 13.5px; }
+  .calgrid .tg-block > span { font-size: 12.5px; }
+  .calgrid.tg-cols-7 .tg-block > b, .calgrid.tg-cols-6 .tg-block > b { font-size: 13px; }
+  .calgrid .ad-chip { font-size: 13px; }
+  .calgrid .tg-block.tg-s-1 { font-size: 12.5px; line-height: 16px; }
+  /* several days on such a screen are wide enough for the time: below the title from 45 minutes, after it for half an hour (there it wraps out of sight when it does not fit whole, the title stays) */
+  .calgrid:not(.tg-cols-1) .tg-block > span { display: block; flex: none; max-width: 100%; }
+  .calgrid:not(.tg-cols-1) .tg-block.tg-s-1 > span { display: none; }
+  .calgrid:not(.tg-cols-1) .tg-block.tg-s-2 { row-gap: 48px; }
+  .calgrid:not(.tg-cols-1) .tg-block.tg-s-3 { justify-content: center; gap: 0; padding-block: 0; line-height: 1.2; }
+}
+/* a cut time says nothing (decision 909): a time stands only when it fits whole. A block narrower than "00:00–00:00" drops the end, one narrower than "00:00" the whole line, whatever made it narrow (days, lanes, window); the
+   widths are those of the digits at 11 px (12.5 px from 1900 px) and the few pixels of the fade at the right edge */
+.tg-block > span i { font-style: normal; font-variant-numeric: tabular-nums; }
+.tg-block > span small { font-size: inherit; }
+@container (max-width: 99.9px) { .tg-block > span small { display: none; } }
+@container (max-width: 67.9px) { .tg-block > span i i { display: none; } }
+@container (max-width: 32.9px) { .calgrid .tg-block[class] > span { display: none; } }
+@media (min-width: 1900px) {
+  @container (max-width: 114.9px) { .tg-block > span small { display: none; } }
+  @container (max-width: 75.9px) { .tg-block > span i i { display: none; } }
+  @container (max-width: 36.9px) { .calgrid .tg-block[class] > span { display: none; } }
 }

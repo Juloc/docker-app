@@ -12,6 +12,14 @@ const sizeText = (el, n) => {
   return one('sizeM', (n / 1048576).toFixed(1));
 };
 
+// the size on a chip, counted and named as the server writes it for a held file (Format.Bytes: thousands, B, kB, MB), so both read alike
+const chipSize = (n) => {
+  const tier = n < 1000 ? 0 : n < 999500 ? 1 : 2;
+  const v = n / 1000 ** tier;
+  const text = v.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: tier && v < 10 ? 1 : 0 });
+  return `${text} ${['B', 'kB', 'MB'][tier]}`;
+};
+
 const keyOf = (e) => (e.kind === 'dev' ? `dev:${e.file.name}:${e.file.size}:${e.file.lastModified}` : `${e.kind}:${e.id}`);
 
 class BPick extends HTMLElement {
@@ -26,6 +34,17 @@ class BPick extends HTMLElement {
     // files the plain input already holds (the script came late) start the list
     this.#entries = [...this.#input.files].map((file) => ({ kind: 'dev', file }));
     this.#paint();
+    // a choice made in the browser's own chooser (a button elsewhere that opens it) replaces the input's files: it joins what was chosen before
+    this.#input.addEventListener('change', (event) => { if (event.isTrusted) this.attach([...this.#input.files].map((file) => ({ kind: 'dev', file }))); });
+    // the cross of a held file takes the chip and its field; a change of the field tells the form that something is different
+    this.#list.addEventListener('click', (event) => {
+      const li = event.target instanceof Element && event.target.closest('.chip-x') ? event.target.closest('li.pick-held') : null;
+      if (!li) return;
+      li.remove();
+      this.#list.hidden = !this.#list.children.length;
+      this.#input.dispatchEvent(new Event('change', { bubbles: true }));
+      this.querySelector('.pick-open')?.focus();
+    });
   }
 
   get multiple() { return this.hasAttribute('data-multiple'); }
@@ -36,8 +55,14 @@ class BPick extends HTMLElement {
     const known = new Set(kept.map(keyOf));
     const fresh = items.filter((i) => !known.has(keyOf(i)));
     this.#entries = this.multiple ? [...kept, ...fresh] : fresh.slice(-1);
+    this.#changed();
+  }
+
+  // the form's own script (an upload as soon as something is chosen) listens for "b-pick"
+  #changed() {
     this.#sync();
     this.#paint();
+    this.dispatchEvent(new CustomEvent('b-pick', { bubbles: true }));
   }
 
   #sync() {
@@ -52,13 +77,15 @@ class BPick extends HTMLElement {
   }
 
   #paint() {
-    this.#list.hidden = this.#entries.length === 0;
-    this.#list.replaceChildren(...this.#entries.map((e, i) => {
+    const held = [...this.#list.querySelectorAll('li.pick-held')];
+    this.#list.hidden = held.length + this.#entries.length === 0;
+    this.#list.replaceChildren(...held, ...this.#entries.map((e, i) => {
       const name = e.kind === 'dev' ? e.file.name : e.name;
+      const size = e.kind === 'dev' ? e.file.size : e.size;
       const label = word(this, 'remove').replace('{name}', name);
       const x = h('button', { class: 'chip-x', type: 'button', 'aria-label': label, title: label }, icon(this, 'x'));
-      x.addEventListener('click', () => { this.#entries.splice(i, 1); this.#sync(); this.#paint(); this.querySelector('.pick-open')?.focus(); });
-      return h('li', { class: 'chip on list-bar-chip' }, h('span', { text: name }), x);
+      x.addEventListener('click', () => { this.#entries.splice(i, 1); this.#changed(); this.querySelector('.pick-open')?.focus(); });
+      return h('li', { class: 'chip on list-bar-chip' }, h('span', { class: 'pick-name', text: name }), size > 0 ? h('span', { class: 'pick-size', text: chipSize(size) }) : null, x);
     }));
   }
 }

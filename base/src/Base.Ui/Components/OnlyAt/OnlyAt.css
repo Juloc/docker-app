@@ -1,0 +1,4 @@
+/* OnlyWide and OnlyPhone (decision 948), at the shell's own phone breakpoint (Dock.css, TopBar.css). Where the content shows, the wrapper is no box of its own, so the page's stacks and grids see the content itself;
+   where it does not, display: none takes it out of the accessibility tree too. */
+@media (min-width: 900px) { .only-wide { display: contents; } .only-phone { display: none; } }
+@media (max-width: 899px) { .only-phone { display: contents; } .only-wide { display: none; } }

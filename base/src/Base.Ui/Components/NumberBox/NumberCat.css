@@ -1,0 +1,2 @@
+/* A number box in a category colour (NumberBox.Cat, decision 948); only a page that has one links it. The spark takes the colour by its own class. */
+.trio > .has-icon[class*="cat-"] > .number-top > .dot:not(.nav-badge) { color: var(--cat); --own: color-mix(in oklab, var(--cat) 16%, var(--surface)); }

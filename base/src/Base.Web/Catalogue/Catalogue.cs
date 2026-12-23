@@ -140,7 +140,7 @@ internal static class Catalogue
         if (from < 0 || to < 0) throw new InvalidOperationException($"The example {method} has no // show ... // end.");
         var code = lines[(from + 1)..to];
         var indent = code.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length);
-        return System.Text.RegularExpressions.Regex.Replace(string.Join('\n', code.Select(l => l.Length >= indent ? l[indent..] : l)), @"\bHere\b|Catalogue\.Here\(""(hint=counts)""\)|Catalogue\.Here\(\)", m => m.Groups[1].Success ? "\"/base/catalog?" + m.Groups[1].Value + "\"" : "\"/base/catalog\"");
+        return System.Text.RegularExpressions.Regex.Replace(string.Join('\n', code.Select(l => l.Length >= indent ? l[indent..] : l)), @"\bHere\b|Catalogue\.Here\(""(hint=[a-z]+)""\)|Catalogue\.Here\(\)", m => m.Groups[1].Success ? "\"/base/catalog?" + m.Groups[1].Value + "\"" : "\"/base/catalog\"");
     }
 }
 
@@ -264,6 +264,9 @@ internal sealed class CataloguePage : Page
     private string? _group;
     private bool _bare;
     private Func<string, string?>? _query;
+    private string? _sheet;
+    private BlockTimes? _ask;
+    private string _back = Catalogue.Path;
 
     public override ValueTask Load(PageContext c)
     {
@@ -277,12 +280,23 @@ internal sealed class CataloguePage : Page
         _scheme = c.Query("scheme") is "light" or "dark" ? c.Query("scheme") : null;
         // a demo link of a part (a sort link) comes with from=<part>: it goes back to the part's anchor (decision 545)
         if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path) c.Redirect(back);
+        // the made-up entry sheet as a dialog: from a row example (?sheet=1) and from a tap on an empty time (?slot=<date>&at=<time>); only a date and a time are echoed
+        if (c.Query("sheet") == "1") _sheet = "Di, 22. Dezember, 18:00–19:00";
+        else if (DateOnly.TryParseExact(c.Query("slot"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) && TimeOnly.TryParseExact(c.Query("at"), "HH:mm", out var at))
+            _sheet = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ", " + at.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         return ValueTask.CompletedTask;
     }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var back = Catalogue.Back(c.Query("from"), c.Query("only"));
+        // a dragged block of the time grid: "no" is refused, "ask" is a question first, any other is taken
+        if (c.Query("hint") == "move" && BlockMove.TryRead(form, out var times))
+        {
+            if (times.Id == "ask") { _ask = times; _back = back; return ValueTask.FromResult(PageResult.Render()); }
+            return ValueTask.FromResult(PageResult.Redirect(back, times.Id == "no" ? "catalog.drag.no" : "catalog.drag.done"));
+        }
+        if (c.Query("hint") == "moved") return ValueTask.FromResult(PageResult.Redirect(back, "catalog.drag.done"));
         return ValueTask.FromResult(c.Query("hint") switch
         {
             "counts" => PageResult.Redirect(back, "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),
@@ -293,6 +307,20 @@ internal sealed class CataloguePage : Page
     // the badges are the catalogue's own example of MenuBadge: a count on the first place and the small icon on "/timeline" (never a dot), whatever the app calls them
     public override void Define(PageBody page)
     {
+        if (_ask is { } ask)
+        {
+            var from = _back.IndexOf("#c-", StringComparison.Ordinal) is var cut && cut >= 0 ? "&from=" + _back[(cut + 3)..] : "";
+            page.Title("catalog.title").Add(new DialogCard("catalog.drag.ask", _back,
+                [new El(Tag.P, new T("catalog.drag.ask_text")), new Form(Catalogue.Path + "?hint=moved" + from) { Id = "move-ask" }], [],
+                [new LinkButton(_back, "common.cancel", ButtonKind.Neutral), new Button("catalog.drag.confirm", ButtonKind.Primary) { FormId = "move-ask" }], 's'));
+            return;
+        }
+        if (_sheet is { } when)
+        {
+            page.Title("catalog.title").Add(new DialogCard("catalog.entry.entry", Catalogue.Path, CatalogueExamples.EntrySheet(Catalogue.Path, when), [],
+                [new LinkButton(Catalogue.Path, "common.cancel", ButtonKind.Neutral), new Button("common.save", ButtonKind.Primary) { FormId = "entry-sheet", IconName = Ic.Check }], 'l'));
+            return;
+        }
         if (Catalogue.Entries.FirstOrDefault(e => e.Id == _only) is { } entry)
         {
             if (_bare) { page.Title("catalog.title").Alone(_scheme).Add(new ExampleAlone(entry, _query)); return; }
@@ -310,24 +338,43 @@ internal sealed class CataloguePage : Page
 /// <c>ChangeDesk</c>. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
-[Budget(Kb = 105)]   // the demo desk of an app that has a desk (search, saved layout) with the snap picker is a little over 100 kB (decision 737)
-internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.ReadDesk? read = null) : Page
+[Budget(Kb = 185)]   // (185 kB since the Remote and Updates mock apps of 21 Dec: two more apps on the wall and in the start menu, two own windows as templates; 175 kB since the look fixes of 21 Dec: the demo windows of Files and To-Do like the reference, the wall of eight apps; 160 kB since decisions 850 and 852: two more demo apps, the demo windows and the phone's glance cards, 151 kB) the demo desk of an app that has a desk (search, saved layout) with the snap picker (decision 737), the six layouts, the window list and the key menus (decision 823) is a little over 110 kB
+internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog texts, Base.Web.Desk.ReadDesk? read = null) : Page
 {
     private const string Path = "/base/catalog/desk";
-    private static readonly AppEntry[] Apps =
-    [
-        new("todo", "Todo", "/icon.svg", Path, "tasks", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"),
-        new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school", Symbol: "school"), new("files", "Files", "/icon.svg", "https://files.example.com/", Symbol: "folder"),
-        new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/", Symbol: "shield"), new("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),
-    ];
+    /// <summary>The demo's apps: their names are texts (<c>deskdemo.app.*</c>), so the desk of a German person says Dateien, Kalender, Notizen (the language of the request is read in <see cref="Load"/>).</summary>
+    private static AppEntry[] MakeApps(TextSet set)
+    {
+        string N(string id) => System.Text.Encoding.UTF8.GetString(set.Get("deskdemo.app." + id));
+        return
+        [
+            new("todo", N("todo"), "/icon.svg", Path, "tasks", Frame: true, Symbol: "check", ImageHref: AppIcons.FamilyPath("to-do")), new("calendar", N("calendar"), "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar", ImageHref: AppIcons.FamilyPath("calendar")),
+            new("files", N("files"), "/icon.svg", "https://files.example.com/", Symbol: "folder", ImageHref: AppIcons.FamilyPath("files")), new("mail", N("mail"), "/icon.svg", "https://mail.example.com/", Symbol: "inbox", ImageHref: AppIcons.FamilyPath("mail")),
+            new("photos", N("photos"), "/icon.svg", "https://photos.example.com/", Symbol: "image", ImageHref: AppIcons.FamilyPath("photos")), new("finance", N("finance"), "/icon.svg", "https://finance.example.com/", Symbol: "coin", ImageHref: AppIcons.FamilyPath("finance")),
+            new("nas", "NAS", "/icon.svg", "https://nas.example.com/", Symbol: "disk", ImageHref: AppIcons.FamilyPath("nas")), new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu", ImageHref: AppIcons.FamilyPath("docker")),
+            new("catalog", N("catalog"), "/icon.svg", "/base/catalog", Symbol: "folder", ImageHref: AppIcons.FamilyPath("pages")),
+            new("remote", N("remote"), "/icon.svg", "https://remote.example.com/", "remote desktop session", Frame: true, Symbol: "monitor", ImageHref: AppIcons.FamilyPath("remote")),
+            new("updates", N("updates"), "/icon.svg", DeskDemoWindows.UpdatesOrigin, "update upgrade", Frame: true, Symbol: "refresh"),       // no picture of the family exists yet
+        ];
+    }
+
+    private TextSet _set = texts.For(null);
+    private AppEntry[]? _apps;
+    private AppEntry[] All => _apps ??= MakeApps(_set);
+
+    /// <summary>The eight apps of the demo wall (the reference: Dateien, Mail, Kalender, To-Do, Fotos, Finanzen, NAS, Docker); the ninth, the Catalogue with the family picture "pages", is only the desk's own place.</summary>
+    private AppEntry[] Apps => [.. All[..8], All[9], All[10]];       // then the two mock apps, Remote and Updates (they open as windows from templates, OwnApps)
+
+    private string Word(string key) => System.Text.Encoding.UTF8.GetString(_set.Get(key));
 
     /// <summary>What this host knows of the apps a window may show (a real desktop takes it from <c>DeskFrames</c>): four of the example apps; Caddy is not on it and opens in its own tab.</summary>
-    private static readonly string[] Framed = ["https://calendar.example.com", "https://notes.example.com", "https://files.example.com", "https://docker.example.com"];
+    private static readonly string[] Framed = ["https://calendar.example.com", "https://notes.example.com", "https://files.example.com", "https://docker.example.com", "https://mail.example.com", "https://photos.example.com", "https://remote.example.com", "https://updates.example.com"];
 
     private string? _q;
     private bool _live;
     private bool _widgets;
     private bool _empty;
+    private bool _many, _noNotices;
     private string? _open, _local;
     private bool _save;
     private IReadOnlyList<DeskIcon> _icons = [];
@@ -337,37 +384,57 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.Re
     {
         _save = c.Query("save") == "1" && read is not null;       // ?save=1 (an app with a desk): the wall's icons keep their cells at the person's desk, for the walkthrough of decision 737
         if (_save && await c.Run(read!, new None()) is { Ok: true } r) _icons = r.Value.Icons ?? [];
+        _set = texts.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);       // the demo speaks the person's language (decision 850)
+        _noNotices = c.Caller is { Unread: 0 };      // the demo panel shows made-up notices only to a person who has none of their own
         Query(c);
     }
 
-    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
+
+    /// <summary><c>?many=1</c>: three more windows of Todo (a desk with several windows of one app, for the strokes and the window list)</summary>
+    private IEnumerable<DeskWin> ManyMore(DeskWindow first)
+    {
+        if (!_many) yield break;
+        string[] titles = ["Todo \u00b7 school", "Todo \u00b7 a list with a very long title that has to be cut somewhere", "Todo \u00b7 holidays"];
+        for (var i = 0; i < titles.Length; i++)
+            yield return new DeskWin(Apps[0], new DeskWindow("todo", Path + "?n=" + (i + 2), 0.28 + i * 0.03, 0.3 + i * 0.04, 0.5, 0.5, "normal"), new El(Tag.Div, new El(Tag.H2, new Text(titles[i])), new Text("A window of the same app.")).Class("d-demo")) { Title = titles[i] };
+    }
 
     public override void Define(PageBody page)
     {
         var state = DeskState.Empty with
         {
-            Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
-            Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
+            Widgets = [new DeskWidget("todo", "today", "1x1"), new DeskWidget("calendar", "today", "1x1")], Pinned = ["files", "mail", "calendar", "todo", "finance", "photos", "docker"], Favourites = ["files", "mail", "calendar", "todo", "photos", "finance", "nas", "docker", "remote", "updates"],
+            Windows = [new DeskWindow("files", "https://files.example.com/", 0.03, 0.17, 0.51, 0.8, "normal"), new DeskWindow("todo", Path, 0.56, 0.17, 0.41, 0.8, "normal")],
         };
         if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };
         if (_save) state = state with { Icons = _icons };         // ?empty=1: a desk nobody has set up yet (decision 467)
-        var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
-            new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday"))) { Variant = ListVariant.Dense };
-        var dates = new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
-        page.Title("catalog.title").Desktop(new DeskFrame(state, _local is null ? Apps : [.. Apps, new AppEntry("local", "Local app", "/icon.svg", _local + "/", Symbol: "cpu")], Path)
+        page.Title("catalog.title").Desktop(new DeskFrame(state, _local is null ? Apps : [.. Apps, new AppEntry("local", Word("deskdemo.app.local"), "/icon.svg", _local + "/", Symbol: "cpu")], Path)
         {
             Query = _q,
             SaveTo = _save ? "/api/desk" : null,
             SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskPaths.Search,       // an app with a desk has the search of every source (decision 398)
             Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
-            Places = new AppEntry("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
+            Places = All[8],       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
             Open = _open,
-            Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
+            OwnApps = [new DeskWin(Apps[8], new DeskWindow("remote", "https://remote.example.com/", 0.1, 0.1, 0.7, 0.75, "normal"), DeskDemoWindows.Remote()) { Own = true, Bar = DeskDemoWindows.RemoteBar() }, new DeskWin(Apps[9], new DeskWindow("updates", DeskDemoWindows.UpdatesOrigin, 0.2, 0.12, 0.45, 0.7, "normal"), DeskDemoWindows.Updates()) { Own = true }],
+            Windows = [new DeskWin(Apps[2], state.Windows[0], DeskDemoWindows.Files()) { Live = _live, Own = !_live }, new DeskWin(Apps[0], state.Windows[1], DeskDemoWindows.Todo()) { Own = true, Focus = true, Title = _many ? "Todo \u00b7 shopping" : null }, .. ManyMore(state.Windows[1])],
             WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
-            Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),
+            Status = new DeskDemoRemote(),       // the pretend remote host (no made-up battery or load: a real host shows what it has)
+            Updates = new DeskUpdates("updates", DeskDemoWindows.UpdatesOrigin, 3) { Image = AppIcons.FamilyPath("julos") },
+            StartImage = AppIcons.FamilyPath("julos"),       // the start button is the JulOS picture
+            RemoteImage = AppIcons.FamilyPath("remote"),
+            RemoteApp = "remote",       // the Remote window is the remote group's first key, no key of its own       // the first key of the remote group
+            NoticeCount = _noNotices ? 4 : 0,       // the badge of the taskbar: the four made-up notices of the panel
+            NoticeApps = [new TrayApp(Apps[1], 2), new TrayApp(Apps[3], 1)],       // the phone's status bar: one small icon per app with notices (decision 851)
+            Remote = Word("deskdemo.remote"),       // the chip of the status bar (decision 852); the demo's fixed values, a real host gives the open session and the device its own battery and connection
+            Battery = 78, Online = true,
+            Quick = [new QuickTile(Word("deskdemo.q.dark"), Ic.Moon, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.dnd"), Ic.Bell, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.ai"), Ic.Spark, Path, Word("deskdemo.q.ask"))],
+            Glance = new ByLanguage((l, now) => new GlanceCard(WidgetsDemo.Appointments(l, now))),
+            Notices = _noNotices ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
         });
     }
 }
@@ -378,9 +445,31 @@ internal static class WidgetsDemo
     public static IReadOnlyList<WidgetEntry> All { get; } =
     [
         new("todo", "Todo", "open", "Open tasks", [WidgetSize.Small, WidgetSize.Wide], "/base/catalog", Number("7", "tasks open")),
-        new("calendar", "Calendar", "today", "Today", [WidgetSize.Wide, WidgetSize.Large], "/base/catalog", Dates()),
+        new("todo", "Todo", "today", "Today", [WidgetSize.Small, WidgetSize.Wide], "/base/catalog", new ByLanguage((l, now) => new TasksCard(Pick(l, "Today", "Heute"), Tasks(l)))),
+        new("calendar", "Calendar", "today", "Today", [WidgetSize.Small, WidgetSize.Wide, WidgetSize.Large], "/base/catalog", new ByLanguage((l, now) => new AgendaCard(DateOnly.FromDateTime(now.UtcDateTime), Appointments(l, now)))),
+        new("calendar", "Calendar", "list", "Dates", [WidgetSize.Wide, WidgetSize.Large], "/base/catalog", Dates()),
         new("todo", "Todo", "list", "Task list", [WidgetSize.Large], "/base/catalog", Tasks()),
     ];
+
+    /// <summary>The demo's words follow the page's language (German or English).</summary>
+    public static string Pick(string language, string en, string de) => language == "de" ? de : en;
+
+    public static List<TaskLine> Tasks(string l) => [new(Pick(l, "Tidy up", "Bad putzen")), new(Pick(l, "Take out trash", "M\u00fcll rausbringen")), new(Pick(l, "Gift for Olivia", "Geschenk f\u00fcr Olivia")), new(Pick(l, "Call the dentist", "Zahnarzt anrufen"))];
+
+    /// <summary>Made-up appointments of the day for the glance and the calendar card: the first one is always still ahead, so "Up next" has one.</summary>
+    public static List<AgendaEvent> Appointments(string l, DateTimeOffset now)
+    {
+        return [new(Pick(l, "Doctor's appointment", "Termin Hausarzt"), now.AddHours(2), "15:00", Pick(l, "Park Clinic", "Praxis am Park"), 0), new(Pick(l, "Weekly market", "Wochenmarkt"), now.AddHours(5), "17:30", Pick(l, "Market square", "Marktplatz"), 2), new(Pick(l, "Training", "Training"), now.AddHours(8), "20:00", Pick(l, "Sports hall", "Sporthalle"), 5)];
+    }
+
+    /// <summary>Three made-up notices for the phone's panel: the remote session, a calendar reminder and a task that is due.</summary>
+    public static List<NoticeEntry> Notices(string l, DateTimeOffset now)
+    {
+        return [new(4, Pick(l, "Updates", "Updates"), Pick(l, "Update available \u00b7 JulOS 1.0.2", "Update verf\u00fcgbar \u00b7 JulOS 1.0.2"), Pick(l, "Back up, download, install", "Sichern, herunterladen, installieren"), null, "info", now.AddMinutes(-2), false),
+            new(1, Pick(l, "Office PC", "B\u00fcro-PC"), Pick(l, "Office PC connected", "B\u00fcro-PC verbunden"), Pick(l, "Remote session running for 25 min", "Remote-Sitzung l\u00e4uft seit 25 Min"), null, "ok", now.AddMinutes(-1), false),
+            new(2, Pick(l, "Calendar", "Kalender"), Pick(l, "Doctor's appointment \u00b7 15:00", "Termin Hausarzt \u00b7 15:00"), Pick(l, "Park Clinic", "Praxis am Park"), null, "info", now.AddMinutes(-5), false),
+            new(3, "To-Do", Pick(l, "Tidy up", "Bad putzen"), Pick(l, "Due today \u00b7 home", "Heute f\u00e4llig \u00b7 Wohnung"), null, "info", now.AddMinutes(-20), false)];
+    }
 
     public static IComponent Number(string value, string label) => new WidgetNumber(new Text(value), new Text(label));
 
@@ -388,4 +477,23 @@ internal static class WidgetsDemo
 
     private static IComponent Tasks() => new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
         new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday")), new ListRow(null, new Text("Book the trip"), new Text("Friday"))) { Variant = ListVariant.Dense };
+}
+
+/// <summary>The pretend remote session of the demo desk (Remote app): an element whose script tells the desk two sessions with windows and answers its own asks the way a remote host would. It tells the desk its sessions only while a Remote window is open. Only for a look at the taskbar with a remote app.</summary>
+internal sealed class DeskDemoRemote : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/DeskDemo.css");
+        h.Use("c/DeskDemo.js");
+        h.Open(Tag.BDeskDemo);
+        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"pins\":[\"files\",\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"},{\"app\":\"todo\"},{\"app\":\"docker\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"pins\":[\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");
+        h.Close(Tag.BDeskDemo);
+    }
+}
+
+/// <summary>A part of the demo whose made-up data follows the page's language (the demo desk shows German words for a German person).</summary>
+internal sealed class ByLanguage(Func<string, DateTimeOffset, IComponent> make) : IComponent
+{
+    public void Write(ref Html h) => make(h.Texts.Language, h.Context.Now).Write(ref h);
 }

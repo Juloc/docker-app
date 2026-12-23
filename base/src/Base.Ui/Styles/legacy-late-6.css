@@ -83,7 +83,7 @@ b-table.selecting .table.rich .t-acts > form:has(.row-tick) { display: none; }
 b-table .c-sel .t-check::before { border-radius: 8px; }
 /* K18, A06: a title wraps to two lines and ends in dots after that (it was cut to one line at every size); a name without a space (a file name) breaks where it must */
 .table.rich td.c-title .t-text:not(.wrap), .t-explorer .table.rich td.c-title .t-text:not(.wrap) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
-/* Remote: the group row of a plain rich table on a phone is one row (the title, then the buttons at the right), not four stacked cells of 50 px (a 250 px block) */
+/* the group row of a plain rich table on a phone is one row: the title, then the buttons at the right */
 @container t-table (max-width: 639px) {
   .table.rich tr.t-group { display: flex; align-items: center; }
   .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
@@ -91,11 +91,11 @@ b-table .c-sel .t-check::before { border-radius: 8px; }
   .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
   .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
   .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
-  /* Remote: a table whose row link opens something else (or that asks for it, ShowActionsOnPhone) keeps the row's quiet buttons on a phone: there is no row page to reach them from */
-  .table.rich.t-showq .t-acts .btn.quiet { display: inline-flex; }
-  .t-explorer .table.rich.t-showq tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
-  .t-explorer .table.rich.t-showq tr.t-row .t-acts { display: inline-flex; }
-  .t-explorer .table.rich.t-showq tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
+  /* ShowActionsOnPhone, or a row link that opens something else: the row's quiet buttons stay on a phone */
+  .t-showq .table.rich .t-acts .btn.quiet { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
 }
 /* A06: a name that is allowed to wrap (Column.Wrap, a file name) breaks anywhere at every width, so the table's smallest width is small and a table at 768 never needs to scroll or push its actions out */
 .table.rich .t-text.wrap { overflow-wrap: anywhere; white-space: normal; min-width: 0; }

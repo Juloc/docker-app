@@ -25,8 +25,51 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
   .mg-split > .mg-sticky { position: sticky; top: var(--s4); }
 }
 /* a chip with a category colour (MonthChip.Cat): a small plate like the blocks of the time grids, 3D edges from its own colour, dark text; a past one is pale */
-.mg-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); border-radius: 6px; font-weight: 600; box-shadow: var(--raised-small); }
-.mg-chip[class*="cat-"].past { color: var(--text); background: color-mix(in oklab, var(--cat) 35%, var(--surface)); box-shadow: none; }
+.mg-chip[class*="cat-"] { --own: var(--cat); --chip-fill: var(--cat); background: var(--chip-fill); color: var(--on-cat); border-radius: 6px; font-weight: 600; box-shadow: var(--raised-small); }
+.mg-chip[class*="cat-"].past { --chip-fill: color-mix(in oklab, var(--cat) 35%, var(--surface)); color: var(--text); box-shadow: none; }
+/* with colours (.cats, decision 909): every number has the same height, so today's circle (as wide as high) takes no more room than the others and the chips of a week stand level; all tiles of a week are as high as the fullest (height: 1px makes the row's height the one the tile's 100% means) */
+.mgrid.cats .mg-cell { height: 1px; }
+.mgrid.cats .mg-day { height: 100%; }
+.mgrid.cats .mg-num { height: 26px; line-height: 26px; }
+.mgrid.cats .mg-cell.today .mg-num { display: block; width: 26px; min-width: 0; padding: 0; margin: 0 0 0 -4px; text-align: center; border-radius: 50%; }
+/* a coloured grid on a computer (decision 909): the weeks share what the window leaves below the head (--mg-free is what stands above and below them), never lower than their own content */
+.mgrid .mg-chip.mg-x, .mgrid .mg-more ~ .mg-more { display: none; }
+@media (min-width: 900px) {
+  .mgrid.cats { --mg-weeks: 5; }
+  .mgrid.cats:has(tbody tr:nth-child(6)) { --mg-weeks: 6; }
+  .mgrid.cats:not(:has(tbody tr:nth-child(5))) { --mg-weeks: 4; }
+  .mgrid.cats .mg-cell { height: calc((100dvh - var(--mg-free, 280px)) / var(--mg-weeks)); }
+}
+/* on a tall one a day shows as many chips as fit whole: the grid writes up to ten and a "+n" for each count, the height of the day picks (no script) */
+@media (min-width: 900px) and (max-width: 1899px) and (min-height: 960px) {
+  .mgrid.cats .mg-day { container: mgday / size; overflow: hidden; }
+  @container mgday (min-height: 107px) { .mgrid.cats .mg-chip.mg-x3 { display: block; } .mgrid.cats .mg-more.mg-m2 { display: none; } .mgrid.cats .mg-more.mg-m3 { display: block; } }
+  @container mgday (min-height: 127px) { .mgrid.cats .mg-chip.mg-x4 { display: block; } .mgrid.cats .mg-more.mg-m3 { display: none; } .mgrid.cats .mg-more.mg-m4 { display: block; } }
+  @container mgday (min-height: 148px) { .mgrid.cats .mg-chip.mg-x5 { display: block; } .mgrid.cats .mg-more.mg-m4 { display: none; } .mgrid.cats .mg-more.mg-m5 { display: block; } }
+  @container mgday (min-height: 168px) { .mgrid.cats .mg-chip.mg-x6 { display: block; } .mgrid.cats .mg-more.mg-m5 { display: none; } .mgrid.cats .mg-more.mg-m6 { display: block; } }
+  @container mgday (min-height: 188px) { .mgrid.cats .mg-chip.mg-x7 { display: block; } .mgrid.cats .mg-more.mg-m6 { display: none; } .mgrid.cats .mg-more.mg-m7 { display: block; } }
+  @container mgday (min-height: 209px) { .mgrid.cats .mg-chip.mg-x8 { display: block; } .mgrid.cats .mg-more.mg-m7 { display: none; } .mgrid.cats .mg-more.mg-m8 { display: block; } }
+  @container mgday (min-height: 229px) { .mgrid.cats .mg-chip.mg-x9 { display: block; } .mgrid.cats .mg-more.mg-m8 { display: none; } .mgrid.cats .mg-more.mg-m9 { display: block; } }
+  @container mgday (min-height: 250px) { .mgrid.cats .mg-chip.mg-x10 { display: block; } .mgrid.cats .mg-more.mg-m9 { display: none; } .mgrid.cats .mg-more.mg-m10 { display: block; } }
+}
+/* a very wide screen: bigger numbers, circle and chips, and the counts follow their height */
+@media (min-width: 1900px) {
+  .mgrid.cats .mg-num { height: 32px; line-height: 32px; font-size: 16px; }
+  .mgrid.cats .mg-cell.today .mg-num { width: 32px; }
+  .mgrid.cats .mg-chip { height: 24px; padding: 0 8px; font-size: 14px; line-height: 24px; }
+  .mgrid.cats .mg-more { font-size: 14px; line-height: 18px; }
+}
+@media (min-width: 1900px) and (min-height: 960px) {
+  .mgrid.cats .mg-day { container: mgday / size; overflow: hidden; }
+  @container mgday (min-height: 132px) { .mgrid.cats .mg-chip.mg-x3 { display: block; } .mgrid.cats .mg-more.mg-m2 { display: none; } .mgrid.cats .mg-more.mg-m3 { display: block; } }
+  @container mgday (min-height: 158px) { .mgrid.cats .mg-chip.mg-x4 { display: block; } .mgrid.cats .mg-more.mg-m3 { display: none; } .mgrid.cats .mg-more.mg-m4 { display: block; } }
+  @container mgday (min-height: 184px) { .mgrid.cats .mg-chip.mg-x5 { display: block; } .mgrid.cats .mg-more.mg-m4 { display: none; } .mgrid.cats .mg-more.mg-m5 { display: block; } }
+  @container mgday (min-height: 210px) { .mgrid.cats .mg-chip.mg-x6 { display: block; } .mgrid.cats .mg-more.mg-m5 { display: none; } .mgrid.cats .mg-more.mg-m6 { display: block; } }
+  @container mgday (min-height: 236px) { .mgrid.cats .mg-chip.mg-x7 { display: block; } .mgrid.cats .mg-more.mg-m6 { display: none; } .mgrid.cats .mg-more.mg-m7 { display: block; } }
+  @container mgday (min-height: 262px) { .mgrid.cats .mg-chip.mg-x8 { display: block; } .mgrid.cats .mg-more.mg-m7 { display: none; } .mgrid.cats .mg-more.mg-m8 { display: block; } }
+  @container mgday (min-height: 288px) { .mgrid.cats .mg-chip.mg-x9 { display: block; } .mgrid.cats .mg-more.mg-m8 { display: none; } .mgrid.cats .mg-more.mg-m9 { display: block; } }
+  @container mgday (min-height: 314px) { .mgrid.cats .mg-chip.mg-x10 { display: block; } .mgrid.cats .mg-more.mg-m9 { display: none; } .mgrid.cats .mg-more.mg-m10 { display: block; } }
+}
 /* a phone: seven narrow columns cannot hold a title, so a day is its number and a dot with the count of its entries; the list under the grid has the words */
 @media (max-width: 599px) {
   .mgrid { border-spacing: 2px; }
@@ -41,13 +84,15 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
   .mgrid.cats { border-spacing: 2px; }
   .mgrid.cats th { padding-inline: 2px; text-align: center; letter-spacing: 0; }
   .mgrid.cats .mg-day { min-height: 74px; align-items: stretch; gap: 2px; padding: 3px 2px; border-radius: var(--r-s); }
-  .mgrid.cats .mg-num { align-self: center; }
+  .mgrid.cats .mg-num { align-self: center; height: 24px; line-height: 24px; font-size: 12px; }
   .mgrid.cats .mg-chips { display: flex; gap: 2px; }
-  .mgrid.cats .mg-chip { padding: 1px 2px; font-size: 9px; border-radius: 4px; text-overflow: clip; }
+  .mgrid.cats .mg-chip { position: relative; padding: 1px 2px; font-size: 9px; border-radius: 4px; text-overflow: clip; }
+  /* a cut title fades into its own plate before the edge (a short one has plain plate there anyway) */
+  .mgrid.cats .mg-chip[class*="cat-"]::after { content: ""; position: absolute; top: 1px; bottom: 1px; right: 0; width: 9px; border-radius: 0 4px 4px 0; background: linear-gradient(to right, transparent, var(--chip-fill) 85%); }
   .mgrid.cats .mg-more { padding: 0; font-size: 9px; text-align: center; }
   .mgrid.cats .mg-count:not(.solo) { display: none; }
-  .mgrid.cats .mg-count.solo { display: inline-grid; place-items: center; align-self: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
-  .mgrid.cats .mg-cell.today .mg-num { margin: 0; align-self: center; }
+  .mgrid.cats .mg-count.solo { display: inline-grid; place-items: center; align-self: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
+  .mgrid.cats .mg-cell.today .mg-num { width: 24px; margin: 0; align-self: center; }
 }
 
 /* the month grid as a PICKER (DatePicker.js builds it on the page with these classes): small round keys, no chips; today is a soft tile, the chosen day the accent key */

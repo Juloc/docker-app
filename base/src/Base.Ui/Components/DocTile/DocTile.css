@@ -1,0 +1,22 @@
+/* DocGrid and DocTile: documents as whole A4 pages with their facts under them. */
+.doc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3); align-items: start; }
+@media (min-width: 600px) { .doc-grid { grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); gap: var(--s5) var(--s4); } }
+@media (min-width: 1600px) { .doc-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: var(--s6) var(--s5); } }
+
+.doc-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; color: var(--text); text-decoration: none; }
+.doc-tile:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; border-radius: var(--r-xs); box-shadow: none; }
+
+/* the page: a box of 210:297 that has its size before the picture is there */
+.doc-pic { position: relative; display: block; width: 100%; aspect-ratio: 210 / 297; margin-bottom: var(--s2); overflow: hidden; border-radius: var(--r-xs); background: var(--surface-2); box-shadow: var(--sh); }
+.doc-pic > .icon { position: absolute; inset: 0; margin: auto; color: var(--text-3); }
+.doc-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.doc-tile .doc-pic { transition: translate .18s; }
+.doc-tile:hover .doc-pic { translate: 0 -3px; }
+@media (prefers-reduced-motion: reduce) { .doc-tile .doc-pic { transition: none; } }
+.doc-n { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--r-full); background: var(--scrim-cover); color: var(--on-scrim); font: 600 var(--text-xs)/1.5 var(--font); }
+
+/* a long title wraps between words; only a word wider than the tile is broken */
+.doc-t { max-width: 100%; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; }
+.doc-m { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; }
+.doc-hit { display: block; max-width: 100%; margin-top: 4px; font-size: var(--text-s); line-height: 1.4; overflow-wrap: break-word; }
+.doc-tile > .badge { margin-top: 6px; }

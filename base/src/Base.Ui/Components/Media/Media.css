@@ -107,6 +107,26 @@
   .media-hero.has-image:not(.compact):dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover), var(--scrim-cover) 50%, transparent), linear-gradient(to left, var(--scrim-cover), transparent 75%); }
 }
 
+/* a banner with a window (MediaHero.Shot and Tone): the ground runs from the category colour into a dark shade of it (the cover scrim laid over it twice), the white words read on it in both schemes; wide, the picture is a window at the right, cut at the right and bottom edge; on a phone it stands under the words, cut at the bottom edge */
+.media-hero.has-shot { --hs-dir: to right; background: linear-gradient(var(--hs-dir), color-mix(in oklab, var(--scrim-cover) 75%, transparent), var(--scrim-cover)), linear-gradient(var(--hs-dir), transparent, color-mix(in oklab, var(--scrim-cover) 50%, transparent)), var(--hs-tone); }
+.media-hero.has-shot:dir(rtl) { --hs-dir: to left; }
+.media-hero.tone-0 { --hs-tone: var(--cat-0); } .media-hero.tone-1 { --hs-tone: var(--cat-1); } .media-hero.tone-2 { --hs-tone: var(--cat-2); } .media-hero.tone-3 { --hs-tone: var(--cat-3); }
+.media-hero.tone-4 { --hs-tone: var(--cat-4); } .media-hero.tone-5 { --hs-tone: var(--cat-5); } .media-hero.tone-6 { --hs-tone: var(--cat-6); } .media-hero.tone-7 { --hs-tone: var(--cat-7); }
+.media-hero.has-shot > .media-bg > img { object-position: left top; }
+@media (max-width: 899px) { .media-hero-back.wide-only { display: none; } }
+.media-hero.has-shot > .media-bg { inset: auto var(--s4) 0; height: clamp(120px, 40vw, 190px); overflow: hidden; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-window); }
+.card.media-hero.has-shot.has-shot { align-items: flex-start; padding-block-end: calc(clamp(120px, 40vw, 190px) + var(--s4)); }
+.card.media-hero.has-shot.has-shot::before { content: none; }     /* the window stands beside or under the words: nothing to darken */
+@media (min-width: 600px) {
+  .media-hero.has-shot > .media-bg { inset: 10% 0 0; inset-inline-start: 50%; height: auto; border-radius: 0; border-start-start-radius: var(--r-xl); }
+  .card.media-hero.has-shot.has-shot { align-items: center; padding-block-end: var(--s7); }
+  .card.media-hero.has-shot.has-shot > .stack { max-width: 46%; }     /* stronger than the details head with a poster (max-width: none) */
+}
+@media (min-width: 900px) {
+  .media-hero.has-shot > .media-bg { inset-inline-start: 44%; }
+  .card.media-hero.has-shot.has-shot > .stack { max-width: 40%; }
+}
+
 /* a row with a picture (EpisodeCard, ContinueReading): the kit's list row, its lead the plate of the poster or the still, small */
 .row > .media-pic { flex: 0 0 calc(var(--media-w) / 2); border-radius: var(--r-m); }
 .row > .media-pic::after { border-radius: var(--r-m); }
