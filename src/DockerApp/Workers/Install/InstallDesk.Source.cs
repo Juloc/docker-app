@@ -219,7 +219,7 @@ public sealed partial class InstallDesk
 
             await BeginAsync(job, "start");
             undo.Started = true;
-            var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop, wait: true);
+            var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop, wait: true, install: true);
             if (!rolled.Ok) throw new InstallFailure(rolled.Error!.Code);
             await EndAsync(job, "start", "");
 

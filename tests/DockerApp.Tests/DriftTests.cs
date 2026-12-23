@@ -170,7 +170,7 @@ public class DriftTests
     public async Task A_running_state_that_cannot_be_read_does_not_block_the_roll_out_and_the_job_says_so()
     {
         await using var rig = await StartAsync();
-        rig.Engine.AddProject("dr", "web", "running", image: New);                                                              // a service of the stored file is missing in what runs
+        rig.Engine.AddProject("dr", "web", "running", image: Old);                                                              // a service of the stored file is missing in what runs
         await rig.SeedAsync("dr");
         rig.Compose.Config("{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + Old + "\"},\"worker\":{\"image\":\"" + Old + "\"}}}");
         var started = await rig.Desk.UpdateAsync(Rig.Person, null, "dr", null, true, default);
@@ -178,6 +178,20 @@ public class DriftTests
         Assert.Equal(1, started.Value!.Version);                                                                                 // from the stored version, as before
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_versions"));
         Assert.Contains(rig.Desk.Status(started.Value.Job).Value!.Log, l => l.Contains("running state not readable, rollout from the stored version"));
+    }
+
+    [Fact]
+    public async Task A_plain_update_is_refused_when_the_state_cannot_be_read_and_the_stored_version_is_older_than_what_runs()
+    {
+        await using var rig = await StartUnreadableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var version in new int?[] { null, 2 })
+        {
+            var refused = await rig.Desk.UpdateAsync(Rig.Person, null, "dr", version, false, ct);
+            Assert.Equal("running_newer", refused.Error?.Code);
+        }
+        Assert.DoesNotContain(rig.Compose.ComposeCommands(), c => c is "pull" or "up");
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
     }
 
     /// <summary>Two services stored, one of them missing on the machine: the running state cannot be read, and the web service runs a newer image than the stored version names.</summary>

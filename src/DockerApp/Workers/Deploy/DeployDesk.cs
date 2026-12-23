@@ -10,6 +10,7 @@ using Base.Data;
 using DockerApp.Actions;
 using DockerApp.Deploy;
 using DockerApp.Docker;
+using DockerApp.Drift;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
@@ -40,7 +41,7 @@ public sealed partial class DeployDesk(
     /// The state of a deploy's job, written by its task and read by <see cref="Status"/>: its steps (pull, up, wait), the state (<c>running</c>, then <c>ok</c> or <c>failed</c> for a plain one; a guarded one ends <c>ok</c>, <c>rolled_back</c>, <c>rollback_failed</c> or
     /// <c>guard_error</c>, or <c>failed</c> when the pull or <c>up</c> did not work) and the code of what went wrong.
     /// </summary>
-    private sealed record Again(string Tool, Mode Mode, int? Version, bool Edit, Guid? DataPoint, bool ByClick);
+    private sealed record Again(string Tool, Mode Mode, int? Version, bool Edit, Guid? DataPoint, bool ByClick, bool Update);
 
     private sealed class Job(string stack, string person, DateTimeOffset started)
     {
@@ -175,14 +176,14 @@ public sealed partial class DeployDesk(
     // ---- updates
 
     /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row is updated under the guard by itself (decision 164).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack", bool noPoint = false, bool wayBack = false)
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack", bool noPoint = false, bool wayBack = false, bool install = false)
     {
         if (version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct))
             return await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct, wait);                 // not kept: in place, or refused (decision 102)
         // a stack with a health check is updated under the guard by itself (decision 164); fetching the images again (no version named) needs no changed, fixed image
         return StackNames.IsValid(stack) && Health().ContainsKey(stack)
-            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait, noPoint: noPoint, wayBack: wayBack)
-            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait, noPoint: noPoint, wayBack: wayBack);
+            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait, noPoint: noPoint, wayBack: wayBack, update: !install && !wayBack)
+            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait, noPoint: noPoint, wayBack: wayBack, update: !install && !wayBack);
     }
 
     /// <summary>
@@ -342,7 +343,7 @@ public sealed partial class DeployDesk(
     /// and the wait run as a job of the app (<see cref="Job"/>, followed by <see cref="Status"/>) with the app's own token, so a caller that goes away does not stop it. <paramref name="wait"/> is for the app's own jobs (an install, an update run), which need the end
     /// of the roll-out: they get the answer a deploy gave before (for a guarded one: when the guard starts to watch); the job still runs on if their token is cancelled.
     /// </summary>
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false, bool update = false)
     {
         var guarded = mode != Mode.Plain;
         if (mode == Mode.Rollback && !byClick && !stepBack && StackNames.IsValid(stack) && IsCore(stack)) return BackNeedsPerson;     // a tool never puts a core stack back (decision 183)
@@ -373,6 +374,9 @@ public sealed partial class DeployDesk(
             var running = await RunningAsync(stack, ct);
             if (running.Error is { } docked) return await Refused(docked);
             var changes = Differences(rendered.Images!, running.Images!);
+            // (decision 219) an update of the version that runs is older than what runs when the running state cannot be read and an image differs: it would set the service back. A version named on purpose, and an install, go on
+            if (update && (version is null || version == current?.Version) && drifted.Gaps?.Any(g => rendered.Images!.TryGetValue(g.Service, out var stored) && !DriftRules.SameImage(stored, g.Runs)) == true)
+                return await Refused(Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the stack's file first."));
             // a guard puts the old version back when the new one is not good: that needs an old one that was good. A person's roll-out of a stack that is not good now (the reason to change it) runs without the guard
             var guard = guarded;
             string? unhealthyBefore = null;
@@ -407,7 +411,7 @@ public sealed partial class DeployDesk(
             var jobId = NewJob();
             var state = _jobs[jobId] = new Job(stack, actor.Id, time.GetUtcNow());
             _last = jobId;
-            state.Repeat = new Again(tool, mode, version, edit, dataPoint, byClick);
+            state.Repeat = new Again(tool, mode, version, edit, dataPoint, byClick, update);
             if (drifted.JobLine is { } driftLine) state.Add(driftLine);
             var started = new DeployStarted(jobId, stack, target.Version, guard, changes);
             var images = rendered.Images!;
@@ -705,7 +709,7 @@ public sealed partial class DeployDesk(
         if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return Error.NotFound();
         if (!CanContinue(j)) return Error.Conflict("not_continuable", "This job cannot go on without a backup.");
         var r = j.Repeat!;
-        var started = await RunAsync(actor, address, j.Stack, r.Tool, r.Mode, r.Version, true, ct, edit: r.Edit, dataPoint: r.DataPoint, noPoint: true);
+        var started = await RunAsync(actor, address, j.Stack, r.Tool, r.Mode, r.Version, true, ct, edit: r.Edit, dataPoint: r.DataPoint, noPoint: true, update: r.Update);
         if (started.Ok) j.Continued = true;
         return started;
     }
