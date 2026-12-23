@@ -214,6 +214,16 @@ public class InstallTests(SharedServer server)
         Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
         var text = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1");
         Assert.Contains("      - BASE_PROXY_TRUSTED=caddy\n", text);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*)::text from history where action = 'stack.proxy_trusted'"));
+
+        // a reinstall keeps a value the running file has of its own, and says nothing was added
+        await rig.Db.ExecAsync("update stack_versions set compose = replace(compose, 'BASE_PROXY_TRUSTED=caddy', 'BASE_PROXY_TRUSTED=own')", default);
+        var (again, refused) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(refused);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(again!)).Outcome);
+        var next = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = s.current_version");
+        Assert.Contains("      - BASE_PROXY_TRUSTED=own\n", next);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*)::text from history where action = 'stack.proxy_trusted'"));
     }
 
     [Fact]

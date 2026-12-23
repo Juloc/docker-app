@@ -182,10 +182,12 @@ public sealed partial class InstallDesk
             await BeginAsync(job, "stack");
             var (netNow, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow), null, "take over into the store " + chosen.Version, undo.Baseline, true, "app.take_over", stop, rollOut: false);
+            var made = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow, InstallRules.ProxyTrustedOf(baseline.Compose, entry.Service));
+            var saved = await deploy.SaveAsync(actor, job.Client, app, made, null, "take over into the store " + chosen.Version, undo.Baseline, true, "app.take_over", stop, rollOut: false);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             var number = saved.Value!.Version;
             await EndAsync(job, "stack", "v" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (InstallRules.ProxyTrustedAdded(baseline.Compose, entry.Compose, made, entry.Service)) await NoteProxyTrustedAsync(actor, app);
 
             // stop: down with the file and settings of version 1; from here on a failure brings it up again
             await BeginAsync(job, "stop");

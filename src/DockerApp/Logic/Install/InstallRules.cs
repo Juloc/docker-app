@@ -119,7 +119,7 @@ public static partial class InstallRules
     /// The Compose text of an install: the entry's text with the image written as its name and the fingerprint of the version (an image is only ever run by its fingerprint, DESIGN T4); <c>{{image:name}}</c> the same for a further image with
     /// its own fingerprint in <paramref name="images"/>; <c>{{net:...}}</c> from <paramref name="net"/> (<see cref="FillNet"/>).
     /// </summary>
-    public static string Render(CatalogInstall entry, string fingerprint, IReadOnlyDictionary<string, string>? images = null, IReadOnlyDictionary<string, string>? net = null)
+    public static string Render(CatalogInstall entry, string fingerprint, IReadOnlyDictionary<string, string>? images = null, IReadOnlyDictionary<string, string>? net = null, string? trusted = null)
     {
         var text = entry.Compose;
         // A fingerprint never changes, so an image that is already on the machine is never pulled again: `pull_policy: missing` after the image line (a private image that is there must not fail on a registry that refuses a pull). A text that sets a pull policy itself is left as it is.
@@ -130,7 +130,8 @@ public static partial class InstallRules
             if (images is not null && images.TryGetValue(name, out var print)) text = text.Replace("{{image:" + name + "}}", image + "@" + print);
         if (net is not null) foreach (var (word, value) in net) text = text.Replace(word, value);
         // a catalog app is a base app; its service behind the proxy is told which proxy to believe (decision 198)
-        return JoinsProxy(text, entry.Service) ? WithProxyTrusted(text, entry.Service) : text;
+        // an own value of the file that is replaced is carried over, never changed
+        return JoinsProxy(text, entry.Service) ? WithProxyTrusted(text, entry.Service, trusted ?? ProxyTrustedValue) : text;
     }
 
     [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image(:[a-z][a-z0-9-]{0,31})?\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();

@@ -800,6 +800,7 @@ exceptions.risk.network_mode = Jeder Port des Programms ist auf der Maschine sel
 exceptions.risk.socket = Das ist dasselbe wie volle Kontrolle über die Maschine: erlaube es nur einem Programm, dem du ganz vertraust.
 adopt.allowed_by = ist durch eine Ausnahme erlaubt.
 history.action.stack.exception_grant = Ausnahme erlaubt
+history.action.stack.proxy_trusted = Proxy-Einstellung ergänzt
 history.action.stack.exception_remove = Ausnahme zurückgenommen
 err.person_only = Das kann nur eine Person im Browser.
 err.exception_exists = Diese Ausnahme ist schon erlaubt.
