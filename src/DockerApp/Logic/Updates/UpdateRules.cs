@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using DockerApp.Stacks;
 
 namespace DockerApp.Updates;
 
@@ -155,4 +156,20 @@ public static partial class UpdateRules
     public static bool Held(IEnumerable<UpdateFailure> marks, UpdateCandidate c, DateTimeOffset now) => marks.Any(m => Marked(m, c) && Held(m.FailedAt, now));
 
     public static bool IsTransient(string code) => Transient.Contains(code);
+
+    // ---- the list against the stored version
+
+    /// <summary>
+    /// Whether a candidate still fits the stored current version of its stack (decision 219): the version names, for the candidate's service, the image the candidate was made for. A file the form cannot hold (<paramref name="model"/> null) names none;
+    /// nothing is ever written into it, so only a row that says so stays.
+    /// </summary>
+    public static bool Fits(UpdateCandidate c, ComposeModel? model) =>
+        model is null ? !c.Rewritable : model.Services.FirstOrDefault(s => s.Name == c.Service)?.Image.Value == c.Image;
+
+    /// <summary>The candidates that still fit the stored current versions (<paramref name="composes"/>: the Compose text of each stack's version by name; a stack that is not there keeps none).</summary>
+    public static List<UpdateCandidate> Fitting(IReadOnlyList<UpdateCandidate> all, IReadOnlyDictionary<string, string> composes)
+    {
+        var models = all.Select(c => c.Stack).Distinct(StringComparer.Ordinal).Where(composes.ContainsKey).ToDictionary(s => s, s => ComposeModel.Parse(composes[s]).Model, StringComparer.Ordinal);
+        return [.. all.Where(c => models.TryGetValue(c.Stack, out var model) && Fits(c, model))];
+    }
 }

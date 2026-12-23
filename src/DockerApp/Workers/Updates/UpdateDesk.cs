@@ -51,7 +51,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = [.. chosen.Where(c => !UpdateRules.Held(marks, c, now))]; }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
         // one truth (decision 185): what runs is compared with the stored version first; after an adopt the candidates (found against the old stored version) are stale, so the next look decides again
-        if ((await drift.CheckAsync(actor, stack, ct)).Code == "adopted") return new UpdateOutcome("nothing_to_do", Transient: true);
+        var drifted = await drift.CheckAsync(actor, stack, ct);
+        if (drifted.Code == "adopted") return Stale();
         var from = Words(chosen, c => c.From);
         var to = Words(chosen, c => c.To);
 
@@ -64,6 +65,10 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "A stack cannot be read for its update"); return new UpdateOutcome("failed", from, to, Transient: true); }
         if (ComposeModel.Parse(current.Compose).Model is not { } model) return new UpdateOutcome("text_only", from, to);
+        // (decision 219) the list is only as young as its check: a candidate is written only while the stored version still names the image it was made for
+        chosen = [.. chosen.Where(c => UpdateRules.Fits(c, model))];
+        if (chosen.Count == 0) return Stale();
+        (from, to) = (Words(chosen, c => c.From), Words(chosen, c => c.To));
         var text = model.Apply([.. chosen.GroupBy(c => c.Service).Select(g => new ServiceEdit(g.Key, Image: g.First().NewRef))]).Text;
         if (text is null) return new UpdateOutcome("text_only", from, to);
 
@@ -97,6 +102,13 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "The mark of an update could not be written"); }
         if (!failed) _ = scanner.ScanAsync(false, CancellationToken.None);
         return outcome;
+    }
+
+    /// <summary>The list was made for another stored version: nothing is done, and a new check is started.</summary>
+    private UpdateOutcome Stale()
+    {
+        _ = scanner.ScanAsync(false, CancellationToken.None);
+        return new UpdateOutcome("nothing_to_do", Transient: true);
     }
 
     private async Task<UpdateOutcome> RunAsync(Actor actor, string? address, StackRow row, StackVersion current, ComposeModel model, IReadOnlyList<UpdateCandidate> chosen, string text, Action<string, StepState, string> step, CancellationToken ct)
