@@ -60,7 +60,7 @@ public class SvgDrawTests
         var (width, height, at, image) = Read(asset!.Bytes);
         using var _ = image;
         Assert.Equal((256, 128), (width, height));
-        Assert.Equal(255, at(250, 120)[3]);                             // drawn over the whole box, not only its 40 by 20
+        Assert.Equal((0.0, true), (at(250, 120)[0], image.Bands == 3 || at(250, 120)[3] == 255));      // drawn over the whole box, not only its 40 by 20 (an opaque picture is saved without alpha)
         Assert.Equal((null, "not_an_image"), await Icon(Head + "><rect width=\"4\" height=\"4\"/></svg>"));
     }
 

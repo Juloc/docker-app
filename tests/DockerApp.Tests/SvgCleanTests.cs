@@ -80,7 +80,7 @@ public class SvgCleanTests
     public void A_file_that_is_no_plain_svg_is_refused(string file) => Assert.Equal("not_an_image", SvgClean.Clean(Encoding.UTF8.GetBytes(file)).Refusal);
 
     [Fact]
-    public void A_bomb_of_depth_or_of_size_is_refused()
+    public async Task A_bomb_of_depth_or_of_size_is_refused()
     {
         string Deep(int n, string tag) => Doc(string.Concat(Enumerable.Repeat($"<{tag}>", n)) + string.Concat(Enumerable.Repeat($"</{tag}>", n)));
         foreach (var tag in new[] { "g", "unknown" })
@@ -92,7 +92,7 @@ public class SvgCleanTests
         Assert.Equal("too_complex", SvgClean.Clean(Encoding.UTF8.GetBytes(Doc(string.Concat(Enumerable.Repeat("<g/>", SvgClean.MaxElements))))).Refusal);
         Assert.Equal("too_large", SvgClean.Clean(Encoding.UTF8.GetBytes(Doc("<!--" + new string('a', SvgClean.MaxBytes) + "-->"))).Refusal);
         // the same refusals through the picture rules, as an icon; a screenshot is never an SVG
-        Assert.Equal("too_complex", SourceImages.Accept(SourceImages.Icon, 0, Encoding.UTF8.GetBytes(Deep(50, "g")), null).Refusal);
+        Assert.Equal("too_complex", (await SourceImages.AcceptAsync(SourceImages.Icon, 0, Encoding.UTF8.GetBytes(Deep(50, "g")), null, TestContext.Current.CancellationToken)).Refusal);
         Assert.Equal("not_an_image", SourceImages.Accept(SourceImages.Shot, 0, Encoding.UTF8.GetBytes(Doc("")), null).Refusal);
     }
 
