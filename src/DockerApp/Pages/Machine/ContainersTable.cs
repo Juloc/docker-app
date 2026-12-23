@@ -142,7 +142,7 @@ public static class ContainersTable
     public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>
         new(v.Lines, Columns(v.Host, host), "containers.none")
         {
-            LabelKey = "containers.label", Explorer = true, Key = "containers-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
+            LabelKey = "containers.label", Explorer = true, Pinned = true, Key = "containers-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
             Actions = (ref Html h, ContainerLine l) => Slots(ref h, l, canWrite, here, kid),
         };
