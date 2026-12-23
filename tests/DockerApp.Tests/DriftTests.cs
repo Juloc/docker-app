@@ -6,6 +6,7 @@ using Base.Data;
 using DockerApp.Actions;
 using DockerApp.Apps;
 using DockerApp.Deploy;
+using DockerApp.Drift;
 using DockerApp.Stacks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -177,6 +178,57 @@ public class DriftTests
         Assert.Equal(1, started.Value!.Version);                                                                                 // from the stored version, as before
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_versions"));
         Assert.Contains(rig.Desk.Status(started.Value.Job).Value!.Log, l => l.Contains("running state not readable, rollout from the stored version"));
+    }
+
+    /// <summary>Two services stored, one of them missing on the machine: the running state cannot be read, and the web service runs a newer image than the stored version names.</summary>
+    private static async Task<Rig> StartUnreadableAsync()
+    {
+        var rig = await StartAsync();
+        rig.Engine.AddProject("dr", "web", "running", image: New);
+        await rig.SeedAsync("dr", versions: 2);
+        rig.Compose.Config(Two(Old));
+        rig.Compose.ConfigMarked("newer", Two(New));
+        return rig;
+    }
+
+    private static string Two(string web) => "{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + web + "\"},\"worker\":{\"image\":\"" + Old + "\"}}}";
+
+    [Fact]
+    public async Task An_edit_and_a_version_put_back_are_refused_when_the_state_cannot_be_read_and_an_older_image_would_start()
+    {
+        await using var rig = await StartUnreadableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal([new ImageGap("web", Old, New)], (await rig.Drift.CheckAsync(Rig.Person, "dr", ct)).Gaps!);
+
+        var edit = await rig.Desk.SaveAsync(Rig.Person, null, "dr", ComposeText + "# edit\n", null, "edit", 2, true, "stack.edit", ct);
+        Assert.Equal("running_newer", edit.Error?.Code);
+        var back = await rig.Desk.RestoreAsync(Rig.Person, null, "dr", 1, true, ct);
+        Assert.Equal("running_newer", back.Error?.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/edit?tab=text", admin.Token), ct)).Content.ReadAsStringAsync(ct);
+        Assert.Contains("Gespeichert ist " + Old + ", es", page);                                   // the notice at the top names both images
+        Assert.Contains("aber " + New + ".", page);
+
+        // the way out: the text that names the images that run
+        var good = await rig.Desk.SaveAsync(Rig.Person, null, "dr", ComposeText.Replace(Old, New) + "# config: newer\n", null, "as it runs", 2, true, "stack.edit", ct, wait: true);
+        Assert.True(good.Error is null, good.Error?.Code);
+        Assert.Equal(3, good.Value!.Version);
+    }
+
+    [Fact]
+    public async Task A_stopped_service_does_not_keep_a_broken_stack_from_being_repaired()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddProject("dr", "web", "exited", image: New);
+        rig.Engine.AddProject("dr", "worker", "running", image: Old);
+        await rig.SeedAsync("dr");
+        rig.Compose.Config("{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + Old + "\"},\"worker\":{\"image\":\"" + Old + "\"},\"gone\":{\"image\":\"" + Old + "\"}}}");
+        var saved = await rig.Desk.SaveAsync(Rig.Person, null, "dr", ComposeText + "# repair\n", null, "repair", 1, true, "stack.edit", TestContext.Current.CancellationToken, wait: true);
+        Assert.True(saved.Error is null, saved.Error?.Code);
+        Assert.Equal(2, saved.Value!.Version);
     }
 
     [Fact]

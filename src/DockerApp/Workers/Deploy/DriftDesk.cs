@@ -10,8 +10,11 @@ using Npgsql;
 
 namespace DockerApp.Deploy;
 
+/// <summary>A service that runs another image than the stored current version names (decision 214).</summary>
+public sealed record ImageGap(string Service, string Stored, string Runs);
+
 /// <summary>What a drift check found: <c>none</c> (stored and running agree, or nothing runs), <c>adopted</c> (the running state is now the stored current version <see cref="Version"/>), <c>unreadable</c> (it differs or cannot be compared and cannot be read into a file faithfully), <c>off</c>.</summary>
-public sealed record DriftResult(string Code, int? Version = null, string? Text = null)
+public sealed record DriftResult(string Code, int? Version = null, string? Text = null, IReadOnlyList<ImageGap>? Gaps = null)
 {
     public static readonly DriftResult None = new("none");
 
@@ -120,14 +123,16 @@ public sealed class DriftDesk(DockerAccess docker, ComposeCli compose, StackFile
                 (row, current) = (found, version);
             }
             var (running, error) = await ReadRunningAsync(stack, ct);
-            if (running is null) return error ? new DriftResult("unreadable") : DriftResult.None;
+            if (running is null && !error) return DriftResult.None;
             var stored = await RenderFactsAsync(stack, current.Compose, current.Env, ct);
-            if (stored is null) return new DriftResult("unreadable");
+            // a state that cannot be read still says which images run: an edit must not start an older one unnoticed (decision 214)
+            async Task<DriftResult> UnreadableAsync() => new("unreadable", Gaps: await GapsAsync(stack, stored, current.Compose, ct));
+            if (running is null || stored is null) return await UnreadableAsync();
             var facts = running.Services.Select(s => DriftRules.FromRunning(s, stored)).ToList();
-            if (facts.Any(f => f is null) || !DriftRules.SameServices(stored, facts!)) return new DriftResult("unreadable");
+            if (facts.Any(f => f is null) || !DriftRules.SameServices(stored, facts!)) return await UnreadableAsync();
             var differences = DriftRules.Diff(stored, facts!);
             if (differences.Count == 0) return DriftResult.None;
-            if (await FaithfulAsync(stack, running, facts!, ct) is not { } text) return new DriftResult("unreadable");
+            if (await FaithfulAsync(stack, running, facts!, ct) is not { } text) return await UnreadableAsync();
             if (text.Compose == current.Compose && text.Env == current.Env) return DriftResult.None;          // nothing to take over, though the two do not compare equal
 
             var reason = DriftRules.Reason(differences);
@@ -146,6 +151,29 @@ public sealed class DriftDesk(DockerAccess docker, ComposeCli compose, StackFile
             log.LogWarning("The drift check of a stack failed: {Reason}", e.GetType().Name);
             return new DriftResult("unreadable");
         }
+    }
+
+    /// <summary>
+    /// The running containers whose image is not the one the stored version names for their service. A service that is missing or stopped is not one of them, so a broken stack can still be repaired. A stored file that Compose cannot render is read
+    /// as text for its images.
+    /// </summary>
+    private async Task<IReadOnlyList<ImageGap>> GapsAsync(string stack, IReadOnlyList<ServiceFacts>? stored, string compose, CancellationToken ct)
+    {
+        var images = stored is not null
+            ? stored.Where(s => s.Image is not null).ToDictionary(s => s.Service, s => s.Image!)
+            : ComposeModel.Parse(compose).Model?.Services.Where(s => s.Image.Value.Length > 0).ToDictionary(s => s.Name, s => s.Image.Value) ?? [];
+        var all = await docker.ContainersAsync(ct);
+        if (!all.Ok) return [];
+        var gaps = new List<ImageGap>();
+        foreach (var c in all.Value!.Where(c => c.Stack == stack && c.Running && c.Service is not null).OrderBy(c => c.Service, StringComparer.Ordinal))
+        {
+            if (!images.TryGetValue(c.Service!, out var wanted) || gaps.Any(g => g.Service == c.Service)) continue;
+            // the container's own reference; the list shows a bare id once the tag has moved on
+            var one = await docker.RebuildAsync(c.Name, ct);
+            if ((one.Ok ? one.Value!.Image : c.Image) is { } runs && !DriftRules.SameImage(wanted, runs))
+                gaps.Add(new ImageGap(c.Service!, wanted, wanted.Contains('@') ? runs : runs.Split('@')[0]));     // the fingerprint is named only when the stored name has one
+        }
+        return gaps;
     }
 
     /// <summary>At start, once: every running project named in <see cref="StartNames"/> that the app does not know is adopted as a core stack, with no redeploy. Returns the names adopted.</summary>

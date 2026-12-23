@@ -2,6 +2,10 @@
 
 Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.46**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
+## 23 Dec 2026
+
+- `lift/base-74` (not merged, not deployed: the owner sees the look first): base 2.0.1-dev.74 (its new look, `Table.Pinned` in the containers list); an edit that would start an older image while the running state cannot be read is refused (decision 214); the test stand-in for Compose is a link (a copy failed at random with "text file busy").
+
 ## 22 Dec 2026
 
 - `fix/restore-running-version` (decision 213): restore, way back, edits, down/pull and the backup take what runs before they use the stored version. Open: a warning on the restore's confirm page for a set made with a newer image (needs the images in the set's contents). Not tried on the live machine.
