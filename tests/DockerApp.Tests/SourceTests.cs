@@ -557,7 +557,7 @@ public class SourceTests
         public SourceDesk Desk => Kit.App.Services.GetRequiredService<SourceDesk>();
         public Actor Person = new("person", "Test Admin", null);
 
-        public static async Task<Rig> StartAsync()
+        public static async Task<Rig> StartAsync(string? catalog = null)
         {
             var engine = new FakeEngine();
             var compose = new FakeCompose(engine);
@@ -570,6 +570,7 @@ public class SourceTests
                 b.Configuration["DOCKER_CLI"] = compose.Cli;
                 b.Configuration["DOCKER_SOCKET"] = engine.Path;
                 b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+                if (catalog is not null) b.Configuration["DOCKER_CATALOG"] = catalog;
                 b.Services.AddSingleton<IHttpClientFactory>(forge);
                 b.Services.AddSingleton<ISourceResolver>(resolver);
                 b.Logging.AddProvider(log);
@@ -868,6 +869,45 @@ public class SourceTests
         Assert.DoesNotContain("img.example.com", body);
         Assert.DoesNotContain("icon.png", body);
         foreach (var other in apps.Values.Where(a => !a.TryGetProperty("foreign", out _))) foreach (var f in fields) Assert.False(other.TryGetProperty(f, out _));
+    }
+
+    [Fact]
+    public async Task The_list_of_the_store_carries_what_an_app_page_needs_for_our_own_apps_and_the_source_of_a_foreign_one()
+    {
+        var dir = Directory.CreateTempSubdirectory("store-page").FullName;
+        try
+        {
+            var file = Path.Combine(dir, "catalog.json");
+            File.WriteAllText(file, "{\"apps\":[{\"id\":\"todo\",\"added_at\":\"2026-12-01T00:00:00Z\",\"updated_at\":\"2026-12-02T00:00:00Z\",\"store\":{\"description\":{\"de\":\"Listen\",\"en\":\"Lists\"},\"releaseNotes\":\"One\\nTwo\",\"features\":[\"Fast\",{\"en\":\"Small\"}],\"category\":\"office\",\"homepage\":\"https://example.com/todo\"},"
+                + "\"install\":{\"label\":\"Todo\",\"image\":\"ghcr.io/juloc/todo\",\"compose\":\"services:\\n  todo:\\n    image: {{image}}\\n\",\"service\":\"todo\",\"port\":8080},\"versions\":[{\"version\":\"0.1.0\",\"fingerprint\":\"sha256:" + new string('a', 64) + "\"}]}]}");
+            await using var r = await Rig.StartAsync(file);
+            var (icon, _) = SourceImages.Accept(SourceImages.Icon, 0, Png(40), null);
+            var (shot, _) = SourceImages.Accept(SourceImages.Shot, 0, Jpeg(), "The list");
+            await r.Kit.App.Services.GetRequiredService<CatalogPictures>().SaveAsync(new Dictionary<string, IReadOnlyList<NewAsset>> { ["todo"] = [icon!, shot!] }, Ct);
+            r.Forge.Zip("https://git.example.com/t/src/archive/main.zip", ("notes.yml", Detailed("notes", "  description: A foreign one\n")));
+            Assert.True((await r.Desk.AddAsync(r.Person, new SourceInput("Src", "https://git.example.com/t/src", null, null, null), Ct)).Ok);
+            var store = await KeyAsync(r, "https://store.example.com", "install");
+
+            var body = await (await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps", store), Ct)).Content.ReadAsStringAsync(Ct);
+            var apps = JsonDocument.Parse(body).RootElement.GetProperty("apps").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString()!);
+            var todo = apps["todo"];
+            Assert.Equal(("Listen", "Lists"), (todo.GetProperty("description").GetProperty("de").GetString(), todo.GetProperty("description").GetProperty("en").GetString()));
+            Assert.Equal("One\nTwo", todo.GetProperty("releaseNotes").GetString());
+            Assert.Equal("Fast", todo.GetProperty("features")[0].GetString());
+            Assert.Equal("Small", todo.GetProperty("features")[1].GetProperty("en").GetString());
+            Assert.Equal(("office", "https://example.com/todo"), (todo.GetProperty("category").GetString(), todo.GetProperty("homepage").GetString()));
+            Assert.Equal(("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"), (todo.GetProperty("addedAt").GetString(), todo.GetProperty("updatedAt").GetString()));
+            Assert.Equal("/api/install/v1/apps/todo/icon", todo.GetProperty("iconUrl").GetString());
+            Assert.Equal("The list", todo.GetProperty("screenshots")[0].GetProperty("caption").GetString());
+            Assert.False(todo.TryGetProperty("sourceUrl", out _));
+            Assert.Equal("https://git.example.com/t/src", apps["notes"].GetProperty("sourceUrl").GetString());
+            Assert.Equal("A foreign one", apps["notes"].GetProperty("description").GetString());
+            Assert.False(apps["notes"].TryGetProperty("addedAt", out _));
+
+            var served = await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/todo/screenshots/0", store), Ct);
+            Assert.Equal(Jpeg(), await served.Content.ReadAsByteArrayAsync(Ct));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     // ---- review fixes: embedded IPv4, the proxy, a corrupt archive entry, request amplification

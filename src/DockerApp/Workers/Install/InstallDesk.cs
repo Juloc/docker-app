@@ -77,7 +77,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null, IReadOnlyList<CatalogAssetInfo>? pictures = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -97,10 +97,22 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var others = listed.Concat(gone).Select(f => new CatalogApp(f.AppId, f.Label, null, installed.Contains(f.AppId) && sourced is not null && sourced.ContainsKey(f.AppId), false, "home", false, 0, null, false, SummaryOf(f), null, null, null,
             installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source, DockerAccess: f.DockerAccess == true ? true : null,
             IconUrl: f.HasIcon ? StoreDoor.IconPath(f.AppId) : null, Screenshots: f.Shots is { Count: > 0 } ? [.. f.Shots.Take(DockerApp.Install.SourceImages.MaxShots).Select(x => new CatalogShot(StoreDoor.ShotPath(f.AppId, x.Index), x.Caption))] : null,
-            Category: f.Category, Homepage: f.Homepage, Path: f.StartPath));
-        return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
+            Category: f.Category, Homepage: f.Homepage, Path: f.StartPath, SourceUrl: f.SourceUrl,
+            Description: f.Description is { } about && StoreInfo.Clean(about.Length > StoreInfo.MaxText ? about[..StoreInfo.MaxText] : about, StoreInfo.MaxText, true) is { } clean ? new LocalText(clean) : null));
+        CatalogApp WithPage(CatalogApp app)
+        {
+            var mine = (pictures ?? []).Where(p => p.App == app.Id).ToList();
+            var shots = mine.Where(p => p.Kind == SourceImages.Shot).OrderBy(p => p.Index).Take(SourceImages.MaxShots).Select(p => new CatalogShot(StoreDoor.ShotPath(app.Id, p.Index), p.Caption)).ToList();
+            var page = data.PageOf(app.Id);
+            return app with
+            {
+                IconUrl = mine.Any(p => p.Kind == SourceImages.Icon) ? StoreDoor.IconPath(app.Id) : null, Screenshots = shots.Count > 0 ? shots : null,
+                Category = page?.Info.Category, Homepage = page?.Info.Homepage, Description = page?.Info.Description, ReleaseNotes = page?.Info.ReleaseNotes, Features = page?.Info.Features, AddedAt = page?.AddedAt, UpdatedAt = page?.UpdatedAt,
+            };
+        }
+        return new CatalogList([.. data.Installs.Select(i => WithPage(new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null))).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>The version that runs (decision 189): the tag of the main service's image in the stored current version, else the catalog version whose fingerprint that image is pinned to; null when neither is known.</summary>

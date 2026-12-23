@@ -10,9 +10,15 @@ namespace DockerApp;
 /// <summary>One version of an app that the catalog names (DESIGN section 3: what the machine's copy holds per version). <c>Images</c> are the fingerprints of the entry's further images (<c>images</c> of the install block) at this version.</summary>
 public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null, IReadOnlyDictionary<string, string>? Images = null);
 
+/// <summary>The texts and dates of an app's page in the store.</summary>
+public sealed record CatalogPage(StoreInfo Info, string? AddedAt, string? UpdatedAt);
+
 /// <summary>The catalog as read: its state and all its versions.</summary>
-public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null)
+public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null, IReadOnlyDictionary<string, CatalogPage>? PageList = null)
 {
+    /// <summary>What the app pages of the store show (decision 216): the texts under <c>store</c> and the two dates; an app with none of them is not here.</summary>
+    public CatalogPage? PageOf(string app) => PageList?.GetValueOrDefault(app);
+
     public static readonly CatalogData Missing = new(CatalogState.Missing, []);
     public static readonly CatalogData Refused = new(CatalogState.Refused, []);
 
@@ -85,6 +91,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
             var seen = new HashSet<string>();
             var installs = new List<CatalogInstall>();
             var system = new HashSet<string>(StringComparer.Ordinal);
+            var pages = new Dictionary<string, CatalogPage>(StringComparer.Ordinal);
             foreach (var app in apps.EnumerateArray())
             {
                 if (app.ValueKind != JsonValueKind.Object || Text(app, "id") is not { } id || !AppPattern().IsMatch(id) || !app.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array) return CatalogData.Refused;
@@ -98,6 +105,11 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     if (ParseInstall(id, install) is not { } made) return CatalogData.Refused;
                     installs.Add(made);
                 }
+                // presentation only: read leniently, a wrong value is left out and never refuses the catalog
+                var info = app.TryGetProperty("store", out var shown) ? StoreInfo.Read(shown, []) : new StoreInfo();
+                string? Date(string name) => Text(app, name) is { Length: <= 40 } d && DateTimeOffset.TryParse(d, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _) ? d : null;
+                var (added, updated) = (Date("added_at"), Date("updated_at"));
+                if (info.HasText || added is not null || updated is not null) pages[id] = new CatalogPage(info, added, updated);
                 foreach (var v in versions.EnumerateArray())
                 {
                     if (v.ValueKind != JsonValueKind.Object) return CatalogData.Refused;
@@ -128,7 +140,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes, extra));
                 }
             }
-            return new CatalogData(CatalogState.Ok, found, installs, system);
+            return new CatalogData(CatalogState.Ok, found, installs, system, pages);
         }
         catch (JsonException) { return CatalogData.Refused; }
     }

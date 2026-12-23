@@ -32,7 +32,9 @@ internal static class StoreImageDoors
         if (InstallChecks.App(id) is not null || !int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var index) || index >= SourceImages.MaxShots || kind == SourceImages.Icon && index != 0) return Results.StatusCode(StatusCodes.Status404NotFound);
         StoredAsset? found;
         await using (var tx = await SqlTx.BeginAsync(ctx.RequestServices.GetRequiredService<NpgsqlDataSource>(), ctx.RequestAborted))
-            found = await ctx.RequestServices.GetRequiredService<SourceStore>().AssetAsync(tx, id, kind, index, ctx.RequestAborted);
+            found = ctx.RequestServices.GetRequiredService<CatalogFile>().Read().InstallOf(id) is not null            // an id of our own catalog is never a source's (decision 182)
+                ? await ctx.RequestServices.GetRequiredService<CatalogPictures>().AssetAsync(tx, id, kind, index, ctx.RequestAborted)
+                : await ctx.RequestServices.GetRequiredService<SourceStore>().AssetAsync(tx, id, kind, index, ctx.RequestAborted);
         if (found is null) return Results.StatusCode(StatusCodes.Status404NotFound);
 
         var headers = ctx.Response.Headers;

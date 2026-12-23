@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DockerApp.Install;
 using Base.Core;
 using DockerApp.Machine;
 
@@ -13,7 +14,7 @@ public sealed record PublishAnswer(IReadOnlyList<string> Added, bool Unchanged, 
 /// Puts the newest released versions of the family's apps into the store (decision 171; it replaces <c>scripts/catalog-publish.sh</c>): builds the new catalog from the current file with <see cref="CatalogBuild"/>, refuses when a version would be
 /// lost, keeps <c>catalog.json.bak-&lt;UTC stamp&gt;</c> next to the file and swaps the new file in (a temp file in the same folder, then a rename). The way back is the copy. One run at a time; a check at most once a minute, and a publish at most once a minute.
 /// </summary>
-public sealed partial class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeProvider time)
+public sealed partial class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeProvider time, CatalogPictures? pictures = null)
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
 
@@ -66,11 +67,27 @@ public sealed partial class CatalogPublisher(CatalogBuild build, CatalogFile fil
 
             var text = CatalogBuild.Text(built.Catalog);
             var bytesNew = System.Text.Encoding.UTF8.GetBytes(text);
+            var tooLarge = false;
+            if (bytesNew.Length > CatalogFile.MaxBytes)
+            {
+                // the texts of the app pages never keep a catalog from being written: they are dropped first (decision 216)
+                tooLarge = true;
+                foreach (var app in (built.Catalog["apps"] as JsonArray ?? []).OfType<JsonObject>()) app.Remove("store");
+                text = CatalogBuild.Text(built.Catalog);
+                bytesNew = System.Text.Encoding.UTF8.GetBytes(text);
+            }
             // what the store would read: the catalog's own parser, and the size it accepts (a catalog it refuses as a whole must never be written)
             if (bytesNew.Length > CatalogFile.MaxBytes || CatalogFile.Parse(bytesNew).State != CatalogState.Ok) return Error.Conflict("catalog_refused", "The new catalog would not be read by the store; nothing was written.");
 
             var unchanged = text == CatalogBuild.Text(current);
-            if (dryRun || unchanged) return new PublishAnswer(built.Added, unchanged, null, built.Warnings);
+            IReadOnlyList<string> warnings = tooLarge ? [.. built.Warnings, "the catalog was too large; the texts of the app pages are left out"] : built.Warnings;
+            // the pictures live beside the file, not in it; a failure to keep them never stops the catalog (the next full run reads them again)
+            if (!dryRun && pictures is not null && built.Pictures is { Count: > 0 } found)
+            {
+                try { await pictures.SaveAsync(found, ct); }
+                catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { warnings = [.. warnings, "the pictures could not be kept; the next run tries again"]; }
+            }
+            if (dryRun || unchanged) return new PublishAnswer(built.Added, unchanged, null, warnings);
 
             var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
             string? backup = null, backupPath = null;
@@ -99,7 +116,7 @@ public sealed partial class CatalogPublisher(CatalogBuild build, CatalogFile fil
                 return Error.Conflict("catalog_refused", "The store could not read the new catalog; the old one was put back.");
             }
             if (backup is not null) Prune(dir, Path.GetFileName(path));
-            return new PublishAnswer(built.Added, false, backup, built.Warnings);
+            return new PublishAnswer(built.Added, false, backup, warnings);
         }
         finally { _one.Release(); }
     }

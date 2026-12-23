@@ -50,7 +50,8 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
 
 /// <summary>An app of the catalog that can be installed, as the list shows it. <see cref="Leftover"/> (door field <c>leftover</c>, left out when not true): a kept row without any container on the machine, which counts as not installed and which a person's install replaces.</summary>
 public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false, IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null, IReadOnlyList<string>? HubScopes = null, bool? Leftover = null, string? Address = null, bool? Foreign = null, string? Source = null, string? RunningVersion = null, bool? DockerAccess = null,
-    string? IconUrl = null, IReadOnlyList<CatalogShot>? Screenshots = null, string? Category = null, string? Homepage = null, string? Path = null);
+    string? IconUrl = null, IReadOnlyList<CatalogShot>? Screenshots = null, string? Category = null, string? Homepage = null, string? Path = null,
+    string? SourceUrl = null, LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? AddedAt = null, string? UpdatedAt = null);
 
 /// <summary>A screenshot of a foreign entry as the store's list names it: the path of the door that serves it (no foreign address) and its caption.</summary>
 public sealed record CatalogShot(string Url, string? Caption = null);
