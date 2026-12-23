@@ -66,7 +66,7 @@ public static class UpdatesBodies
     private static readonly Column<UpdateRow>[] Columns =
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
-        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
+        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }) { State = true },
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(r.Candidate.From + " → " + r.Candidate.To).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => h.T("upd.change." + r.Candidate.Change)) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
