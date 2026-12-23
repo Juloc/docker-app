@@ -659,7 +659,7 @@ public class SourceTests
         })
         {
             Assert.Null(SourceImages.Sniff(refused));
-            Assert.Equal("not_an_image", SourceImages.Accept("icon", 0, refused, null).Refusal);
+            Assert.Equal("not_an_image", SourceImages.Accept("shot", 0, refused, null).Refusal);       // an SVG is only ever an icon, written anew (decision 217)
         }
         Assert.NotNull(SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes), null).Asset);                     // exactly 256 KB
         Assert.Equal("too_large", SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes + 1), null).Refusal);
@@ -923,7 +923,7 @@ public class SourceTests
             "x/img/eq.png", "y/img/eq.png", "root.png", "lone/a b.png"];
         Assert.Equal("src/Y/wwwroot/img/apps/notes.svg", SourceImages.FindBySuffix(files, "img/apps/notes.svg"));
         Assert.Equal("src/Y/wwwroot/img/store/notes/1.webp", SourceImages.FindBySuffix(files, "img/store/notes/1.webp"));
-        Assert.Equal("docs/img/store/notes/2.webp", SourceImages.FindBySuffix(files, "img/store/notes/2.webp"));         // of several the shortest below an img folder
+        Assert.Equal("a/b/img/store/notes/2.webp", SourceImages.FindBySuffix(files, "img/store/notes/2.webp"));         // of several the shortest below an img folder
         Assert.Null(SourceImages.FindBySuffix(files, "pic.png"));                                                          // several, none below img
         Assert.Equal("src/img/pic2.png", SourceImages.FindBySuffix(files, "pic2.png"));                                 // several, one below img
         Assert.Null(SourceImages.FindBySuffix(files, "eq.png"));                                                           // two of the same length

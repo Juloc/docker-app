@@ -121,8 +121,8 @@ public class UpdateDeskTests
     }
 
     [Theory]
-    [InlineData("", false, "BASE_PROXY_TRUSTED=caddy", 1)]                                   // a base app without the line gets it, and the history says so
-    [InlineData("    environment:\n      - BASE_PROXY_TRUSTED=other\n", false, "BASE_PROXY_TRUSTED=other", 0)]   // its own value is never changed
+    [InlineData("", false, "      BASE_PROXY_TRUSTED: caddy", 1)]                             // a base app without the line gets it, and the history says so
+    [InlineData("    environment:\n      - BASE_PROXY_TRUSTED=other\n", false, "- BASE_PROXY_TRUSTED=other", 0)]   // its own value is never changed
     [InlineData("", true, null, 0)]                                                          // an entry of a source never gets it
     public async Task An_update_tells_a_family_app_behind_the_proxy_which_proxy_to_believe(string environment, bool foreign, string? expected, int lines)
     {
@@ -138,7 +138,7 @@ public class UpdateDeskTests
         var outcome = await rig.RunAsync(window: false);
         Assert.True(outcome.Ok, outcome.Code);
         var saved = await rig.ScalarAsync("select compose from stack_versions v join stacks s on s.id = v.stack_id where v.version = s.current_version");
-        if (expected is null) Assert.DoesNotContain("BASE_PROXY_TRUSTED", saved); else Assert.Contains("- " + expected + "\n", saved);
+        if (expected is null) Assert.DoesNotContain("BASE_PROXY_TRUSTED", saved); else Assert.Contains(expected + "\n", saved);
         Assert.Equal(lines.ToString(System.Globalization.CultureInfo.InvariantCulture), await rig.ScalarAsync("select count(*)::text from history where action = 'stack.proxy_trusted'"));
     }
 
