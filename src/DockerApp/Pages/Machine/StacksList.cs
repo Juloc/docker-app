@@ -141,7 +141,7 @@ public static class StacksMarkup
     public static void Off(ref Html h, ActionSlot a, bool slot)
     {
         var look = LookOf(a.Act);
-        h.Open(Tag.Span); h.Class("btn"); if (slot) { h.Class("tbl"); h.Class("icon-only"); } h.Class("quiet"); h.Class("off");
+        h.Open(Tag.Span); h.Class("btn"); if (slot) { h.Class("sm"); h.Class("icon-only"); } h.Class("quiet"); h.Class("off");
         h.Set(Attr.Role, "button"); h.Set(AriaDisabled, "true"); h.AttrT(Attr.Title, a.Reason ?? look.Label); h.AttrT(Attr.AriaLabel, look.Label);
         Icn(ref h, look.Icon); if (!slot) { h.Open(Tag.Span); h.T(look.Label); h.Close(Tag.Span); }
         h.Close(Tag.Span);

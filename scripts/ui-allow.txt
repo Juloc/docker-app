@@ -509,16 +509,8 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-img
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-more
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > .cl-sheet
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet)
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table-wrap
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td)
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act)
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort .icon
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act
@@ -536,8 +528,6 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"]
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td.c-title a
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td:nth-child(13) a
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub::before
 css	src/DockerApp/Assets/app.css	.table-panel > .muted
 css	src/DockerApp/Assets/app.css	.tg-app
 css	src/DockerApp/Assets/app.css	.tg-core
@@ -552,7 +542,6 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)

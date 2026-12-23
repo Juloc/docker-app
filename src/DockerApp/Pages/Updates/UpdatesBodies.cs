@@ -65,8 +65,8 @@ public static class UpdatesBodies
     // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
     private static readonly Column<UpdateRow>[] Columns =
     [
-        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
-        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }) { State = true },
+        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)), Width = ColumnWidth.Medium },
+        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(r.Candidate.From + " → " + r.Candidate.To).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => h.T("upd.change." + r.Candidate.Change)) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
