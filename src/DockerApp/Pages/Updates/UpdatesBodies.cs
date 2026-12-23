@@ -42,7 +42,7 @@ public static class UpdatesBodies
     [
         "copy_failed", "disk_full", "no_backup_dir", "rolled_back", "rollback_failed", "guard_error", "not_running", "stop_failed", "text_only", "unsafe_compose", "needs_dump", "not_healthy", "unpinned", "nothing_to_do", "busy", "update_busy",
         "registry_unreachable", "registry_not_found", "registry_denied", "registry_rate_limited", "registry_bad_answer", "tool_failed", "compose_unavailable", "compose_unreadable", "too_many", "deploy_busy", "stale_base", "failed", "cancelled", "not_found",
-        "no_space", "julos_in_use", "no_request_folder", "other",
+        "no_space", "julos_in_use", "no_request_folder", "running_newer", "other",
     ];
 
     private static IComponent NotesCell(UpdateCandidate c)

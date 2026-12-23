@@ -55,6 +55,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         if (drifted.Code == "adopted") return Stale();
         var from = Words(chosen, c => c.From);
         var to = Words(chosen, c => c.To);
+        // (decision 219) what runs cannot be read and an image differs: the stored version is older than what runs, so nothing of it is rolled out. Nothing is stopped yet and no mark is written
+        if (drifted is { Code: "unreadable", Gaps.Count: > 0 }) return new UpdateOutcome("running_newer", from, to, Transient: true);
 
         StackRow row; StackVersion current;
         try
