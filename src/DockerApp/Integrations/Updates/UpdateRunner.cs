@@ -157,7 +157,9 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
         bool Held(UpdateCandidate c) => UpdateRules.Held(scanner.Failures, c, now);
 
         var candidates = scanner.Current.Candidates;
-        var due = candidates.Where(c => !c.Core).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
+        // (decision 219) a stack that runs another version than stored is left to a person: nothing of it would roll out
+        var apart = scanner.Current.Others.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
+        var due = candidates.Where(c => !c.Core && !apart.Contains(c.Stack)).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
             .Where(s => UpdateDesk.Applicable(candidates, s, true).Where(c => !Held(c)).Any() && !(_retry.TryGetValue(s, out var again) && again > now)).Order(StringComparer.Ordinal).ToList();
         if (due.Count > 0)
         {

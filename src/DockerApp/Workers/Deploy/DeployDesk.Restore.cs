@@ -13,11 +13,12 @@ public sealed partial class DeployDesk
     public void ReleaseHold(string stack) => Leave(stack);
 
     /// <summary>
-    /// Takes what runs as the stored current version, under the stack's deploy lock (decision 185), before the version is read to build something on it: an edit, an undo, a settings change (decision 213). Nothing while a deploy or a guard works on the stack.
+    /// Takes what runs as the stored current version, under the stack's deploy lock (decision 185), before the version is read to build something on it: an edit, an undo, a settings change (decision 213). Nothing while a deploy or a guard works on the stack (<c>busy</c>).
     /// </summary>
     public async Task<DriftResult> TakeRunningAsync(Actor actor, string stack, CancellationToken ct)
     {
-        if (!StackNames.IsValid(stack) || Hold(stack) is not null) return DriftResult.None;
+        if (!StackNames.IsValid(stack)) return DriftResult.None;
+        if (Hold(stack) is not null) return new DriftResult("busy");
         try { return await drift.CheckAsync(actor, stack, ct); }
         finally { ReleaseHold(stack); }
     }

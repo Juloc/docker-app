@@ -12,6 +12,12 @@ public sealed record UpdateCandidate(string Stack, string StackKind, string Serv
 {
     /// <summary>The stack's kind for the page: <c>core</c> beats the table's kind.</summary>
     public string Kind => Core ? "core" : StackKind;
+
+    /// <summary>The running image of a <c>runs_other</c> row, else null.</summary>
+    public string? Runs { get; init; }
+
+    /// <summary>False for a row that only says why there is no update (nothing to write).</summary>
+    public bool IsUpdate => NewRef.Length > 0;
 }
 
 /// <summary>A problem of the last check that a person should know of: an image whose registry could not be asked, with the fixed code.</summary>
@@ -22,6 +28,9 @@ public sealed record UpdateScan(DateTimeOffset At, IReadOnlyList<UpdateCandidate
 {
     public static readonly UpdateScan Never = new(DateTimeOffset.MinValue, [], [], 0);
     public bool Made => At != DateTimeOffset.MinValue;
+
+    /// <summary>Rows that are no update (decision 219): never counted, never part of "Update all", never run by the window.</summary>
+    public IReadOnlyList<UpdateRow> Others { get; init; } = [];
 }
 
 /// <summary>An update that failed, as the table holds it.</summary>
