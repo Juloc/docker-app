@@ -13,6 +13,9 @@ public sealed record UpdateCandidate(string Stack, string StackKind, string Serv
     /// <summary>The stack's kind for the page: <c>core</c> beats the table's kind.</summary>
     public string Kind => Core ? "core" : StackKind;
 
+    /// <summary>The app of the catalog whose images move together: the candidates of one stack with the same app are written all or none (decision 219). Null: the image stands for itself.</summary>
+    public string? App { get; init; }
+
     /// <summary>The running image of a <c>runs_other</c> row, else null.</summary>
     public string? Runs { get; init; }
 
