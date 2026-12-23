@@ -61,7 +61,7 @@ public class SvgCleanTests
         var doc = XDocument.Parse(made);
         Assert.All(doc.Descendants(), e => Assert.Equal(Ns, e.Name.NamespaceName));
         Assert.All(doc.Descendants(), e => Assert.Contains(e.Name.LocalName, new[] { "svg", "g", "defs", "title", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "linearGradient", "radialGradient", "stop", "filter", "feDropShadow", "feGaussianBlur" }));
-        Assert.Empty(doc.DescendantNodes().Where(n => n is XText or XComment or XProcessingInstruction or XDocumentType));
+        Assert.DoesNotContain(doc.DescendantNodes(), n => n is XText or XComment or XProcessingInstruction or XDocumentType);
         foreach (var word in new[] { "alert", "script", "http://www.w3.org/1999", "example.com", "href", "javascript", "onload", "onclick", "style", "data:", "url(", "expression", "@import" })
             Assert.DoesNotContain(word, made.Replace(Ns, "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
     }
