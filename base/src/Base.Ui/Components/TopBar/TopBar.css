@@ -112,8 +112,8 @@
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 
-/* ---- a phone: the page's name and the keys share the bar half and half, and what one side does not need the other takes (decision 877). The server says for every key that may leave from which width on it stands in the bar (kw-N, BarFit);
-   below it the same action is a line of the "⋮". By the width alone: nothing is measured, nothing moves after load. ---- */
+/* ---- a phone: name and keys share the bar half and half (decision 877). BarFit says per key from which width on it stands (kw-N; ks-N: the same on a page with a search, where a "⋮" keeps its room);
+   below it: a line of the "⋮". By width alone. ---- */
 .top-x { display: none; }
 .head-more-menu > .fit-twin { display: none; }
 @media (max-width: 899px) {
@@ -122,46 +122,46 @@
   body:not(:has(.list-bar-search)) .shell-head > .top-search.top-key { display: none; }     /* a page with no search has no search key (decision 748; the button's own display showed it) */
   .head-more-menu > .fit-twin { display: var(--m, none); }
   body:not(:has(.list-bar-search)) .head-more-menu > .search-twin { display: none; }
-  .shell-head > .head-more.rest-fit { display: var(--r, none); }
+  .shell-head > .head-more.rest-fit { display: var(--m, none); }
 }
-@media (max-width: 263px) { .kw-264 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 271px) { .kw-272 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 279px) { .kw-280 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 287px) { .kw-288 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 295px) { .kw-296 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 303px) { .kw-304 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 311px) { .kw-312 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 319px) { .kw-320 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 327px) { .kw-328 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 335px) { .kw-336 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 343px) { .kw-344 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 351px) { .kw-352 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 359px) { .kw-360 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 367px) { .kw-368 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 375px) { .kw-376 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 383px) { .kw-384 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 391px) { .kw-392 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 399px) { .kw-400 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 407px) { .kw-408 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 415px) { .kw-416 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 423px) { .kw-424 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 431px) { .kw-432 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 439px) { .kw-440 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 447px) { .kw-448 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 479px) { .kw-480 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 511px) { .kw-512 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 543px) { .kw-544 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 575px) { .kw-576 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 607px) { .kw-608 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 639px) { .kw-640 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 671px) { .kw-672 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 703px) { .kw-704 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 735px) { .kw-736 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 767px) { .kw-768 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 799px) { .kw-800 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 831px) { .kw-832 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 863px) { .kw-864 { --k: none; --m: flex; --r: inline-grid; } }
-@media (max-width: 895px) { .kw-896 { --k: none; --m: flex; --r: inline-grid; } }
+@media (max-width:263px){.kw-264,:has(.list-bar-search) .ks-264{--k:none;--m:flex}}
+@media (max-width:271px){.kw-272,:has(.list-bar-search) .ks-272{--k:none;--m:flex}}
+@media (max-width:279px){.kw-280,:has(.list-bar-search) .ks-280{--k:none;--m:flex}}
+@media (max-width:287px){.kw-288,:has(.list-bar-search) .ks-288{--k:none;--m:flex}}
+@media (max-width:295px){.kw-296,:has(.list-bar-search) .ks-296{--k:none;--m:flex}}
+@media (max-width:303px){.kw-304,:has(.list-bar-search) .ks-304{--k:none;--m:flex}}
+@media (max-width:311px){.kw-312,:has(.list-bar-search) .ks-312{--k:none;--m:flex}}
+@media (max-width:319px){.kw-320,:has(.list-bar-search) .ks-320{--k:none;--m:flex}}
+@media (max-width:327px){.kw-328,:has(.list-bar-search) .ks-328{--k:none;--m:flex}}
+@media (max-width:335px){.kw-336,:has(.list-bar-search) .ks-336{--k:none;--m:flex}}
+@media (max-width:343px){.kw-344,:has(.list-bar-search) .ks-344{--k:none;--m:flex}}
+@media (max-width:351px){.kw-352,:has(.list-bar-search) .ks-352{--k:none;--m:flex}}
+@media (max-width:359px){.kw-360,:has(.list-bar-search) .ks-360{--k:none;--m:flex}}
+@media (max-width:367px){.kw-368,:has(.list-bar-search) .ks-368{--k:none;--m:flex}}
+@media (max-width:375px){.kw-376,:has(.list-bar-search) .ks-376{--k:none;--m:flex}}
+@media (max-width:383px){.kw-384,:has(.list-bar-search) .ks-384{--k:none;--m:flex}}
+@media (max-width:391px){.kw-392,:has(.list-bar-search) .ks-392{--k:none;--m:flex}}
+@media (max-width:399px){.kw-400,:has(.list-bar-search) .ks-400{--k:none;--m:flex}}
+@media (max-width:407px){.kw-408,:has(.list-bar-search) .ks-408{--k:none;--m:flex}}
+@media (max-width:415px){.kw-416,:has(.list-bar-search) .ks-416{--k:none;--m:flex}}
+@media (max-width:423px){.kw-424,:has(.list-bar-search) .ks-424{--k:none;--m:flex}}
+@media (max-width:431px){.kw-432,:has(.list-bar-search) .ks-432{--k:none;--m:flex}}
+@media (max-width:439px){.kw-440,:has(.list-bar-search) .ks-440{--k:none;--m:flex}}
+@media (max-width:447px){.kw-448,:has(.list-bar-search) .ks-448{--k:none;--m:flex}}
+@media (max-width:479px){.kw-480,:has(.list-bar-search) .ks-480{--k:none;--m:flex}}
+@media (max-width:511px){.kw-512,:has(.list-bar-search) .ks-512{--k:none;--m:flex}}
+@media (max-width:543px){.kw-544,:has(.list-bar-search) .ks-544{--k:none;--m:flex}}
+@media (max-width:575px){.kw-576,:has(.list-bar-search) .ks-576{--k:none;--m:flex}}
+@media (max-width:607px){.kw-608,:has(.list-bar-search) .ks-608{--k:none;--m:flex}}
+@media (max-width:639px){.kw-640,:has(.list-bar-search) .ks-640{--k:none;--m:flex}}
+@media (max-width:671px){.kw-672,:has(.list-bar-search) .ks-672{--k:none;--m:flex}}
+@media (max-width:703px){.kw-704,:has(.list-bar-search) .ks-704{--k:none;--m:flex}}
+@media (max-width:735px){.kw-736,:has(.list-bar-search) .ks-736{--k:none;--m:flex}}
+@media (max-width:767px){.kw-768,:has(.list-bar-search) .ks-768{--k:none;--m:flex}}
+@media (max-width:799px){.kw-800,:has(.list-bar-search) .ks-800{--k:none;--m:flex}}
+@media (max-width:831px){.kw-832,:has(.list-bar-search) .ks-832{--k:none;--m:flex}}
+@media (max-width:863px){.kw-864,:has(.list-bar-search) .ks-864{--k:none;--m:flex}}
+@media (max-width:895px){.kw-896,:has(.list-bar-search) .ks-896{--k:none;--m:flex}}
 /* PageBody.HeadInBar: no title and no first row from 900 px */
 @media (min-width: 900px) {
   .shell:not(.in-desk) .shell-head > .shell-title.shell-title.bar-only { display: none; }

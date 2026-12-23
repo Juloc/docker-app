@@ -1,7 +1,8 @@
-/* The tags of the update parts, served on their own (c/UpdateBadge.css, linked by UpdateFacts and UpdateRow): one size up for the facts under the title; in a skipped row on a phone only the icon (the word stays for a screen reader) */
+/* The tags of the update parts, served on their own (c/UpdateBadge.css, linked by UpdateFacts and UpdateRow): one size up for the facts under the title; in a row of a narrow list (container ur-list, UpdateRow.css) only the icon, the word stays as
+   tooltip and for a screen reader */
 .badge.lg { height: 38px; gap: 8px; padding: 0 16px 0 12px; font-size: 1rem; font-weight: 650; }
 .badge.lg .icon { width: 20px; height: 20px; flex: none; }
-@media (max-width: 899px) {
-  .ur-facts > .badge.lg { height: 36px; padding: 0 12px 0 8px; font-size: var(--text-m); }
-  .ur-row.is-skip .ur-tags .badge { font-size: 0; }
-}
+@media (max-width: 899px) { .ur-tagrow > .badge.lg { height: 36px; padding: 0 12px 0 8px; font-size: var(--text-m); } }
+@container ur-list (max-width: 759px) { .ur-tags > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }
+@container ur-list (max-width: 899px) { .ur-row.is-retry .ur-tags > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }     /* "Try again" is longer */
+@container ur-list (max-width: 479px) { .ur-state > .badge { gap: 0; padding-inline: 8px; font-size: 0; } }

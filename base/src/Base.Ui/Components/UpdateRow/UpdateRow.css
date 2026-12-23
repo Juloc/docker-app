@@ -8,13 +8,20 @@
 .ur-gt .ct { margin: 0; font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
 .ur-gt .muted { font-size: var(--text-m); }
 .ur-gn { font-size: var(--text-m); color: var(--text-2); white-space: nowrap; }
+.ur-gtag { flex: none; }
+.ur-brief { display: none; }
+.ur-group { container: ur-place / inline-size; }
+@container ur-place (max-width: 519px) {
+  .ur-gh { flex-wrap: wrap; row-gap: 4px; }
+  .ur-gtag { order: 1; flex-basis: 100%; padding-left: calc(44px + var(--s3)); }
+}
 /* the well */
 .card.ur-group:not(.ur-current) { background: var(--set-in-fill-deep); box-shadow: var(--set-in); border-radius: var(--r-xl); padding: 8px; gap: 8px; }
 .ur-group:not(.ur-current) > .ur-gh { padding: 4px 8px 4px 4px; }
 /* a place with nothing to do: its head alone */
 .card.ur-group.ur-current { padding-block: var(--s3); }
 /* one update */
-.ur-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ur-list { container: ur-list / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ur-list > li { display: flex; margin: 0; padding: 0; border: 0; }
 .ur-list > li > .row { flex: 1; min-width: 0; margin: 0; width: auto; height: 68px; gap: var(--s3); align-items: center; padding: 8px 8px 8px 12px; overflow: hidden; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
 .ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); }
@@ -37,21 +44,33 @@
 .ur-slot { display: grid; align-items: center; justify-items: end; }
 .ur-slot > * { grid-area: 1 / 1; }
 .ur-one, .ur-skip, .ur-undo { display: inline-flex; }
-.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
+.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail:not(.is-retry) .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
 .ur-state:empty { display: none; }
 .ur-pct { text-align: right; font: 650 var(--text-s)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
-/* phone: no well, only the raised rows are 3D; round keys; a skipped row keeps its tags as icons; the words of a failure need the room of the badge */
+/* phone: no well, only the raised rows are 3D */
 @media (max-width: 899px) {
   .card.ur-group:not(.ur-current) { background: none; box-shadow: none; padding: 0; }
   .ur-group:not(.ur-current) > .ur-gh { padding: 4px 8px; }
+}
+/* what gives way when the LIST is narrow (never the name or the version): the words of the tags (UpdateBadge.css), then of the keys (RowKeys.css), then the tags themselves (a skipped one keeps them), then room between the parts */
+@container ur-list (max-width: 759px) { .ur-tags { gap: 4px; } }
+@container ur-list (max-width: 479px) {
   .ur-list > li > .row { gap: var(--s2); padding-inline: 12px 8px; }
   .ur-list .row-end { gap: 4px; }
   .ur-tags { display: none; }
-  .ur-row.is-skip .ur-tags { display: flex; }
-  .ur-row.is-fail.has-now .ur-state { display: none; }
+  .ur-row:is(.is-skip, .is-retry) .ur-tags { display: flex; }
+  .ur-row.is-retry .ur-tags > .badge ~ .badge { display: none; }
+  .ur-row.has-short.is-retry .ur-tags { display: none; }      /* the short words say it */
+  .ur-long { display: none; }
+  .ur-brief { display: inline; }
   .ur-list .ur-live { gap: 4px; }
   .ur-list .ur-strip i { width: 8px; }
 }
+@container ur-list (max-width: 379px) {
+  .ur-list > li > .row { gap: 4px; padding-inline: 8px; }
+  .ur-row.is-retry .ur-tags { display: none; }
+}
+@container ur-list (max-width: 339px) { .ur-pic, .ur-img { width: 32px; height: 32px; } }
 .ur-row.is-run > .row { --own: var(--key-fill); box-shadow: var(--raised-step-run); }
 .ur-row.is-fail > .row { --own: color-mix(in oklab, var(--danger) 9%, var(--surface)); box-shadow: var(--raised-step-fail); }
 /* a row that runs: five short marks (the steps), the words of the step now */

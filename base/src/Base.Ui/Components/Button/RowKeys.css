@@ -1,5 +1,14 @@
-/* The two keys of a row of an updates page (UpdateRow.cs), served on their own (c/RowKeys.css): round icon keys on a phone, their words stay for a screen reader */
-@media (max-width: 899px) {
-  .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
-  .btn.sm.phone-round .icon { width: 19px; height: 19px; }
+/* The two keys of a row of an updates page (UpdateRow.cs), served on their own (c/RowKeys.css). By the width of the LIST (container ur-list, UpdateRow.css), never by the window: a key with words becomes the round icon key, its words stay as
+   tooltip and for a screen reader; "Skip" first, then "Update" ("Try again" is longer and goes earlier), "Show it again" keeps its words */
+@container ur-list (max-width: 639px) {
+  .ur-skip > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-skip > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@container ur-list (max-width: 719px) {
+  .ur-row.is-retry .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-row.is-retry .ur-one > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@container ur-list (max-width: 559px) {
+  .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-one > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }

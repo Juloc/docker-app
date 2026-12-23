@@ -574,6 +574,31 @@ public sealed class PageBody
         }
     }
 
+    /// <summary>The card headings of this page ("Steps", "Safety net") at 18 px and 650, in the text colour, as the updates pages draw them; the default is the one small heading of every page.</summary>
+    public PageBody LargeHeadings()
+    {
+        Large = true;
+        return this;
+    }
+
+    /// <summary>A phone shows the search of this page's list as a field in the page, above the list, instead of the search key in the top bar: the field takes its own line and the bar needs no "⋮" for it.</summary>
+    public PageBody SearchInPage()
+    {
+        SearchStays = true;
+        return this;
+    }
+
+    /// <summary>A long name in a phone's bar is first written one step smaller (15 px instead of 17), and only then cut.</summary>
+    public PageBody FitBarTitle()
+    {
+        FitTitle = true;
+        return this;
+    }
+
+    internal bool Large { get; private set; }
+    internal bool SearchStays { get; private set; }
+    internal bool FitTitle { get; private set; }
+
     public PageBody Add(IComponent component)
     {
         Children.Add(component);

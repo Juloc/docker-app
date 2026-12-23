@@ -1,4 +1,14 @@
 /* ---------- Update facts (UpdateFacts.cs): large tags under the page's title; when it was looked for stands at the end, on a phone below. The size of the tags is the badge's (.badge.lg, UpdateBadge.css) ---------- */
 .ur-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ur-tagrow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.ur-tagrow:has(> .badge) { min-height: 38px; }
+.ur-tagrow > .badge { flex: none; }
 .ur-when { margin-left: auto; color: var(--text-2); font-size: var(--text-ml); line-height: 1.4; }
+/* the title of a page with these facts, as the draft has it (the phone's bar keeps its own) */
+.shell-main:has(.ur-facts) .page-title { font: 650 26px/1.15 var(--font-head); letter-spacing: -0.02em; }
+@media (min-width: 900px) { .shell:not(.topbar, .in-desk):has(.ur-facts) > .shell-body > .shell-head > .shell-title:not(:empty) { font: 650 26px/1.15 var(--font-head); } }
 @media (max-width: 899px) { .ur-when { flex-basis: 100%; margin-left: 4px; font-size: 1rem; } }
+/* a row you swipe: one height, with room for the tags' shadow */
+@media (max-width: 479px) {
+  .ur-facts > .ur-tagrow { flex: 0 0 100%; flex-wrap: nowrap; align-items: center; height: 44px; padding: 0 2px; margin: -4px -2px; }
+}

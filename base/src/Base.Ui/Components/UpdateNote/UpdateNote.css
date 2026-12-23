@@ -1,3 +1,3 @@
 /* ---------- Update note (UpdateNote.cs): the quiet shield line under the lists of an updates page ---------- */
-.ur-foot { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--text-s); margin: 0 var(--s2); }
+.ur-foot { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--text-m); margin: 0 var(--s2); }
 .ur-foot .icon { flex: none; color: var(--ok); margin-top: 0; }

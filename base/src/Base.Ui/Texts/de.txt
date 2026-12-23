@@ -892,6 +892,7 @@ updaterow.tag_security = Sicherheit
 updaterow.tag_restart = Neustart
 updaterow.state_done = aktuell
 updaterow.state_failed = zurückgesetzt
+updaterow.retry = Noch einmal versuchen
 updaterow.runs = {to} läuft · gerade eben
 updatelist.count = {n} Updates
 updatefacts.security = {n} Sicherheit

@@ -1,0 +1,24 @@
+/* ---------- what a page may ask for (PageBody.LargeHeadings, SearchInPage, FitBarTitle), served only to a page that asks (c/PageOptions.css) ---------- */
+/* the card headings of the updates pages */
+.page.large-heads .card > .ct, .page.large-heads .card-head > .ct { font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+/* a phone: the list's search is a line of the page, not a key of the bar */
+@media (max-width: 899px) {
+  .page.search-stays .list-bar-search:not(:target) { display: flex; flex: 1 1 100%; }
+  /* a long name is one step smaller before it is cut: the width of its room over its letters */
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title.fit-name:not(:empty) { container-type: inline-size; padding-inline: 4px; }
+  .tl-10 > span { font-size: clamp(var(--text-m), 18.0cqi, 1.0625rem); }
+  .tl-11 > span { font-size: clamp(var(--text-m), 16.4cqi, 1.0625rem); }
+  .tl-12 > span { font-size: clamp(var(--text-m), 15.0cqi, 1.0625rem); }
+  .tl-13 > span { font-size: clamp(var(--text-m), 13.8cqi, 1.0625rem); }
+  .tl-14 > span { font-size: clamp(var(--text-m), 12.9cqi, 1.0625rem); }
+  .tl-15 > span { font-size: clamp(var(--text-m), 12.0cqi, 1.0625rem); }
+  .tl-16 > span { font-size: clamp(var(--text-m), 11.2cqi, 1.0625rem); }
+  .tl-17 > span { font-size: clamp(var(--text-m), 10.6cqi, 1.0625rem); }
+  .tl-18 > span { font-size: clamp(var(--text-m), 10.0cqi, 1.0625rem); }
+  .tl-19 > span { font-size: clamp(var(--text-m), 9.5cqi, 1.0625rem); }
+  .tl-20 > span { font-size: clamp(var(--text-m), 9.0cqi, 1.0625rem); }
+  .tl-21 > span { font-size: clamp(var(--text-m), 8.6cqi, 1.0625rem); }
+  .tl-22 > span { font-size: clamp(var(--text-m), 8.2cqi, 1.0625rem); }
+  .tl-23 > span { font-size: clamp(var(--text-m), 7.8cqi, 1.0625rem); }
+  .tl-24 > span { font-size: clamp(var(--text-m), 7.5cqi, 1.0625rem); }
+}

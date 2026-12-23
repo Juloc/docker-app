@@ -27,10 +27,11 @@ internal static class UpdatePicture
 /// <summary>The two tags of an update, in <see cref="UpdateRow"/> and <see cref="UpdateHead"/>: security (warn tone, shield), restart (info tone, power).</summary>
 internal static class UpdateTags
 {
-    public static void Write(ref Html h, bool security, bool restart)
+    /// <summary><paramref name="titled"/>: the word is the tooltip too, for a list that draws the tags as symbols when it is narrow.</summary>
+    public static void Write(ref Html h, bool security, bool restart, bool titled = false)
     {
-        if (security) Badge.WarnTone(ref h, "updaterow.tag_security", Ic.Shield);
-        if (restart) new Badge("updaterow.tag_restart", BadgeKind.Info) { IconName = "power" }.Write(ref h);
+        if (security) Badge.Tagged(ref h, "warn", Ic.Shield, "updaterow.tag_security", titled);
+        if (restart) Badge.Tagged(ref h, "info", "power", "updaterow.tag_restart", titled);
     }
 }
 
@@ -68,6 +69,9 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     public bool Security { get; init; }
     public bool Restart { get; init; }
 
+    /// <summary>Failed and the old version runs again: the badge says "put back" with its symbol, and with an <see cref="ActionAddress"/> the row keeps the first key, now "Try again".</summary>
+    public bool PutBack { get; init; }
+
     /// <summary>The step that runs (0 to 4: backup, download, install, restart, check); for Failed the step that failed. The marks before it are done.</summary>
     public int Step { get; init; }
 
@@ -79,6 +83,9 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
 
     /// <summary>The words of what is going on now ("Herunterladen · 40 von 72 MB"), while Running or Failed (encoded).</summary>
     public string? Now { get; init; }
+
+    /// <summary>What a narrow list shows in place of <see cref="Now"/> and of the second line ("Put back", "Downloading"): a few words that stand whole on a phone. A wide list shows the full ones.</summary>
+    public string? NowShort { get; init; }
 
     /// <summary>Done (or <see cref="Undo"/>): the line that replaces the version ("2.3.0 läuft · gerade eben"); null says "{to} runs" for Done.</summary>
     public string? Note { get; init; }
@@ -109,12 +116,15 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     {
         h.Use("c/UpdateRow.css");
         h.Use("c/RowKeys.css");
-        if (Undo) h.Use("c/UpdateBadge.css");
+        h.Use("c/UpdateBadge.css");
         var running = State == UpdateRowState.Running;
         var live = running || State == UpdateRowState.Failed;
         h.Open(Tag.Li); h.Class("ur-row"u8); if (running) h.Class("is-run"u8); else if (State == UpdateRowState.Failed) h.Class("is-fail"u8); else if (State == UpdateRowState.Done) h.Class("is-ok"u8);
         if (Undo) h.Class("is-skip"u8);
-        if (live && Now is not null) h.Class("has-now"u8);
+        var putBack = State == UpdateRowState.Failed && PutBack;
+        var retry = putBack && !Undo && _action is not null;
+        if (retry) h.Class("is-retry"u8);
+        if (NowShort is not null) h.Class("has-short"u8);
         if (Id is not null) h.Set(DataId, Id);
         h.Set(DataState, State.ToString().ToLowerInvariant());
         h.Open(Tag.Div); h.Class("row"u8);
@@ -129,7 +139,8 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         notes?.WriteKey(ref h, noteId!, _detail);
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rm"u8); h.Class("ur-sub"u8); if (live) h.Flag(Attr.Hidden);
-        WriteSub(ref h);
+        if (NowShort is not null) { h.Open(Tag.Span); h.Class("ur-long"u8); WriteSub(ref h); h.Close(Tag.Span); Brief(ref h); }
+        else WriteSub(ref h);
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("ur-live"u8); if (!live) h.Flag(Attr.Hidden);
         h.Open(Tag.Span); h.Class("ur-strip"u8); h.Set(Attr.AriaHidden, "true");
@@ -145,12 +156,16 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
             h.Close(Tag.I);
         }
         h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("ur-now"u8); h.Text(Now ?? ""); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("ur-now"u8);
+        if (NowShort is not null) { h.Open(Tag.Span); h.Class("ur-long"u8); h.Text(Now ?? ""); h.Close(Tag.Span); Brief(ref h); }
+        else h.Text(Now ?? "");
+        h.Close(Tag.Span);
         h.Close(Tag.Span);
         h.Close(Tag.Div);
         // tags: for wide screens (the stylesheet hides them on a phone, but a skipped row keeps them as small icons)
         h.Open(Tag.Span); h.Class("ur-tags"u8);
-        UpdateTags.Write(ref h, Security, Restart);
+        if (retry) Badge.Tagged(ref h, "warn", "refund", "updatehistory.put_back", true);      // the first key stands where the state would
+        UpdateTags.Write(ref h, Security, Restart, true);
         h.Close(Tag.Span);
         // the end: two keys that always have their room (a row that runs or is done only hides them, so nothing moves), with the percent and the state standing in the room of the first
         h.Open(Tag.Span); h.Class("row-end"u8);
@@ -158,13 +173,14 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (!Undo && _action is not null)
         {
             h.Open(Tag.Span); h.Class("ur-one"u8);
-            new PostButton(_action, "updaterow.go") { Kind = ButtonKind.Outline, IconName = "upload", Fields = ActionFields, PhoneRound = true }.Write(ref h);
+            new PostButton(_action, retry ? "updaterow.retry" : "updaterow.go") { Kind = ButtonKind.Outline, IconName = "upload", Fields = ActionFields, PhoneRound = true }.Write(ref h);
             h.Close(Tag.Span);
         }
         h.Open(Tag.Span); h.Class("ur-pct"u8); if (!running) h.Flag(Attr.Hidden); h.Text(PartWords.PercentText[Math.Clamp(Percent, 0, 100)]); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("ur-state"u8);
-        if (State == UpdateRowState.Done) Badge.Ok("updaterow.state_done").Write(ref h);
-        else if (State == UpdateRowState.Failed) Badge.Gone("updaterow.state_failed").Write(ref h);
+        if (State == UpdateRowState.Done) Badge.Tagged(ref h, "ok", Ic.CheckCircle, "updaterow.state_done", true);
+        else if (putBack) { if (!retry) Badge.Tagged(ref h, "gone", "refund", "updatehistory.put_back", true); }
+        else if (State == UpdateRowState.Failed) Badge.Tagged(ref h, "gone", Ic.Alert, "updaterow.state_failed", true);
         h.Close(Tag.Span);
         h.Close(Tag.Span);
         if (_skip is not null)
@@ -178,6 +194,8 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         notes?.WritePopover(ref h, noteId!);
         h.Close(Tag.Li);
     }
+
+    private void Brief(ref Html h) { h.Open(Tag.Span); h.Class("ur-brief"u8); h.Text(NowShort!); h.Close(Tag.Span); }
 
     private static readonly string[] Share = [.. Enumerable.Range(0, 11).Select(n => "ur-sp-" + n * 10)];
 
@@ -216,32 +234,37 @@ public sealed class UpdateList(IReadOnlyList<UpdateRow> rows) : IComponent
     /// <summary>Nothing waits here: only the head, with the tag "up to date" in place of the count; rows are not written. Needs a <see cref="Title"/>.</summary>
     public bool Current { get; init; }
 
+    /// <summary>A state of the place beside the count ("Restart needed", "Not answering": <c>Badge.OfText(words, BadgeKind.Info) { IconName = "power" }</c>); on a phone under the second line. With <see cref="Current"/> it stands
+    /// in place of "up to date". Needs a <see cref="Title"/>.</summary>
+    public Badge? Tag { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/UpdateRow.css");
-        h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("stack"u8); h.Class("ur-group"u8); if (Current) h.Class("ur-current"u8);
+        h.Open(Base.Ui.Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("stack"u8); h.Class("ur-group"u8); if (Current) h.Class("ur-current"u8);
         if (Title is not null)
         {
-            h.Open(Tag.Div); h.Class("ur-gh"u8);
-            h.Open(Tag.Span); h.Class("ur-gpic"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : "monitor"); h.Close(Tag.Span);
-            h.Open(Tag.Div); h.Class("ur-gt"u8);
-            h.Open(Tag.H2); h.Class("ct"u8); h.Text(Title); h.Close(Tag.H2);
-            if (Subtitle is not null) { h.Open(Tag.Span); h.Class("muted"u8); h.Text(Subtitle); h.Close(Tag.Span); }
-            h.Close(Tag.Div);
-            if (Current) Badge.Ok("updaterow.state_done").Write(ref h);
+            h.Open(Base.Ui.Tag.Div); h.Class("ur-gh"u8);
+            h.Open(Base.Ui.Tag.Span); h.Class("ur-gpic"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : "monitor"); h.Close(Base.Ui.Tag.Span);
+            h.Open(Base.Ui.Tag.Div); h.Class("ur-gt"u8);
+            h.Open(Base.Ui.Tag.H2); h.Class("ct"u8); h.Text(Title); h.Close(Base.Ui.Tag.H2);
+            if (Subtitle is not null) { h.Open(Base.Ui.Tag.Span); h.Class("muted"u8); h.Text(Subtitle); h.Close(Base.Ui.Tag.Span); }
+            h.Close(Base.Ui.Tag.Div);
+            if (Tag is not null) { h.Open(Base.Ui.Tag.Span); h.Class("ur-gtag"u8); Tag.Write(ref h); h.Close(Base.Ui.Tag.Span); }
+            if (Current) { if (Tag is null) Badge.Ok("updaterow.state_done").Write(ref h); }
             else if (rows.Count == 0 || rows.Any(r => !r.Undo))      // the group of the skipped ones has no count
             {
-                h.Open(Tag.Span); h.Class("ur-gn"u8);
+                h.Open(Base.Ui.Tag.Span); h.Class("ur-gn"u8);
                 var waiting = rows.Count(r => r.State != UpdateRowState.Done && !r.Undo);     // a row that is up to date is no update any more, a skipped one does not count
                 if (waiting == 0) h.T("updaterow.state_done"); else if (waiting == 1) h.T("updatelist.count_one"); else h.T("updatelist.count", ("n", waiting));
-                h.Close(Tag.Span);
+                h.Close(Base.Ui.Tag.Span);
             }
-            h.Close(Tag.Div);
+            h.Close(Base.Ui.Tag.Div);
         }
-        if (Current) { h.Close(Tag.Section); return; }
-        h.Open(Tag.Ul); h.Class("list"u8); h.Class("ur-list"u8);
+        if (Current) { h.Close(Base.Ui.Tag.Section); return; }
+        h.Open(Base.Ui.Tag.Ul); h.Class("list"u8); h.Class("ur-list"u8);
         foreach (var row in rows) row.Write(ref h);
-        h.Close(Tag.Ul);
-        h.Close(Tag.Section);
+        h.Close(Base.Ui.Tag.Ul);
+        h.Close(Base.Ui.Tag.Section);
     }
 }
