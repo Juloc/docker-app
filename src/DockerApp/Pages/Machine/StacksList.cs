@@ -47,8 +47,6 @@ public static class StacksMarkup
 
     private static void Bar(ref Html h, double percent) { h.Open(Tag.I); h.Class("stk-bar"); h.Class("w" + N(StackRules.Bar(percent))); h.Close(Tag.I); }
 
-    private static string Dot(StackTag t) => t.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "bad", _ => t.TextKey == "state.tag.stopped" ? "bad" : "off" };
-
     // ------------------------------------------------------------------ the actions
 
     private readonly record struct Look(string Label, string Icon);
@@ -250,7 +248,6 @@ public static class StacksMarkup
         var e = new StackEntry(s);
         h.Open(Tag.Div); h.Class("stk-s"); if (open) h.Class("open"); h.Set(DataName, s.Name);
         h.Open(Tag.Div); h.Class("stk-row"); h.Class("s"); if (s.Running == 0) h.Class("stopped"); h.Set(Attr.Role, "row"); h.Set(DataId, StackCells.LiveId(e)); h.Set(AriaExpanded, open ? "true" : "false"); h.Set(DataFold, c.FoldHref(s.Name));
-        h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.A); h.Class("stk-chev"); h.Set(Attr.Href, c.FoldHref(s.Name)); h.AttrT(Attr.AriaLabel, "stacks.fold"); Icn(ref h, "right"); h.Close(Tag.A);
         h.Open(Tag.Div); h.Class("c-name"); h.Set(Attr.Role, "cell");
         h.Open(Tag.A); h.Class("stk-nm"); h.Set(Attr.Href, "/stacks/" + Esc(s.Name)); if (s.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(s.Name); h.Close(Tag.A);
@@ -265,9 +262,9 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-net"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "net", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-ports"); h.Set(Attr.Role, "cell"); Ports(ref h, s, null, c.Host); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
-        // the second line of a phone's card: "3/3 containers · CPU · RAM · :ports"
+        // the second line of a phone's card: "Running · 3/3 containers · CPU · RAM · :ports" (the state in words: a wide row has its own column)
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
+        Live(ref h, "state", e); h.Text(" · "); Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("stk-kids"); h.Set(DataKids, "/parts/stacks-list/" + Esc(s.Name) + "?h=" + Uri.EscapeDataString(c.Here));
@@ -303,7 +300,6 @@ public static class StacksMarkup
     {
         var e = new StackEntry(s, k);
         h.Open(Tag.Div); h.Class("stk-row"); h.Class("k"); h.Set(Attr.Role, "row"); h.Set(DataId, StackCells.LiveId(e));
-        h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(k.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("c-name"); h.Set(Attr.Role, "cell");
         h.Open(Tag.A); h.Class("stk-nm"); h.Set(Attr.Href, "/containers/" + Esc(k.Row.Name) + ContainerBodies.FromStack); h.Text(k.Row.Name); h.Close(Tag.A);
         h.Open(Tag.Span); h.Class("mono"); h.Class("mut"); h.Class("kimg"); h.Set(Attr.Title, k.Row.Image ?? ""); h.Text(Image(k)); h.Close(Tag.Span);
@@ -319,7 +315,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c); h.Close(Tag.Div);
         // a phone's card: two number lines
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
+        Live(ref h, "state", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-line"); h.Class("l3"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "runtime", e); h.Text(" · "); Live(ref h, "healthw", e); PortsLine(ref h, s, k);
@@ -412,7 +408,6 @@ public static class StacksMarkup
         if (line is { } s)
         {
             var e = new StackEntry(s);
-            h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
             h.Open(Tag.H1); h.Class("stk-h1"); if (name == StackMath.Apps) h.T("stack.apps"); else h.Text(name); h.Close(Tag.H1);
             TagsOf(ref h, s);
             var state = StackCells.Cell(ref h, "state", e);

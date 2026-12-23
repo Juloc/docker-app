@@ -110,9 +110,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	ab
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
@@ -138,9 +135,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
 class	src/DockerApp/Pages/Machine/StacksList.cs	gap
 class	src/DockerApp/Pages/Machine/StacksList.cs	hi
 class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
@@ -428,10 +422,6 @@ css	src/DockerApp/Assets/app.css	.stk-ph
 css	src/DockerApp/Assets/app.css	.stk-port
 css	src/DockerApp/Assets/app.css	.stk-ports
 css	src/DockerApp/Assets/app.css	.stk-pt
-css	src/DockerApp/Assets/app.css	.stk-pt .dot
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.bad
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.ok
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.warn
 css	src/DockerApp/Assets/app.css	.stk-pt .mut
 css	src/DockerApp/Assets/app.css	.stk-pt .st
 css	src/DockerApp/Assets/app.css	.stk-pt .st.bad
@@ -448,10 +438,6 @@ css	src/DockerApp/Assets/app.css	.stk-row .c-line .st
 css	src/DockerApp/Assets/app.css	.stk-row .c-line.l3
 css	src/DockerApp/Assets/app.css	.stk-row .c-name
 css	src/DockerApp/Assets/app.css	.stk-row .c-name > .stk-tag
-css	src/DockerApp/Assets/app.css	.stk-row .dot
-css	src/DockerApp/Assets/app.css	.stk-row .dot.bad
-css	src/DockerApp/Assets/app.css	.stk-row .dot.ok
-css	src/DockerApp/Assets/app.css	.stk-row .dot.warn
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
 css	src/DockerApp/Assets/app.css	.stk-row .st
@@ -467,12 +453,9 @@ css	src/DockerApp/Assets/app.css	.stk-row.k
 css	src/DockerApp/Assets/app.css	.stk-row.k
 css	src/DockerApp/Assets/app.css	.stk-row.k .stk-nm
 css	src/DockerApp/Assets/app.css	.stk-row.k > .c-name
-css	src/DockerApp/Assets/app.css	.stk-row.k > .dot
 css	src/DockerApp/Assets/app.css	.stk-row.s
 css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name
 css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name, .stk-row.k > .c-name
-css	src/DockerApp/Assets/app.css	.stk-row.s > .dot
-css	src/DockerApp/Assets/app.css	.stk-row.s > .dot, .stk-row.k > .dot
 css	src/DockerApp/Assets/app.css	.stk-row.s:hover
 css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-kids
 css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row .stk-chev .icon

@@ -70,7 +70,6 @@ if (list?.dataset.stream) {
         if (cell.textContent !== v.text) cell.textContent = v.text;
         if (typeof v.state === 'string' && STATES[v.state]) { cell.classList.remove(...KINDS); cell.classList.add('st', STATES[v.state]); }
       }
-      if (v.col === 'state' && typeof v.state === 'string') row.querySelector(':scope > .dot')?.setAttribute('class', 'dot ' + (v.state === 'ok' ? 'ok' : v.state === 'warn' ? 'warn' : v.state === 'blocked' ? 'bad' : 'off'));
       if (v.col === 'cpu') for (const b of row.querySelectorAll('[data-live="bar"]')) b.className = 'stk-bar w' + bar(v.text);
     }
   });

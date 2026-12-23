@@ -135,10 +135,6 @@
 .stk-s.open > .stk-row.s .stk-nm { font-weight: 700; }
 .stk-row.s:hover { background: var(--surface-1); }
 .stk-row.k { min-height: 38px; background: color-mix(in oklab, var(--surface-1) 55%, var(--surface)); cursor: default; }
-.stk-row .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--text-3); }
-.stk-row .dot.ok { background: var(--ok); } .stk-row .dot.warn { background: var(--warn); } .stk-row .dot.bad { background: var(--danger); }
-.stk-row.s > .dot { display: none; }
-.stk-row.k > .dot { grid-column: 1; grid-row: 1; justify-self: start; margin-left: 30px; }
 .stk-row.k > .c-name { grid-column: 1; grid-row: 1; padding-left: 49px; }
 .stk-row .c-name { display: flex; align-items: center; gap: 0; }
 .stk-nm { font-weight: 600; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
@@ -214,9 +210,8 @@
   .stk-chip { flex: none; }
   .stk-card { border-radius: 20px; }
   .stk-head, .stk-foot { display: none; }
-  .stk-row, .stk-row.k { grid-template-columns: 12px minmax(0, 1fr) auto auto; grid-template-areas: "dot name acts chev" "dot line acts chev"; column-gap: 10px; row-gap: 2px; padding: 10px 8px 10px 14px; min-height: 0; }
-  .stk-row.k { grid-template-areas: "dot name acts" "dot line acts" "dot l3 acts"; grid-template-columns: 12px minmax(0, 1fr) auto; padding-left: 26px; background: color-mix(in oklab, var(--surface-1) 55%, var(--surface)); }
-  .stk-row.s > .dot, .stk-row.k > .dot { display: inline-block; grid-column: auto; grid-row: auto; grid-area: dot; margin: 0; align-self: center; }
+  .stk-row, .stk-row.k { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name acts chev" "line acts chev"; column-gap: 10px; row-gap: 2px; padding: 10px 8px 10px 14px; min-height: 0; }
+  .stk-row.k { grid-template-areas: "name acts" "line acts" "l3 acts"; grid-template-columns: minmax(0, 1fr) auto; padding-left: 26px; background: color-mix(in oklab, var(--surface-1) 55%, var(--surface)); }
   .stk-row.s > .c-name, .stk-row.k > .c-name { grid-column: auto; grid-row: auto; grid-area: name; padding: 0; overflow: hidden; }
   .stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports { display: none; }
   .stk-row .c-line { display: block; grid-area: line; font-size: 12.5px; color: var(--text-2); }
@@ -280,7 +275,6 @@
 /* the head of a stack's page: back, name, tags, state; its actions; the four tabs */
 .stk-ph { display: grid; gap: 10px; margin-bottom: 12px; }
 .stk-pt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
-.stk-pt .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .stk-pt .mut { color: var(--text-3); font-size: 13px; }
 .stk-pt .st { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--secondary-soft); color: var(--on-secondary-soft); }
 .stk-pt .st.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
@@ -291,7 +285,6 @@
 @media (max-width: 639px) { .stk-tabs { gap: 0; } .stk-tabs a { padding: 9px 8px; font-size: 13px; } }   /* all area tabs fit 375 px without touching the edge (coordinator look, 15 Dec) */
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
-.stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
 
 /* F13: a word of a tile never breaks in the middle (the German "Herunter-fahren" carries a soft hyphen), and the tile text is a little smaller */
 
