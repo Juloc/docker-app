@@ -41,7 +41,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             if (GitHubFolder(url, branch, folder) is { } repo)
             {
                 var listed = await FetchGitHubFolderAsync(client, repo, token, limit.Token);
-                return listed.Error is not null ? listed : listed with { Images = ImageReader.OfGitHub(http.CreateClient(ClientName), resolver, token, RawBase(repo)) };
+                return listed.Error is not null ? listed : listed with { Images = ImageReader.OfGitHub(http.CreateClient(ClientName), resolver, token, RawBase(repo), RepoRawBase(repo), TreeUrl(repo)) };
             }
             var got = await DownloadAsync(client, resolver, SourceRules.ArchiveUrl(url, branch), token, [new Uri(url).Host], false, false, SourceRules.MaxTotalBytes, null, limit.Token);
             if (got.Error is not null) return FetchResult.Failed(got.Error);
@@ -137,6 +137,26 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         return new FetchResult(set.Files, null);
     }
 
+    private static string RepoRawBase(GitHubRepo repo) => $"https://{RawHost}/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/{Escaped(repo.Branch)}/";
+
+    private static string TreeUrl(GitHubRepo repo) => $"https://{ApiHost}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/git/trees/{Uri.EscapeDataString(repo.Branch)}?recursive=1";
+
+    /// <summary>The files of a repository from its tree (no links); empty when the answer is not one, or says it is cut off (then "exactly one" cannot be said).</summary>
+    private static List<string> TreeFiles(byte[] json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("truncated", out var cut) && cut.ValueKind == JsonValueKind.True || !root.TryGetProperty("tree", out var tree) || tree.ValueKind != JsonValueKind.Array) return [];
+            var files = new List<string>();
+            foreach (var item in tree.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.Object && Text(item, "type", out var type) && type == "blob" && Text(item, "path", out var path) && !(Text(item, "mode", out var mode) && mode == "120000")) files.Add(path!);
+            return files;
+        }
+        catch (JsonException) { return []; }
+    }
+
     private static string RawBase(GitHubRepo repo) => $"https://{RawHost}/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/{Escaped(repo.Branch)}/{Escaped(repo.Folder)}/";
 
     /// <summary>A listed download address is https on the raw host, inside the same owner and repository, no credentials, no other port.</summary>
@@ -190,91 +210,125 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
     }
 
     /// <summary>
-    /// Reads the images of the entries of ONE fetch (decision 197): a relative reference is a file of the source's folder, read the way the fetch read its files (the archive already held, or the raw address of the GitHub folder with the token to the GitHub hosts only); an
-    /// absolute https address goes through the same vetted client with no token, at most three redirects and ten seconds. At most 256 KB an image, 8 MB and two minutes for all of them; a failure is a fixed word, never an address.
+    /// Reads the images of the entries of ONE fetch (decision 197): a relative reference is a file of the source's folder, read the way the fetch read its files (the archive already held, or the raw address of the GitHub folder with the token to the GitHub hosts only); when it is
+    /// not there it is looked up in the source's repository by its path suffix (decision 217: one listing of the repository's files per fetch, see <see cref="SourceImages.FindBySuffix"/>). An
+    /// absolute https address goes through the same vetted client with no token, at most three redirects and ten seconds. At most 256 KB an image, 16 MB, two minutes and four at once for all of them; a failure is a fixed word, never an address.
     /// </summary>
     public sealed class ImageReader : IDisposable
     {
         public static readonly TimeSpan PerImage = TimeSpan.FromSeconds(10), Overall = TimeSpan.FromMinutes(2);
-        public const long Budget = 8 * 1024 * 1024;
+        public const long Budget = 16 * 1024 * 1024;
         /// <summary>The most images one fetch reads, relative and absolute together (an entry list cannot make this app ask for thousands).</summary>
-        public const int MaxRequests = 40;
+        public const int MaxRequests = 400;
+        public const int AtOnce = 4;
+        private const int MaxTree = 8 * 1024 * 1024;
 
         private readonly HttpClient _client;
         private readonly ISourceResolver _resolver;
-        private readonly Func<string, CancellationToken, Task<(byte[]? Bytes, string? Error)>> _inner;
+        private readonly Func<string, CancellationToken, Task<(byte[]? Bytes, string? Error)>> _inner, _whole;
+        private readonly Func<CancellationToken, Task<IReadOnlyList<string>>> _list;
         private readonly IDisposable? _owned;
+        private readonly SemaphoreSlim _slots = new(AtOnce, AtOnce);
+        private readonly object _gate = new();
+        private Task<IReadOnlyList<string>>? _listing;
         private CancellationTokenSource? _all;         // started at the first image: the two minutes are for the images alone
         private long _spent;
         private int _asked;
 
-        private ImageReader(HttpClient client, ISourceResolver resolver, Func<string, CancellationToken, Task<(byte[]?, string?)>> inner, IDisposable? owned)
-        { _client = client; _resolver = resolver; _inner = inner; _owned = owned; }
+        private ImageReader(HttpClient client, ISourceResolver resolver, Func<string, CancellationToken, Task<(byte[]?, string?)>> inner, Func<string, CancellationToken, Task<(byte[]?, string?)>> whole,
+            Func<CancellationToken, Task<IReadOnlyList<string>>> list, IDisposable? owned)
+        { _client = client; _resolver = resolver; _inner = inner; _whole = whole; _list = list; _owned = owned; }
 
-        internal static ImageReader OfGitHub(HttpClient client, ISourceResolver resolver, string? token, string rawBase) =>
-            new(client, resolver, (path, ct) => DownloadAsync(client, resolver, rawBase + Escaped(path), token, GitHubHosts, true, true, SourceImages.MaxBytes, null, ct), null);
+        internal static ImageReader OfGitHub(HttpClient client, ISourceResolver resolver, string? token, string folderBase, string repoBase, string treeUrl)
+        {
+            Func<string, CancellationToken, Task<(byte[]?, string?)>> At(string from) => (path, ct) => DownloadAsync(client, resolver, from + Escaped(path), token, GitHubHosts, true, true, SourceImages.MaxBytes, null, ct);
+            return new(client, resolver, At(folderBase), At(repoBase), async ct =>
+            {
+                var got = await DownloadAsync(client, resolver, treeUrl, token, GitHubHosts, true, true, MaxTree, null, ct);
+                return got.Bytes is null ? [] : TreeFiles(got.Bytes);
+            }, null);
+        }
 
         internal static ImageReader OfArchive(HttpClient client, ISourceResolver resolver, byte[] archive, string folder)
         {
             var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
-            var prefix = PrefixOf(zip, folder);
-            var files = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
-            foreach (var e in zip.Entries.Where(e => e.Name.Length > 0)) files.TryAdd(e.FullName.Replace('\\', '/'), e);
-            return new(client, resolver, (path, ct) =>
+            var top = PrefixOf(zip, "");
+            var prefix = folder.Length > 0 ? folder + "/" : "";
+            var files = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);      // by the path in the repository
+            foreach (var e in zip.Entries.Where(e => e.Name.Length > 0))
+                if (e.FullName.Replace('\\', '/') is { } full && full.StartsWith(top, StringComparison.Ordinal)) files.TryAdd(full[top.Length..], e);
+            var one = new object();                     // the archive is read by one at a time
+            (byte[]?, string?) Read(string path)
             {
-                if (!files.TryGetValue(prefix + path, out var e)) return Task.FromResult<(byte[]?, string?)>((null, "not_found"));
-                if (e.Length > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
+                if (!files.TryGetValue(path, out var e)) return (null, "not_found");
+                if (e.Length > SourceImages.MaxBytes) return (null, "too_large");
                 try
                 {
-                    using var s = e.Open();
-                    using var buf = new MemoryStream();
-                    var chunk = new byte[16384];
-                    int n;
-                    while ((n = s.Read(chunk, 0, chunk.Length)) > 0)
+                    lock (one)
                     {
-                        if (buf.Length + n > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
-                        buf.Write(chunk, 0, n);
+                        using var s = e.Open();
+                        using var buf = new MemoryStream();
+                        var chunk = new byte[16384];
+                        int n;
+                        while ((n = s.Read(chunk, 0, chunk.Length)) > 0)
+                        {
+                            if (buf.Length + n > SourceImages.MaxBytes) return (null, "too_large");
+                            buf.Write(chunk, 0, n);
+                        }
+                        return (buf.ToArray(), null);
                     }
-                    return Task.FromResult<(byte[]?, string?)>((buf.ToArray(), null));
                 }
                 // a broken stream or a method the reader does not know is one refused image, never the end of the fetch
-                catch (Exception x) when (x is InvalidDataException or IOException or NotSupportedException) { return Task.FromResult<(byte[]?, string?)>((null, "not_an_image")); }
-            }, zip);
+                catch (Exception x) when (x is InvalidDataException or IOException or NotSupportedException) { return (null, "not_an_image"); }
+            }
+            return new(client, resolver, (path, ct) => Task.FromResult(Read(prefix + path)), (path, ct) => Task.FromResult(Read(path)), ct => Task.FromResult<IReadOnlyList<string>>([.. files.Keys]), zip);
         }
 
-        /// <summary>The bytes of a reference of the entry whose file is <paramref name="entryFile"/>, or the fixed word of why not.</summary>
+        /// <summary>The bytes of a reference of the entry whose file is <paramref name="entryFile"/>, or the fixed word of why not. May be called for many images at once: four are read at a time.</summary>
         public async Task<(byte[]? Bytes, string? Error)> ReadAsync(string entryFile, string src, CancellationToken ct)
         {
-            _all ??= new CancellationTokenSource(Overall);
-            if (_all.IsCancellationRequested) return (null, "timeout");
-            if (Interlocked.Read(ref _spent) >= Budget) return (null, "over_budget");
-            if (_asked >= MaxRequests) return (null, "image_limit");
-            _asked++;
-            using var one = CancellationTokenSource.CreateLinkedTokenSource(ct, _all.Token);
-            one.CancelAfter(PerImage);
+            CancellationTokenSource all;
+            lock (_gate) all = _all ??= new CancellationTokenSource(Overall);
+            if (Interlocked.Increment(ref _asked) > MaxRequests) return (null, "image_limit");
+            try { await _slots.WaitAsync(all.Token); }
+            catch (OperationCanceledException) { return (null, "timeout"); }
             try
             {
+                if (all.IsCancellationRequested) return (null, "timeout");
+                if (Interlocked.Read(ref _spent) >= Budget) return (null, "over_budget");
+                using var one = CancellationTokenSource.CreateLinkedTokenSource(ct, all.Token);
+                one.CancelAfter(PerImage);
                 (byte[]? Bytes, string? Error) got;
-                if (src.StartsWith("https://", StringComparison.Ordinal))
+                try
                 {
-                    if (!Uri.TryCreate(src, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.UserInfo.Length > 0) return (null, "bad_path");
-                    got = await DownloadAsync(_client, _resolver, src, null, [], false, false, SourceImages.MaxBytes, null, one.Token);
+                    if (src.StartsWith("https://", StringComparison.Ordinal))
+                    {
+                        if (!Uri.TryCreate(src, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.UserInfo.Length > 0) return (null, "bad_path");
+                        got = await DownloadAsync(_client, _resolver, src, null, [], false, false, SourceImages.MaxBytes, null, one.Token);
+                    }
+                    else
+                    {
+                        if (SourceImages.Resolve(entryFile, src) is not { } path) return (null, "bad_path");
+                        got = await _inner(path, one.Token);
+                        if (got.Error == "not_found")
+                        {
+                            Task<IReadOnlyList<string>> listing;
+                            lock (_gate) listing = _listing ??= _list(all.Token);
+                            if (SourceImages.FindBySuffix(await listing.WaitAsync(one.Token), src) is { } found) got = await _whole(found, one.Token);
+                        }
+                    }
                 }
-                else
-                {
-                    if (SourceImages.Resolve(entryFile, src) is not { } path) return (null, "bad_path");
-                    got = await _inner(path, one.Token);
-                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "timeout"); }
+                catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return (null, SourceAddresses.NotAllowed); }
+                catch (HttpRequestException) { return (null, "unreachable"); }
+                catch (Exception x) when (x is InvalidDataException or IOException) { return (null, "not_an_image"); }
                 if (got.Bytes is not null) Interlocked.Add(ref _spent, got.Bytes.Length);
                 return got;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "timeout"); }
-            catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return (null, SourceAddresses.NotAllowed); }
-            catch (HttpRequestException) { return (null, "unreachable"); }
-            catch (Exception x) when (x is InvalidDataException or IOException) { return (null, "not_an_image"); }
+            finally { _slots.Release(); }
         }
 
-        public void Dispose() { _all?.Dispose(); _client.Dispose(); _owned?.Dispose(); }
+        public void Dispose() { _all?.Dispose(); _slots.Dispose(); _client.Dispose(); _owned?.Dispose(); }
     }
 
     /// <summary>The files taken so far and the rules every source of files shares (the zip and the GitHub folder): which names are candidates, the count, the cap of a file and of the total, text only.</summary>

@@ -15,9 +15,11 @@ public class CatalogWatcherTests : IDisposable
     private sealed class Counting(Func<JsonObject> make) : CatalogBuild(new NoClients())
     {
         public int Runs;
-        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct)
+        public bool Quick;
+        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct, bool quick = false)
         {
             Runs++;
+            Quick = quick;
             return Task.FromResult(new CatalogBuilt(make(), ["todo 0.2.0"], []));
         }
     }
@@ -28,7 +30,7 @@ public class CatalogWatcherTests : IDisposable
     {
         public Failing() : base(new NoClients()) { }
         public int Runs;
-        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct) { Runs++; throw new HttpRequestException("registry down"); }
+        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct, bool quick = false) { Runs++; throw new HttpRequestException("registry down"); }
     }
 
     private sealed class Watcher(CatalogPublisher p, CatalogFile f, IConfiguration c, TimeProvider t) : CatalogWatcher(p, f, null!, null!, c, t, NullLogger<CatalogWatcher>.Instance)
@@ -77,7 +79,7 @@ public class CatalogWatcherTests : IDisposable
     public async Task A_fresh_file_is_not_published_at_start_and_an_old_one_is()
     {
         var build = new Counting(() => Catalog("0.1.0", "0.2.0"));
-        var (fresh, _, clock) = Rig(build, Catalog("0.1.0"), TimeSpan.FromHours(3));
+        var (fresh, _, clock) = Rig(build, Catalog("0.1.0"), TimeSpan.FromMinutes(20));
         Assert.Equal("fresh", await fresh.AtStartAsync(default));
         Assert.Equal(0, build.Runs);
         File.SetLastWriteTimeUtc(Path.Combine(_dir, "catalog.json"), DateTime.UtcNow - TimeSpan.FromHours(30));
@@ -102,6 +104,24 @@ public class CatalogWatcherTests : IDisposable
         Assert.Equal("failed", await other.AtStartAsync(default));
         Assert.Equal(before2, File.ReadAllText(file2));
         Assert.Equal(0, other.Notes);
+    }
+
+    [Fact]
+    public async Task The_hourly_run_is_quick_and_the_daily_one_full()
+    {
+        var build = new Counting(() => Catalog("0.1.0", "0.2.0"));
+        var (watcher, _, clock) = Rig(build, Catalog("0.1.0"), TimeSpan.FromHours(2));
+        Assert.Equal("published", await watcher.AtStartAsync(default));
+        Assert.True(build.Quick);
+        clock.Now += TimeSpan.FromMinutes(2);
+        Assert.Equal("unchanged", await watcher.PublishAsync(default, full: true));
+        Assert.False(build.Quick);
+        Assert.Equal(1, watcher.Notes);                                   // a run that finds nothing leaves no history line
+
+        var zone = TimeZoneInfo.Utc;
+        Assert.Equal((TimeSpan.FromHours(1), false), CatalogWatcher.Next(new DateTimeOffset(2026, 12, 16, 1, 0, 0, TimeSpan.Zero), zone));
+        Assert.Equal((TimeSpan.FromMinutes(20), true), CatalogWatcher.Next(new DateTimeOffset(2026, 12, 16, 4, 10, 0, TimeSpan.Zero), zone));
+        Assert.Equal((TimeSpan.FromHours(1), false), CatalogWatcher.Next(new DateTimeOffset(2026, 12, 16, 4, 29, 59, 999, TimeSpan.Zero), zone));
     }
 
     [Fact]

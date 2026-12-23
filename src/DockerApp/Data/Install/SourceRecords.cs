@@ -10,7 +10,7 @@ public sealed record SourceEntryRow(Guid SourceId, string Source, string Path, s
 
 /// <summary>An entry that is listed: valid, and the first of its id.</summary>
 public sealed record ForeignEntry(string AppId, string Label, string Source, string? Tagline, string? Description, bool NeedsGrant, bool? DockerAccess = null,
-    string? Category = null, string? Homepage = null, string? StartPath = null, bool HasIcon = false, IReadOnlyList<ForeignShot>? Shots = null);
+    string? Category = null, string? Homepage = null, string? StartPath = null, bool HasIcon = false, IReadOnlyList<ForeignShot>? Shots = null, string? SourceUrl = null);
 
 /// <summary>A screenshot an entry has stored: its number for the door (from 0) and its caption.</summary>
 public sealed record ForeignShot(int Index, string? Caption);

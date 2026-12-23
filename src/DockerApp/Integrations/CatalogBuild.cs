@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DockerApp.Install;
 
 namespace DockerApp;
 
@@ -11,15 +12,15 @@ namespace DockerApp;
 public sealed class CatalogRefused(string message) : Exception(message);
 
 /// <summary>What a build made: the new catalog, the versions it added ("app version") and the notes of what it skipped.</summary>
-public sealed record CatalogBuilt(JsonObject Catalog, IReadOnlyList<string> Added, IReadOnlyList<string> Warnings);
+public sealed record CatalogBuilt(JsonObject Catalog, IReadOnlyList<string> Added, IReadOnlyList<string> Warnings, IReadOnlyDictionary<string, IReadOnlyList<NewAsset>>? Pictures = null);
 
 /// <summary>
 /// Builds the catalog (docs/CATALOG.md, decision 171): the public images of the apps, their digests and their install blocks. The port of <c>scripts/catalog-build</c>: for each source of
 /// <c>catalog/sources.json</c> it reads the image's tags and digests from ghcr.io with an anonymous pull token and each tag's <c>store/install.json</c> from raw.githubusercontent.com, checks the block with
 /// <see cref="CatalogFile"/>'s own parser, and adds only NEW versions. Versions are only ever added; a version whose digest differs from the catalog is refused: that APP stays as the catalog had it and the answer says so, the other apps go on (decision 212). The key <c>system</c> of a source is carried
-/// to the app's entry, replacing what the catalog had. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is. One call takes at most 30 seconds, the whole build 10 minutes.
+/// to the app's entry, replacing what the catalog had. A <c>quick</c> run (decision 215) asks an app only for its tag list and then for the versions newer than the newest one the catalog holds; the full run looks at every tag and checks that a known version never changed. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is. One call takes at most 30 seconds, the whole build 10 minutes.
 /// </summary>
-public partial class CatalogBuild(IHttpClientFactory http)
+public partial class CatalogBuild(IHttpClientFactory http, TimeProvider? time = null)
 {
     /// <summary>The name of the client in the factory.</summary>
     public const string ClientName = "catalog";
@@ -49,15 +50,15 @@ public partial class CatalogBuild(IHttpClientFactory http)
     }
 
     /// <summary>Builds the new catalog from the sources and the existing one (the existing object is not changed).</summary>
-    public virtual async Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct)
+    public virtual async Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct, bool quick = false)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
         total.CancelAfter(TotalTimeout);
-        try { return await BuildAsync(sources, existingCatalog, total.Token); }
+        try { return await BuildAsync(sources, existingCatalog, quick, total.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new CatalogRefused("the build took longer than 10 minutes"); }
     }
 
-    private async Task<CatalogBuilt> BuildAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct)
+    private async Task<CatalogBuilt> BuildAsync(JsonObject sources, JsonObject existingCatalog, bool quick, CancellationToken ct)
     {
         var existing = (JsonObject)existingCatalog.DeepClone();
         var warnings = new List<string>();
@@ -73,6 +74,8 @@ public partial class CatalogBuild(IHttpClientFactory http)
         var net = new Net(http.CreateClient(ClientName));
         var entries = (sources["apps"] as JsonArray ?? throw new CatalogRefused("sources: no \"apps\" list")).OfType<JsonObject>().ToList();
         var refused = new List<string>();
+        var pictures = new Dictionary<string, IReadOnlyList<NewAsset>>(StringComparer.Ordinal);
+        var stamp = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var src in entries)
         {
             // one app never blocks the others: what is wrong with it (a version whose image was changed later, a source that does not answer) leaves the catalog's entry of THIS app as it was and is said
@@ -100,13 +103,23 @@ public partial class CatalogBuild(IHttpClientFactory http)
             var app = apps.GetValueOrDefault(aid) ?? new JsonObject { ["id"] = aid, ["versions"] = new JsonArray() };
             var versions = (app["versions"] as JsonArray ?? []).OfType<JsonObject>().ToList();
             var known = versions.ToDictionary(v => (string?)v["version"] ?? "", v => v, StringComparer.Ordinal);
+            if (quick && known.Count > 0)
+            {
+                // nothing older is asked for again (decision 215): only what is newer than the newest version the catalog holds
+                var newest = known.Keys.Where(CatalogFile.IsVersion).Select(CatalogFile.Order).DefaultIfEmpty(-1m).Max();
+                tags = [.. tags.Where(t => CatalogFile.Order(t) > newest)];
+                if (tags.Count == 0) return;
+            }
             var added = new List<JsonObject>();
             JsonNode? install = null;
+            JsonObject? shown = null;             // the store keys of the tag whose block is taken (decision 216)
+            var shownTag = "";
             var bad = false;
             foreach (var t in tags)
             {
                 var (block, parseFailed) = await net.InstallAsync(repo, t, ct);
                 if (block is null && !parseFailed) { warnings.Add($"{aid} {t}: no store/install.json at this tag, skipped"); continue; }   // predates the store: skipped, not refused
+                var extras = block is JsonObject whole ? StoreInfo.Split(whole) : [];      // checked, pinned and written without them
                 if (block is JsonObject o && (string?)o["image"] != image)
                     throw new CatalogRefused($"{aid} {t}: store/install.json names the image '{(string?)o["image"]}', the sources say '{image}'");
                 var problem = parseFailed ? "not JSON" : Problem(aid, block!);
@@ -127,7 +140,7 @@ public partial class CatalogBuild(IHttpClientFactory http)
                     var pin = Pin(block!);
                     if ((string?)have["install_sha256"] is { } pinned && pinned != pin) { warnings.Add($"install block of {aid} {t} changed; kept the first"); continue; }
                     if (have["install_sha256"] is null) have["install_sha256"] = pin;     // a version from before the pins: pinned at the first build that sees it
-                    install = block;                           // the tags run oldest to newest: the last one that has a block wins
+                    (install, shown, shownTag) = (block, extras, t);      // the tags run oldest to newest: the last one that has a block wins
                     continue;
                 }
                 // a fresh version: one digest for each further image of the block; the store runs {{image:name}} by it
@@ -146,7 +159,7 @@ public partial class CatalogBuild(IHttpClientFactory http)
                     warnings.Add($"{aid} {t}: skipped, a further image has no such tag ({e.Message})");
                     continue;
                 }
-                install = block;
+                (install, shown, shownTag) = (block, extras, t);
                 var made = new JsonObject { ["version"] = t, ["fingerprint"] = d, ["install_sha256"] = Pin(block!) };
                 if (extra.Count > 0) made["images"] = extra;
                 added.Add(made);
@@ -158,12 +171,27 @@ public partial class CatalogBuild(IHttpClientFactory http)
                     .SelectMany(a => (a["versions"] as JsonArray ?? []).OfType<JsonObject>().Select(x => ((string?)a["id"], x)))
                     .FirstOrDefault(x => (string?)x.x["fingerprint"] == (string?)v["fingerprint"]) is { x: { } twin } hit)
                     throw new CatalogRefused($"the digest {(string?)v["fingerprint"]} stands for {aid} {(string?)v["version"]} and {hit.Item1} {(string?)twin["version"]}: refused");
-            if (install is not null) app["install"] = install;
+            StoreInfo? info = null;
+            if (install is not null)
+            {
+                app["install"] = install;
+                var left = new List<string>();
+                using (var doc = JsonDocument.Parse(shown!.ToJsonString())) info = StoreInfo.Read(doc.RootElement, left);
+                warnings.AddRange(left.Select(w => $"{aid} {shownTag}: {w}"));
+                if (info.HasText) app["store"] = info.ToCatalog(); else app.Remove("store");
+                // the pictures are read when the tag is new (quick run) and at every full run; a registry or network failure keeps what is stored
+                if (!quick || added.Any(v => (string?)v["version"] == shownTag))
+                    if (await net.PicturesAsync(repo, shownTag, info, warnings, $"{aid} {shownTag}", ct) is { } made) pictures[aid] = made;
+            }
             if (src["system"] is { } s && (bool)s) app["system"] = true;      // a system app (decision 106): set by the owner in the sources, never guessed; absent means false
             else app.Remove("system");
             var all = new JsonArray();
             foreach (var v in versions.Concat(added).OrderBy(v => CatalogFile.Order((string?)v["version"] ?? "0.0.0"))) { v.Parent?.AsArray().Remove(v); all.Add(v); }
             app["versions"] = all;
+            // when the app first entered and when its newest version entered: written from now on only, never guessed for what was there before (decision 216)
+            if (!apps.ContainsKey(aid)) app["added_at"] = stamp;
+            var newestBefore = versions.Select(v => (string?)v["version"] ?? "").Where(CatalogFile.IsVersion).Select(CatalogFile.Order).DefaultIfEmpty(-1m).Max();
+            if (added.Any(v => CatalogFile.Order((string?)v["version"] ?? "0.0.0") > newestBefore)) app["updated_at"] = stamp;
             if (!apps.ContainsKey(aid)) ids.Add(aid);
             apps[aid] = app;
             addedAll.AddRange(added.Select(v => aid + " " + (string?)v["version"]));
@@ -180,7 +208,7 @@ public partial class CatalogBuild(IHttpClientFactory http)
         var result = new JsonArray();
         foreach (var id in ids) result.Add(apps[id]);
         existing["apps"] = result;
-        return new CatalogBuilt(existing, addedAll, warnings);
+        return new CatalogBuilt(existing, addedAll, warnings, pictures);
     }
 
     /// <summary>The pin of an install block: the sha256 of its canonical JSON (keys in order, no spaces), so the same block gives the same pin whatever its layout.</summary>
@@ -206,7 +234,7 @@ public partial class CatalogBuild(IHttpClientFactory http)
     /// <summary>The network: anonymous reads of a public registry and of public raw files.</summary>
     private sealed partial class Net(HttpClient client)
     {
-        private async Task<(HttpStatusCode Status, HttpResponseHeaders Headers, byte[] Body)> Get(string url, string? token, bool head, CancellationToken ct)
+        private async Task<(HttpStatusCode Status, HttpResponseHeaders Headers, byte[] Body)> Get(string url, string? token, bool head, CancellationToken ct, int? most = null)
         {
             using var each = CancellationTokenSource.CreateLinkedTokenSource(ct);
             each.CancelAfter(CallTimeout);
@@ -217,13 +245,24 @@ public partial class CatalogBuild(IHttpClientFactory http)
             try
             {
                 using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, each.Token);
-                var body = head ? [] : await res.Content.ReadAsByteArrayAsync(each.Token);
+                var body = head ? [] : most is null ? await res.Content.ReadAsByteArrayAsync(each.Token) : await ReadCapped(res.Content, most.Value, each.Token);
                 return (res.StatusCode, res.Headers, body);
             }
             catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested)
             {
                 throw new CatalogRefused($"network: {url}: {(e is OperationCanceledException ? "no answer in 30 seconds" : e.Message)}");
             }
+        }
+
+        /// <summary>At most <paramref name="most"/> bytes and one more (so a file over the limit is seen as too large and never read whole).</summary>
+        private static async Task<byte[]> ReadCapped(HttpContent content, int most, CancellationToken ct)
+        {
+            await using var stream = await content.ReadAsStreamAsync(ct);
+            var buffer = new byte[most + 1];
+            var at = 0;
+            int n;
+            while (at < buffer.Length && (n = await stream.ReadAsync(buffer.AsMemory(at), ct)) > 0) at += n;
+            return buffer[..at];
         }
 
         public async Task<string?> TokenAsync(string path, CancellationToken ct)
@@ -259,6 +298,36 @@ public partial class CatalogBuild(IHttpClientFactory http)
             var d = headers.TryGetValues("Docker-Content-Digest", out var v) ? v.FirstOrDefault() : null;
             if (st != HttpStatusCode.OK || d is null || !DigestPattern().IsMatch(d)) throw new CatalogRefused($"no digest for {path}:{tag} (status {(int)st})");
             return d;
+        }
+
+        /// <summary>
+        /// The icon and the screenshots the block names, read from the repository at its tag by the picture rules of the sources (<see cref="SourceImages"/>): inner paths only, at most 256 KB, by their first bytes. A missing or refused picture is a warning
+        /// and left out. Null when one could not be read for a passing reason: the stored pictures then stay as they are.
+        /// </summary>
+        public async Task<IReadOnlyList<NewAsset>?> PicturesAsync(string repo, string tag, StoreInfo info, List<string> warnings, string what, CancellationToken ct)
+        {
+            var kept = new List<NewAsset>();
+            var failed = false;
+            async Task TakeAsync(string kind, int index, string label, string src, string? caption)
+            {
+                HttpStatusCode status; byte[] body;
+                try { (status, _, body) = await Get($"https://raw.githubusercontent.com/{repo}/v{tag}/{string.Join('/', src.Split('/').Select(Uri.EscapeDataString))}", null, false, ct, SourceImages.MaxBytes); }
+                catch (CatalogRefused) { failed = true; warnings.Add($"{what}: {label} could not be read"); return; }
+                if (status is HttpStatusCode.NotFound) { warnings.Add($"{what}: {label} left out (not_found)"); return; }
+                if (status != HttpStatusCode.OK) { failed = true; warnings.Add($"{what}: {label} could not be read"); return; }
+                var (asset, why) = await SourceImages.AcceptAsync(kind, index, body, caption, ct);
+                if (why == "unavailable") failed = true;      // a passing fault: what is stored stays
+                if (asset is null) warnings.Add($"{what}: {label} left out ({why})"); else kept.Add(asset);
+            }
+            if (info.Icon is { } icon) await TakeAsync(SourceImages.Icon, 0, "icon", icon, null);
+            var next = 0;
+            foreach (var (shot, i) in (info.Screenshots ?? []).Select((x, i) => (x, i)))
+            {
+                var before = kept.Count;
+                await TakeAsync(SourceImages.Shot, next, "screenshot " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), shot.Src, shot.Caption);
+                if (kept.Count > before) next++;
+            }
+            return failed ? null : kept;
         }
 
         /// <summary>The block of a tag; null with no failure: no such file (this version predates the store). A file that is not JSON comes back as a failure, so that app is skipped.</summary>

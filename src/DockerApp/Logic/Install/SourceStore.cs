@@ -51,6 +51,7 @@ public sealed class SourceStore(SecretBox secrets)
     {
         var composes = (await sql.QueryAsync("select source_id, path, compose, fields->'ui'->>'path' from app_source_entries", r => (Id: r.GetGuid(0), Path: r.GetString(1), Compose: r.IsDBNull(2) ? null : r.GetString(2), Start: r.IsDBNull(3) ? null : r.GetString(3)), ct)).ToDictionary(x => (x.Id, x.Path), x => x);
         var assets = (await AssetsAsync(sql, ct)).GroupBy(a => (a.SourceId, a.Path)).ToDictionary(g => g.Key, g => g.ToList());
+        var urls = (await sql.QueryAsync("select id, url from app_sources", r => (Id: r.GetGuid(0), Url: r.GetString(1)), ct)).ToDictionary(x => x.Id, x => x.Url);
         return [.. (await EntriesAsync(sql, ct)).Where(e => e.State != "error" && e.AppId is not null).Select(e =>
         {
             var key = (e.SourceId, e.Path);
@@ -58,7 +59,8 @@ public sealed class SourceStore(SecretBox secrets)
             var mine = assets.GetValueOrDefault(key) ?? [];
             return new ForeignEntry(e.AppId!, e.Name ?? e.AppId!, e.Source, e.Tagline, e.Description, e.State == "needs_grant", SocketAccess.OfCompose(compose),
                 Category: e.Category, Homepage: SourceEntryParser.IsHomepage(e.Homepage) ? e.Homepage : null, StartPath: SourceEntryParser.IsUiPath(start) ? start : null,
-                HasIcon: mine.Any(a => a.Kind == SourceImages.Icon), Shots: [.. mine.Where(a => a.Kind == SourceImages.Shot).OrderBy(a => a.Index).Take(SourceImages.MaxShots).Select(a => new ForeignShot(a.Index, a.Caption))]);
+                HasIcon: mine.Any(a => a.Kind == SourceImages.Icon), Shots: [.. mine.Where(a => a.Kind == SourceImages.Shot).OrderBy(a => a.Index).Take(SourceImages.MaxShots).Select(a => new ForeignShot(a.Index, a.Caption))],
+                SourceUrl: urls.TryGetValue(e.SourceId, out var url) && SourceEntryParser.IsHomepage(url) ? url : null);
         })];
     }
 

@@ -77,7 +77,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null, IReadOnlyList<CatalogAssetInfo>? pictures = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -97,10 +97,22 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var others = listed.Concat(gone).Select(f => new CatalogApp(f.AppId, f.Label, null, installed.Contains(f.AppId) && sourced is not null && sourced.ContainsKey(f.AppId), false, "home", false, 0, null, false, SummaryOf(f), null, null, null,
             installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source, DockerAccess: f.DockerAccess == true ? true : null,
             IconUrl: f.HasIcon ? StoreDoor.IconPath(f.AppId) : null, Screenshots: f.Shots is { Count: > 0 } ? [.. f.Shots.Take(DockerApp.Install.SourceImages.MaxShots).Select(x => new CatalogShot(StoreDoor.ShotPath(f.AppId, x.Index), x.Caption))] : null,
-            Category: f.Category, Homepage: f.Homepage, Path: f.StartPath));
-        return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
+            Category: f.Category, Homepage: f.Homepage, Path: f.StartPath, SourceUrl: f.SourceUrl,
+            Description: f.Description is { } about && StoreInfo.Clean(about.Length > StoreInfo.MaxText ? about[..StoreInfo.MaxText] : about, StoreInfo.MaxText, true) is { } clean ? new LocalText(clean) : null));
+        CatalogApp WithPage(CatalogApp app)
+        {
+            var mine = (pictures ?? []).Where(p => p.App == app.Id).ToList();
+            var shots = mine.Where(p => p.Kind == SourceImages.Shot).OrderBy(p => p.Index).Take(SourceImages.MaxShots).Select(p => new CatalogShot(StoreDoor.ShotPath(app.Id, p.Index), p.Caption)).ToList();
+            var page = data.PageOf(app.Id);
+            return app with
+            {
+                IconUrl = mine.Any(p => p.Kind == SourceImages.Icon) ? StoreDoor.IconPath(app.Id) : null, Screenshots = shots.Count > 0 ? shots : null,
+                Category = page?.Info.Category, Homepage = page?.Info.Homepage, Description = page?.Info.Description, ReleaseNotes = page?.Info.ReleaseNotes, Features = page?.Info.Features, AddedAt = page?.AddedAt, UpdatedAt = page?.UpdatedAt,
+            };
+        }
+        return new CatalogList([.. data.Installs.Select(i => WithPage(new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null))).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>The version that runs (decision 189): the tag of the main service's image in the stored current version, else the catalog version whose fingerprint that image is pinned to; null when neither is known.</summary>
@@ -331,6 +343,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 if (!dropped.Ok) throw new InstallFailure(dropped.Error!.Code == "has_containers" ? "exists" : dropped.Error.Code);
             }
             string composeText, env;
+            var trustAdded = false;
             CatalogInstall? entry = null;
             string version = "";
             if (foreign is null)
@@ -377,6 +390,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 }
                 else await EndAsync(job, "database", "");
                 composeText = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues);
+                trustAdded = InstallRules.ProxyTrustedAdded(null, entry.Compose, composeText, entry.Service);
                 env = entry.Database ? InstallRules.EnvText(server!.Value.Host, server.Value.Port, DbNames.Database(app), DbNames.Role(app), password, limits.PoolSize) : "";
             }
             else (composeText, env) = (foreign.Compose, foreign.Env);
@@ -416,6 +430,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop, wait: true);
             if (!rolled.Ok) throw new InstallFailure(rolled.Error!.Code);
             await EndAsync(job, "start", "");
+            if (trustAdded) await NoteProxyTrustedAsync(actor, app);
 
             if (entry is not null) await AddressStepAsync(job, entry, stop);
             Finish(job, job.AddressOutcome ?? "ok");
@@ -450,6 +465,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         }
         return InstallRules.LinkFolder(mount.Target, mount.Subpath, InstallRules.BaseDataPath(value, workingDir)) ?? throw new InstallFailure("link_no_place");
     }
+
+    private async Task NoteProxyTrustedAsync(Actor actor, string app) =>
+        await jobHistory.EndAsync(await jobHistory.BeginAsync(actor, "stack.proxy_trusted", app, InstallRules.ProxyTrustedName), "ok");
 
     // ---- a reinstall (decision 79)
 
@@ -508,12 +526,21 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                     newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.PoolFor(real));
                 }
             }
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, "app.reinstall", stop, wait: true, again: true);
+            // a value the running file has for the proxy setting stays
+            string? before = null;
+            if (row.CurrentVersion is { } current)
+            {
+                await using var look = await SqlTx.BeginAsync(db, stop);
+                before = (await stacks.VersionAsync(look, row.Id, current, stop))?.Compose;
+            }
+            var made = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues, before is null ? null : InstallRules.ProxyTrustedOf(before, entry.Service));
+            var saved = await deploy.SaveAsync(actor, job.Client, app, made, newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, "app.reinstall", stop, wait: true, again: true);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await BeginAsync(job, "start");
             if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
             await EndAsync(job, "start", "");
+            if (InstallRules.ProxyTrustedAdded(before, entry.Compose, made, entry.Service)) await NoteProxyTrustedAsync(actor, app);
 
             job.Host = job.Request.Host ?? row.Address;
             if (job.Host is null)

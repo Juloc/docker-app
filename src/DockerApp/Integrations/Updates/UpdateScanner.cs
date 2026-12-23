@@ -118,9 +118,8 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
         var mine = catalog.Versions.FirstOrDefault(v => running.Contains(v.Fingerprint));
         if (mine is null) return null;
         known = true;
-        var newest = catalog.Versions.Where(v => v.AppId == mine.AppId && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
-        if (newest is null || CatalogFile.Order(newest.Version) <= CatalogFile.Order(mine.Version)) return null;
-        var waiting = !newest.AllowedNow && newest.MayRunFrom is { } from && from > now ? from : (DateTimeOffset?)null;
+        if (catalog.Offered(mine.AppId, mine.Version, now) is not { } newest) return null;
+        var waiting = CatalogData.MayRun(newest, now) ? null : newest.MayRunFrom;
         return new UpdateCandidate(row.Name, row.Kind, service, image, parsed.Pinned(newest.Fingerprint), mine.Version, newest.Version, "catalog", UpdateRules.Change(mine.Version, newest.Version), newest.Notes, null, waiting,
             UpdateRules.Change(mine.Version, newest.Version) == "major", editable, core, row.AutoUpdate);
     }

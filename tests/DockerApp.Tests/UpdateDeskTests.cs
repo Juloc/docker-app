@@ -120,6 +120,28 @@ public class UpdateDeskTests
         Assert.NotEmpty(scan.Problems);
     }
 
+    [Theory]
+    [InlineData("", false, "      BASE_PROXY_TRUSTED: caddy", 1)]                             // a base app without the line gets it, and the history says so
+    [InlineData("    environment:\n      - BASE_PROXY_TRUSTED=other\n", false, "- BASE_PROXY_TRUSTED=other", 0)]   // its own value is never changed
+    [InlineData("", true, null, 0)]                                                          // an entry of a source never gets it
+    public async Task An_update_tells_a_family_app_behind_the_proxy_which_proxy_to_believe(string environment, bool foreign, string? expected, int lines)
+    {
+        await using var rig = await StartAsync();
+        var compose = "services:\n  web:\n    image: " + Old + "\n" + environment + "    networks:\n      - proxy\n  db:\n    image: postgres:18\nnetworks:\n  proxy:\n    external: true\n";
+        await rig.Db.ExecAsync("update stack_versions set compose = $1", default, compose);
+        if (foreign) await rig.Db.ExecAsync("update stacks set kind = 'foreign', source_id = $1, source_name = 'Example'", default, Guid.NewGuid());
+        await rig.Scanner.ScanAsync(true, default);
+        // the catalog knows the app (read at each look; written after the check so the candidate stays the registry's)
+        File.WriteAllText(Path.Combine(rig.Data, "catalog.json"), "{\"apps\":[{\"id\":\"demo\",\"install\":{\"label\":\"Demo\",\"image\":\"registry.example.com/demo/web\",\"compose\":\"services:\\n  web:\\n    image: {{image}}\\n\",\"service\":\"web\",\"port\":8080},\"versions\":[]}]}");
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var outcome = await rig.RunAsync(window: false);
+        Assert.True(outcome.Ok, outcome.Code);
+        var saved = await rig.ScalarAsync("select compose from stack_versions v join stacks s on s.id = v.stack_id where v.version = s.current_version");
+        if (expected is null) Assert.DoesNotContain("BASE_PROXY_TRUSTED", saved); else Assert.Contains(expected + "\n", saved);
+        Assert.Equal(lines.ToString(System.Globalization.CultureInfo.InvariantCulture), await rig.ScalarAsync("select count(*)::text from history where action = 'stack.proxy_trusted'"));
+    }
+
     [Fact]
     public async Task An_update_that_comes_up_makes_the_new_version_current_and_leaves_one_line_for_the_whole()
     {

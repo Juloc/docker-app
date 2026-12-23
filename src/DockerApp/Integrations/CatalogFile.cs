@@ -10,9 +10,15 @@ namespace DockerApp;
 /// <summary>One version of an app that the catalog names (DESIGN section 3: what the machine's copy holds per version). <c>Images</c> are the fingerprints of the entry's further images (<c>images</c> of the install block) at this version.</summary>
 public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null, IReadOnlyDictionary<string, string>? Images = null);
 
+/// <summary>The texts and dates of an app's page in the store.</summary>
+public sealed record CatalogPage(StoreInfo Info, string? AddedAt, string? UpdatedAt);
+
 /// <summary>The catalog as read: its state and all its versions.</summary>
-public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null)
+public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null, IReadOnlyDictionary<string, CatalogPage>? PageList = null)
 {
+    /// <summary>What the app pages of the store show (decision 216): the texts under <c>store</c> and the two dates; an app with none of them is not here.</summary>
+    public CatalogPage? PageOf(string app) => PageList?.GetValueOrDefault(app);
+
     public static readonly CatalogData Missing = new(CatalogState.Missing, []);
     public static readonly CatalogData Refused = new(CatalogState.Refused, []);
 
@@ -36,11 +42,27 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 
     public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
 
+    /// <summary>Whether a version may run now: the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough (the first line and the catalog come from the same place, DESIGN 3).</summary>
+    public static bool MayRun(CatalogVersion v, DateTimeOffset now) => v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now;
+
     /// <summary>
-    /// The version an install takes: the newest that is not vetoed and may run now (the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough, the first line and the catalog come from the same place, DESIGN 3).
+    /// THE rule of which version of an app of the catalog is meant (decision 220): the newest that is not vetoed and may run now, by <see cref="CatalogFile.Order"/> (dev versions included; a release stands above its own <c>-dev.n</c>). The store shows it,
+    /// an install, a reinstall and a take-over take it.
     /// </summary>
-    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) =>
-        Versions.Where(v => v.AppId == app && !v.Vetoed && (v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now)).OrderBy(v => CatalogFile.IsPreRelease(v.Version)).ThenByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
+    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) => Versions.Where(v => v.AppId == app && !v.Vetoed && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version));
+
+    /// <summary>
+    /// What is offered to an app that runs <paramref name="running"/> (decision 220): <see cref="InstallVersion"/> when it is newer, else the newest version that is not vetoed and newer but still waits for its day (shown with that day, applied by nobody);
+    /// null when there is nothing newer.
+    /// </summary>
+    public CatalogVersion? Offered(string app, string running, DateTimeOffset now)
+    {
+        bool Newer(CatalogVersion? v) => v is not null && CatalogFile.Order(v.Version) > CatalogFile.Order(running);
+        var may = InstallVersion(app, now);
+        if (Newer(may)) return may;
+        var waiting = Versions.Where(v => v.AppId == app && !v.Vetoed).MaxBy(v => CatalogFile.Order(v.Version));
+        return Newer(waiting) ? waiting : null;
+    }
 }
 
 /// <summary>
@@ -85,6 +107,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
             var seen = new HashSet<string>();
             var installs = new List<CatalogInstall>();
             var system = new HashSet<string>(StringComparer.Ordinal);
+            var pages = new Dictionary<string, CatalogPage>(StringComparer.Ordinal);
             foreach (var app in apps.EnumerateArray())
             {
                 if (app.ValueKind != JsonValueKind.Object || Text(app, "id") is not { } id || !AppPattern().IsMatch(id) || !app.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array) return CatalogData.Refused;
@@ -98,6 +121,11 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     if (ParseInstall(id, install) is not { } made) return CatalogData.Refused;
                     installs.Add(made);
                 }
+                // presentation only: read leniently, a wrong value is left out and never refuses the catalog
+                var info = app.TryGetProperty("store", out var shown) ? StoreInfo.Read(shown, []) : new StoreInfo();
+                string? Date(string name) => Text(app, name) is { Length: <= 40 } d && DateTimeOffset.TryParse(d, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _) ? d : null;
+                var (added, updated) = (Date("added_at"), Date("updated_at"));
+                if (info.HasText || added is not null || updated is not null) pages[id] = new CatalogPage(info, added, updated);
                 foreach (var v in versions.EnumerateArray())
                 {
                     if (v.ValueKind != JsonValueKind.Object) return CatalogData.Refused;
@@ -128,7 +156,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes, extra));
                 }
             }
-            return new CatalogData(CatalogState.Ok, found, installs, system);
+            return new CatalogData(CatalogState.Ok, found, installs, system, pages);
         }
         catch (JsonException) { return CatalogData.Refused; }
     }

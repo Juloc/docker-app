@@ -83,6 +83,10 @@ NETWORD = re.compile(r"\{\{net:[a-z0-9][a-z0-9_.-]{0,62}:(?:subnet|ip_range|addr
 NEVER_NETWORKS = {"host", "none", "bridge", "default", "proxy"}
 
 
+# the optional keys of the app pages in the store (decision 216): not part of the install block; the app's own build reads them, this script only leaves them out
+STORE_KEYS = ("category", "homepage", "icon", "screenshots", "description", "releaseNotes", "features")
+
+
 def check_block(block):
     """The install block as the store reads it (CatalogFile.ParseInstall), as far as the build can tell: a reason, or None. A block the store would refuse must never reach the catalog (the store refuses a whole catalog for one bad block)."""
     if not isinstance(block, dict):
@@ -140,6 +144,8 @@ def build(sources, existing, net):
             if block is None:
                 print("%s %s: no store/install.json at this tag, skipped" % (aid, t), file=sys.stderr)
                 continue
+            if isinstance(block, dict):
+                block = {k: v for k, v in block.items() if k not in STORE_KEYS}
             if block.get("image") != image:
                 raise Refused("%s %s: store/install.json names the image %r, the sources say %r" % (aid, t, block.get("image"), image))
             problem = check_block(block)

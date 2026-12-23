@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using DockerApp.Install;
 using Base.Core;
 using DockerApp.Machine;
 
@@ -12,9 +14,14 @@ public sealed record PublishAnswer(IReadOnlyList<string> Added, bool Unchanged, 
 /// Puts the newest released versions of the family's apps into the store (decision 171; it replaces <c>scripts/catalog-publish.sh</c>): builds the new catalog from the current file with <see cref="CatalogBuild"/>, refuses when a version would be
 /// lost, keeps <c>catalog.json.bak-&lt;UTC stamp&gt;</c> next to the file and swaps the new file in (a temp file in the same folder, then a rename). The way back is the copy. One run at a time; a check at most once a minute, and a publish at most once a minute.
 /// </summary>
-public sealed class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeProvider time)
+public sealed partial class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeProvider time, CatalogPictures? pictures = null)
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+
+    /// <summary>How many of the copies this publisher makes are kept (decision 215).</summary>
+    public const int KeptCopies = 10;
+
+    [GeneratedRegex(@"^\.bak-\d{8}-\d{6}\z")] private static partial Regex CopySuffix();
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private DateTimeOffset _lastCheck = DateTimeOffset.MinValue, _lastPublish = DateTimeOffset.MinValue;
@@ -22,7 +29,7 @@ public sealed class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeP
     /// <summary>The sources file the image carries next to the app (the Dockerfile copies <c>catalog/sources.json</c> there); a test sets its own.</summary>
     public string SourcesPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "catalog", "sources.json");
 
-    public async Task<Result<PublishAnswer>> RunAsync(bool dryRun, CancellationToken ct)
+    public async Task<Result<PublishAnswer>> RunAsync(bool dryRun, CancellationToken ct, bool full = false)
     {
         if (!_one.Wait(0)) return Error.Conflict("busy", "A catalog build is running.");
         try
@@ -50,7 +57,7 @@ public sealed class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeP
             }
 
             CatalogBuilt built;
-            try { built = await build.RunAsync(sources, current, ct); }
+            try { built = await build.RunAsync(sources, current, ct, quick: !full); }
             catch (CatalogRefused e) { return Error.Conflict("catalog_refused", e.Message); }
 
             var was = CatalogBuild.VersionsOf(current);
@@ -60,11 +67,27 @@ public sealed class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeP
 
             var text = CatalogBuild.Text(built.Catalog);
             var bytesNew = System.Text.Encoding.UTF8.GetBytes(text);
+            var tooLarge = false;
+            if (bytesNew.Length > CatalogFile.MaxBytes)
+            {
+                // the texts of the app pages never keep a catalog from being written: they are dropped first (decision 216)
+                tooLarge = true;
+                foreach (var app in (built.Catalog["apps"] as JsonArray ?? []).OfType<JsonObject>()) app.Remove("store");
+                text = CatalogBuild.Text(built.Catalog);
+                bytesNew = System.Text.Encoding.UTF8.GetBytes(text);
+            }
             // what the store would read: the catalog's own parser, and the size it accepts (a catalog it refuses as a whole must never be written)
             if (bytesNew.Length > CatalogFile.MaxBytes || CatalogFile.Parse(bytesNew).State != CatalogState.Ok) return Error.Conflict("catalog_refused", "The new catalog would not be read by the store; nothing was written.");
 
             var unchanged = text == CatalogBuild.Text(current);
-            if (dryRun || unchanged) return new PublishAnswer(built.Added, unchanged, null, built.Warnings);
+            IReadOnlyList<string> warnings = tooLarge ? [.. built.Warnings, "the catalog was too large; the texts of the app pages are left out"] : built.Warnings;
+            // the pictures live beside the file, not in it; a failure to keep them never stops the catalog (the next full run reads them again)
+            if (!dryRun && pictures is not null && built.Pictures is { Count: > 0 } found)
+            {
+                try { await pictures.SaveAsync(found, ct); }
+                catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { warnings = [.. warnings, "the pictures could not be kept; the next run tries again"]; }
+            }
+            if (dryRun || unchanged) return new PublishAnswer(built.Added, unchanged, null, warnings);
 
             var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
             string? backup = null, backupPath = null;
@@ -92,8 +115,21 @@ public sealed class CatalogPublisher(CatalogBuild build, CatalogFile file, TimeP
                 if (backupPath is not null) File.Move(backupPath, path, overwrite: true);
                 return Error.Conflict("catalog_refused", "The store could not read the new catalog; the old one was put back.");
             }
-            return new PublishAnswer(built.Added, false, backup, built.Warnings);
+            if (backup is not null) Prune(dir, Path.GetFileName(path));
+            return new PublishAnswer(built.Added, false, backup, warnings);
         }
         finally { _one.Release(); }
+    }
+
+    /// <summary>Removes the oldest of the copies this publisher makes (<c>name.bak-yyyyMMdd-HHmmss</c>, nothing else) above <see cref="KeptCopies"/>. A copy that cannot be removed stays.</summary>
+    private static void Prune(string dir, string name)
+    {
+        try
+        {
+            var old = Directory.EnumerateFiles(dir).Select(Path.GetFileName).OfType<string>()
+                .Where(f => f.StartsWith(name, StringComparison.Ordinal) && CopySuffix().IsMatch(f[name.Length..])).OrderByDescending(f => f, StringComparer.Ordinal).Skip(KeptCopies).ToList();
+            foreach (var f in old) File.Delete(Path.Combine(dir, f));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }
