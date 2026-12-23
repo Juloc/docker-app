@@ -16,9 +16,12 @@ public class CatalogBuildTests : IDisposable
 
     private sealed class Handler(Dictionary<string, string[]> tags, Func<string, string, string?> block) : HttpMessageHandler
     {
+        public readonly List<string> Asked = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             var u = r.RequestUri!;
+            Asked.Add(r.Method.Method + " " + u.Host + u.AbsolutePath);
             HttpResponseMessage Json(string t) => new(HttpStatusCode.OK) { Content = new StringContent(t) };
             if (u.Host == "ghcr.io" && u.AbsolutePath == "/token")
             {
@@ -57,6 +60,55 @@ public class CatalogBuildTests : IDisposable
 
     private static JsonObject Existing(string app, params string[] versions) =>
         (JsonObject)JsonNode.Parse("{\"apps\":[{\"id\":\"" + app + "\",\"install\":" + Block(app) + ",\"versions\":[" + string.Join(",", versions.Select(v => "{\"version\":\"" + v + "\",\"fingerprint\":\"" + Fp(app, v) + "\"}")) + "]}]}")!;
+
+    [Fact]
+    public async Task A_quick_run_asks_for_the_tag_list_and_only_for_the_newer_versions_and_the_full_run_refuses_a_changed_digest()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0", "0.2.0"], ["juloc/remote"] = ["0.3.0"] };
+        var handler = new Handler(tags, (repo, _) => Block(repo.ToLowerInvariant()));
+        var build = new CatalogBuild(new Factory(handler));
+        var sources = Sources(("todo", false), ("remote", false));
+        var first = await build.RunAsync(sources, new JsonObject { ["apps"] = new JsonArray() }, default, quick: true);
+        Assert.Equal(["todo 0.1.0", "todo 0.2.0", "remote 0.3.0"], first.Added);
+
+        handler.Asked.Clear();
+        var none = await build.RunAsync(sources, first.Catalog, default, quick: true);
+        Assert.Equal(CatalogBuild.Text(first.Catalog), CatalogBuild.Text(none.Catalog));
+        Assert.Equal(4, handler.Asked.Count);                                   // a token and the tag list for each of the two apps, nothing else
+
+        tags["juloc/todo"] = ["0.1.0", "0.2.0", "0.3.0"];
+        handler.Asked.Clear();
+        var newer = await build.RunAsync(sources, first.Catalog, default, quick: true);
+        Assert.Equal(["todo 0.3.0"], newer.Added);
+        Assert.Equal(6, handler.Asked.Count);                                   // one manifest and one install.json for the new version
+        Assert.DoesNotContain(handler.Asked, a => a.Contains("0.1.0", StringComparison.Ordinal) || a.Contains("0.2.0", StringComparison.Ordinal));
+
+        // a known version whose image was changed later: the quick run does not look, the full run refuses that app and goes on with the other
+        var changed = (JsonObject)first.Catalog.DeepClone();
+        changed["apps"]![0]!["versions"]![0]!["fingerprint"] = "sha256:" + new string('9', 64);
+        Assert.Empty((await build.RunAsync(sources, changed, default, quick: true)).Warnings);
+        tags["juloc/remote"] = ["0.3.0", "0.4.0"];
+        var full = await build.RunAsync(sources, changed, default);
+        Assert.Equal(["remote 0.4.0"], full.Added);
+        Assert.Contains(full.Warnings, w => w.StartsWith("todo: left as it was", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ten_of_the_publishers_own_copies_stay_and_no_other_file_is_touched()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0", "0.2.0"] };
+        var (publisher, file, _) = Rig(Build(tags), Existing("todo", "0.1.0"));
+        for (var i = 1; i <= 12; i++) File.WriteAllText(file + $".bak-20261201-1000{i:00}", "old");
+        string[] others = [file + ".bak-manual", file + ".bak-20261101-100000.keep", Path.Combine(_dir, "other.json.bak-20261101-100000")];
+        foreach (var o in others) File.WriteAllText(o, "mine");
+        var done = await publisher.RunAsync(false, default);
+        Assert.True(done.Ok);
+        var copies = Directory.GetFiles(_dir, "catalog.json.bak-*").Select(Path.GetFileName).Where(n => n!.Length == "catalog.json.bak-20261201-100000".Length).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(10, copies.Count);
+        Assert.Equal("catalog.json.bak-20261201-100004", copies[0]);
+        Assert.Contains("catalog.json.bak-20261215-100000", copies);
+        Assert.All(others, o => Assert.True(File.Exists(o)));
+    }
 
     [Fact]
     public async Task A_new_tag_is_added_and_the_old_version_stays_as_it_is()
@@ -159,7 +211,7 @@ public class CatalogBuildTests : IDisposable
 
     private sealed class Lossy(JsonObject result) : CatalogBuild(new Factory(new Handler([], (_, _) => null)))
     {
-        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct) => Task.FromResult(new CatalogBuilt(result, [], []));
+        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct, bool quick = false) => Task.FromResult(new CatalogBuilt(result, [], []));
     }
 
     private (CatalogPublisher Publisher, string File, FakeTime Time) Rig(CatalogBuild build, JsonObject? current)

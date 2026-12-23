@@ -17,7 +17,7 @@ public sealed record CatalogBuilt(JsonObject Catalog, IReadOnlyList<string> Adde
 /// Builds the catalog (docs/CATALOG.md, decision 171): the public images of the apps, their digests and their install blocks. The port of <c>scripts/catalog-build</c>: for each source of
 /// <c>catalog/sources.json</c> it reads the image's tags and digests from ghcr.io with an anonymous pull token and each tag's <c>store/install.json</c> from raw.githubusercontent.com, checks the block with
 /// <see cref="CatalogFile"/>'s own parser, and adds only NEW versions. Versions are only ever added; a version whose digest differs from the catalog is refused: that APP stays as the catalog had it and the answer says so, the other apps go on (decision 212). The key <c>system</c> of a source is carried
-/// to the app's entry, replacing what the catalog had. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is. One call takes at most 30 seconds, the whole build 10 minutes.
+/// to the app's entry, replacing what the catalog had. A <c>quick</c> run (decision 215) asks an app only for its tag list and then for the versions newer than the newest one the catalog holds; the full run looks at every tag and checks that a known version never changed. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is. One call takes at most 30 seconds, the whole build 10 minutes.
 /// </summary>
 public partial class CatalogBuild(IHttpClientFactory http)
 {
@@ -49,15 +49,15 @@ public partial class CatalogBuild(IHttpClientFactory http)
     }
 
     /// <summary>Builds the new catalog from the sources and the existing one (the existing object is not changed).</summary>
-    public virtual async Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct)
+    public virtual async Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct, bool quick = false)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
         total.CancelAfter(TotalTimeout);
-        try { return await BuildAsync(sources, existingCatalog, total.Token); }
+        try { return await BuildAsync(sources, existingCatalog, quick, total.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new CatalogRefused("the build took longer than 10 minutes"); }
     }
 
-    private async Task<CatalogBuilt> BuildAsync(JsonObject sources, JsonObject existingCatalog, CancellationToken ct)
+    private async Task<CatalogBuilt> BuildAsync(JsonObject sources, JsonObject existingCatalog, bool quick, CancellationToken ct)
     {
         var existing = (JsonObject)existingCatalog.DeepClone();
         var warnings = new List<string>();
@@ -100,6 +100,13 @@ public partial class CatalogBuild(IHttpClientFactory http)
             var app = apps.GetValueOrDefault(aid) ?? new JsonObject { ["id"] = aid, ["versions"] = new JsonArray() };
             var versions = (app["versions"] as JsonArray ?? []).OfType<JsonObject>().ToList();
             var known = versions.ToDictionary(v => (string?)v["version"] ?? "", v => v, StringComparer.Ordinal);
+            if (quick && known.Count > 0)
+            {
+                // nothing older is asked for again (decision 215): only what is newer than the newest version the catalog holds
+                var newest = known.Keys.Where(CatalogFile.IsVersion).Select(CatalogFile.Order).DefaultIfEmpty(-1m).Max();
+                tags = [.. tags.Where(t => CatalogFile.Order(t) > newest)];
+                if (tags.Count == 0) return;
+            }
             var added = new List<JsonObject>();
             JsonNode? install = null;
             var bad = false;
