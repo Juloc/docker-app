@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using DockerApp.Deploy;
+using DockerApp.Drift;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 using static DockerApp.Databases.Answers;
@@ -31,13 +32,15 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private StackLine? _head;
     private bool _unkeptEnv;
     private DockerApp.Stacks.ExceptionList? _exceptions;
+    private IReadOnlyList<ImageGap> _gaps = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
         // the head of the stack's page (its state and actions): from the last look at the machine, no call and no trip; a stack that is not shown has only its name
         _head = heads.Of(_name, null, null);
-        await c.Run(take, new StackName(_name));                        // the file and the settings of what runs (decision 213)
+        var taken = await c.Run(take, new StackName(_name));            // the file and the settings of what runs (decision 213)
+        _gaps = taken.Ok ? taken.Value!.Gaps : [];
         if (c.Query("tab") == "env")
         {
             // the settings are read on their own: one read of the version, not two (the page's budget)
@@ -194,6 +197,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         if (_preview is null) page.TitleOf(_name).WithoutHead(); else page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name : "/stacks/" + _name + "/edit");
         if (_preview is null) page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, true, _tab == "env" ? "env" : "compose")));
         page.Add(new ProblemNotice(Form.Problem));
+        foreach (var gap in _gaps) page.Add(new Notice("warn", new Say("edit.running_newer", ("service", gap.Service), ("stored", gap.Stored), ("runs", gap.Runs))));
         if (_saved is { } s) page.Add(new Notice("danger", new TWith("edit.saved_not_started", "n", s.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new Text(" "), new T("err." + s.DeployError)));
         page.Add(_preview is not null ? Review(_preview) : Editor());
         if (_pill is not null) page.Add(new ActionBar(null, null, _pill) { Pill = true });
