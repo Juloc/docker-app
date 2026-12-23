@@ -24,10 +24,8 @@ public static class MachineBuild
         if (catalog.State != CatalogState.Ok) return CatalogHint.None;
         var mine = catalog.Versions.FirstOrDefault(v => fingerprints.Contains(v.Fingerprint));
         if (mine is null) return new CatalogHint(CatalogKind.Unknown, null, null, null, null, false);
-        var newest = catalog.Versions.Where(v => v.AppId == mine.AppId && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).First();
-        if (newest.Version == mine.Version || CatalogFile.Order(newest.Version) <= CatalogFile.Order(mine.Version)) return new CatalogHint(CatalogKind.Current, mine.AppId, mine.Version, mine.Version, null, false);
-        var allowed = newest.AllowedNow || newest.MayRunFrom is { } from && from <= now;
-        return new CatalogHint(CatalogKind.Newer, mine.AppId, mine.Version, newest.Version, newest.MayRunFrom, allowed);
+        if (catalog.Offered(mine.AppId, mine.Version, now) is not { } newest) return new CatalogHint(CatalogKind.Current, mine.AppId, mine.Version, mine.Version, null, false);
+        return new CatalogHint(CatalogKind.Newer, mine.AppId, mine.Version, newest.Version, newest.MayRunFrom, CatalogData.MayRun(newest, now));
     }
 
     /// <summary>A time stamp of Docker's as a time; null for none or for Docker's zero time.</summary>

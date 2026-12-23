@@ -87,6 +87,21 @@ public class InstallRulesTests
     [InlineData(100, 49)]
     public void The_pool_size_follows_the_real_limit_and_falls_back_to_the_default(int? limit, int pool) => Assert.Equal(pool, DockerApp.Databases.DbLimits.PoolFor(limit));
 
+    [Theory]
+    [InlineData("      BASE_PROXY_TRUSTED: other\n", "other")]
+    [InlineData("      - BASE_PROXY_TRUSTED=192.0.2.0/24,caddy\n", "192.0.2.0/24,caddy")]
+    [InlineData("      - \"BASE_PROXY_TRUSTED=other\"\n", "other")]
+    [InlineData("      - BASE_PROXY_TRUSTED\n", "")]
+    [InlineData("      - A=b\n", null)]
+    public void The_proxy_trust_value_of_a_file_is_read_and_written_as_it_was(string lines, string? value)
+    {
+        var compose = "services:\n  web:\n    image: x\n    environment:\n" + lines;
+        Assert.Equal(value, InstallRules.ProxyTrustedOf(compose, "web"));
+        if (value is null) return;
+        foreach (var bare in new[] { "services:\n  web:\n    image: x\n", "services:\n  web:\n    image: x\n    environment:\n      - A=b\n" })
+            Assert.Equal(value, InstallRules.ProxyTrustedOf(InstallRules.WithProxyTrusted(bare, "web", value), "web"));
+    }
+
     // ---- BASE_PROXY_TRUSTED (decision 198)
 
     [Fact]

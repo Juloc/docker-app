@@ -42,10 +42,14 @@ internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
 
     public static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <summary>Runs before a request is answered (to hold it back).</summary>
+    public Func<string, Task>? Before;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         lock (Requests) Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString() ?? ""));
-        return Task.FromResult(Routes.TryGetValue(request.RequestUri!.ToString(), out var make) ? make() : new HttpResponseMessage(HttpStatusCode.NotFound));
+        if (Before is { } wait) await wait(request.RequestUri!.ToString());
+        return (Routes.TryGetValue(request.RequestUri!.ToString(), out var make) ? make() : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -557,7 +561,7 @@ public class SourceTests
         public SourceDesk Desk => Kit.App.Services.GetRequiredService<SourceDesk>();
         public Actor Person = new("person", "Test Admin", null);
 
-        public static async Task<Rig> StartAsync()
+        public static async Task<Rig> StartAsync(string? catalog = null)
         {
             var engine = new FakeEngine();
             var compose = new FakeCompose(engine);
@@ -570,6 +574,7 @@ public class SourceTests
                 b.Configuration["DOCKER_CLI"] = compose.Cli;
                 b.Configuration["DOCKER_SOCKET"] = engine.Path;
                 b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+                if (catalog is not null) b.Configuration["DOCKER_CATALOG"] = catalog;
                 b.Services.AddSingleton<IHttpClientFactory>(forge);
                 b.Services.AddSingleton<ISourceResolver>(resolver);
                 b.Logging.AddProvider(log);
@@ -654,7 +659,7 @@ public class SourceTests
         })
         {
             Assert.Null(SourceImages.Sniff(refused));
-            Assert.Equal("not_an_image", SourceImages.Accept("icon", 0, refused, null).Refusal);
+            Assert.Equal("not_an_image", SourceImages.Accept("shot", 0, refused, null).Refusal);       // an SVG is only ever an icon, drawn to a WebP (decision 217)
         }
         Assert.NotNull(SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes), null).Asset);                     // exactly 256 KB
         Assert.Equal("too_large", SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes + 1), null).Refusal);
@@ -870,6 +875,90 @@ public class SourceTests
         foreach (var other in apps.Values.Where(a => !a.TryGetProperty("foreign", out _))) foreach (var f in fields) Assert.False(other.TryGetProperty(f, out _));
     }
 
+    [Fact]
+    public async Task The_list_of_the_store_carries_what_an_app_page_needs_for_our_own_apps_and_the_source_of_a_foreign_one()
+    {
+        var dir = Directory.CreateTempSubdirectory("store-page").FullName;
+        try
+        {
+            var file = Path.Combine(dir, "catalog.json");
+            File.WriteAllText(file, "{\"apps\":[{\"id\":\"todo\",\"added_at\":\"2026-12-01T00:00:00Z\",\"updated_at\":\"2026-12-02T00:00:00Z\",\"store\":{\"description\":{\"de\":\"Listen\",\"en\":\"Lists\"},\"releaseNotes\":\"One\\nTwo\",\"features\":[\"Fast\",{\"en\":\"Small\"}],\"category\":\"office\",\"homepage\":\"https://example.com/todo\"},"
+                + "\"install\":{\"label\":\"Todo\",\"image\":\"ghcr.io/juloc/todo\",\"compose\":\"services:\\n  todo:\\n    image: {{image}}\\n\",\"service\":\"todo\",\"port\":8080},\"versions\":[{\"version\":\"0.1.0\",\"fingerprint\":\"sha256:" + new string('a', 64) + "\"}]}]}");
+            await using var r = await Rig.StartAsync(file);
+            var (icon, _) = SourceImages.Accept(SourceImages.Icon, 0, Png(40), null);
+            var (shot, _) = SourceImages.Accept(SourceImages.Shot, 0, Jpeg(), "The list");
+            await r.Kit.App.Services.GetRequiredService<CatalogPictures>().SaveAsync(new Dictionary<string, IReadOnlyList<NewAsset>> { ["todo"] = [icon!, shot!] }, Ct);
+            r.Forge.Zip("https://git.example.com/t/src/archive/main.zip", ("notes.yml", Detailed("notes", "  description: A foreign one\n")));
+            Assert.True((await r.Desk.AddAsync(r.Person, new SourceInput("Src", "https://git.example.com/t/src", null, null, null), Ct)).Ok);
+            var store = await KeyAsync(r, "https://store.example.com", "install");
+
+            var body = await (await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps", store), Ct)).Content.ReadAsStringAsync(Ct);
+            var apps = JsonDocument.Parse(body).RootElement.GetProperty("apps").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString()!);
+            var todo = apps["todo"];
+            Assert.Equal(("Listen", "Lists"), (todo.GetProperty("description").GetProperty("de").GetString(), todo.GetProperty("description").GetProperty("en").GetString()));
+            Assert.Equal("One\nTwo", todo.GetProperty("releaseNotes").GetString());
+            Assert.Equal("Fast", todo.GetProperty("features")[0].GetString());
+            Assert.Equal("Small", todo.GetProperty("features")[1].GetProperty("en").GetString());
+            Assert.Equal(("office", "https://example.com/todo"), (todo.GetProperty("category").GetString(), todo.GetProperty("homepage").GetString()));
+            Assert.Equal(("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"), (todo.GetProperty("addedAt").GetString(), todo.GetProperty("updatedAt").GetString()));
+            Assert.Equal("/api/install/v1/apps/todo/icon", todo.GetProperty("iconUrl").GetString());
+            Assert.Equal("The list", todo.GetProperty("screenshots")[0].GetProperty("caption").GetString());
+            Assert.False(todo.TryGetProperty("sourceUrl", out _));
+            Assert.Equal("https://git.example.com/t/src", apps["notes"].GetProperty("sourceUrl").GetString());
+            Assert.Equal("A foreign one", apps["notes"].GetProperty("description").GetString());
+            Assert.False(apps["notes"].TryGetProperty("addedAt", out _));
+
+            var served = await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/todo/screenshots/0", store), Ct);
+            Assert.Equal(Jpeg(), await served.Content.ReadAsByteArrayAsync(Ct));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    // ---- the path suffix in the repository (decision 217)
+
+    [Fact]
+    public void A_reference_is_found_by_its_path_suffix_only_when_that_is_one_file()
+    {
+        string[] files = ["src/Y/wwwroot/img/apps/notes.svg", "src/Y/wwwroot/img/store/notes/1.webp", "docs/img/store/notes/2.webp", "a/b/img/store/notes/2.webp", "one/pic.png", "two/pic.png", "src/img/pic2.png", "other/pic2.png",
+            "x/img/eq.png", "y/img/eq.png", "root.png", "lone/a b.png"];
+        Assert.Equal("src/Y/wwwroot/img/apps/notes.svg", SourceImages.FindBySuffix(files, "img/apps/notes.svg"));
+        Assert.Equal("src/Y/wwwroot/img/store/notes/1.webp", SourceImages.FindBySuffix(files, "img/store/notes/1.webp"));
+        Assert.Equal("a/b/img/store/notes/2.webp", SourceImages.FindBySuffix(files, "img/store/notes/2.webp"));         // of several the shortest below an img folder
+        Assert.Null(SourceImages.FindBySuffix(files, "pic.png"));                                                          // several, none below img
+        Assert.Equal("src/img/pic2.png", SourceImages.FindBySuffix(files, "pic2.png"));                                 // several, one below img
+        Assert.Null(SourceImages.FindBySuffix(files, "eq.png"));                                                           // two of the same length
+        Assert.Equal("root.png", SourceImages.FindBySuffix(files, "root.png"));
+        Assert.Null(SourceImages.FindBySuffix(files, "ic.png"));                                                           // a whole name, never a part of one
+        Assert.Null(SourceImages.FindBySuffix(files, "../root.png"));
+        Assert.Null(SourceImages.FindBySuffix(files, "/root.png"));
+    }
+
+    [Fact]
+    public async Task A_picture_that_is_not_beside_the_entry_is_looked_up_in_the_repository_with_one_listing()
+    {
+        await using var r = await Rig.StartAsync();
+        const string tree = "https://api.github.com/repos/example/apps/git/trees/main?recursive=1";
+        var repoRaw = Raw[..Raw.LastIndexOf("catalog/", StringComparison.Ordinal)];
+        Json(r.Forge, Api, Listing(("sub", "dir", 0, null)));
+        RawText(r.Forge, Raw + "sub/matos.yml", ImageEntry("gh", "  icon: img/apps/gh.svg\n  screenshots:\n    - src: img/store/gh/1.webp\n    - src: img/store/gh/2.webp\n"));
+        Json(r.Forge, tree, "{\"tree\":[{\"path\":\"src/Y/wwwroot/img/apps/gh.svg\",\"type\":\"blob\",\"mode\":\"100644\"},{\"path\":\"src/Y/wwwroot/img/store/gh/1.webp\",\"type\":\"blob\",\"mode\":\"100644\"},"
+            + "{\"path\":\"src/Y/wwwroot/img/store/gh/2.webp\",\"type\":\"blob\",\"mode\":\"120000\"}],\"truncated\":false}");
+        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/apps/gh.svg"] = () => FakeForge.Ok("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><circle cx=\"4\" cy=\"4\" r=\"4\"/></svg>"u8.ToArray());
+        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/store/gh/1.webp"] = () => FakeForge.Ok(Webp());
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Gh", Repo, null, "catalog", "tok-gh-1"), Ct);
+        Assert.True(added.Ok, added.Error?.Code);
+        Assert.Equal([("icon", "image/webp"), ("shot", "image/webp")], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Type)).ToArray());
+        Assert.Single(r.Forge.Requests, q => q.Url == tree);
+        Assert.Contains("screenshot 2 refused (not_found)", (await r.ListAsync()).Entries.Single().Error);                 // a link in the repository is no file
+
+        // the archive that is already held is its own listing
+        r.Forge.ZipBytes("https://git.example.com/t/live/archive/main.zip", ("live-main/src/X/Catalog/apps/notes.yml", Encoding.UTF8.GetBytes(ImageEntry("zipped", "  icon: img/apps/zipped.png\n"))),
+            ("live-main/src/Y/wwwroot/img/apps/zipped.png", Png(70)));
+        var zip = await r.Desk.AddAsync(r.Person, new SourceInput("Live", "https://git.example.com/t/live", null, "src/X/Catalog/apps", null), Ct);
+        Assert.True(zip.Ok, zip.Error?.Code);
+        Assert.Contains(await AssetsOfAsync(r), a => a.Kind == "icon" && a.Length == 70);
+    }
+
     // ---- review fixes: embedded IPv4, the proxy, a corrupt archive entry, request amplification
 
     [Theory]
@@ -941,19 +1030,32 @@ public class SourceTests
     }
 
     [Fact]
-    public async Task One_fetch_asks_for_at_most_40_images_and_only_for_entries_that_are_listed()
+    public async Task One_fetch_asks_for_at_most_400_images_four_at_once_and_only_for_entries_that_are_listed()
     {
         await using var r = await Rig.StartAsync();
-        var files = Enumerable.Range(0, 45).Select(i => ($"e{i:00}.yml", Encoding.UTF8.GetBytes(ImageEntry($"e{i:00}", $"  icon: https://img.example.com/{i:00}.png\n")))).ToList();
-        foreach (var f in files) r.Forge.Routes["https://img.example.com/" + f.Item1[1..3] + ".png"] = () => FakeForge.Ok(Png());
+        var shots = string.Concat(Enumerable.Range(0, 6).Select(n => $"    - src: https://img.example.com/s{n}.png\n"));
+        var files = Enumerable.Range(0, 60).Select(i => ($"e{i:00}.yml", Encoding.UTF8.GetBytes(ImageEntry($"e{i:00}", $"  icon: https://img.example.com/{i:00}.png\n  screenshots:\n{shots}")))).ToList();
+        foreach (var i in Enumerable.Range(0, 60)) r.Forge.Routes[$"https://img.example.com/{i:00}.png"] = () => FakeForge.Ok(Png());
+        foreach (var n in Enumerable.Range(0, 6)) r.Forge.Routes[$"https://img.example.com/s{n}.png"] = () => FakeForge.Ok(Png());
         r.Forge.ZipBytes("https://git.example.com/t/many/archive/main.zip", [.. files]);
+        var now = 0; var most = 0;
+        r.Forge.Before = async url =>
+        {
+            if (!url.StartsWith("https://img.example.com/", StringComparison.Ordinal)) return;
+            var mine = Interlocked.Increment(ref now);
+            lock (files) most = Math.Max(most, mine);
+            await Task.Delay(5);
+            Interlocked.Decrement(ref now);
+        };
         var added = await r.Desk.AddAsync(r.Person, new SourceInput("Many", "https://git.example.com/t/many", null, null, null), Ct);
-        Assert.Equal(("ok", 45, 45), (added.Value.State, added.Value.Entries, added.Value.Listed));
-        Assert.Equal(40, r.Forge.Requests.Count(q => q.Url.StartsWith("https://img.example.com/", StringComparison.Ordinal)));
-        Assert.Equal(40L, await r.Kit.ScalarAsync("select count(*) from app_source_assets"));
+        Assert.Equal(("ok", 60, 60), (added.Value.State, added.Value.Entries, added.Value.Listed));
+        Assert.Equal(400, r.Forge.Requests.Count(q => q.Url.StartsWith("https://img.example.com/", StringComparison.Ordinal)));       // 60 entries of 7: the last 20 are not asked
+        Assert.Equal(400L, await r.Kit.ScalarAsync("select count(*) from app_source_assets"));
+        Assert.InRange(most, 2, SourceFetcher.ImageReader.AtOnce);
         var entries = (await r.ListAsync()).Entries;
-        Assert.Equal(5, entries.Count(e => e.Error is not null && e.Error.Contains("icon refused (image_limit)", StringComparison.Ordinal)));
+        Assert.Contains(entries, e => e.Error is not null && e.Error.Contains("refused (image_limit)", StringComparison.Ordinal));
         Assert.All(entries, e => Assert.Equal("ok", e.State));                                                                       // still listed
+        r.Forge.Before = null;
 
         // a second source, added later, with ids the first has: those entries are not listed and nothing is asked for their images
         r.Forge.Routes["https://img.example.com/second.png"] = () => FakeForge.Ok(Png());

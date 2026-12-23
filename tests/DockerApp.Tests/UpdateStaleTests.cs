@@ -243,6 +243,31 @@ public class UpdateStaleTests
     }
 
     [Fact]
+    public async Task Images_that_move_together_get_the_proxy_line_once_on_the_service_behind_the_proxy()
+    {
+        var (rig, web, store) = await TwoAsync(further: true);
+        await using var dispose = rig;
+        var onProxy = "    networks:\n      - proxy\n";
+        await rig.Db.ExecAsync("update stack_versions set compose = $1", default,
+            "services:\n  web:\n    image: " + Main + "@" + FakeEngine.Digest(107) + "\n" + onProxy + "  store:\n    image: " + Store + "@" + FakeEngine.Digest(108) + "\n" + onProxy + "networks:\n  proxy:\n    external: true\n");
+        await rig.Scanner.ScanAsync(true, default);
+        // the entry that says which service sits behind the proxy (read at each look; the versions stay)
+        var catalog = System.IO.File.ReadAllText(Path.Combine(rig.Data, "catalog.json")).Replace("\"id\":\"two\",", "\"id\":\"two\",\"install\":{\"label\":\"Two\",\"image\":\"" + Main
+            + "\",\"images\":{\"store\":\"" + Store + "\"},\"compose\":\"services:\\n  web:\\n    image: {{image}}\\n  store:\\n    image: {{image:store}}\\n\",\"service\":\"web\",\"port\":8080},");
+        System.IO.File.WriteAllText(Path.Combine(rig.Data, "catalog.json"), catalog);
+        rig.Compose.Config(Rendered("two", ("web", Main + "@" + FakeEngine.Digest(201)), ("store", Store + "@" + FakeEngine.Digest(202))), "two");
+        rig.Compose.Effect("up", 1, (web, Main + "@" + FakeEngine.Digest(201)), (store, Store + "@" + FakeEngine.Digest(202)));
+        var outcome = await rig.Desk.UpdateStackAsync(Person, null, "two", false, (_, _, _) => { }, default);
+        Assert.True(outcome.Ok, outcome.Code);
+        var text = await StoredAsync(rig, "two");
+        Assert.Contains(Main + "@" + FakeEngine.Digest(201), text);
+        Assert.Contains(Store + "@" + FakeEngine.Digest(202), text);
+        var line = text.IndexOf("BASE_PROXY_TRUSTED", StringComparison.Ordinal);
+        Assert.True(line >= 0 && line == text.LastIndexOf("BASE_PROXY_TRUSTED", StringComparison.Ordinal), text);
+        Assert.True(line < text.IndexOf("  store:", StringComparison.Ordinal), text);
+    }
+
+    [Fact]
     public async Task The_images_of_one_app_are_written_all_or_none()
     {
         var (rig, _, _) = await TwoAsync(further: true);

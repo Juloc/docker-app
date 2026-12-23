@@ -16,9 +16,13 @@ public class CatalogBuildTests : IDisposable
 
     private sealed class Handler(Dictionary<string, string[]> tags, Func<string, string, string?> block) : HttpMessageHandler
     {
+        public readonly List<string> Asked = [];
+        public readonly Dictionary<string, byte[]> Files = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             var u = r.RequestUri!;
+            Asked.Add(r.Method.Method + " " + u.Host + u.AbsolutePath);
             HttpResponseMessage Json(string t) => new(HttpStatusCode.OK) { Content = new StringContent(t) };
             if (u.Host == "ghcr.io" && u.AbsolutePath == "/token")
             {
@@ -35,6 +39,8 @@ public class CatalogBuildTests : IDisposable
             }
             if (u.Host == "raw.githubusercontent.com")
             {
+                if (Files.TryGetValue(u.AbsolutePath, out var file)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) });
+                if (!u.AbsolutePath.EndsWith("/store/install.json", StringComparison.Ordinal)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
                 var parts = u.AbsolutePath.Split('/');                       // /Juloc/todo/v0.1.0/store/install.json
                 return Task.FromResult(block(parts[2], parts[3][1..]) is { } b ? Json(b) : new HttpResponseMessage(HttpStatusCode.NotFound));
             }
@@ -57,6 +63,97 @@ public class CatalogBuildTests : IDisposable
 
     private static JsonObject Existing(string app, params string[] versions) =>
         (JsonObject)JsonNode.Parse("{\"apps\":[{\"id\":\"" + app + "\",\"install\":" + Block(app) + ",\"versions\":[" + string.Join(",", versions.Select(v => "{\"version\":\"" + v + "\",\"fingerprint\":\"" + Fp(app, v) + "\"}")) + "]}]}")!;
+
+    [Fact]
+    public async Task A_quick_run_asks_for_the_tag_list_and_only_for_the_newer_versions_and_the_full_run_refuses_a_changed_digest()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0", "0.2.0"], ["juloc/remote"] = ["0.3.0"] };
+        var handler = new Handler(tags, (repo, _) => Block(repo.ToLowerInvariant()));
+        var build = new CatalogBuild(new Factory(handler));
+        var sources = Sources(("todo", false), ("remote", false));
+        var first = await build.RunAsync(sources, new JsonObject { ["apps"] = new JsonArray() }, default, quick: true);
+        Assert.Equal(["todo 0.1.0", "todo 0.2.0", "remote 0.3.0"], first.Added);
+
+        handler.Asked.Clear();
+        var none = await build.RunAsync(sources, first.Catalog, default, quick: true);
+        Assert.Equal(CatalogBuild.Text(first.Catalog), CatalogBuild.Text(none.Catalog));
+        Assert.Equal(4, handler.Asked.Count);                                   // a token and the tag list for each of the two apps, nothing else
+
+        tags["juloc/todo"] = ["0.1.0", "0.2.0", "0.3.0"];
+        handler.Asked.Clear();
+        var newer = await build.RunAsync(sources, first.Catalog, default, quick: true);
+        Assert.Equal(["todo 0.3.0"], newer.Added);
+        Assert.Equal(6, handler.Asked.Count);                                   // one manifest and one install.json for the new version
+        Assert.DoesNotContain(handler.Asked, a => a.Contains("0.1.0", StringComparison.Ordinal) || a.Contains("0.2.0", StringComparison.Ordinal));
+
+        // a known version whose image was changed later: the quick run does not look, the full run refuses that app and goes on with the other
+        var changed = (JsonObject)first.Catalog.DeepClone();
+        changed["apps"]![0]!["versions"]![0]!["fingerprint"] = "sha256:" + new string('9', 64);
+        Assert.Empty((await build.RunAsync(sources, changed, default, quick: true)).Warnings);
+        tags["juloc/remote"] = ["0.3.0", "0.4.0"];
+        var full = await build.RunAsync(sources, changed, default);
+        Assert.Equal(["remote 0.4.0"], full.Added);
+        Assert.Contains(full.Warnings, w => w.StartsWith("todo: left as it was", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ten_of_the_publishers_own_copies_stay_and_no_other_file_is_touched()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0", "0.2.0"] };
+        var (publisher, file, _) = Rig(Build(tags), Existing("todo", "0.1.0"));
+        for (var i = 1; i <= 12; i++) File.WriteAllText(file + $".bak-20261201-1000{i:00}", "old");
+        string[] others = [file + ".bak-manual", file + ".bak-20261101-100000.keep", Path.Combine(_dir, "other.json.bak-20261101-100000")];
+        foreach (var o in others) File.WriteAllText(o, "mine");
+        var done = await publisher.RunAsync(false, default);
+        Assert.True(done.Ok);
+        var copies = Directory.GetFiles(_dir, "catalog.json.bak-*").Select(Path.GetFileName).Where(n => n!.Length == "catalog.json.bak-20261201-100000".Length).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(10, copies.Count);
+        Assert.Equal("catalog.json.bak-20261201-100004", copies[0]);
+        Assert.Contains("catalog.json.bak-20261215-100000", copies);
+        Assert.All(others, o => Assert.True(File.Exists(o)));
+    }
+
+    [Fact]
+    public async Task The_store_keys_are_taken_off_the_block_read_bounded_and_never_refuse_a_version()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0"] };
+        const string extras = ",\"category\":\"office\",\"homepage\":\"http://example.com\",\"description\":{\"de\":\"Listen\",\"en\":\"Lists\"},\"releaseNotes\":\"New\",\"features\":[\"A\"],\"icon\":\"img/icon.png\",\"screenshots\":[{\"src\":\"img/a.png\",\"caption\":\"The list\"},{\"src\":\"../secret.png\"}]";
+        var plain = await Build(tags).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        var handler = new Handler(tags, (_, _) => Block("todo", extras.Replace(",{\"src\":\"../secret.png\"}", "")));
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0 };
+        handler.Files["/Juloc/todo/v0.1.0/img/a.png"] = png;                  // the icon is not there: left out, the version stays
+        var made = await new CatalogBuild(new Factory(handler), new FakeTime()).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        var app = (JsonObject)made.Catalog["apps"]![0]!;
+        Assert.Equal((string)plain.Catalog["apps"]![0]!["versions"]![0]!["install_sha256"]!, (string)app["versions"]![0]!["install_sha256"]!);      // the pin is of the block without them
+        Assert.Equal(plain.Catalog["apps"]![0]!["install"]!.ToJsonString(), app["install"]!.ToJsonString());
+        Assert.Equal("office", (string)app["store"]!["category"]!);
+        Assert.Null(app["store"]!["homepage"]);                                                                                                   // not https
+        Assert.Contains(made.Warnings, w => w.StartsWith("todo 0.1.0: homepage is left out", StringComparison.Ordinal));
+        Assert.Contains(made.Warnings, w => w == "todo 0.1.0: icon left out (not_found)");
+        Assert.Equal(("2026-12-15T10:00:00Z", "2026-12-15T10:00:00Z"), ((string)app["added_at"]!, (string)app["updated_at"]!));
+        var shot = Assert.Single(made.Pictures!["todo"]);
+        Assert.Equal(("shot", 0, "The list", "image/png"), (shot.Kind, shot.Index, shot.Caption, shot.ContentType));
+        var read = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogBuild.Text(made.Catalog)));
+        Assert.Equal(CatalogState.Ok, read.State);
+        Assert.Equal("Lists", read.PageOf("todo")!.Info.Description!.En);
+
+        // a screenshot path that leaves the repository drops the screenshots only
+        var bad = await new CatalogBuild(new Factory(new Handler(tags, (_, _) => Block("todo", extras)))).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        Assert.Contains(bad.Warnings, w => w.StartsWith("todo 0.1.0: screenshots is left out", StringComparison.Ordinal));
+        Assert.Equal(["todo 0.1.0"], bad.Added);
+
+        // an SVG icon of our own app is drawn to a WebP at the build
+        var svg = new Handler(tags, (_, _) => Block("todo", ",\"icon\":\"img/icon.svg\""));
+        svg.Files["/Juloc/todo/v0.1.0/img/icon.svg"] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><rect width=\"8\" height=\"8\"/></svg>"u8.ToArray();
+        var drawn = await new CatalogBuild(new Factory(svg)).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        Assert.Equal("image/webp", Assert.Single(drawn.Pictures!["todo"]).ContentType);
+
+        // what was in the catalog before gets no date invented; a newer version gives the second one only
+        tags["juloc/todo"] = ["0.1.0", "0.2.0"];
+        var later = await new CatalogBuild(new Factory(new Handler(tags, (_, _) => Block("todo"))), new FakeTime()).RunAsync(Sources(("todo", false)), Existing("todo", "0.1.0"), default, quick: true);
+        Assert.Null(later.Catalog["apps"]![0]!["added_at"]);
+        Assert.Equal("2026-12-15T10:00:00Z", (string)later.Catalog["apps"]![0]!["updated_at"]!);
+    }
 
     [Fact]
     public async Task A_new_tag_is_added_and_the_old_version_stays_as_it_is()
@@ -159,7 +256,7 @@ public class CatalogBuildTests : IDisposable
 
     private sealed class Lossy(JsonObject result) : CatalogBuild(new Factory(new Handler([], (_, _) => null)))
     {
-        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct) => Task.FromResult(new CatalogBuilt(result, [], []));
+        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct, bool quick = false) => Task.FromResult(new CatalogBuilt(result, [], []));
     }
 
     private (CatalogPublisher Publisher, string File, FakeTime Time) Rig(CatalogBuild build, JsonObject? current)

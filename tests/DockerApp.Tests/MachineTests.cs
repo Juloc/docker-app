@@ -130,7 +130,17 @@ public class MachineTests
         Assert.False(CatalogFile.IsPreRelease("0.5.0"));
         var catalog = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0-dev.1", Fp1) + "," + V("0.5.0", Fp2) + "," + V("0.6.0-dev.1", "sha256:" + new string('c', 64)))));
         Assert.Equal(CatalogState.Ok, catalog.State);
-        Assert.Equal("0.5.0", catalog.InstallVersion("todo", Now)!.Version);                       // a release is preferred to a newer dev version
+        Assert.Equal("0.6.0-dev.1", catalog.InstallVersion("todo", Now)!.Version);                 // the newest, a dev version too (decision 220)
+        Assert.Equal("0.6.0-dev.1", catalog.Offered("todo", "0.5.0", Now)!.Version);
+        Assert.Null(catalog.Offered("todo", "0.6.0-dev.1", Now));
+        // a release stands above its own dev version; a vetoed newest is never taken; one that still waits is offered with its day only when nothing newer may run
+        var released = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0-dev.9", Fp1) + "," + V("0.5.0", Fp2) + "," + V("0.6.0-dev.1", "sha256:" + new string('c', 64), ",\"vetoed\":true"))));
+        Assert.Equal("0.5.0", released.InstallVersion("todo", Now)!.Version);
+        Assert.Null(released.Offered("todo", "0.5.0", Now));
+        var later = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0", Fp1) + "," + V("0.6.0", Fp2, ",\"may_run_from\":\"2099-01-01T00:00:00Z\""))));
+        Assert.Equal("0.5.0", later.InstallVersion("todo", Now)!.Version);
+        Assert.Equal("0.6.0", later.Offered("todo", "0.5.0", Now)!.Version);
+        Assert.Equal("0.5.0", later.Offered("todo", "0.4.0", Now)!.Version);
         var only = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0-dev.1", Fp1) + "," + V("0.5.0-dev.2", Fp2))));
         Assert.Equal("0.5.0-dev.2", only.InstallVersion("todo", Now)!.Version);
         foreach (var bad in new[] { "0.5.0-dev", "0.5.0-dev.", "0.5.0-rc.1", "0.5.0-dev.1.2", "0.5.0-dev.123456", "0.5.0-" })

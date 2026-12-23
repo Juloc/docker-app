@@ -183,33 +183,28 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
         if (catalog.State != CatalogState.Ok) return (found, stuck, known);
         var mains = services.Select(s => (Service: s, Mine: catalog.Versions.FirstOrDefault(v => s.Running.Contains(v.Fingerprint)))).Where(x => x.Mine is not null).Select(x => (x.Service, Mine: x.Mine!)).ToList();
         foreach (var (s, _) in mains) known.Add(s.Service);
-        foreach (var app in mains.GroupBy(x => x.Mine.AppId, StringComparer.Ordinal))
+        // one group for each app at the version it runs: its main services, and the services that run a further image of that version
+        foreach (var group in mains.GroupBy(x => x.Mine))
         {
-            var newest = catalog.Versions.Where(v => v.AppId == app.Key && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
-            // each service of the app: the version it belongs to, and the name of the further image it runs (null: the main image)
-            var parts = app.Select(x => (x.Service, x.Mine, Name: (string?)null)).ToList();
-            foreach (var mine in app.Select(x => x.Mine).Distinct())
-                foreach (var s in services)
-                    if (!known.Contains(s.Service) && mine.Images?.Where(i => s.Running.Contains(i.Value)).Select(i => i.Key).FirstOrDefault() is { } name) { known.Add(s.Service); parts.Add((s, mine, name)); }
-            if (newest is null) continue;
-            var older = parts.Where(p => CatalogFile.Order(newest.Version) > CatalogFile.Order(p.Mine.Version)).ToList();
-            if (older.Count == 0) continue;
-            var waiting = !newest.AllowedNow && newest.MayRunFrom is { } from && from > now ? from : (DateTimeOffset?)null;
-            UpdateCandidate Make(Looked s, CatalogVersion mine, string newRef, bool rewritable)
+            var mine = group.Key;
+            // each service of the group, with the name of the further image it runs (null: the main image)
+            var parts = group.Select(x => (x.Service, Name: (string?)null)).ToList();
+            foreach (var s in services)
+                if (!known.Contains(s.Service) && mine.Images?.Where(i => s.Running.Contains(i.Value)).Select(i => i.Key).FirstOrDefault() is { } name) { known.Add(s.Service); parts.Add((s, name)); }
+            if (catalog.Offered(mine.AppId, mine.Version, now) is not { } newest) continue;
+            var waiting = CatalogData.MayRun(newest, now) ? null : newest.MayRunFrom;
+            var change = UpdateRules.Change(mine.Version, newest.Version);
+            UpdateCandidate Make(Looked s, string newRef, bool rewritable) =>
+                new(row.Name, row.Kind, s.Service, s.Image, newRef, mine.Version, newest.Version, "catalog", change, newest.Notes, null, waiting, change == "major", rewritable, core, row.AutoUpdate) { App = mine.AppId + " " + mine.Version };
+            if (parts.Any(p => p.Name is not null && newest.Images?.ContainsKey(p.Name) != true))
             {
-                var change = UpdateRules.Change(mine.Version, newest.Version);
-                return new UpdateCandidate(row.Name, row.Kind, s.Service, s.Image, newRef, mine.Version, newest.Version, "catalog", change, newest.Notes, null, waiting, change == "major", rewritable, core, row.AutoUpdate) { App = app.Key };
-            }
-            if (older.Any(p => p.Name is not null && newest.Images?.ContainsKey(p.Name) != true))
-            {
-                var first = older[0];
-                stuck.Add(new UpdateRow(Make(first.Service, first.Mine, "", false), "manual", "unpinned", null));
+                stuck.Add(new UpdateRow(Make(parts[0].Service, "", false), "manual", "unpinned", null));
                 continue;
             }
             // a further image that did not change has nothing to write
-            var moving = older.Where(p => p.Name is null || newest.Images![p.Name] != p.Mine.Images![p.Name]).ToList();
+            var moving = parts.Where(p => p.Name is null || newest.Images![p.Name] != mine.Images![p.Name]).ToList();
             var editable = moving.All(p => p.Service.Editable);
-            found.AddRange(moving.Select(p => Make(p.Service, p.Mine, p.Service.Parsed.Pinned(p.Name is null ? newest.Fingerprint : newest.Images![p.Name]), editable)));
+            found.AddRange(moving.Select(p => Make(p.Service, p.Service.Parsed.Pinned(p.Name is null ? newest.Fingerprint : newest.Images![p.Name]), editable)));
         }
         return (found, stuck, known);
     }

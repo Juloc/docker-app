@@ -8,6 +8,7 @@ using Npgsql;
 using DockerApp.Copies;
 using DockerApp.Deploy;
 using DockerApp.History;
+using DockerApp.Install;
 
 namespace DockerApp.Updates;
 
@@ -27,7 +28,7 @@ public sealed record UpdateOutcome(string Code, string From = "", string To = ""
 /// <item>the lines of the history (a line for each copy, the lines of the deploy, one line for the whole: <c>update.run</c>) and, on a failure that is not transient, a mark that the window does not try the same target again for three days.</item></list>
 /// Core stacks are never updated here: <see cref="UpdateRunner"/> asks the core program for them. Steps are told to the caller (the page of the run).
 /// </summary>
-public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, DriftDesk drift, TimeProvider time, ILogger<UpdateDesk> log, Events.Notices notices)
+public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, DriftDesk drift, TimeProvider time, ILogger<UpdateDesk> log, Events.Notices notices, CatalogFile catalog)
 {
     public static readonly Actor Window = new("window", "update window", null);
 
@@ -58,12 +59,13 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         // (decision 219) what runs cannot be read and an image differs: the stored version is older than what runs, so nothing of it is rolled out. Nothing is stopped yet and no mark is written
         if (drifted is { Code: "unreadable", Gaps.Count: > 0 }) return new UpdateOutcome("running_newer", from, to, Transient: true);
 
-        StackRow row; StackVersion current;
+        StackRow row; StackVersion current; bool sourced;
         try
         {
             await using var tx = await SqlTx.BeginAsync(db, ct);
             if (await stacks.FindAsync(tx, stack, ct) is not { } found || found.CurrentVersion is not { } v || await stacks.VersionAsync(tx, found.Id, v, ct) is not { } version) return new UpdateOutcome("not_found", from, to);
             (row, current) = (found, version);
+            sourced = (await stacks.SourcedAsync(tx, ct)).ContainsKey(stack);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "A stack cannot be read for its update"); return new UpdateOutcome("failed", from, to, Transient: true); }
         if (ComposeModel.Parse(current.Compose).Model is not { } model) return new UpdateOutcome("text_only", from, to);
@@ -73,6 +75,13 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         (from, to) = (Words(chosen, c => c.From), Words(chosen, c => c.To));
         var text = model.Apply([.. chosen.GroupBy(c => c.Service).Select(g => new ServiceEdit(g.Key, Image: g.First().NewRef))]).Text;
         if (text is null) return new UpdateOutcome("text_only", from, to);
+        // a base app of the catalog that sits behind the proxy gets the line it needs with its update (decision 218); a file that names it keeps its value, an entry of a source never gets it
+        var trustAdded = false;
+        if (!sourced && catalog.Read().InstallOf(stack) is { } entry && InstallRules.RunsImage(text, entry.Service, entry.Image) && InstallRules.JoinsProxy(text, entry.Service) && InstallRules.ProxyTrustedOf(text, entry.Service) is null)
+        {
+            var with = InstallRules.WithProxyTrusted(text, entry.Service);
+            (text, trustAdded) = (with, with != text);
+        }
 
         var words = from + " -> " + to;
         var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);
@@ -86,6 +95,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             outcome = new UpdateOutcome("failed", Transient: true);
         }
         outcome = outcome with { From = from, To = to };
+        if (trustAdded && outcome.Ok) await jobHistory.EndAsync(await jobHistory.BeginAsync(actor, "stack.proxy_trusted", stack, InstallRules.ProxyTrustedName), "ok");
         var failed = !outcome.Ok;
         // the window or a schedule: nobody is looking at a page that says it, so an update that stopped before the guard or the way back could tell (the pull, the copy, a refused file) is told here
         if (window && failed && !outcome.Transient && outcome.Code != "guard_error" && notices.Told(stack) == told) await notices.UpdateNotDoneAsync(stack);
