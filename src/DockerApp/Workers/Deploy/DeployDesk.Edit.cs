@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Data;
 using DockerApp.Deploy;
+using DockerApp.Drift;
 using DockerApp.Stacks;
 
 namespace DockerApp.Deploy;
@@ -89,9 +90,12 @@ public sealed partial class DeployDesk
             if (row.CurrentVersion is not { } current) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
             basisEnv = env ?? (await stacks.VersionAsync(tx, row.Id, current, ct))?.Env ?? "";
         }
-        var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct, wayBack: wayBack);
+        var (check, images, error) = await CheckFileAsync(stack, composeText, basisEnv, ct, wayBack: wayBack);
         if (error is not null) return error;
         if (!check!.Ok) return Unsafe(check.Refusals, byClick);
+        // (decision 214) what runs cannot be read and an image differs: a roll-out of a text that does not name the running image would start an older program. The app's own update run and way back are not edits.
+        if (rollOut && !wayBack && !again && action != "update.version" && drifted.Gaps?.Any(g => images!.TryGetValue(g.Service, out var next) && !DriftRules.SameImage(next, g.Runs)) == true)
+            return Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the text, then save.");
         var number = 0;
         var stale = false;
         int? same = null;                                    // the newest version equals this text and these settings: nothing is saved
