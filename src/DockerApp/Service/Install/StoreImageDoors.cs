@@ -39,7 +39,7 @@ internal static class StoreImageDoors
 
         var headers = ctx.Response.Headers;
         headers["X-Content-Type-Options"] = "nosniff";
-        headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        headers.ContentSecurityPolicy = found.ContentType == SourceImages.SvgType ? "default-src 'none'; style-src 'none'; sandbox" : "default-src 'none'; sandbox";
         headers.CacheControl = "private, max-age=3600";
         var etag = "\"" + found.Sha256 + "\"";
         headers.ETag = etag;

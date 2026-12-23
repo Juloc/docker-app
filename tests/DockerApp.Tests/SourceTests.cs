@@ -42,10 +42,14 @@ internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
 
     public static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <summary>Runs before a request is answered (to hold it back).</summary>
+    public Func<string, Task>? Before;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         lock (Requests) Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString() ?? ""));
-        return Task.FromResult(Routes.TryGetValue(request.RequestUri!.ToString(), out var make) ? make() : new HttpResponseMessage(HttpStatusCode.NotFound));
+        if (Before is { } wait) await wait(request.RequestUri!.ToString());
+        return (Routes.TryGetValue(request.RequestUri!.ToString(), out var make) ? make() : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -910,6 +914,51 @@ public class SourceTests
         finally { Directory.Delete(dir, true); }
     }
 
+    // ---- the path suffix in the repository (decision 217)
+
+    [Fact]
+    public void A_reference_is_found_by_its_path_suffix_only_when_that_is_one_file()
+    {
+        string[] files = ["src/Y/wwwroot/img/apps/notes.svg", "src/Y/wwwroot/img/store/notes/1.webp", "docs/img/store/notes/2.webp", "a/b/img/store/notes/2.webp", "one/pic.png", "two/pic.png", "src/img/pic2.png", "other/pic2.png",
+            "x/img/eq.png", "y/img/eq.png", "root.png", "lone/a b.png"];
+        Assert.Equal("src/Y/wwwroot/img/apps/notes.svg", SourceImages.FindBySuffix(files, "img/apps/notes.svg"));
+        Assert.Equal("src/Y/wwwroot/img/store/notes/1.webp", SourceImages.FindBySuffix(files, "img/store/notes/1.webp"));
+        Assert.Equal("docs/img/store/notes/2.webp", SourceImages.FindBySuffix(files, "img/store/notes/2.webp"));         // of several the shortest below an img folder
+        Assert.Null(SourceImages.FindBySuffix(files, "pic.png"));                                                          // several, none below img
+        Assert.Equal("src/img/pic2.png", SourceImages.FindBySuffix(files, "pic2.png"));                                 // several, one below img
+        Assert.Null(SourceImages.FindBySuffix(files, "eq.png"));                                                           // two of the same length
+        Assert.Equal("root.png", SourceImages.FindBySuffix(files, "root.png"));
+        Assert.Null(SourceImages.FindBySuffix(files, "ic.png"));                                                           // a whole name, never a part of one
+        Assert.Null(SourceImages.FindBySuffix(files, "../root.png"));
+        Assert.Null(SourceImages.FindBySuffix(files, "/root.png"));
+    }
+
+    [Fact]
+    public async Task A_picture_that_is_not_beside_the_entry_is_looked_up_in_the_repository_with_one_listing()
+    {
+        await using var r = await Rig.StartAsync();
+        const string tree = "https://api.github.com/repos/example/apps/git/trees/main?recursive=1";
+        var repoRaw = Raw[..Raw.LastIndexOf("catalog/", StringComparison.Ordinal)];
+        Json(r.Forge, Api, Listing(("sub", "dir", 0, null)));
+        RawText(r.Forge, Raw + "sub/matos.yml", ImageEntry("gh", "  icon: img/apps/gh.svg\n  screenshots:\n    - src: img/store/gh/1.webp\n    - src: img/store/gh/2.webp\n"));
+        Json(r.Forge, tree, "{\"tree\":[{\"path\":\"src/Y/wwwroot/img/apps/gh.svg\",\"type\":\"blob\",\"mode\":\"100644\"},{\"path\":\"src/Y/wwwroot/img/store/gh/1.webp\",\"type\":\"blob\",\"mode\":\"100644\"},"
+            + "{\"path\":\"src/Y/wwwroot/img/store/gh/2.webp\",\"type\":\"blob\",\"mode\":\"120000\"}],\"truncated\":false}");
+        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/apps/gh.svg"] = () => FakeForge.Ok("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>"u8.ToArray());
+        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/store/gh/1.webp"] = () => FakeForge.Ok(Webp());
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Gh", Repo, null, "catalog", "tok-gh-1"), Ct);
+        Assert.True(added.Ok, added.Error?.Code);
+        Assert.Equal([("icon", "image/svg+xml"), ("shot", "image/webp")], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Type)).ToArray());
+        Assert.Single(r.Forge.Requests, q => q.Url == tree);
+        Assert.Contains("screenshot 2 refused (not_found)", (await r.ListAsync()).Entries.Single().Error);                 // a link in the repository is no file
+
+        // the archive that is already held is its own listing
+        r.Forge.ZipBytes("https://git.example.com/t/live/archive/main.zip", ("live-main/src/X/Catalog/apps/notes.yml", Encoding.UTF8.GetBytes(ImageEntry("zipped", "  icon: img/apps/zipped.png\n"))),
+            ("live-main/src/Y/wwwroot/img/apps/zipped.png", Png(70)));
+        var zip = await r.Desk.AddAsync(r.Person, new SourceInput("Live", "https://git.example.com/t/live", null, "src/X/Catalog/apps", null), Ct);
+        Assert.True(zip.Ok, zip.Error?.Code);
+        Assert.Contains(await AssetsOfAsync(r), a => a.Kind == "icon" && a.Length == 70);
+    }
+
     // ---- review fixes: embedded IPv4, the proxy, a corrupt archive entry, request amplification
 
     [Theory]
@@ -981,19 +1030,32 @@ public class SourceTests
     }
 
     [Fact]
-    public async Task One_fetch_asks_for_at_most_40_images_and_only_for_entries_that_are_listed()
+    public async Task One_fetch_asks_for_at_most_400_images_four_at_once_and_only_for_entries_that_are_listed()
     {
         await using var r = await Rig.StartAsync();
-        var files = Enumerable.Range(0, 45).Select(i => ($"e{i:00}.yml", Encoding.UTF8.GetBytes(ImageEntry($"e{i:00}", $"  icon: https://img.example.com/{i:00}.png\n")))).ToList();
-        foreach (var f in files) r.Forge.Routes["https://img.example.com/" + f.Item1[1..3] + ".png"] = () => FakeForge.Ok(Png());
+        var shots = string.Concat(Enumerable.Range(0, 6).Select(n => $"    - src: https://img.example.com/s{n}.png\n"));
+        var files = Enumerable.Range(0, 60).Select(i => ($"e{i:00}.yml", Encoding.UTF8.GetBytes(ImageEntry($"e{i:00}", $"  icon: https://img.example.com/{i:00}.png\n  screenshots:\n{shots}")))).ToList();
+        foreach (var i in Enumerable.Range(0, 60)) r.Forge.Routes[$"https://img.example.com/{i:00}.png"] = () => FakeForge.Ok(Png());
+        foreach (var n in Enumerable.Range(0, 6)) r.Forge.Routes[$"https://img.example.com/s{n}.png"] = () => FakeForge.Ok(Png());
         r.Forge.ZipBytes("https://git.example.com/t/many/archive/main.zip", [.. files]);
+        var now = 0; var most = 0;
+        r.Forge.Before = async url =>
+        {
+            if (!url.StartsWith("https://img.example.com/", StringComparison.Ordinal)) return;
+            var mine = Interlocked.Increment(ref now);
+            lock (files) most = Math.Max(most, mine);
+            await Task.Delay(5);
+            Interlocked.Decrement(ref now);
+        };
         var added = await r.Desk.AddAsync(r.Person, new SourceInput("Many", "https://git.example.com/t/many", null, null, null), Ct);
-        Assert.Equal(("ok", 45, 45), (added.Value.State, added.Value.Entries, added.Value.Listed));
-        Assert.Equal(40, r.Forge.Requests.Count(q => q.Url.StartsWith("https://img.example.com/", StringComparison.Ordinal)));
-        Assert.Equal(40L, await r.Kit.ScalarAsync("select count(*) from app_source_assets"));
+        Assert.Equal(("ok", 60, 60), (added.Value.State, added.Value.Entries, added.Value.Listed));
+        Assert.Equal(400, r.Forge.Requests.Count(q => q.Url.StartsWith("https://img.example.com/", StringComparison.Ordinal)));       // 60 entries of 7: the last 20 are not asked
+        Assert.Equal(400L, await r.Kit.ScalarAsync("select count(*) from app_source_assets"));
+        Assert.InRange(most, 2, SourceFetcher.ImageReader.AtOnce);
         var entries = (await r.ListAsync()).Entries;
-        Assert.Equal(5, entries.Count(e => e.Error is not null && e.Error.Contains("icon refused (image_limit)", StringComparison.Ordinal)));
+        Assert.Contains(entries, e => e.Error is not null && e.Error.Contains("refused (image_limit)", StringComparison.Ordinal));
         Assert.All(entries, e => Assert.Equal("ok", e.State));                                                                       // still listed
+        r.Forge.Before = null;
 
         // a second source, added later, with ids the first has: those entries are not listed and nothing is asked for their images
         r.Forge.Routes["https://img.example.com/second.png"] = () => FakeForge.Ok(Png());
