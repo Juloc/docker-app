@@ -48,7 +48,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     {
         var chosen = Applicable(scanner.Current.Candidates, stack, window);
         // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
-        if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = [.. chosen.Where(c => !UpdateRules.Held(marks, c, now))]; }
+        if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = UpdateRules.Together(chosen, c => !UpdateRules.Held(marks, c, now)); }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
         // one truth (decision 185): what runs is compared with the stored version first; after an adopt the candidates (found against the old stored version) are stale, so the next look decides again
         var drifted = await drift.CheckAsync(actor, stack, ct);
@@ -68,7 +68,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "A stack cannot be read for its update"); return new UpdateOutcome("failed", from, to, Transient: true); }
         if (ComposeModel.Parse(current.Compose).Model is not { } model) return new UpdateOutcome("text_only", from, to);
         // (decision 219) the list is only as young as its check: a candidate is written only while the stored version still names the image it was made for
-        chosen = [.. chosen.Where(c => UpdateRules.Fits(c, model))];
+        chosen = UpdateRules.Together(chosen, c => UpdateRules.Fits(c, model));
         if (chosen.Count == 0) return Stale();
         (from, to) = (Words(chosen, c => c.From), Words(chosen, c => c.To));
         var text = model.Apply([.. chosen.GroupBy(c => c.Service).Select(g => new ServiceEdit(g.Key, Image: g.First().NewRef))]).Text;

@@ -160,7 +160,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
         // (decision 219) a stack that runs another version than stored is left to a person: nothing of it would roll out
         var apart = scanner.Current.Others.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         var due = candidates.Where(c => !c.Core && !apart.Contains(c.Stack)).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
-            .Where(s => UpdateDesk.Applicable(candidates, s, true).Where(c => !Held(c)).Any() && !(_retry.TryGetValue(s, out var again) && again > now)).Order(StringComparer.Ordinal).ToList();
+            .Where(s => UpdateRules.Together(UpdateDesk.Applicable(candidates, s, true), c => !Held(c)).Count > 0 && !(_retry.TryGetValue(s, out var again) && again > now)).Order(StringComparer.Ordinal).ToList();
         if (due.Count > 0)
         {
             var (id, _) = Start(UpdateDesk.Window, null, due, true);
@@ -180,7 +180,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
             core.Settle(stack, answer);
         }
         if (_coreDay == day) return null;
-        List<UpdateCandidate> open = [.. candidates.Where(c => c is { Core: true, AutoUpdate: true, Major: false, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null)];
+        var open = UpdateRules.Together(candidates, c => c is { Core: true, AutoUpdate: true, Major: false, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null);
         if (open.Count == 0) return null;
         // (decision 219) the core program is only asked while the list still fits the stored version
         Dictionary<string, string> composes;

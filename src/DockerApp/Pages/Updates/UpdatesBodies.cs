@@ -31,7 +31,7 @@ public static class UpdatesBodies
         else if (r.State == "failed" && r.Code is { } code) parts.Add(new T("upd.err." + (HasText(code) ? code : "other")));
         else if (r.Core is { } ask) parts.Add(new SayAt(ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, "when", ask.AskedAt));
         else if (r.State == "core") parts.Add(new T("upd.core.by_night"));
-        else if (r.State == "manual") parts.Add(new T("upd.manual_text"));
+        else if (r.State == "manual") parts.Add(new T(r.Code is { } why ? "upd.err." + why : "upd.manual_text"));
         else if (r.State == "major") parts.Add(new T("upd.major_text"));
         else if (r.State == "held") parts.Add(new T("upd.held_text"));
         else if (r.State == "runs_other")

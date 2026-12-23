@@ -107,20 +107,20 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                 }
                 var model = ComposeModel.Parse(version.Compose).Model;
                 others.AddRange(gaps.Select(g => RunsOther(row, core, model, g)));
+                var apart = gaps.Select(g => g.Service).ToHashSet(StringComparer.Ordinal);
+                var services = new List<Looked>();
                 foreach (var (service, image, editable) in ServiceImages(model, mine))
+                    if (ImageRef.Parse(image) is { } parsed) services.Add(new Looked(service, image, parsed, editable, RunningDigests(parsed, mine.Where(f => f.Service == service))));
+                images += services.Count;
+                var (apps, stuck, known) = FromCatalog(catalog, row, core, services, now);
+                // a service that runs another image than stored gets no candidate, and neither does the rest of its app
+                found.AddRange(UpdateRules.Together(apps, c => !apart.Contains(c.Service)));
+                others.AddRange(stuck.Where(r => !apart.Contains(r.Candidate.Service)));
+                foreach (var s in services.Where(s => !known.Contains(s.Service) && !apart.Contains(s.Service)))
                 {
-                    if (ImageRef.Parse(image) is not { } parsed) continue;
-                    images++;
-                    if (gaps.Any(g => g.Service == service)) continue;
-                    var running = RunningDigests(parsed, mine.Where(f => f.Service == service));
-                    UpdateCandidate? candidate = FromCatalog(catalog, row, core, service, image, parsed, running, editable, now, out var inCatalog);
-                    if (!inCatalog && candidate is null)
-                    {
-                        var (made, problem) = await FromRegistryAsync(row, core, service, image, parsed, mine.Where(f => f.Service == service), running, editable, ttl, blocked, () => calls++ < MaxRegistryCalls, now, ct);
-                        candidate = made;
-                        if (problem is not null) problems.Add(new UpdateProblem(row.Name, parsed.Name, problem));
-                    }
-                    if (candidate is not null) found.Add(candidate);
+                    var (made, problem) = await FromRegistryAsync(row, core, s.Service, s.Image, s.Parsed, mine.Where(f => f.Service == s.Service), s.Running, s.Editable, ttl, blocked, () => calls++ < MaxRegistryCalls, now, ct);
+                    if (made is not null) found.Add(made);
+                    if (problem is not null) problems.Add(new UpdateProblem(row.Name, s.Parsed.Name, problem));
                 }
             }
             var scan = new UpdateScan(now, found, problems, images) { Others = others };
@@ -168,18 +168,50 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
         return all;
     }
 
-    private UpdateCandidate? FromCatalog(CatalogData catalog, StackRow row, bool core, string service, string image, ImageRef parsed, HashSet<string> running, bool editable, DateTimeOffset now, out bool known)
+    /// <summary>One service of a stack as the check looks at it: the image of the stored file and the fingerprints that run (or that the file names).</summary>
+    private sealed record Looked(string Service, string Image, ImageRef Parsed, bool Editable, HashSet<string> Running);
+
+    /// <summary>
+    /// What the catalog says of a stack. An app is known by the version its main image runs; the services whose image is a further image of that version (<c>images</c> of the catalog) belong to it and move with it, all or none (decision 219): when the newest
+    /// version has no fingerprint for one of them, the app gets no candidate and one row says why. <c>Known</c> are the services the catalog speaks for (no registry is asked for them).
+    /// </summary>
+    private static (List<UpdateCandidate> Found, List<UpdateRow> Stuck, HashSet<string> Known) FromCatalog(CatalogData catalog, StackRow row, bool core, IReadOnlyList<Looked> services, DateTimeOffset now)
     {
-        known = false;
-        if (catalog.State != CatalogState.Ok) return null;
-        var mine = catalog.Versions.FirstOrDefault(v => running.Contains(v.Fingerprint));
-        if (mine is null) return null;
-        known = true;
-        var newest = catalog.Versions.Where(v => v.AppId == mine.AppId && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
-        if (newest is null || CatalogFile.Order(newest.Version) <= CatalogFile.Order(mine.Version)) return null;
-        var waiting = !newest.AllowedNow && newest.MayRunFrom is { } from && from > now ? from : (DateTimeOffset?)null;
-        return new UpdateCandidate(row.Name, row.Kind, service, image, parsed.Pinned(newest.Fingerprint), mine.Version, newest.Version, "catalog", UpdateRules.Change(mine.Version, newest.Version), newest.Notes, null, waiting,
-            UpdateRules.Change(mine.Version, newest.Version) == "major", editable, core, row.AutoUpdate);
+        var found = new List<UpdateCandidate>();
+        var stuck = new List<UpdateRow>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        if (catalog.State != CatalogState.Ok) return (found, stuck, known);
+        var mains = services.Select(s => (Service: s, Mine: catalog.Versions.FirstOrDefault(v => s.Running.Contains(v.Fingerprint)))).Where(x => x.Mine is not null).Select(x => (x.Service, Mine: x.Mine!)).ToList();
+        foreach (var (s, _) in mains) known.Add(s.Service);
+        foreach (var app in mains.GroupBy(x => x.Mine.AppId, StringComparer.Ordinal))
+        {
+            var newest = catalog.Versions.Where(v => v.AppId == app.Key && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
+            // each service of the app: the version it belongs to, and the name of the further image it runs (null: the main image)
+            var parts = app.Select(x => (x.Service, x.Mine, Name: (string?)null)).ToList();
+            foreach (var mine in app.Select(x => x.Mine).Distinct())
+                foreach (var s in services)
+                    if (!known.Contains(s.Service) && mine.Images?.Where(i => s.Running.Contains(i.Value)).Select(i => i.Key).FirstOrDefault() is { } name) { known.Add(s.Service); parts.Add((s, mine, name)); }
+            if (newest is null) continue;
+            var older = parts.Where(p => CatalogFile.Order(newest.Version) > CatalogFile.Order(p.Mine.Version)).ToList();
+            if (older.Count == 0) continue;
+            var waiting = !newest.AllowedNow && newest.MayRunFrom is { } from && from > now ? from : (DateTimeOffset?)null;
+            UpdateCandidate Make(Looked s, CatalogVersion mine, string newRef, bool rewritable)
+            {
+                var change = UpdateRules.Change(mine.Version, newest.Version);
+                return new UpdateCandidate(row.Name, row.Kind, s.Service, s.Image, newRef, mine.Version, newest.Version, "catalog", change, newest.Notes, null, waiting, change == "major", rewritable, core, row.AutoUpdate) { App = app.Key };
+            }
+            if (older.Any(p => p.Name is not null && newest.Images?.ContainsKey(p.Name) != true))
+            {
+                var first = older[0];
+                stuck.Add(new UpdateRow(Make(first.Service, first.Mine, "", false), "manual", "unpinned", null));
+                continue;
+            }
+            // a further image that did not change has nothing to write
+            var moving = older.Where(p => p.Name is null || newest.Images![p.Name] != p.Mine.Images![p.Name]).ToList();
+            var editable = moving.All(p => p.Service.Editable);
+            found.AddRange(moving.Select(p => Make(p.Service, p.Mine, p.Service.Parsed.Pinned(p.Name is null ? newest.Fingerprint : newest.Images![p.Name]), editable)));
+        }
+        return (found, stuck, known);
     }
 
     private async Task<(UpdateCandidate? Candidate, string? Problem)> FromRegistryAsync(StackRow row, bool core, string service, string image, ImageRef parsed, IEnumerable<ContainerFacts> containers, HashSet<string> running, bool editable, TimeSpan ttl, HashSet<string> blocked, Func<bool> mayCall, DateTimeOffset now, CancellationToken ct)
