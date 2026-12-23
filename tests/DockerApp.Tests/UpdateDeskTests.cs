@@ -52,7 +52,7 @@ public class UpdateDeskTests
         public async ValueTask DisposeAsync() { await Kit.DisposeAsync(); Compose.Dispose(); await Engine.DisposeAsync(); await Registry.DisposeAsync(); try { Directory.Delete(Data, true); } catch (IOException) { } }
     }
 
-    internal static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null, TimeProvider? clock = null)
+    internal static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null, TimeProvider? clock = null, bool drift = false)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -77,6 +77,7 @@ public class UpdateDeskTests
             b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
             b.Configuration["DOCKER_CORE_REQUESTS"] = Path.Combine(data, "core");
             b.Services.AddSingleton<RegistryRoutes>(registry.Routes);
+            if (drift) b.Configuration["DOCKER_DRIFT"] = "on";
             if (clock is not null) b.Services.AddSingleton(clock);
         });
         var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Registry = registry, Data = data };
