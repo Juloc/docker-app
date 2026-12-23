@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DockerApp.Install;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -66,10 +67,13 @@ public class CatalogWatcherTests : IDisposable
     }
 
     /// <summary>The app's services with this catalog build in place of the one that asks the network.</summary>
-    private sealed class WithBuild(CatalogBuild build) : IServiceProviderFactory<IServiceCollection>
+    private sealed class WithBuild(CatalogBuild build, string sources) : IServiceProviderFactory<IServiceCollection>
     {
         public IServiceCollection CreateBuilder(IServiceCollection services) => services;
-        public IServiceProvider CreateServiceProvider(IServiceCollection services) => new DefaultServiceProviderFactory().CreateServiceProvider(services.AddSingleton(build));
+
+        // the sources file lies next to the app only in the image, so the publisher of a test names its own
+        public IServiceProvider CreateServiceProvider(IServiceCollection services) => new DefaultServiceProviderFactory().CreateServiceProvider(services.AddSingleton(build)
+            .AddSingleton(sp => new CatalogPublisher(build, sp.GetRequiredService<CatalogFile>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<CatalogPictures>()) { SourcesPath = sources }));
     }
 
     [Fact]
@@ -78,10 +82,12 @@ public class CatalogWatcherTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var file = Path.Combine(_dir, "button.json");
         File.WriteAllText(file, CatalogBuild.Text(Catalog("0.1.0")));
+        var sources = Path.Combine(_dir, "button-sources.json");
+        File.WriteAllText(sources, "{\"apps\":[]}");
         await using var kit = await AppKit.StartAsync(more: b =>
         {
             b.Configuration["DOCKER_CATALOG"] = file;
-            b.Host.UseServiceProviderFactory(new WithBuild(new Counting(() => Catalog("0.1.0", "0.2.0"))));
+            b.Host.UseServiceProviderFactory(new WithBuild(new Counting(() => Catalog("0.1.0", "0.2.0")), sources));
         });
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         var answer = await kit.Client.SendAsync(kit.Post("/install", owner.Token, ("do", "publish")), ct);

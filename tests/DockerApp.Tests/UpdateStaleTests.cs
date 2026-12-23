@@ -55,6 +55,7 @@ public class UpdateStaleTests
     {
         var rig = await EmptyAsync(drift, clock);
         var box = Add(rig, "dr", "web", runs);
+        rig.Engine.AddVolume("dr_data");
         await rig.AddStackAsync("dr", "family", File(("web", stored)), autoUpdate: true);
         rig.Compose.Config(Rendered("dr", ("web", stored)), "dr");
         rig.Registry.Tags["dr/web"] = tags;
@@ -146,7 +147,9 @@ public class UpdateStaleTests
     {
         var (rig, box) = await DrAsync(V10, V12, ["1.0", "1.2", "1.3"]);
         await using var dispose = rig;
+        rig.Registry.Digests["dr/web:1.3"] = FakeEngine.Digest(500);                          // the taken-over image is pinned, so the new tag is pinned too
         var c = Assert.Single((await rig.Scanner.ScanAsync(true, default))!.Candidates);
+        Assert.Equal(Web + "1.3@" + FakeEngine.Digest(500), c.NewRef);
         Assert.Equal("1.2", c.From);
         Assert.Equal("1.3", c.To);
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
@@ -163,7 +166,8 @@ public class UpdateStaleTests
         await using var dispose = rig;
         await AddApartAsync(rig);
         var scan = (await rig.Scanner.ScanAsync(true, default))!;
-        Assert.Equal(["dr/web", "gap/api"], scan.Candidates.Select(c => c.Stack + "/" + c.Service).Order());
+        // "worker" has no container: like a stopped stack it is offered the newer tag (decision 219); only the service that runs another image gets none
+        Assert.Equal(["dr/web", "gap/api", "gap/worker"], scan.Candidates.Select(c => c.Stack + "/" + c.Service).Order());
         var other = Assert.Single(scan.Others);
         Assert.Equal("runs_other", other.State);
         Assert.Equal("registry.example.com/gap/web:1.0", other.Candidate.Image);
@@ -217,6 +221,7 @@ public class UpdateStaleTests
         var rig = await EmptyAsync();
         var web = Add(rig, "two", "web", Main + ":1.0.0");
         var store = Add(rig, "two", "store", Store + ":1.0.0");
+        rig.Engine.AddVolume("two_data");
         await rig.AddStackAsync("two", "family", File(("web", Main + "@" + FakeEngine.Digest(107)), ("store", Store + "@" + FakeEngine.Digest(108))), autoUpdate: true);
         Catalog(rig, "two",
             "{\"version\":\"1.0.0\",\"fingerprint\":\"" + FakeEngine.Digest(107) + "\",\"images\":{\"store\":\"" + FakeEngine.Digest(108) + "\"}}",
