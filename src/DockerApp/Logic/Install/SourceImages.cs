@@ -67,6 +67,15 @@ public static class SourceImages
         }
     }
 
+    private static bool LooksLikeXml(ReadOnlySpan<byte> b)
+    {
+        if (b.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) b = b[3..];
+        else if (b.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || b.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) return true;
+        var i = 0;
+        while (i < b.Length && b[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') i++;
+        return i < b.Length && b[i] == (byte)'<';
+    }
+
     /// <summary>A path inside the folder of the source: no leading slash, no <c>..</c> or empty part, no backslash or colon (what the parser lets through, asked again where the file is read).</summary>
     public static bool IsInnerPath(string? path) =>
         !string.IsNullOrEmpty(path) && path.Length <= 500 && !path.StartsWith('/') && !path.Contains('\\') && !path.Contains(':') && !path.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) && !path.Split('/').Any(p => p is "" or "." or "..");
