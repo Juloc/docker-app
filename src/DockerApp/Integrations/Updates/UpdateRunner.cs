@@ -78,6 +78,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
             for (var i = 0; i < run.Items.Count; i++)
             {
                 var item = run.Items[i];
+                await scanner.IdleAsync(stop);          // the check that follows a finished stack holds stacks in turn
                 Set(run, i, item with { State = StepState.Run });
                 var outcome = await desk.UpdateStackAsync(actor, address, item.Stack, run.Window, (key, state, detail) => Step(run, i, key, state, detail), stop, run.Planned?.GetValueOrDefault(item.Stack));
                 if (outcome.Transient) _retry[item.Stack] = time.GetUtcNow() + RetryAfter;

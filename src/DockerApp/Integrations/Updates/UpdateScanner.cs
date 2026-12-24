@@ -43,6 +43,13 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     /// <summary>The check is due when it was never made or the setting's hours are over.</summary>
     public bool Due(int hours) => !_scan.Made || time.GetUtcNow() - _scan.At >= TimeSpan.FromHours(hours);
 
+    /// <summary>Waits until no check runs: a check takes each stack's deploy lock while it looks, and a run must not take the next stack into that.</summary>
+    public async Task IdleAsync(CancellationToken ct)
+    {
+        await _one.WaitAsync(ct);
+        _one.Release();
+    }
+
     /// <summary>
     /// Makes a check. <paramref name="forced"/> is "fetch the newest" (a short cache). Null when another check is running. A check that cannot read the stacks or ask Docker keeps the last one.
     /// </summary>
