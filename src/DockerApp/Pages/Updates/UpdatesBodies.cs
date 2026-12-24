@@ -172,7 +172,7 @@ public static class UpdatesBodies
         columns[1] = new("col.state", (ref Html h, UpdateRow r) =>
         {
             if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null, !written.Add(r)).Write(ref h); else State(ref h, r);
-        }) { Width = ColumnWidth.Medium };
+        }) { Width = ColumnWidth.Medium, OwnLine = true };       // a phone: the key is taller than a line of words
         return columns;
     }
 
