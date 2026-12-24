@@ -95,8 +95,8 @@ public static class HistoryBodies
         // the first column is the title of a phone row: what was done leads to the line's panel; the time and the result stand in its second line
         Column<HistoryLine>[] columns =
         [
-            panel ? new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)) { Link = (ref Html h, HistoryLine l) => h.Set(Attr.Href, listAddress + (listAddress.Contains('?') ? "&" : "?") + TablePanel<HistoryLine>.Query + "=" + RowIds.Of(Path(l))) }
-                  : new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)),
+            panel ? new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)) { Link = (ref Html h, HistoryLine l) => h.Set(Attr.Href, listAddress + (listAddress.Contains('?') ? "&" : "?") + TablePanel<HistoryLine>.Query + "=" + RowIds.Of(Path(l))), Wrap = true }
+                  : new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)) { Wrap = true },      // the line of a release carries its reason: never cut
             new("col.result", (ref Html h, HistoryLine l) => ResultTag(ref h, l, now)) { State = true },
             new("col.time", static (ref Html h, HistoryLine l) => h.At(l.At)) { Wrap = true },
             new("col.who", static (ref Html h, HistoryLine l) => WhoText(ref h, l)) { From = ColumnFrom.M, PhoneHide = true, Wrap = true },
