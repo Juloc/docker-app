@@ -1,6 +1,7 @@
 using System.Net;
 using Base.Data;
 using DockerApp.Actions;
+using DockerApp.Stacks;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection;
 
