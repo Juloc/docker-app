@@ -42,7 +42,7 @@ public static class UpdatesBodies
             parts.Add(r.State == "runs_other" ? r.Candidate.IsUpdate ? Why(r) : new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? ""))
                 : r.State == "side_file_missing" ? new Say("upd.side_file_text", ("file", r.Candidate.Runs ?? "")) : new Say("upd.unlike_text", ("what", r.Candidate.Runs ?? "")));
             parts.Add(new Text(" "));
-            parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
+            parts.Add(EditLink(r));
         }
         return parts;
     }
@@ -52,6 +52,12 @@ public static class UpdatesBodies
 
     /// <summary>The short reason of a row no update is offered for (decision 251): the missing file, what runs beside the file, or what runs instead.</summary>
     private static Say Why(UpdateRow r) => new(r.State == "side_file_missing" ? "upd.why.side_file_missing" : r.State == "runs_unlike_stored" ? "upd.why.runs_unlike_stored" : "upd.why.runs_other", ("what", r.Candidate.Runs ?? ""));
+
+    // the way out of such a row: the stack's own file
+    private static El EditLink(UpdateRow r) => new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit");
+
+    // the head line a second table says what it is with
+    private static El Head(string key) => new El(Tag.Div, new El(Tag.B, new T(key))).Class("table-bar-head");
 
     public static bool HasText(string code) => Known.Contains(code);
 
@@ -98,7 +104,7 @@ public static class UpdatesBodies
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
         new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
-        new("col.reason", static (ref Html h, UpdateRow r) => Why(r).Write(ref h)) { OwnLine = true, Wrap = true },
+        new("col.reason", static (ref Html h, UpdateRow r) => new Sequence().Add(Why(r)).Add(new Text(" ")).Add(EditLink(r)).Write(ref h)) { OwnLine = true, Wrap = true },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
@@ -148,7 +154,7 @@ public static class UpdatesBodies
     {
         LabelKey = key == "updates" ? "upd.label" : "upd.hand_label", Explorer = true, Key = key,
         // the second table says what it is (decision 251)
-        Head = key == "updates" ? null : new El(Tag.Div, new El(Tag.B, new T("upd.hand_title"))).Class("table-bar-head"), Selection = selection, Status = new TableStatus(status),
+        Head = key == "updates" ? null : Head("upd.hand_title"), Selection = selection, Status = new TableStatus(status),
         Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
         RowMenu = menu,
     };
@@ -184,7 +190,7 @@ public static class UpdatesBodies
     public static IComponent Done(UpdatesView v) => new Table<UpdateDone>(v.Done, DoneColumns, "upd.done_none")
     {
         LabelKey = "upd.done_label", Explorer = true, Key = "updates-done", RowMenu = DoneMenu,
-        Head = new El(Tag.Div, new El(Tag.B, new T("upd.done_title"))).Class("table-bar-head"),
+        Head = Head("upd.done_title"),
         Empty = new Card(null, new Muted("upd.done_none")),
     };
 

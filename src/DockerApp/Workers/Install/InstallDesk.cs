@@ -987,7 +987,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
             try { await machine.RefreshAsync(CancellationToken.None); }
             catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
-            if (job.Kind == "install") await LookRenewalAsync(job.App, CancellationToken.None);       // (decision 252) what stopped a renewal may be gone now
+            if (job.Kind == "install" && _renewals.ContainsKey(job.App)) await LookRenewalAsync(job.App, CancellationToken.None);       // (decision 252) what stopped a renewal may be gone now
         }
         finally { Publish(job, outcome, ended); }                  // whatever the closing work did, the job does not stay running
     }
