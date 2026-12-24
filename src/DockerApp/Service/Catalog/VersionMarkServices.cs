@@ -41,8 +41,8 @@ public static class VersionMarking
         var reason = c.In.Reason!.Trim();
         // who: the person, and for a key or token its name (the chat's name when the hub says one)
         var who = c.Caller.Name + (c.Caller.Client is { Length: > 0 } access ? " (" + access + ")" : "");
-        var line = string.Join(" ", versions) + " · " + reason;
-        line = line.Length + who.Length + 3 <= MaxLine ? line + " · " + who : line[..Math.Max(0, Math.Min(line.Length, MaxLine - who.Length - 3))] + " · " + who;
+        // who stands before why: a narrow screen cuts the end of the line
+        var line = string.Join(" ", versions) + " · " + who + " · " + reason;
         await using (var tx = await SqlTx.BeginAsync(db, c.Ct))
         {
             await marks.SetAsync(tx, c.In.App, versions, mark, reason, actor, c.Ct);

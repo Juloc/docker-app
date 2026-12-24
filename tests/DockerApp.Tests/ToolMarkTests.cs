@@ -10,7 +10,7 @@ public class ToolMarkTests
     [
         "run_schedule", "save_schedule", "set_schedule_paused", "update_stack", "update_stack_guarded", "update_unproven", "install_app", "install_app_from_source", "reinstall_app", "answer_install", "connect_app", "publish_catalog", "terminal_send",
         "review_foreign", "add_nas_backup_target", "stop_container", "stop_stack", "pause_container", "down_stack", "restore_stack_version", "undo_stack_change", "set_database_limit", "adopt_stack", "add_app_source", "start_foreign",
-        "set_stack_address", "set_stack_reach", "take_over_stack", "step_back_core_stack", "save_stack_version", "continue_without_backup", "restore_from_backup",
+        "set_stack_address", "set_stack_reach", "take_over_stack", "step_back_core_stack", "save_stack_version", "continue_without_backup", "restore_from_backup", "release_app_version",
     ];
 
     [Fact]
