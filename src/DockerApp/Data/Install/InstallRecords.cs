@@ -66,9 +66,6 @@ public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, b
 {
     /// <summary>A promise to the store (decision 228), not a setting: a reinstall keeps the stack file's own changes or refuses with a reason (decision 226), and never moves a database to another major (decision 221). The store starts reinstalls when it reads it.</summary>
     public bool RenewKeeps => true;
-
-    /// <summary>A promise to the store (decision 252): several apps may be renewed one after another; a blocked one is left alone, one that does not come up is put back, the others are renewed with their data.</summary>
-    public bool RenewAll => true;
 }
 
 /// <summary>What the confirm page shows before an install: the entry, the proposal of an address (null when Caddy is not connected or does not answer) and where things stand.</summary>

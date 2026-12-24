@@ -13,7 +13,7 @@ using Npgsql;
 namespace DockerApp.Tests;
 
 /// <summary>
-/// The promise <c>renewAll</c> with a REAL Docker (decision 252): three apps installed over the store's door and renewed one after another with <c>replace</c>. One with its own database ends on the new version with its rows; one with a change of its own is
+/// Renewals one after another with a REAL Docker (decision 252), what <c>renewAll</c> would promise (withdrawn, decision 255): three apps installed over the store's door and renewed one after another with <c>replace</c>. One with its own database ends on the new version with its rows; one with a change of its own is
 /// named as blocked in the list, refused and keeps its containers; one whose new version does not get healthy is put back to the old one with its data. Only in the step of the build workflow that asks for it, on GitHub's throw-away runner.
 /// </summary>
 public sealed class RenewRealDockerTests : IAsyncLifetime
@@ -177,7 +177,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         await Get<InstallDesk>().LookRenewalsAsync(Ct);
         using (var list = JsonDocument.Parse(await (await DoorAsync(HttpMethod.Get, "/api/install/v1/apps")).Content.ReadAsStringAsync(Ct)))
         {
-            Assert.True(list.RootElement.GetProperty("renewAll").GetBoolean());
+            Assert.False(list.RootElement.TryGetProperty("renewAll", out _));   // withdrawn until dev versions need a release (decision 255)
             var apps = list.RootElement.GetProperty("apps").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString()!, a => a);
             Assert.Equal("own_changes", apps[Changed].GetProperty("renewBlocked").GetString());
             Assert.True(apps[Changed].TryGetProperty("renewCheckedAt", out _));

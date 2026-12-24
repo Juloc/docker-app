@@ -134,11 +134,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         // (decision 227) what runs is read from the containers that run; a version that is not newer than it is offered to nobody, and so is any while what runs cannot be told
         (string? Offered, string? Running) Versions(CatalogInstall i)
         {
-            var offered = data.InstallVersion(i.AppId, now)?.Version;
-            if (!Has(i.AppId)) return (offered, null);
+            if (!Has(i.AppId)) return (data.InstallVersion(i.AppId, now)?.Version, null);
             var images = (machine.Current.Stacks.FirstOrDefault(s => s.Name == i.AppId)?.Containers ?? []).Where(c => c.Running).Select(c => new RunningImage(c.Service, c.Image, c.Fingerprints)).ToList();
             var stored = installed.Contains(i.AppId) && composes is not null && composes.TryGetValue(i.AppId, out var compose) ? DockerApp.Apps.DoorReadState.MainImage(i.AppId, compose).Image : null;
             var (runs, running) = RunningApp.Of(data, i.AppId, i, images, stored);
+            // (decision 253) a held version is not offered; the one that runs stays, so that it can be repaired
+            var offered = data.InstallVersion(i.AppId, now, running)?.Version;
             if (runs && running is null || running is not null && offered is not null && RunningApp.Older(offered, running)) offered = null;
             return (offered, running);
         }
@@ -156,15 +157,21 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// </summary>
     private async Task<string?> RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
     {
+        var runs = await RunningOfAsync(data, entry, app, ct);
+        if (runs is not null && RunningApp.Older(version, runs)) throw new InstallFailure("not_newer");
+        return runs;
+    }
+
+    /// <summary>The version of the app that runs now (the stored file's when nothing runs); null when it cannot be told.</summary>
+    private async Task<string?> RunningOfAsync(CatalogData data, CatalogInstall entry, string app, CancellationToken ct)
+    {
         var all = await docker.ContainersAsync(ct);
         if (!all.Ok) throw new InstallFailure("unreachable");
         var images = all.Value!.Where(c => c.Stack == app && c.Running).Select(c => new RunningImage(c.Service, c.Image, c.Fingerprints)).ToList();
         string? stored = null;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
             if (await stacks.FindAsync(tx, app, ct) is { CurrentVersion: { } current } row && await stacks.VersionAsync(tx, row.Id, current, ct) is { } now) stored = DockerApp.Apps.DoorReadState.MainImage(app, now.Compose).Image;
-        var runs = RunningApp.Of(data, app, entry, images, stored).Version;
-        if (runs is not null && RunningApp.Older(version, runs)) throw new InstallFailure("not_newer");
-        return runs;
+        return RunningApp.Of(data, app, entry, images, stored).Version;
     }
 
     /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
@@ -232,7 +239,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var data = catalog.Read();
             if (data.State != CatalogState.Ok) return (null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
             if (data.InstallOf(request.App) is not { } entry) return (null, Error.NotFound());
-            if (data.InstallVersion(request.App, time.GetUtcNow()) is null) return (null, Error.Conflict("no_version", "No version of this app may run yet."));
+            // a reinstall is judged in its job, which knows what runs (a repair of that version stays possible)
+            if (!request.Replace && data.InstallVersion(request.App, time.GetUtcNow()) is null)
+                return (null, data.NoneBecause(request.App, time.GetUtcNow()) == "not_released" ? Error.Conflict("not_released", "This version is not released yet.") : Error.Conflict("no_version", "No version of this app may run yet."));
             if (entry.Database && shared.Source is null) return (null, Error.Conflict("db_not_configured", "This machine has no shared database server set up."));
         }
         else if (new NewVersion(foreign.Compose, foreign.Env, "", "person", "x").Check() is { } invalid) return (null, invalid);
@@ -393,7 +402,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 await BeginAsync(job, "catalog");
                 var data = catalog.Read();
                 entry = data.InstallOf(app) ?? throw new InstallFailure("not_found");
-                var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+                var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure(data.NoneBecause(app, time.GetUtcNow()));
                 version = chosen.Version;
                 if (entry.Database && shared.Source is null) throw new InstallFailure("db_not_configured");
                 // what only the machine knows (a further image's fingerprint, the numbers of a network) is read now, before the question and before anything is made
@@ -591,7 +600,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await BeginAsync(job, "catalog");
             var data = catalog.Read();
             var entry = data.InstallOf(app) ?? throw new InstallFailure("not_found");
-            var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+            var chosen = data.InstallVersion(app, time.GetUtcNow(), await RunningOfAsync(data, entry, app, stop)) ?? throw new InstallFailure(data.NoneBecause(app, time.GetUtcNow()));
             if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
             var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);

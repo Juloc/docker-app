@@ -48,7 +48,10 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct, IReadOnlyList<UpdateCandidate>? planned = null)
     {
         // a tool's run takes exactly what it planned, pinned by fingerprints (decision 235); a click and the window take what the check found
-        var chosen = planned ?? Applicable(scanner.Current.Candidates, stack, window);
+        var chosen = planned ?? Applicable(window ? scanner.Current.Candidates : scanner.Unfiltered.Candidates, stack, window);
+        // (decision 253) the rule is asked again at the start: a version held since the check, or since the plan, is started by nobody
+        var released = catalog.Read();
+        if (chosen.Any(c => !released.Offers(c))) return new UpdateOutcome("not_released", Transient: true);
         // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
         if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = UpdateRules.Together(chosen, c => !UpdateRules.Held(marks, c, now)); }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);

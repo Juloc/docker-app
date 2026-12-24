@@ -49,7 +49,7 @@ public static partial class UpdateRules
     public static readonly TimeSpan ActivityFresh = TimeSpan.FromMinutes(10);
 
     /// <summary>The codes after which the window tries again at its next look: nothing was done, nothing is wrong with the new version.</summary>
-    public static readonly string[] Transient = ["not_healthy", "deploy_busy", "too_many", "no_space", "compose_unavailable", "busy", "julos_in_use", "side_file_missing", "runs_unlike_stored", "docker_unavailable"];
+    public static readonly string[] Transient = ["not_healthy", "deploy_busy", "too_many", "no_space", "compose_unavailable", "busy", "julos_in_use", "side_file_missing", "runs_unlike_stored", "docker_unavailable", "not_released"];
 
     [GeneratedRegex(@"^(v?)(\d{1,6})(?:\.(\d{1,6}))?(?:\.(\d{1,6}))?(?:-([A-Za-z0-9._-]{1,40}))?\z")] private static partial Regex TagPattern();
 

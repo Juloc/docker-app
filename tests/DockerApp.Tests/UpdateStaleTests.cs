@@ -16,7 +16,7 @@ namespace DockerApp.Tests;
 /// No update sets a stack back (decision 219): a list that is older than the stored version, a stored version that is older than what runs, and the images of one app that move together. Fake registry, stand-in engine and stand-in Compose; needs the test
 /// database (BASE_TEST_DB).
 /// </summary>
-public class UpdateStaleTests
+public partial class UpdateStaleTests
 {
     private const string Web = "registry.example.com/dr/web:", V10 = Web + "1.0", V11 = Web + "1.1", V12 = Web + "1.2";
     private static readonly Actor Person = new("person", "Test Owner", null);

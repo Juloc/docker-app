@@ -26,7 +26,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts, Notices notices, MajorWall wall, SideCarry side)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts, Notices notices, MajorWall wall, SideCarry side, CatalogFile catalog)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);

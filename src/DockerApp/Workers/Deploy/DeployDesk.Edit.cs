@@ -95,6 +95,13 @@ public sealed partial class DeployDesk
         var (check, images, error) = await CheckFileAsync(stack, composeText, basisEnv, ct, wayBack: wayBack);
         if (error is not null) return error;
         if (!check!.Ok) return Unsafe(check.Refusals, byClick);
+        // (decision 253) a tool writes no version of a catalog app that is held or not released, unless it runs already; a person's own text is theirs
+        if (!byClick && action == "stack.edit")
+        {
+            var there = await RunningAsync(stack, ct);
+            var released = catalog.Read();
+            if (images!.Values.Any(i => released.Withheld(i, [.. there.Rows.SelectMany(r => r.Fingerprints)]))) return Error.Conflict("not_released", "This version is not released yet.");
+        }
         // (decision 221) the take-over into the store takes the app down and brings this file up itself, so the wall stands before it saves: a block with another major of a database never takes the app down
         if (action == "app.take_over")
         {

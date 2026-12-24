@@ -72,7 +72,7 @@ internal sealed class FakeCaddy : IAsyncDisposable
 /// kept, there is no address without Caddy, the AI review says so without an AI, and an exception of the catalog counts only after a person said yes. Needs the test database (BASE_TEST_DB).
 /// </summary>
 [Collection(SharedServerCollection.Name)]
-public class InstallTests(SharedServer server)
+public partial class InstallTests(SharedServer server)
 {
     private const string Digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
     private const string ImageName = "registry.example.com/todo/web";
