@@ -28,21 +28,14 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var now = time.GetUtcNow();
         var composes = scan.Candidates.Count + scan.Others.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
         // a stack's rows that are no update come first: the panel of a stack opens on its first row
-        var running = runner.Running;
-        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => InRun(Row(x, failures, now, core), running)).Concat(UpdateRules.Fitting(scan.Others, composes))
+        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
             .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
-        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window));
-    }
-
-    /// <summary>A row of a stack that a run still works on: <c>running</c>, with the step of now as its code (null: it waits for its turn).</summary>
-    public static UpdateRow InRun(UpdateRow row, UpdateRunView? run)
-    {
-        if (run?.Items.FirstOrDefault(i => i.Stack == row.Candidate.Stack && i.State is StepState.Wait or StepState.Run) is not { } item) return row;
-        if (item.State == StepState.Wait) return row with { State = "running", Code = null };
-        var step = item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key ?? item.Steps.LastOrDefault(s => s.State == StepState.Done)?.Key ?? "copy";
-        return row with { State = "running", Code = step };
+        var running = runner.Running;
+        var last = runner.Latest;
+        if (last is { Finished: { } ended } && now - ended > TimeSpan.FromMinutes(1)) last = null;      // its keys have said how it ended
+        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window)) { Run = last };
     }
 
     public static UpdateRow Row(UpdateCandidate c, IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, CoreRequests core)

@@ -45,6 +45,8 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
 
     public UpdateRunView? Running => _runs.Values.Select(r => r.View()).FirstOrDefault(v => !v.Done);
 
+    public UpdateRunView? Latest => _runs.Values.Select(r => r.View()).MaxBy(v => v.Started);
+
     /// <summary>Starts a run of these stacks: its id, or <c>bad_value</c>, <c>busy</c> (one run at a time) or <c>nothing_to_do</c>.</summary>
     public (string? Id, string? Code) Start(Actor actor, string? address, IReadOnlyList<string> stacks, bool window)
     {

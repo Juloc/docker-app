@@ -78,7 +78,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
         var selection = _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null;
-        var left = UpdatesBodies.Live(_view, _canWrite, _open, selection);
+        if (_view.Running is { } going) page.Add(new Notice("info", new T(going.Window ? "upd.running_window" : "upd.running"), new Text(" "), new El(Tag.A, new T("upd.see_run")).Set(Attr.Href, "/updates/runs/" + going.Id)));
+        var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
         IComponent? editor = _edit ? new SettingsGroup("upd.settings.card", WindowFields, _stored, Form, "/updates?edit=" + WindowForm) { Id = WindowForm } : null;
         page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view, editor, _canEdit)).Class("dk-grid"));
         if (_open is { } id && _view.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is { } row) page.Add(UpdatesBodies.Panel(row, _canWrite));
@@ -109,23 +110,26 @@ public sealed class UpdateAskPage(StartUpdates start) : Page
     public override void Define(PageBody page) => ActionFailed.Define(page, "updates", "/updates", Form.Problem);
 }
 
-/// <summary>The live piece of the list (<see cref="UpdatesBodies.Live"/>), asked for again while a run goes.</summary>
-[Part("/parts/updates/list", "docker.read")]
-public sealed class UpdateListPart(ReadUpdates read) : Part
+/// <summary>The keys of the rows as they are now (<see cref="UpdatesBodies.Key"/>): each asks here while its run goes and takes over its own.</summary>
+[Part("/parts/updates/keys", "docker.write")]
+public sealed class UpdateKeysPart(ReadUpdates read) : Part
 {
-    public const string Address = "/parts/updates/list";
+    public const string Address = "/parts/updates/keys";
     private UpdatesView _view = UpdatesView.NotRead;
-    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
-        _canWrite = c.Allows("docker.write");
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
 
-    public override IComponent Define() => UpdatesBodies.Live(_view, _canWrite, null, _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null);
+    public override IComponent Define()
+    {
+        var keys = new Sequence();
+        foreach (var stack in _view.Rows.Select(r => r.Candidate.Stack).Concat(_view.Run?.Items.Select(i => i.Stack) ?? []).Distinct(StringComparer.Ordinal)) keys.Add(UpdatesBodies.Key(stack, _view.Run));
+        return keys;
+    }
 }
 
 /// <summary>The page of one run: each stack with its steps (copy, update, check, way back) and where it stands. A live region redraws it after every step; without script it shows the state at load.</summary>

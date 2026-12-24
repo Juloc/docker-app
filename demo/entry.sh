@@ -13,4 +13,6 @@ mkdir -m 700 "$dir" "$disk"
 make_machine "$dir" /demo /demo/fake-compose.sh
 cp /demo/walkthrough-seed.sql "$dir/seed.sql"
 export DOCKER_DEMO_DISK="$disk"
+# a roll-out of the stand-in takes a moment, so the key of a row can be seen at work
+echo 6 >"$dir/cli/sleep-up"
 exec dotnet DockerApp.dll

@@ -20,7 +20,6 @@ public static class UpdatesBodies
         "core" => new("ok", "upd.state.core", "shield"),
         "failed" => new("danger", "upd.state.failed", "alert"),
         "runs_other" => new("warn", "upd.state.runs_other", "alert"),
-        "running" => new("ok", r.Code is { } step ? "upd.doing." + step : "upd.doing.queued", "refresh"),
         _ => new("off", "upd.state.held", "pause"),
     };
 
@@ -121,21 +120,12 @@ public static class UpdatesBodies
     {
         if (v.Rows.Count == 0)
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
-        return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
+        return new Table<UpdateRow>(v.Rows, canWrite ? WithKeys(v) : Columns, "upd.none")
         {
             LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = Count(v) > 0 ? new TableStatus(new Say("upd.count", ("n", N(Count(v))))) : null,
             Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
-    }
-
-    /// <summary>The list, what was done and the line of a run that is going: one live piece, redrawn after every step of the run (the same stream as the run's page), so a row shows where it is without a reload.</summary>
-    public static IComponent Live(UpdatesView v, bool canWrite, Guid? open, TableSelection<UpdateRow>? selection)
-    {
-        var inner = new El(Tag.Div).Class("stack");
-        if (v.Running is { } run) inner.Add(new Notice("info", new T(run.Window ? "upd.running_window" : "upd.running"), new Text(" "), new El(Tag.A, new T("upd.see_run")).Set(Attr.Href, "/updates/runs/" + run.Id)));
-        inner.Add(Table(v, canWrite, open, selection)).Add(Done(v));
-        return new LiveRegion(LiveNames.RegionUpdate, UpdateListPart.Address, v.Running is { } going ? LiveNames.UpdateStream(going.Id) : null, inner);
     }
 
     /// <summary>The stacks the registries could not be asked for, as one card: their names, and the reasons when it is opened.</summary>
@@ -144,6 +134,35 @@ public static class UpdatesBodies
         var reasons = new Sequence();
         foreach (var p in problems) reasons.Add(new El(Tag.P, new Text(p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code)));
         return new FoldCard("upd.problem", reasons) { SubText = string.Join(", ", problems.Select(p => p.Stack).Distinct(StringComparer.Ordinal)), Lead = new Icon("alert") };
+    }
+
+    /// <summary>Where the key of a stack is, by what the run says of it: ready while no run names it.</summary>
+    public static JobKeyState Job(UpdateItem? item) => item switch
+    {
+        null => JobKeyState.Ready,
+        { State: StepState.Wait } => JobKeyState.Waiting,
+        { State: StepState.Run } => JobKeyState.Running(textKey: "upd.doing." + (item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key is "copy" or "check" or "back" and var step ? step : "update")),
+        { State: StepState.Done } => JobKeyState.Done(),
+        _ => JobKeyState.Failed("upd.err." + (item.Code is { } code && HasText(code) ? code : "other")),
+    };
+
+    /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
+    public static JobKey Key(string stack, UpdateRunView? run) => new("/updates/run", "upd.go")
+    {
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack)), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
+    };
+
+    /// <summary>The columns with the key at the end: one per stack, on the first of its rows that may be started, or that the run works on.</summary>
+    private static Column<UpdateRow>[] WithKeys(UpdatesView v)
+    {
+        var keyed = new HashSet<UpdateRow>();
+        var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
+        foreach (var r in v.Rows)
+            if ((May(r) || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
+        if (keyed.Count == 0) return Columns;
+        var run = v.Run;
+        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run).Write(ref h); }) { Width = ColumnWidth.Medium }];
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>

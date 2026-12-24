@@ -51,6 +51,9 @@ public sealed record UpdateDone(DateTimeOffset At, string Stack, string? Target,
 /// <summary>What the page "Updates" shows: the last check, its rows with their states, what was done lately, the window and when it opens next, and whether JulOS is in use (for the core).</summary>
 public sealed record UpdatesView(DateTimeOffset? CheckedAt, IReadOnlyList<UpdateRow> Rows, IReadOnlyList<UpdateProblem> Problems, IReadOnlyList<UpdateDone> Done, WindowSettings Window, DateTime? NextStart, TimeZoneInfo Zone, bool JulosKnown, bool JulosInUse, UpdateRunLink? Running)
 {
+    /// <summary>The run that goes, or one that ended within the last minute: the rows' keys say where it is.</summary>
+    public UpdateRunView? Run { get; init; }
+
     public static readonly UpdatesView NotRead = new(null, [], [], [], WindowSettings.Off, null, TimeZoneInfo.Utc, false, true, null);
 }
 
