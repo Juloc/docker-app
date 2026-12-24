@@ -141,7 +141,7 @@ public static class UpdatesBodies
     {
         null => JobKeyState.Ready,
         { State: StepState.Wait } => JobKeyState.Waiting,
-        { State: StepState.Run } => JobKeyState.Running(textKey: "upd.doing." + (item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key is "copy" or "check" or "back" and var step ? step : "update")),
+        { State: StepState.Run } => JobKeyState.Running(textKey: "upd.doing." + (item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key switch { "copy" => "copy", "check" => "check", "back" => "back", _ => "update" })),
         { State: StepState.Done } => JobKeyState.Done(),
         _ => JobKeyState.Failed("upd.err." + (item.Code is { } code && HasText(code) ? code : "other")),
     };
