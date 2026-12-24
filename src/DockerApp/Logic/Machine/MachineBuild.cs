@@ -11,7 +11,9 @@ public static class MachineBuild
     public static MachineView Build(IReadOnlyList<ContainerFacts> containers, EngineVersion? version, CatalogData catalog, DateTimeOffset now)
     {
         var waits = containers.Where(c => c.Stack is not null && c.DependsOn is not null).ToLookup(c => c.Stack!, c => c.DependsOn);
-        var rows = containers.Select(c => new ContainerRow(c.Id, c.Name, c.Stack, c.Service, c.App, c.Image, c.State, c.Running, c.Health, c.ExitCode, c.OomKilled, c.Restarts, Time(c.StartedAt),
+        var rows = containers.Select(c => new ContainerRow(c.Id, c.Name, c.Stack, c.Service, c.App, c.Image, c.State, c.Running,
+            // the engine keeps the last health word of a container it stopped: health counts only while a container runs (decision 250)
+            c.Running ? c.Health : "none", c.ExitCode, c.OomKilled, c.Restarts, Time(c.StartedAt),
             c.Fingerprints, c.Version, Hint(catalog, c.Fingerprints, now), c.ImageId, c.Ports, c.VolumeNames, c.Ip, c.MemLimit,
             c.Stack is not null && ContainerRow.IsFinished(c.State, c.ExitCode, c.OomKilled, c.Service, waits[c.Stack]))).ToList();
         // a stack by its Compose project; what the family made itself (no project) stands under its app's id

@@ -80,17 +80,28 @@ public static partial class Traits
         ["Config.Tty"] = "tty", ["Config.OpenStdin"] = "stdin_open", ["Config.MacAddress"] = "mac_address",
     };
 
+    /// <summary>Every word an inspect of a container can come to. A test holds each against the same setting in a Compose file (decision 249).</summary>
+    public static IReadOnlySet<string> Words => new HashSet<string>(Plain.Values.Concat(["restart", "logging", "memswap_limit", "devices", "gpus", "tmpfs", "ulimits", "command", "entrypoint", "healthcheck", "hostname", "volume_options"]), StringComparer.Ordinal);
+
+    // how a mount is opened and relabelled, and macOS's caching: none of it is a setting a Linux container keeps beside its read-only mark
+    private static readonly HashSet<string> NoOption = ["rw", "ro", "z", "Z", "cached", "delegated", "consistent", "rprivate"];
+    private static readonly HashSet<string> Propagations = ["shared", "slave", "private", "rshared", "rslave", "rprivate"];
+
+    /// <summary>One option of a mount in the one form both sides use: <c>propagation=…</c>, <c>nocopy</c>, else the letter itself; nothing for what is no setting.</summary>
+    private static void Mount(HashSet<string> items, string? target, string? option)
+    {
+        if (string.IsNullOrEmpty(option) || NoOption.Contains(option)) return;
+        Add(items, "volume_options", target + " " + (Propagations.Contains(option) ? "propagation=" + option : option));
+    }
+
     [GeneratedRegex(@"([0-9]+(?:\.[0-9]+)?)(h|ms|us|ns|m|s)")] private static partial Regex Span();
 
     /// <summary>The settings an engine may give every container of its own accord.</summary>
     public static readonly string[] DaemonWords = ["logging", "ulimits", "runtime", "shm_size", "ipc", "cgroup", "init"];
 
-    /// <summary>The items without those the engine gives every container: the whole of one word's items is left out when it is exactly one of <paramref name="defaults"/>.</summary>
-    public static HashSet<string> WithoutDefaults(IReadOnlySet<string> items, IReadOnlyList<IReadOnlySet<string>> defaults)
-    {
-        var usual = DaemonWords.Where(word => items.Where(i => Word(i) == word).ToHashSet(StringComparer.Ordinal) is { Count: > 0 } mine && defaults.Any(d => d.SetEquals(mine))).ToHashSet(StringComparer.Ordinal);
-        return [.. items.Where(i => !usual.Contains(Word(i)))];
-    }
+    /// <summary>The items without those the engine gives every container (<paramref name="defaults"/>), one by one: a default limit of the daemon stands beside the limits a file sets.</summary>
+    public static HashSet<string> WithoutDefaults(IReadOnlySet<string> items, IReadOnlyList<IReadOnlySet<string>> defaults) =>
+        [.. items.Where(i => !(DaemonWords.Contains(Word(i)) && defaults.Any(d => d.Contains(i))))];
 
     public static string Word(string item)
     {
@@ -239,6 +250,10 @@ public static partial class Traits
                 switch (name)
                 {
                     case var _ when Ignored.ContainsKey(name): break;
+                    // limits of the disk are said as "asked": the engine's form of them is not the file's
+                    case var _ when Plain.TryGetValue(name, out var word) && word == "blkio_config":
+                        if (!Empty(v)) Add(items, word, "asked");
+                        break;
                     case var _ when Plain.TryGetValue(name, out var word): AddPlain(items, word, v); break;
                     case "HostConfig.RestartPolicy":
                         var policy = Text(v, "Name");
@@ -280,12 +295,16 @@ public static partial class Traits
         // the options of a mount that the list of mounts does not say
         foreach (var mount in Items(Get(Get(container, "HostConfig"), "Mounts")))
         {
-            if (Text(Get(mount, "VolumeOptions"), "NoCopy") == "true" || !Empty(Get(Get(mount, "VolumeOptions"), "DriverConfig"))) Add(items, "volume_options", Text(mount, "Target"));
-            if (Text(Get(mount, "BindOptions"), "Propagation") is { Length: > 0 } p && p != "rprivate") Add(items, "volume_options", Text(mount, "Target") + " " + p);
-            if (Get(mount, "TmpfsOptions") is { ValueKind: JsonValueKind.Object } tmpfs && tmpfs.EnumerateObject().Any(o => !Empty(o.Value))) Add(items, "volume_options", Text(mount, "Target"));
+            var target = Text(mount, "Target");
+            if (Text(Get(mount, "VolumeOptions"), "NoCopy") == "true") Mount(items, target, "nocopy");
+            if (!Empty(Get(Get(mount, "VolumeOptions"), "DriverConfig"))) Mount(items, target, "driver");
+            Mount(items, target, Text(Get(mount, "BindOptions"), "Propagation"));
+            if (Get(mount, "TmpfsOptions") is { ValueKind: JsonValueKind.Object } tmpfs && tmpfs.EnumerateObject().Any(o => !Empty(o.Value))) Mount(items, target, "tmpfs");
         }
         foreach (var bind in Items(Get(Get(container, "HostConfig"), "Binds")))
-            if (Value(bind)?.Split(':') is { Length: 3 } parts && parts[2].Split(',').Any(o => o is not ("rw" or "ro" or "z" or "Z"))) Add(items, "volume_options", parts[1] + " " + parts[2]);
+            if (Value(bind)?.Split(':') is { Length: 3 } parts) foreach (var option in parts[2].Split(',')) Mount(items, parts[1], option);
+        // the engine switches the security label off by itself for a privileged container and one that shares the host's processes or memory
+        if (items.Contains("privileged\ttrue") || items.Contains("pid\thost") || items.Contains("ipc\thost")) items.Remove("security_opt\tlabel=disable");
         return (items, [.. unknown.Order(StringComparer.Ordinal)]);
     }
 
@@ -296,6 +315,7 @@ public static partial class Traits
     public static IReadOnlySet<string> OfFile(JsonElement service, IReadOnlySet<string> image)
     {
         var items = new HashSet<string>(StringComparer.Ordinal);
+        string? deployRestart = null;
         foreach (var field in Properties(service))
         {
             var (key, v) = (field.Name, field.Value);
@@ -314,7 +334,21 @@ public static partial class Traits
                     break;
                 case "stop_grace_period": Add(items, key, v.ValueKind == JsonValueKind.String ? (Nanoseconds(v.GetString()!) / 1_000_000_000).ToString(CultureInfo.InvariantCulture) : Value(v)); break;
                 case "mem_limit" or "memswap_limit" or "mem_reservation" or "shm_size": Add(items, key, Bytes(Value(v))); break;
-                case "cpus": Add(items, key, double.TryParse(Value(v), NumberStyles.Float, CultureInfo.InvariantCulture, out var cpus) ? ((long)(cpus * 1e9)).ToString(CultureInfo.InvariantCulture) : Value(v)); break;
+                case "cpus": Add(items, key, double.TryParse(Value(v), NumberStyles.Float, CultureInfo.InvariantCulture, out var cpus) ? ((long)Math.Round(cpus * 1e9)).ToString(CultureInfo.InvariantCulture) : Value(v)); break;
+                // the options of a mount (a rendered file writes every mount in the long form)
+                case "volumes":
+                    foreach (var mount in Items(v).Where(x => x.ValueKind == JsonValueKind.Object))
+                    {
+                        var target = Text(mount, "target");
+                        if (Text(Get(mount, "volume"), "nocopy") == "true") Mount(items, target, "nocopy");
+                        Mount(items, target, Text(Get(mount, "bind"), "propagation"));
+                        if (Get(mount, "tmpfs") is { ValueKind: JsonValueKind.Object } sized && sized.EnumerateObject().Any(o => !Empty(o.Value))) Mount(items, target, "tmpfs");
+                    }
+                    break;
+                case "extra_hosts" when v.ValueKind == JsonValueKind.Object:
+                    foreach (var host in Properties(v))
+                        foreach (var address in host.Value.ValueKind == JsonValueKind.Array ? Items(host.Value).ToList() : [host.Value]) Add(items, key, host.Name + "=" + Value(address));
+                    break;
                 case "tmpfs":
                     if (v.ValueKind == JsonValueKind.String) Add(items, key, v.GetString()); else foreach (var t in Items(v)) Add(items, key, Value(t));
                     break;
@@ -323,7 +357,8 @@ public static partial class Traits
                     {
                         var (from, to, perm) = d.ValueKind == JsonValueKind.Object ? (Text(d, "source"), Text(d, "target"), Text(d, "permissions"))
                             : Value(d)!.Split(':') is var p ? (p[0], p.Length > 1 ? p[1] : p[0], p.Length > 2 ? p[2] : null) : (null, null, null);
-                        Add(items, "devices", from + ":" + (to ?? from) + ":" + (perm is { Length: > 0 } ? perm : "rwm"));
+                        // a device named by its kind (`vendor/class=name`) is asked of the engine like a graphics card
+                        if (from?.Contains('=') == true) Add(items, "gpus", "asked"); else Add(items, "devices", from + ":" + (to ?? from) + ":" + (perm is { Length: > 0 } ? perm : "rwm"));
                     }
                     break;
                 case "ulimits":
@@ -339,18 +374,30 @@ public static partial class Traits
                     var resources = Get(v, "resources");
                     Add(items, "mem_limit", Bytes(Text(Get(resources, "limits"), "memory")));
                     Add(items, "pids_limit", Text(Get(resources, "limits"), "pids"));
-                    if (double.TryParse(Text(Get(resources, "limits"), "cpus"), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit)) Add(items, "cpus", ((long)(limit * 1e9)).ToString(CultureInfo.InvariantCulture));
+                    if (double.TryParse(Text(Get(resources, "limits"), "cpus"), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit)) Add(items, "cpus", ((long)Math.Round(limit * 1e9)).ToString(CultureInfo.InvariantCulture));
                     Add(items, "mem_reservation", Bytes(Text(Get(resources, "reservations"), "memory")));
                     if (!Empty(Get(Get(resources, "reservations"), "devices"))) Add(items, "gpus", "asked");
+                    // the deploy block's restart rule takes the place of `restart`
+                    if (Get(v, "restart_policy") is { ValueKind: JsonValueKind.Object } again)
+                    {
+                        var when = Text(again, "condition") switch { "none" or "no" => "no", "on-failure" => "on-failure", "unless-stopped" => "unless-stopped", _ => "always" };
+                        items.RemoveWhere(i => i.StartsWith("restart\t", StringComparison.Ordinal));
+                        deployRestart = when == "on-failure" && Text(again, "max_attempts") is { } tries and not "0" ? when + ":" + tries : when;
+                    }
                     break;
                 // compared elsewhere, or nothing a container keeps
-                case "image" or "environment" or "labels" or "ports" or "volumes" or "networks" or "network_mode" or "depends_on" or "container_name" or "expose" or "pull_policy" or "profiles" or "extends" or "platform" or "scale" or "develop" or "attach" or "secrets" or "configs" or "post_start" or "pre_stop": break;
+                // compose's links become names on the network, and the files of env_file are settings, compared with the environment
+                case "links" or "external_links" or "env_file": break;
+                case "image" or "environment" or "labels" or "ports" or "networks" or "network_mode" or "depends_on" or "container_name" or "expose" or "pull_policy" or "profiles" or "extends" or "platform" or "scale" or "develop" or "attach" or "secrets" or "configs" or "post_start" or "pre_stop": break;
                 default:
                     if (key.StartsWith("x-", StringComparison.Ordinal)) break;
                     AddPlain(items, key, v);
                     break;
             }
         }
+        if (deployRestart is not null) { items.RemoveWhere(i => i.StartsWith("restart\t", StringComparison.Ordinal)); Add(items, "restart", deployRestart); }
+        // twice the memory is what the engine gives anyway, so it says nothing on either side
+        if (items.FirstOrDefault(i => i.StartsWith("mem_limit\t", StringComparison.Ordinal)) is { } limited && long.TryParse(limited[10..], CultureInfo.InvariantCulture, out var bytes)) items.Remove("memswap_limit\t" + (2 * bytes).ToString(CultureInfo.InvariantCulture));
         var stated = items.Select(i => i[..i.IndexOf('\t')]).ToHashSet(StringComparer.Ordinal);
         var disabled = items.Contains("healthcheck.test\tNONE");
         foreach (var item in image)

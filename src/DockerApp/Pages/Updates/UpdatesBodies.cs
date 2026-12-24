@@ -39,7 +39,7 @@ public static class UpdatesBodies
         else if (NeedsHand(r))
         {
             // the way out is the stack's own file
-            parts.Add(r.State == "runs_other" ? new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? ""))
+            parts.Add(r.State == "runs_other" ? r.Candidate.IsUpdate ? Why(r) : new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? ""))
                 : r.State == "side_file_missing" ? new Say("upd.side_file_text", ("file", r.Candidate.Runs ?? "")) : new Say("upd.unlike_text", ("what", r.Candidate.Runs ?? "")));
             parts.Add(new Text(" "));
             parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
@@ -49,6 +49,9 @@ public static class UpdatesBodies
 
     /// <summary>A row that no update is offered for (decisions 219, 246, 248): it says why and leads to the stack's own file.</summary>
     public static bool NeedsHand(UpdateRow r) => r.State is "runs_other" or "side_file_missing" or "runs_unlike_stored";
+
+    /// <summary>The short reason of a row no update is offered for (decision 251): the missing file, what runs beside the file, or what runs instead.</summary>
+    private static Say Why(UpdateRow r) => new(r.State == "side_file_missing" ? "upd.why.side_file_missing" : r.State == "runs_unlike_stored" ? "upd.why.runs_unlike_stored" : "upd.why.runs_other", ("what", r.Candidate.Runs ?? ""));
 
     public static bool HasText(string code) => Known.Contains(code);
 
@@ -70,7 +73,7 @@ public static class UpdatesBodies
     private static IComponent Change(UpdateCandidate c) => new T("upd.change." + c.Change);
 
     // a row that is no update does not show a way from one to the other
-    private static string FromTo(UpdateRow r) => r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
+    private static string FromTo(UpdateRow r) => r.Candidate.From + (r.State == "runs_other" && !r.Candidate.IsUpdate ? " ≠ " : " → ") + r.Candidate.To;
 
     private static string Path(UpdateRow r) => "/stacks/" + r.Candidate.Stack;
 
@@ -88,6 +91,14 @@ public static class UpdatesBodies
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
         new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
+    ];
+
+    // the rows no update is offered for: the reason stands in a line of its own that wraps, on a phone too (no hover needed)
+    private static readonly Column<UpdateRow>[] HandColumns =
+    [
+        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
+        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
+        new("col.reason", static (ref Html h, UpdateRow r) => Why(r).Write(ref h)) { OwnLine = true, Wrap = true },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
@@ -129,13 +140,15 @@ public static class UpdatesBodies
         var hand = v.Rows.Where(NeedsHand).ToList();
         var all = new El(Tag.Div).Class("stack");
         if (ready.Count > 0) all.Add(Rows(ready, "updates", canWrite ? MenuWrite : MenuRead, open, selection, new Say("upd.count", ("n", N(Count(v))))));
-        if (hand.Count > 0) all.Add(Rows(hand, "updates-hand", canWrite ? MenuHand : MenuRead, open, null, new Counted("upd.n_stacks", hand.Select(r => r.Candidate.Stack).Distinct().Count())));
+        if (hand.Count > 0) all.Add(Rows(hand, "updates-hand", canWrite ? MenuHand : MenuRead, open, null, new Counted("upd.n_stacks", hand.Select(r => r.Candidate.Stack).Distinct().Count()));
         return all;
     }
 
-    private static Table<UpdateRow> Rows(IReadOnlyList<UpdateRow> rows, string key, TableMenu<UpdateRow> menu, Guid? open, TableSelection<UpdateRow>? selection, IComponent status) => new(rows, Columns, "upd.none")
+    private static Table<UpdateRow> Rows(IReadOnlyList<UpdateRow> rows, string key, TableMenu<UpdateRow> menu, Guid? open, TableSelection<UpdateRow>? selection, IComponent status) => new(rows, key == "updates" ? Columns : HandColumns, "upd.none")
     {
-        LabelKey = key == "updates" ? "upd.label" : "upd.hand_label", Explorer = true, Key = key, Selection = selection, Status = new TableStatus(status),
+        LabelKey = key == "updates" ? "upd.label" : "upd.hand_label", Explorer = true, Key = key,
+        // the second table says what it is (decision 251)
+        Head = key == "updates" ? null : new El(Tag.Div, new El(Tag.B, new T("upd.hand_title"))).Class("table-bar-head"), Selection = selection, Status = new TableStatus(status),
         Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
         RowMenu = menu,
     };

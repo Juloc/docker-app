@@ -28,7 +28,8 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var now = time.GetUtcNow();
         var composes = scan.Candidates.Count + scan.Others.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
         // a stack's rows that are no update come first: the panel of a stack opens on its first row
-        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => !x.Core && scan.Held.TryGetValue(x.Stack, out var hold) ? new UpdateRow(x with { Runs = hold.Detail }, hold.State, null, null) : Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
+        // a stack one of whose services cannot be updated is not ready for any of them (decisions 246, 248, 251)
+        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => !x.Core && scan.Blocked(x.Stack) is { } hold ? new UpdateRow(x with { Runs = hold.Detail }, hold.State, null, null) : Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
             .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();

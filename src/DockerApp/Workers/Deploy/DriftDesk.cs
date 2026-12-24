@@ -137,8 +137,10 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         return all.Ok ? all.Value!.Where(c => c.Stack == stack).ToList() : null;
     }
 
-    private static Rendered? Read(string output, string stack, string folder)
+    private static Rendered? Read(string rendered, string stack, string folder)
     {
+        // Compose writes a `$` of a value as `$$`, so its output can be read again as a file: what a container holds is the one `$`
+        var output = rendered.Replace("$$", "$", StringComparison.Ordinal);
         if (DriftRules.FromConfig(output, stack) is not { } facts) return null;
         using var doc = JsonDocument.Parse(output);
         return new Rendered(facts, doc.RootElement.GetProperty("services").EnumerateObject().ToDictionary(s => s.Name, s => s.Value.Clone(), StringComparer.Ordinal), output, folder);
@@ -313,6 +315,18 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
 
     /// <summary>A rendered file as the drift check reads it; null when it cannot be rendered.</summary>
     public async Task<IReadOnlyList<ServiceFacts>?> FactsAsync(string stack, string text, string env, CancellationToken ct) => (await RenderAsync(stack, text, env, ct))?.Facts;
+
+    /// <summary>
+    /// What a text says more than the running containers and what they have more than it (<c>service word</c>), as the drift check compares them; empty both ways when the text says exactly what runs. Null when nothing runs or the text cannot be rendered.
+    /// </summary>
+    public async Task<(IReadOnlyList<string> File, IReadOnlyList<string> Runs)?> CompareAsync(string stack, string text, string env, CancellationToken ct)
+    {
+        if (await ContainersOfAsync(stack, ct) is not { } mine) return null;
+        var (running, _) = await ReadRunningAsync(mine, ct);
+        if (running is null || await RenderAsync(stack, text, env, ct) is not { } rendered || Facts(running, rendered.Facts) is not { } facts) return null;
+        var (file, runs) = Compare(await ContextAsync(stack, running, ct), rendered, facts, unknown: true);
+        return ([.. file], [.. runs]);
+    }
 
     /// <summary>What a roll-out of this text would take away from the running containers: rights, hardening, limits, networks, volumes and ports, as <c>service word</c> (decision 233).</summary>
     public async Task<IReadOnlyList<string>> TakesAsync(string stack, string text, string env, CancellationToken ct)

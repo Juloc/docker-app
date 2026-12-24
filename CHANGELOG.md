@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A setting the compose file does state (a mount with `rslave`, `deploy`'s restart rule, a `$` in a value, and more) is no longer mistaken for one it does not (decision 249).
+- A stopped app is shown as stopped, not as unhealthy (decision 250).
+- When one service of a stack cannot be updated, no service of it is offered; the update page lists these under "Not possible right now" with the reason (decision 251).
 - A start container that did its work and ended is shown as "finished": the app is no longer "partly stopped" because of it, and it is left out of the running and total counts (decision 247).
 - An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).
 - A stack that needs a file beside its compose file (a seccomp profile, for example) is no longer updated when that file is missing: nothing is stopped or recreated, the update page says which file, and where the file lies beside your own compose file under an import folder it is copied along (decision 246).
