@@ -124,9 +124,9 @@ public static class UpdatesBodies
     {
         if (v.Rows.Count == 0)
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
-        return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
+        return new Table<UpdateRow>(v.Rows, canWrite ? WithKeys(v) : Columns, "upd.none")
         {
-            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Actions = canWrite ? Keys(v) : null,
+            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection,
             Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
@@ -151,24 +151,26 @@ public static class UpdatesBodies
     };
 
     /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
-    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null) => new("/updates/run", "upd.go")
+    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null, bool second = false) => new("/updates/run", "upd.go")
     {
-        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N") + (second ? "-2" : ""), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
         RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
     };
 
     /// <summary>
-    /// The key at the end of a row (on a phone beside its "⋯"): one per stack, on the first of its rows that is ready or has failed, or that a run works on. Null when no row has one. A row without it says why in its tag (a new major, auto-update off).
+    /// The columns with the key at the end (on a phone at the right end of the row's second line): one per stack, on the first of its rows that is ready or has failed, or that a run works on. A row without it says why in its tag (a new major, auto-update off).
     /// </summary>
-    private static Cell<UpdateRow>? Keys(UpdatesView v)
+    private static Column<UpdateRow>[] WithKeys(UpdatesView v)
     {
         var keyed = new HashSet<UpdateRow>();
         var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows)
             if ((May(r) && r.State is "ready" or "failed" || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
-        if (keyed.Count == 0) return null;
+        if (keyed.Count == 0) return Columns;
         var run = v.Run;
-        return (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null).Write(ref h); };
+        // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
+        var written = new HashSet<UpdateRow>();
+        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true }];
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
@@ -190,9 +192,8 @@ public static class UpdatesBodies
         new("col.stack", static (ref Html h, UpdateDone d) => h.Text(d.Stack)),
         new("col.state", static (ref Html h, UpdateDone d) =>
         {
-            if (d.Result == "running") StateTag.Write(ref h, "waiting", "act.state.run", null, "refresh");
-            else if (HistoryRules.Failures.Contains(d.Result)) StateTag.Write(ref h, "warn", "upd.state.failed");
-            else StateTag.Write(ref h, "ok", "act.state.done");
+            var (tone, word) = d.Result == "running" ? ("hidden", "act.state.run") : HistoryRules.Failures.Contains(d.Result) ? ("blocked", "upd.state.failed") : ("ok", "act.state.done");
+            h.Open(Tag.Span); StackTags.Badge(ref h, tone); h.T(word); h.Close(Tag.Span);
         }),
         new("col.from_to", static (ref Html h, UpdateDone d) => { new MonoText(d.Target ?? "").Write(ref h); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.who", static (ref Html h, UpdateDone d) => h.T("history.who." + d.WhoKind)) { From = ColumnFrom.L, PhoneHide = true },

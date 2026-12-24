@@ -87,6 +87,11 @@ class Household(f.Handler):
         return {"Id": f.iid(n), "RepoTags": [repo + ":" + tag], "RepoDigests": [repo + "@" + fingerprint(stack if service != "db" else "postgres", tag)],
                 "Created": "2026-11-29T09:00:00Z", "Size": (150 + 7 * (n % 40)) * 2 ** 20, "Os": "linux", "Architecture": "amd64", "Config": {"Labels": {"org.opencontainers.image.version": tag}}}
 
+    def _stats(self, n):
+        stats = super()._stats(n)
+        stats["memory_stats"]["usage"] = (100 + 60 + 17 * (n % 9)) * 2 ** 20          # a household's services are small
+        return stats
+
     def do_GET(self):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         path = path[len("/v1.47"):] if path.startswith("/v1.47/") else path
@@ -99,6 +104,12 @@ class Household(f.Handler):
         found = next((n for n in self.known if path == "/images/" + f.iid(n) + "/json"), None)
         if found is not None:
             return self._send(200, self.image(found))
+        m = re.fullmatch(r"/volumes/([A-Za-z0-9_.-]+)", path)
+        if m:
+            stack = next((s for s, _, _, _, v, _ in self.known.values() if v and volume_name(s, v) == m.group(1)), None)
+            if stack is None:
+                return self._send(404, {"message": "no such volume"})
+            return self._send(200, {"Name": m.group(1), "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/%s/_data" % m.group(1), "Labels": {"com.docker.compose.project": stack}})
         if path == "/system/df":
             volumes = [{"Name": volume_name(s, v), "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/%s/_data" % volume_name(s, v), "Labels": {"com.docker.compose.project": s},
                         "UsageData": {"Size": (40 + 13 * n) * 2 ** 20, "RefCount": 1}} for n, (s, _, _, _, v, _) in self.known.items() if v]
