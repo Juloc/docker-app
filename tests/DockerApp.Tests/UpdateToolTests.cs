@@ -135,7 +135,7 @@ public class UpdateToolTests
         var result = answer!.Apps.Single().Result;
         Assert.True(result == word || what == "older" && result == "runs_other", result);
         Assert.Null(answer.Job);
-        Assert.Empty(rig.Compose.Commands().Where(c => c is "up" or "pull"));
+        Assert.DoesNotContain(rig.Compose.Commands(), c => c is "up" or "pull");
     }
 
     [Fact]
