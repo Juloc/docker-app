@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The updates are one list: a row that is kept back has no key and says why under the stack's name; a state looks the same on the stacks and on the updates, and the count stands beside the title (decisions 243, 249).
 - A start container that did its work and ended is shown as "finished": the app is no longer "partly stopped" because of it, and it is left out of the running and total counts (decision 247).
 - An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).
 - A stack that needs a file beside its compose file (a seccomp profile, for example) is no longer updated when that file is missing: nothing is stopped or recreated, the update page says which file, and where the file lies beside your own compose file under an import folder it is copied along (decision 246).
