@@ -142,6 +142,12 @@ public sealed class UpdateRealDockerTests : IAsyncLifetime
         foreach (var (stack, code) in new[] { ("rtmiss", "side_file_missing"), ("rtmore", "runs_unlike_stored") })
         {
             var refused = await desk.UpdateAsync(person, null, stack, null, true, Ct, wait: true);
+            // the check the finished run started may still look at the stack
+            for (var i = 0; i < 100 && refused.Error?.Code == "deploy_busy"; i++)
+            {
+                await Task.Delay(200, Ct);
+                refused = await desk.UpdateAsync(person, null, stack, null, true, Ct, wait: true);
+            }
             Assert.Equal(code, refused.Error?.Code);
         }
         Assert.Equal(missing, await IdsAsync("rtmiss"));
