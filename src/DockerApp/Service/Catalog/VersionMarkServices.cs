@@ -56,7 +56,7 @@ public static class VersionMarking
 }
 
 /// <summary>Holds versions of an app: they are offered nowhere and started by nobody (decision 253). It only takes away, so nobody is asked; it has no Undo, because the way back is a release, which asks.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class HoldAppVersion(CatalogFile catalog, VersionMarks marks, HistoryLog history, NpgsqlDataSource db, MachineSnapshot machine) : Service<VersionMarkInput, VersionMarkDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
@@ -67,7 +67,7 @@ public sealed class HoldAppVersion(CatalogFile catalog, VersionMarks marks, Hist
 }
 
 /// <summary>Releases versions of an app, a held one too (decision 253): they only appear in the list. It adds, so the person is asked every time (decision 254). Its way back is <see cref="HoldAppVersion"/>.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReleaseAppVersion(CatalogFile catalog, VersionMarks marks, HistoryLog history, NpgsqlDataSource db, MachineSnapshot machine) : Service<VersionMarkInput, VersionMarkDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
@@ -78,7 +78,7 @@ public sealed class ReleaseAppVersion(CatalogFile catalog, VersionMarks marks, H
 }
 
 /// <summary>The same release without a question, only while the owner's switch is on (decision 254); the switch is asked at every call.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReleaseAppVersionByRight(CatalogFile catalog, VersionMarks marks, HistoryLog history, NpgsqlDataSource db, MachineSnapshot machine) : Service<VersionMarkInput, VersionMarkDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
@@ -93,7 +93,7 @@ public sealed class ReleaseAppVersionByRight(CatalogFile catalog, VersionMarks m
 }
 
 /// <summary>What waits and what is marked, app by app, so that the one who releases sees it.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReadVersionMarks(CatalogFile catalog, VersionMarks marks, MachineSnapshot machine, TimeProvider time) : Service<None, VersionMarkList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
