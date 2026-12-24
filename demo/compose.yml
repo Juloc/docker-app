@@ -1,0 +1,28 @@
+# The app on an invented machine, to click through (demo/README.md): no Docker socket, a database that is gone with the container. Never a real install.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: docker
+      POSTGRES_USER: docker
+      POSTGRES_PASSWORD: demo-throwaway
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "docker", "-d", "docker"]
+      interval: 2s
+      retries: 60
+  demo:
+    build:
+      context: ..
+      target: demo
+    environment:
+      DOCKER_DEMO_MACHINE: "1"
+      BASE_DB: Host=db;Database=docker;Username=docker;Password=demo-throwaway
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:8099:8080"
+    depends_on:
+      db:
+        condition: service_healthy

@@ -8,6 +8,7 @@ using Base.Web.Settings;
 using DockerApp.Backup;
 using DockerApp.Caddy;
 using DockerApp.Copies;
+using DockerApp.Demo;
 using DockerApp.Events;
 using DockerApp.Install;
 using DockerApp.Machine;
@@ -124,7 +125,9 @@ public static class DockerAppHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
+        DemoMachine.Apply(builder.Configuration, File.Exists);          // the invented machine of a demonstration, off in every normal install
         builder.Services.AddDockerApp();
+        if (DemoMachine.On(builder.Configuration)) builder.Services.AddHostedService<DemoSeed>();
         builder.AddBase(options is null ? Options : options(Options));
         var app = builder.Build();
         app.UseBase();

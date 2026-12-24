@@ -5,3 +5,5 @@
 tests/
 docs/
 *.md
+# the stand-in of the demonstration image (demo/)
+!tests/DockerApp.Tests/fake-compose.sh

@@ -23,7 +23,7 @@ COPY ${APP_DIR} ${APP_DIR}
 ARG COMMIT=
 RUN dotnet publish ${APP_DIR}/DockerApp.csproj -c Release -o /app -p:SourceRevisionId=${COMMIT}
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS app
 WORKDIR /app
 COPY --from=build /app .
 # the sources of the store catalog (decision 171): the app builds and publishes the catalog itself
@@ -50,3 +50,12 @@ EXPOSE 8080
 # its /dev/tcp: a few milliseconds of CPU, where starting a whole runtime every 30 seconds costs far more when idle.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 5 _ status _ <&3 && [ \"$status\" = 200 ]"]
 ENTRYPOINT ["setpriv", "--bounding-set=-all,+dac_override", "--inh-caps=-all", "--no-new-privs", "--", "dotnet", "DockerApp.dll"]
+
+# The app on an invented machine (demo/README.md, decision 235): built only when asked for (`--target demo`). Python is for the fake Docker.
+FROM app AS demo
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+COPY dev/fake_docker.py dev/machine.sh demo/entry.sh scripts/walkthrough-seed.sql tests/DockerApp.Tests/fake-compose.sh /demo/
+ENTRYPOINT ["bash", "/demo/entry.sh"]
+
+# the default target stays the app
+FROM app
