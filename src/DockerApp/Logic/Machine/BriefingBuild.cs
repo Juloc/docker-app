@@ -19,7 +19,7 @@ public static class BriefingBuild
     public static BriefCounts Counts(MachineView view, int? openUpdates)
     {
         var all = view.Stacks.SelectMany(s => s.Containers).ToList();
-        return new BriefCounts(all.Count(c => c.Running), all.Count(c => !c.Running), all.Count(c => !c.Fine), all.Sum(c => c.Restarts), openUpdates);
+        return new BriefCounts(all.Count(c => c.Running), all.Count(c => !c.Running && !c.Finished), all.Count(c => !c.Fine), all.Sum(c => c.Restarts), openUpdates);
     }
 
     private static string Reason(LookReason r) => r switch
@@ -37,7 +37,7 @@ public static class BriefingBuild
 
     /// <summary>A container that was stopped on purpose (exit code 0) in a stack of which the others run: probably not meant, and a person should know.</summary>
     public static IReadOnlyList<(string Stack, ContainerRow Container)> StoppedBesideRunning(MachineView view) =>
-        [.. view.Stacks.Where(s => s.Name != StackMath.Apps && s.Containers.Any(c => c.Running)).SelectMany(s => s.Containers.Where(c => !c.Running && c.Fine).Select(c => (s.Name, c)))];
+        [.. view.Stacks.Where(s => s.Name != StackMath.Apps && s.Containers.Any(c => c.Running)).SelectMany(s => s.Containers.Where(c => !c.Running && c.Fine && !c.Finished).Select(c => (s.Name, c)))];
 
     /// <summary>
     /// What must be done, the worst first: containers that are not in order (the live look), things Docker told that nobody has marked as seen, failed updates the window holds back, stopped containers whose stack runs, and stacks that

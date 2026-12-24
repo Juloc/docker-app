@@ -44,7 +44,7 @@ public static class Attention
 
     /// <summary>The tag of one container: what is wrong with it, else stopped, else running.</summary>
     public static StackTag TagOf(ContainerRow c) =>
-        ReasonOf(c) is { } r ? ForReason(r, c.Restarts) : c.Running ? new("ok", "state.tag.running", "check-circle") : new("off", "state.tag.stopped", "pause");
+        ReasonOf(c) is { } r ? ForReason(r, c.Restarts) : c.Running ? new("ok", "state.tag.running", "check-circle") : c.Finished ? new("off", "state.tag.finished", "check") : new("off", "state.tag.stopped", "pause");
 
     /// <summary>The tag of a stack: its worst container decides; nothing runs: off; some stopped on purpose: a warning; else in order.</summary>
     public static StackTag TagOf(StackView stack)
@@ -52,7 +52,7 @@ public static class Attention
         var items = stack.Containers.Select(c => (c, r: ReasonOf(c))).Where(x => x.r is not null).OrderBy(x => Severity(x.r!.Value)).ToList();
         if (items.Count > 0) return ForReason(items[0].r!.Value, stack.Containers.Sum(c => c.Restarts));
         if (stack.Containers.Count == 0 || stack.Containers.All(c => !c.Running)) return new("off", "state.tag.stopped", "pause");
-        if (stack.Containers.Any(c => !c.Running)) return new("warn", "state.tag.partly", "pause");
+        if (stack.Containers.Any(c => !c.Running && !c.Finished)) return new("warn", "state.tag.partly", "pause");
         return new("ok", "state.tag.running", "check-circle");
     }
 }

@@ -28,7 +28,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var now = time.GetUtcNow();
         var composes = scan.Candidates.Count + scan.Others.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
         // a stack's rows that are no update come first: the panel of a stack opens on its first row
-        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
+        var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => !x.Core && scan.Held.TryGetValue(x.Stack, out var hold) ? new UpdateRow(x with { Runs = hold.Detail }, hold.State, null, null) : Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
             .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
@@ -69,7 +69,7 @@ public sealed class ReadUpdateAsk(UpdateScanner scanner, StackStore stacks, Mach
         {
             var mine = all.Where(x => x.Stack == stack).ToList();
             var ready = UpdateDesk.Applicable(all, stack, false);
-            string? refusal = mine.Count == 0 ? "not_found" : mine.Any(x => x.Core) ? "core_by_window" : ready.Count > 0 ? null : mine.Any(x => !x.Rewritable) ? "manual" : "waiting";
+            string? refusal = scanner.Current.Held.TryGetValue(stack, out var hold) ? hold.State : mine.Count == 0 ? "not_found" : mine.Any(x => x.Core) ? "core_by_window" : ready.Count > 0 ? null : mine.Any(x => !x.Rewritable) ? "manual" : "waiting";
             var volumes = StackMath.Find(view, stack)?.Containers.SelectMany(x => x.Volumes ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList() ?? [];
             var size = volumes.Sum(v => view.Storage?.Volumes.FirstOrDefault(x => x.Name == v)?.Size is { } s and > 0 ? s : 0);
             if (refusal is null && volumes.Count > 0 && Stacks.ComposeCheck.HasDatabase(mine.Select(x => x.Image).Concat(StackMath.Find(view, stack)?.Containers.Select(x => x.Image ?? "") ?? []))) stopped = true;

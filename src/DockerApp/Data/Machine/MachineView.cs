@@ -14,8 +14,16 @@ public sealed record CatalogHint(CatalogKind Kind, string? AppId, string? Curren
 /// <summary>One container as the app shows it: fixed fields only (never the environment, the mounts or the command).</summary>
 public sealed record ContainerRow(
     string Id, string Name, string? Stack, string? Service, string? App, string? Image, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
-    DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog, string? ImageId = null, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? Volumes = null, string? Ip = null, long MemLimit = 0)
+    DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog, string? ImageId = null, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? Volumes = null, string? Ip = null, long MemLimit = 0, bool Finished = false)
 {
+    /// <summary>
+    /// Whether a container ran to its end as its stack asks (decision 247): it exited with 0, was not ended for memory, and another service of the stack waits for it to do just that (<c>service_completed_successfully</c> in that one's
+    /// <c>com.docker.compose.depends_on</c>, given as <paramref name="dependsOn"/> of the stack's containers). Such a container is finished, not stopped: it counts neither as running nor in the total.
+    /// </summary>
+    public static bool IsFinished(string state, int exitCode, bool oomKilled, string? service, IEnumerable<string?> dependsOn) =>
+        state == "exited" && exitCode == 0 && !oomKilled && service is not null
+        && dependsOn.Any(one => one is not null && one.Split(',').Any(part => part.Split(':') is [var name, "service_completed_successfully", ..] && name == service));
+
     /// <summary>Nothing to look at: it runs and is not unhealthy, or it was stopped on purpose (exit code 0). A crash, an out-of-memory kill, a restart loop, a pause and an unhealthy check are to be looked at.</summary>
     public bool Fine => !OomKilled && Health != "unhealthy" && (State == "running" || State == "exited" && ExitCode == 0);
 }
@@ -38,8 +46,8 @@ public sealed record MachineView(string? Error, DateTimeOffset? At, EngineInfo? 
 {
     public static readonly MachineView NotRead = new("not_read", null, null, [], CatalogState.Missing);
 
-    public int Count => Stacks.Sum(s => s.Containers.Count);
-    public int Healthy => Stacks.Sum(s => s.Containers.Count(c => c.Fine));
+    public int Count => Stacks.Sum(s => s.Containers.Count(c => !c.Finished));
+    public int Healthy => Stacks.Sum(s => s.Containers.Count(c => c.Fine && !c.Finished));
     public int NeedLook => Count - Healthy;
     public int Newer => Stacks.Sum(s => s.Containers.Count(c => c.Catalog.Kind == CatalogKind.Newer));
 }

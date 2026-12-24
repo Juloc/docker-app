@@ -11,7 +11,7 @@ namespace DockerApp.Adopt;
 internal static class AdoptBuild
 {
     public static AdoptRow Row(Analysis a, MachineView view) =>
-        new(a.Project.Name, a.Project.Containers.Count, a.Project.Containers.Count(c => c.Running),
+        new(a.Project.Name, a.Project.Containers.Count(c => c.Running || view.Stacks.FirstOrDefault(s => s.Name == a.Project.Name)?.Containers.Any(x => x.Finished && x.Name == c.Name) != true), a.Project.Containers.Count(c => c.Running),
             view.Stacks.FirstOrDefault(s => s.Name == a.Project.Name) is { } s ? Attention.TagOf(s) : new StackTag("off", "state.tag.stopped", "pause"),
             a.Source, a.Check?.Refusals.Count ?? 0, a.Check?.Warnings.Count ?? 0, !a.CanAdopt, a.Kind);
 

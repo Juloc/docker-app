@@ -34,9 +34,12 @@ STACKS = {
     "vorratsschrank": [("web", "1.0.0", 18014, "bestand", "stopped", None)],
     "verwaltung":     [("app", "1.0.0", None, "daten", "running", "healthy")],
 }
-# the newer version the invented catalog has for an app; what is stored for the one stack that runs another version than stored
-NEWER = {"fotos": "2.2.0", "rezepte": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0"}
-STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0"}
+# the newer version the invented catalog has for an app; the stacks the app keeps, with the version stored where it is not the running one
+NEWER = {"fotos": "2.2.0", "rezepte": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0", "gartenplan": "0.7.0", "wetterstation": "0.5.0"}
+# one stack for each reason that keeps an update back: buchhaltung runs another version than stored, gartenplan runs with a right its file does not say, the file wetterstation needs beside its compose file is not there
+STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None}
+RIGHT = {"gartenplan": ["NET_ADMIN"]}
+BESIDE = {"wetterstation": "zugang.env"}
 SELF = 11          # the number of the app's own container
 
 
@@ -75,11 +78,14 @@ class Household(f.Handler):
         if health:
             state["Health"] = {"Status": health}
         mounts = [{"Type": "volume", "Name": volume_name(stack, volume), "Source": "/var/lib/docker/volumes/%s/_data" % volume_name(stack, volume), "Destination": "/data", "RW": True}] if volume else []
-        return {"Id": f.cid(n), "Name": name, "Created": "2026-11-30T10:00:00.5Z", "Image": f.iid(n), "RestartCount": 3 if self.known[n][5] == "crashed" else 0, "State": state,
+        answer = {"Id": f.cid(n), "Name": name, "Created": "2026-11-30T10:00:00.5Z", "Image": f.iid(n), "RestartCount": 3 if self.known[n][5] == "crashed" else 0, "State": state,
                 "Config": {"Image": image, "Labels": labels, "Env": []},
-                "HostConfig": {"Memory": 512 * 2 ** 20, "RestartPolicy": {"Name": "unless-stopped"}, "NetworkMode": stack + "_default",
+                "HostConfig": {"Memory": 0, "RestartPolicy": {"Name": "unless-stopped"}, "NetworkMode": stack + "_default",
                                "PortBindings": {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]} if port else {}},
                 "Mounts": mounts, "NetworkSettings": {"Networks": {stack + "_default": {"IPAddress": "172.18.%d.2" % (n % 250)}}}}
+        if stack in RIGHT:
+            answer["HostConfig"]["CapAdd"] = RIGHT[stack]
+        return answer
 
     def image(self, n):
         stack, service, tag = self.known[n][:3]
@@ -130,6 +136,8 @@ def compose_text(stack):
     text = "services:\n  %s:\n    image: %s/%s/%s:%s\n    restart: unless-stopped\n" % (service, HOST, stack, service, tag)
     if port:
         text += "    ports:\n      - \"127.0.0.1:%d:8080\"\n" % port
+    if stack in BESIDE:
+        text += "    env_file:\n      - %s\n" % BESIDE[stack]
     if volume:
         text += "    volumes:\n      - %s:/data\nvolumes:\n  %s:\n" % (volume, volume)
     return text
@@ -142,6 +150,8 @@ def rendered(stack):
         body["ports"] = [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 8080, "published": str(port), "protocol": "tcp"}]
     if volume:
         body["volumes"] = [{"type": "volume", "source": volume, "target": "/data"}]
+    if stack in BESIDE:
+        body["env_file"] = [{"path": BESIDE[stack], "required": True}]
     return {"name": stack, "services": {service: body}, "volumes": {volume: {"name": volume_name(stack, volume)}} if volume else {}}
 
 

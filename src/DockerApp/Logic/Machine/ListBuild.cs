@@ -15,11 +15,11 @@ public static class ListBuild
         var all = view.Stacks.SelectMany(s => s.Containers.Select(c => new ContainerLine(c, s.Name, Attention.TagOf(c), load.Of(c.Name), s.Name != StackMath.Apps && !Protection.Covers(shielded, c.Name, s.Name), adopted?.Contains(s.Name) == true)))
             .Where(l => Matches(l.Row.Name + " " + l.Stack + " " + l.Row.Image + " " + l.Row.Service, query))
             .OrderBy(l => l.Stack == StackMath.Apps ? 1 : 0).ThenBy(l => l.Stack, StringComparer.Ordinal).ThenBy(l => l.Row.Name, StringComparer.Ordinal).ToList();
-        var counts = new ContainerCounts(all.Count, all.Count(l => l.Row.Running), all.Count(l => !l.Row.Running), all.Count(l => !l.Row.Fine));
+        var counts = new ContainerCounts(all.Count(l => !l.Row.Finished), all.Count(l => l.Row.Running), all.Count(l => !l.Row.Running && !l.Row.Finished), all.Count(l => !l.Row.Fine));
         var shown = state switch
         {
             "running" => all.Where(l => l.Row.Running),
-            "stopped" => all.Where(l => !l.Row.Running),
+            "stopped" => all.Where(l => !l.Row.Running && !l.Row.Finished),
             "look" => all.Where(l => !l.Row.Fine),
             _ => all,
         };

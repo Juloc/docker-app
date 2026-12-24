@@ -35,7 +35,9 @@ public sealed partial class DeployDesk
             kept.TryGetValue(name, out var row);
             live.TryGetValue(name, out var project);
             var kind = row?.Kind ?? StackReach.KindOf(name, Protected, project?.FamilyLabel ?? false);
-            var (running, total) = (project?.Containers.Count(c => c.Running) ?? 0, project?.Containers.Count ?? 0);
+            // (decision 247) a container that ran to its end as the stack asks is not one that is missing
+            var finished = StackMath.Find(view, name)?.Containers.Where(x => x.Finished).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+            var (running, total) = (project?.Containers.Count(c => c.Running) ?? 0, project?.Containers.Count(c => c.Running || finished?.Contains(c.Name) != true) ?? 0);
             var healthy = StackMath.Find(view, name)?.Containers.All(x => x.Fine) ?? false;
             items.Add(new StackSummary(name, kind, Protected.Contains(name) || kind == "core", withHealth.Contains(name), row?.CurrentVersion, total, healthy,
                 row is not null, StackReach.StateOf(running, total), running, total, [.. (project?.ConfigFiles ?? []).Take(10).Select(f => Safe(f, 200))], ReachOf(row is not null, project)));
@@ -305,7 +307,9 @@ public sealed partial class DeployDesk
         {
             if (await CheckOnMachineAsync(stack, config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null), ct) is not { } check) return (null, DockerSilent);
             var refusals = new List<Finding>([.. words, .. check.Refusals]);
-            return refusals.Count > 0 ? (null, Unsafe(refusals)) : (ComposeCheck.Images(config.Output), null);
+            if (refusals.Count > 0) return (null, Unsafe(refusals));
+            // (decision 246) the same wall where the files are the project's own
+            return SideFiles.Missing(SideFiles.Needed(config.Output, where.Directory), where.Directory) is [var need, ..] ? (null, SideMissing(need.Name)) : (ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }

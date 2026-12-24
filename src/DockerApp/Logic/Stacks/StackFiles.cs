@@ -40,6 +40,22 @@ public sealed class StackFiles(IConfiguration configuration)
         return paths;
     }
 
+    /// <summary>A file the stack needs beside its Compose file (decision 246), written where <paramref name="relative"/> says inside the stack's folder, readable by the app alone; one that is there already stays.</summary>
+    public void WriteSide(string stack, string relative, byte[] content)
+    {
+        var names = relative.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(p => p != ".").ToArray();
+        if (relative.StartsWith('/') || names.Length == 0 || names.Contains("..")) return;
+        var folder = FolderOf(stack);
+        Folder(folder);
+        foreach (var name in names[..^1]) Folder(folder = Path.Combine(folder, name));
+        var path = Path.Combine(folder, names[^1]);
+        if (File.Exists(path) || Directory.Exists(path)) return;
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = Private;
+        using var stream = new FileStream(path, options);
+        stream.Write(content);
+    }
+
     /// <summary>The stack's folder with its files goes (an install that is taken back, an uninstall). A folder that is not there is fine.</summary>
     public void Remove(string stack)
     {

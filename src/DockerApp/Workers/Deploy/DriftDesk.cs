@@ -34,6 +34,12 @@ public sealed record DriftResult(string Code, int? Version = null, string? Text 
     /// <summary>The rows of the updates page beside <see cref="Gaps"/>: what a take-over would change, or what the stored version says more than what runs.</summary>
     public IReadOnlyList<ImageGap> Rows { get; init; } = [];
 
+    /// <summary>What runs has, or has otherwise, than the stored version says and no file says (<c>service word</c>, names only; decision 248): no update is rolled out over it.</summary>
+    public IReadOnlyList<string> Unlike { get; init; } = [];
+
+    /// <summary>The engine could not be asked what runs, so nothing was compared.</summary>
+    public bool Blind { get; init; }
+
     /// <summary>The line a job shows for this result, or null when there is nothing to say.</summary>
     public string? JobLine => Code switch
     {
@@ -51,7 +57,7 @@ public sealed record DriftResult(string Code, int? Version = null, string? Text 
 /// is rebuilt from the containers only when there is no such file at all, and then refused over anything it does not say. A running state nothing says faithfully never blocks: the result is <c>unreadable</c> and the roll-out runs from the stored version.
 /// At start the app takes the core projects it does not know yet over, with no redeploy. Switched off by <c>DOCKER_DRIFT=off</c> (the tests of other things use it).
 /// </summary>
-public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, AdoptDesk adopt, ExceptionStore exceptions, NpgsqlDataSource db, IConfiguration configuration, CatalogFile catalog, SharedDbNetwork dbNetwork, ILogger<DriftDesk> log)
+public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, AdoptDesk adopt, ExceptionStore exceptions, NpgsqlDataSource db, IConfiguration configuration, CatalogFile catalog, SharedDbNetwork dbNetwork, SideCarry side, ILogger<DriftDesk> log)
 {
     /// <summary>The projects the start adopts when the app does not know them (the same names DOCKER_PROTECTED lists on the machine).</summary>
     public static readonly string[] StartNames = ["julos", "docker-app", "caddy", "db"];
@@ -85,7 +91,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         public bool Holds => ContainerMore.Count == 0;
     }
 
-    private sealed record Context(string Stack, Running Running, IReadOnlyList<StackException> Grants, IReadOnlyList<string> OwnNetworks, bool SharedDb, IReadOnlyList<IReadOnlySet<string>> LogDefaults);
+    private sealed record Context(string Stack, Running Running, IReadOnlyList<StackException> Grants, IReadOnlyList<string> OwnNetworks, bool SharedDb, IReadOnlyList<IReadOnlySet<string>> Defaults);
 
     private static async Task<string> ReadFileAsync(string path, int max, CancellationToken ct) =>
         new FileInfo(path) is { Exists: true } info && info.Length <= max * 4L ? await File.ReadAllTextAsync(path, ct) : "";
@@ -104,18 +110,25 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
     /// <summary>The running containers of a project as engine facts, one per service (a running one first); null: nothing runs, or Docker cannot say. <c>Error</c> is true when the state could not be read.</summary>
     private async Task<(Running? Running, bool Error)> ReadRunningAsync(IReadOnlyList<ContainerFacts> mine, CancellationToken ct)
     {
-        if (!mine.Any(c => c.Running)) return (null, false);
+        var (running, error, _) = await LookRunningAsync(mine, ct);
+        return (running, error);
+    }
+
+    /// <summary>The same, and whether the engine could not be asked (<c>Blind</c>).</summary>
+    private async Task<(Running? Running, bool Error, bool Blind)> LookRunningAsync(IReadOnlyList<ContainerFacts> mine, CancellationToken ct)
+    {
+        if (!mine.Any(c => c.Running)) return (null, false, false);
         var services = new List<RebuildService>();
         foreach (var group in mine.Where(c => c.Service is not null).GroupBy(c => c.Service!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var pick = group.OrderByDescending(c => c.Running).ThenBy(c => c.Name, StringComparer.Ordinal).First();
             var one = await docker.RebuildAsync(pick.Name, ct);
-            if (!one.Ok) return (null, true);
+            if (!one.Ok) return (null, true, true);
             services.Add(one.Value!);
         }
-        if (services.Count == 0 || mine.Any(c => c.Service is null)) return (null, true);
+        if (services.Count == 0 || mine.Any(c => c.Service is null)) return (null, true, false);
         var digests = mine.Where(c => c.Service is not null && c.Fingerprints.Count > 0).GroupBy(c => c.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);
-        return (new Running(services, digests), false);
+        return (new Running(services, digests), false, false);
     }
 
     private async Task<IReadOnlyList<ContainerFacts>?> ContainersOfAsync(string stack, CancellationToken ct)
@@ -145,7 +158,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
     private async Task<Context> ContextAsync(string stack, Running running, CancellationToken ct)
     {
         await using var tx = await SqlTx.BeginAsync(db, ct);
-        return new Context(stack, running, await exceptions.GrantsAsync(tx, stack, ct), await stacks.OwnNetworksAsync(tx, stack, ct), await stacks.SharedDbAsync(tx, stack, ct), await docker.LogDefaultsAsync(ct));
+        return new Context(stack, running, await exceptions.GrantsAsync(tx, stack, ct), await stacks.OwnNetworksAsync(tx, stack, ct), await stacks.SharedDbAsync(tx, stack, ct), await docker.EngineDefaultsAsync(ct));
     }
 
     /// <summary>Whether a rendered file breaks a rule of the check (with the stack's exceptions), or names a path beside itself.</summary>
@@ -232,18 +245,28 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
             var image = s.ImageTraits ?? new HashSet<string>();
             var stated = Traits.OfFile(file.Services[f.Service], image);
             var has = s.Traits ?? new HashSet<string>();
-            // how the engine logs by itself is no setting of either side
-            static HashSet<string> Without(IReadOnlySet<string> items, IReadOnlyList<IReadOnlySet<string>> defaults)
-            {
-                var log = items.Where(i => Traits.Word(i) == "logging").ToHashSet(StringComparer.Ordinal);
-                return [.. items.Where(i => !defaults.Any(d => d.SetEquals(log)) || Traits.Word(i) != "logging")];
-            }
-            var (a, b) = (Without(stated, c.LogDefaults), Without(has, c.LogDefaults));
+            var (a, b) = (Traits.WithoutDefaults(stated, c.Defaults), Traits.WithoutDefaults(has, c.Defaults));
             foreach (var item in a.Where(i => !b.Contains(i))) mine.Add(name + Traits.Word(item));
             foreach (var item in b.Where(i => !a.Contains(i))) theirs.Add(name + Traits.Word(item));
             if (unknown) foreach (var field in s.Unknown ?? []) theirs.Add(name + field);
         }
         return (mine, theirs);
+    }
+
+    /// <summary>
+    /// What runs has that the stored version does not say, or says otherwise (<c>service word</c> and <c>service env NAME</c>): everything <see cref="Compare"/> looks at, the settings of the environment and a service the file does not name. The
+    /// image is not one (that is <c>running_newer</c>'s), and what the file says more than what runs is not one either.
+    /// </summary>
+    private static SortedSet<string> MoreThan(Context c, Rendered stored, IReadOnlyList<ServiceFacts> running)
+    {
+        var (_, more) = Compare(c, stored, running, unknown: false);
+        foreach (var r in running)
+        {
+            if (stored.Facts.FirstOrDefault(f => f.Service == r.Service) is not { } file) { more.Add(r.Service + " service"); continue; }
+            foreach (var (name, value) in r.Env)
+                if (file.Env.TryGetValue(name, out var said) ? said != value : r.OwnEnv.Contains(name)) more.Add(r.Service + " env " + name);
+        }
+        return more;
     }
 
     /// <summary>A source held against what runs, its images and environment entries drawn after it; null when it cannot be (it does not render, breaks a rule, names other services, or cannot take the images and entries).</summary>
@@ -396,7 +419,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
                 if (await stacks.FindAsync(tx, stack, ct) is not { CurrentVersion: { } cv } found || await stacks.VersionAsync(tx, found.Id, cv, ct) is not { } version) return DriftResult.None;
                 (row, current) = (found, version);
             }
-            if (await ContainersOfAsync(stack, ct) is not { } mine) return new DriftResult("unreadable", Gaps: []);
+            if (await ContainersOfAsync(stack, ct) is not { } mine) return new DriftResult("unreadable", Gaps: []) { Blind = true };
             var disk = await OnDiskAsync(stack, ct);
             var key = current.Version + "|" + string.Join(",", mine.OrderBy(m => m.FullId, StringComparer.Ordinal).Select(m => m.FullId + (m.Running ? "+" : "-") + string.Join(";", m.Fingerprints) + m.Image)) + "|" + (disk.Compose + "\0" + disk.Env).GetHashCode(StringComparison.Ordinal);
             if (look != DriftLook.Act && _seen.TryGetValue(stack, out var seen) && seen.Key == key && (look == DriftLook.Check || seen.Result.Code is "none" or "behind")) return seen.Result;
@@ -407,18 +430,19 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException or IOException)
         {
             log.LogWarning("The drift check of a stack failed: {Reason}", e.GetType().Name);
-            return new DriftResult("unreadable");
+            return new DriftResult("unreadable") { Blind = true };
         }
     }
 
     private async Task<DriftResult> LookAsync(Actor actor, StackRow row, StackVersion current, IReadOnlyList<ContainerFacts> mine, DriftLook look, CancellationToken ct)
     {
         var stack = row.Name;
-        var (running, error) = await ReadRunningAsync(mine, ct);
+        var (running, error, blind) = await LookRunningAsync(mine, ct);
         if (running is null && !error) return DriftResult.None;
         var stored = await RenderAsync(stack, current.Compose, current.Env, ct);
         // a state that cannot be read still says which images run: an edit must not start an older one unnoticed (decision 214)
-        async Task<DriftResult> UnreadableAsync(IReadOnlyList<string> missing) => new("unreadable", Gaps: await GapsAsync(stack, stored?.Facts, current.Compose, ct)) { Missing = missing };
+        async Task<DriftResult> UnreadableAsync(IReadOnlyList<string> missing, IReadOnlyCollection<string>? unlike = null) =>
+            new("unreadable", Gaps: await GapsAsync(stack, stored?.Facts, current.Compose, ct)) { Missing = missing, Unlike = [.. unlike ?? []], Blind = blind };
         if (running is null || stored is null || Facts(running, stored.Facts) is not { } facts) return await UnreadableAsync([]);
         var same = DriftRules.SameServices(stored.Facts, facts);
         var differences = same ? DriftRules.Diff(stored.Facts, facts) : [];
@@ -426,14 +450,16 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         await using (var sql = new SqlScope(db)) versions = (await stacks.WithVersionsAsync(sql, stack, ct)).Versions;
         var rebuilt = await RebuiltAsync(stack, versions, ct);
         var healing = rebuilt.Contains(current.Version) || current.Note.Contains(NotYet, StringComparison.Ordinal);
-        if (same && differences.Count == 0 && !healing) return DriftResult.None;
-
         var context = await ContextAsync(stack, running, ct);
+        // (decision 248) what runs has that the stored version does not say: a right, a limit, a group compare equal to the drift rules and are lost at the next roll-out all the same
+        var beyond = MoreThan(context, stored, facts);
+        if (same && differences.Count == 0 && !healing && beyond.Count == 0) return DriftResult.None;
+
         // the newest version the app did not rebuild: the current one, else one of the earlier ones
         var kept = !rebuilt.Contains(current.Version) ? current : versions.Where(v => v.Version < current.Version).OrderByDescending(v => v.Version).Take(Earlier).FirstOrDefault(v => !rebuilt.Contains(v.Version));
         if (same && differences.Count == 0 && kept is null && Compare(context, stored, facts, unknown: true) is { ContainerMore.Count: 0, FileMore.Count: 0 }) return DriftResult.None;
         var found = await FindSourceAsync(context, current.Env, current.Compose, kept, healing, kept is not null, stored, ct);
-        if (found.Source is not { } source) return await UnreadableAsync(found.Missing);
+        if (found.Source is not { } source) return await UnreadableAsync(found.Missing, beyond);
 
         var more = string.Join(", ", found.More);
         if (source.Compose == current.Compose && source.Env == current.Env)
@@ -463,6 +489,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         await stacks.SetDigestsAsync(write, row.Id, number, running.Digests, ct);
         await history.AddAsync(write, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.adopt", stack, source.From, Cut("drift v" + number + " " + string.Join(", ", changes), 200)), ct);
         await write.CommitAsync(ct);
+        await side.MissingOfAsync(stack, source.Compose, source.Env, ct);       // (decision 246) what the taken-over text needs beside it comes along
         return new DriftResult("adopted", number, string.Join(", ", changes)) { Rows = found.More.Count > 0 ? RowsOf(stored.Facts, facts, found.More) : [] };
     }
 

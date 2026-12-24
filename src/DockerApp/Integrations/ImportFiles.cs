@@ -68,6 +68,33 @@ public sealed class ImportFiles(IConfiguration configuration, ILogger<ImportFile
         }
     }
 
+    /// <summary>
+    /// A file a stack needs beside its Compose file (decision 246): <paramref name="relative"/> under the project's own <paramref name="folder"/> on the host. Read only when its real place, after every link, lies under the real place of that folder,
+    /// and when it is a file of at most <paramref name="maxBytes"/>; null otherwise. The content goes nowhere but into the app's own folder.
+    /// </summary>
+    public byte[]? ReadBeside(string folder, string relative, int maxBytes)
+    {
+        var names = relative.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(p => p != ".").ToArray();
+        if (Roots.Count == 0 || relative.StartsWith('/') || names.Length == 0 || names.Contains("..") || ImportPaths.Clean(folder) is not { } home) return null;
+        if (ImportPaths.Map(Roots, home) is not { } place || ImportPaths.Map(Roots, home + "/" + string.Join('/', names)) is not { } file) return null;
+        if (RealPath(place.InContainer) is not { } mine || RealPath(file.InContainer) is not { } real || !real.StartsWith(mine.TrimEnd('/') + "/", StringComparison.Ordinal)) return null;
+        if (RealPath(place.Root.Container) is not { } root || mine != root && !mine.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal)) return null;
+        try
+        {
+            if (new FileInfo(real) is not { Exists: true } info || info.Length > maxBytes) return null;
+            using var stream = new FileStream(real, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.ReadWrite });
+            if (!IsUnder(stream, mine)) return null;
+            var buffer = new byte[maxBytes + 1];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            return read > maxBytes ? null : buffer[..read];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning("A file beside a Compose file could not be read: {Reason}", e.GetType().Name);
+            return null;
+        }
+    }
+
     /// <summary>Whether an open file really lies under the real place of the root: the kernel's own answer for the handle (<c>/proc/self/fd/N</c>), not a name that could have been swapped since. False when it cannot be told.</summary>
     public static bool IsUnder(FileStream stream, string root)
     {

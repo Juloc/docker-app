@@ -59,6 +59,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         var to = Words(chosen, c => c.To);
         // (decision 219) what runs cannot be read and an image differs: the stored version is older than what runs, so nothing of it is rolled out. Nothing is stopped yet and no mark is written
         if (drifted is { Code: "unreadable", Gaps.Count: > 0 }) return new UpdateOutcome("running_newer", from, to, Transient: true);
+        // (decision 248) something runs that no file says, or the engine cannot be asked: nothing is copied or stopped
+        if (DeployDesk.RunsUnlike(drifted) is { } unlike) return new UpdateOutcome(unlike.Code, from, to, Transient: true);
 
         StackRow row; StackVersion current; bool sourced;
         try
@@ -83,6 +85,9 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             var with = InstallRules.WithProxyTrusted(text, entry.Service);
             (text, trustAdded) = (with, with != text);
         }
+
+        // (decision 246) a file the stack needs beside it and that is missing: nothing is stopped or copied for an update that could not start it
+        if (await deploy.MissingSideFileAsync(stack, text, current.Env, ct) is not null) return new UpdateOutcome("side_file_missing", from, to, Transient: true);
 
         var words = from + " -> " + to;
         var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);

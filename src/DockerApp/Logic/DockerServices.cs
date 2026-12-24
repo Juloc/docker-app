@@ -115,6 +115,7 @@ public static class DockerServices
         services.AddSingleton<ScheduleDesk>();
         services.AddHostedService<ScheduleWatcher>();
         services.AddSingleton<ImportFiles>();
+        services.AddSingleton<SideCarry>();
         services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();
         services.AddSingleton<SharedDbNetwork>();

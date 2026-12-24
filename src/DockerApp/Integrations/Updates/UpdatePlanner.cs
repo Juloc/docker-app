@@ -21,6 +21,7 @@ public sealed class UpdatePlanner(UpdateScanner scanner, UpdateRunner runner, St
     public static UpdateJudge.AppVerdict Verdict(string stack, UpdateScan scan, IReadOnlyList<UpdateCandidate> candidates, Func<string, IReadOnlyList<RunningImage>> running, IReadOnlyList<CatalogVersion> versions,
         IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, bool asked)
     {
+        if (scan.Held.TryGetValue(stack, out var hold)) return UpdateJudge.AppVerdict.Of(hold.State);
         if (scan.Others.Any(r => r.Candidate.Stack == stack && r.State == "runs_other")) return UpdateJudge.AppVerdict.Of("runs_other");
         var mine = candidates.Where(c => c.Stack == stack).ToList();
         if (mine.Count == 0)

@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A start container that did its work and ended is shown as "finished": the app is no longer "partly stopped" because of it, and it is left out of the running and total counts (decision 247).
+- An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).
+- A stack that needs a file beside its compose file (a seccomp profile, for example) is no longer updated when that file is missing: nothing is stopped or recreated, the update page says which file, and where the file lies beside your own compose file under an import folder it is copied along (decision 246).
 - The list of updates: the check is a key in the page's head, and a row that can be updated has its own key, which says in itself that it waits, works, is done or failed; the list stays where it is (decision 241).
 - The app can run on an invented machine to be clicked through, without a Docker socket (`demo/`, decision 242).
 - An AI can bring apps to the newest version of the same source by itself (`update_apps`), only when that version is provably newer than what runs; anything it cannot tell is asked first (`update_unproven`). Two reads say what is due and how a run stands (decisions 234 to 236).

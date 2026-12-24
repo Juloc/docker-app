@@ -191,6 +191,9 @@ public sealed partial class InstallDesk
             await EndAsync(job, "stack", "v" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (InstallRules.ProxyTrustedAdded(baseline.Compose, entry.Compose, taken, entry.Service)) await NoteProxyTrustedAsync(actor, app);
 
+            // (decision 246) the way back starts version 1: it is looked at before anything is stopped
+            if (await deploy.MissingSideFileAsync(app, baseline.Compose, baseline.Env, stop) is not null) throw new InstallFailure("side_file_missing");
+
             // stop: down with the file and settings of version 1; from here on a failure brings it up again
             await BeginAsync(job, "stop");
             var paths = files.Write(app, baseline.Compose, baseline.Env);

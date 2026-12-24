@@ -160,7 +160,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         foreach (var part in StacksMarkup.PageActions(_head, _canWrite)) page.Add(part);
         if (_tab == "overview")
         {
-            if (_head is null || _head.Total == 0)
+            if (_head is null || _head.Total == 0 && _head.Kids is not { Count: > 0 })
             {
                 page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"));
                 if (_forgettable) page.Add(new PostButton("/stacks/" + Uri.EscapeDataString(_name), "sk.act.forget") { Kind = ButtonKind.Danger, Mini = false, IconName = "trash", Fields = [("do", "forget")] });
@@ -193,7 +193,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
 }
 
 /// <summary>The line of a stack for the head of its page, from the last look at the machine (memory only: no call, no trip). Null when the stack has no container shown (it is down or unknown): the head then shows only its name and the tabs.</summary>
-public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, CatalogFile catalog)
+public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, CatalogFile catalog, DockerApp.Updates.UpdateScanner updates)
 {
     /// <summary>True when the last look at the machine shows a container of this project.</summary>
     public bool Runs(string name) => StackMath.Find(machine.Current, name) is { } s && s.Containers.Any();
@@ -205,6 +205,6 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
         // a stack that is not in the table of kept stacks is a family one when its containers say so (the label of the family's apps)
         kind ??= stack.Containers.Any(c => c.App is not null) ? "family" : null;
         StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, address, null)];
-        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, null, catalog.Read());
+        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, null, catalog.Read()) with { Held = updates.Current.Stopped(name) };
     }
 }

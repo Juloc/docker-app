@@ -1,7 +1,7 @@
 # The app on an invented machine
 
 To click through the pages without a real Docker: an invented household of fifteen stacks. Every answer of "Docker" comes from `demo/machine.py` (on `dev/fake_docker.py`), Compose is a stand-in.
-Four apps have an update (the one of `hausarchiv` fails with a reason), `buchhaltung` runs another version than stored, `druckserver` has crashed.
+Four apps have an update (the one of `hausarchiv` fails with a reason), `buchhaltung`, `gartenplan` and `wetterstation` are kept back, one for each reason; `druckserver` has crashed.
 The walkthrough and the tests keep their own fake and data.
 
     docker compose -f demo/compose.yml up -d --build     # http://127.0.0.1:8099

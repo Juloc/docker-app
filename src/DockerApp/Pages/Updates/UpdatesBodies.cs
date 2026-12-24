@@ -20,6 +20,8 @@ public static class UpdatesBodies
         "core" => new("ok", "upd.state.core", "shield"),
         "failed" => new("danger", "upd.state.failed", "alert"),
         "runs_other" => new("warn", "upd.state.runs_other", "alert"),
+        "side_file_missing" => new("warn", "upd.state.side_file_missing", "alert"),
+        "runs_unlike_stored" => new("warn", "upd.state.runs_unlike_stored", "alert"),
         _ => new("off", "upd.state.held", "pause"),
     };
 
@@ -34,16 +36,19 @@ public static class UpdatesBodies
         else if (r.State == "manual") parts.Add(new T(r.Code is { } why ? "upd.err." + why : "upd.manual_text"));
         else if (r.State == "major") parts.Add(new T("upd.major_text"));
         else if (r.State == "held") parts.Add(new T("upd.held_text"));
-        else if (r.State == "runs_other")
+        else if (NeedsHand(r))
         {
-            parts.Add(new T("upd.state.runs_other_full"));
-            parts.Add(new Text(". "));
-            parts.Add(new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? "")));
+            // the way out is the stack's own file
+            parts.Add(r.State == "runs_other" ? new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? ""))
+                : r.State == "side_file_missing" ? new Say("upd.side_file_text", ("file", r.Candidate.Runs ?? "")) : new Say("upd.unlike_text", ("what", r.Candidate.Runs ?? "")));
             parts.Add(new Text(" "));
             parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
         }
         return parts;
     }
+
+    /// <summary>A row that no update is offered for (decisions 219, 246, 248): it says why and leads to the stack's own file.</summary>
+    public static bool NeedsHand(UpdateRow r) => r.State is "runs_other" or "side_file_missing" or "runs_unlike_stored";
 
     public static bool HasText(string code) => Known.Contains(code);
 
@@ -51,7 +56,7 @@ public static class UpdatesBodies
     [
         "copy_failed", "disk_full", "no_backup_dir", "rolled_back", "rollback_failed", "guard_error", "not_running", "stop_failed", "text_only", "unsafe_compose", "needs_dump", "not_healthy", "unpinned", "nothing_to_do", "busy", "update_busy",
         "registry_unreachable", "registry_not_found", "registry_denied", "registry_rate_limited", "registry_bad_answer", "tool_failed", "compose_unavailable", "compose_unreadable", "too_many", "deploy_busy", "stale_base", "failed", "cancelled", "not_found",
-        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "no_address_range", "other",
+        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "side_file_missing", "runs_unlike_stored", "docker_unavailable", "no_address_range", "other",
     ];
 
     private static IComponent NotesCell(UpdateCandidate c)
@@ -86,22 +91,21 @@ public static class UpdatesBodies
     // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
     private static readonly Column<UpdateRow>[] Columns =
     [
-        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)), Width = ColumnWidth.Medium },
+        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + (NeedsHand(r) ? "/edit" : "")), Width = ColumnWidth.Medium },
         new("col.state", static (ref Html h, UpdateRow r) => State(ref h, r)),
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { OwnLine = true, Wrap = true },      // why a row has no key is read in the row, on a phone too
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
 
     private static readonly TableMenu<UpdateRow> MenuRead = new(static r => RowIds.Of(Path(r)), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"));
 
+    // one menu for every row (decision 249): it holds only what holds for every row. The update itself is the row's key.
     private static readonly TableMenu<UpdateRow> MenuWrite = new(static r => RowIds.Of(Path(r)),
-        MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"),
-        MenuItem.Separator(),
-        MenuItem.Post("upd.now_one", Go("run"), "refresh"));
+        MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"), MenuItem.Link("sk.act.compose", Go("edit"), "file"));
 
     /// <summary>The panel of an update: the facts and the way to update it now.</summary>
     public static SidePanel Panel(UpdateRow r, bool canWrite)
@@ -127,7 +131,7 @@ public static class UpdatesBodies
         return new Table<UpdateRow>(v.Rows, canWrite ? WithKeys(v) : Columns, "upd.none")
         {
             LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection,
-            Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
+            Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open, Has = static r => !NeedsHand(r) },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
     }
@@ -151,36 +155,36 @@ public static class UpdatesBodies
     };
 
     /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
-    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null, bool second = false) => new("/updates/run", "upd.go")
+    public static JobKey Key(string stack, UpdateRunView? run, bool second = false) => new("/updates/run", "upd.go")
     {
-        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N") + (second ? "-2" : ""), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N") + (second ? "-2" : ""), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack)), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
         RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
     };
 
     /// <summary>
-    /// The columns with the key at the end (on a phone at the right end of the row's second line): one per stack, on the first of its rows that is ready or has failed, or that a run works on. A row without it says why in its tag (a new major, auto-update off).
+    /// The columns with the key at the end (on a phone at the right end of the row's second line): one per stack, on the first of its rows that may be started, or that a run works on. A row without it says why in its words.
     /// </summary>
     private static Column<UpdateRow>[] WithKeys(UpdatesView v)
     {
         var keyed = new HashSet<UpdateRow>();
-        var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
+        var stacks = v.Rows.Where(NeedsHand).Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows)
-            if ((May(r) && r.State is "ready" or "failed" || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
+            if ((May(r) || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
         if (keyed.Count == 0) return Columns;
         var run = v.Run;
         // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
         var written = new HashSet<UpdateRow>();
-        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true }];
+        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true }];
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
     public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate);
 
-    /// <summary>The ticks of the updates, when there are two or more to choose from: only an update that may be started from here, and one per stack; none of a stack that runs another version than stored (nothing of it would roll out).</summary>
+    /// <summary>The ticks of the updates, when there are two or more to choose from: only an update that may be started from here, and one per stack; none of a stack with a row that needs a hand (nothing of it would roll out).</summary>
     public static TableSelection<UpdateRow>? Selection(UpdatesView v)
     {
         var chosen = new HashSet<UpdateRow>();
-        var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
+        var stacks = v.Rows.Where(NeedsHand).Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows) if (May(r) && stacks.Add(r.Candidate.Stack)) chosen.Add(r);
         if (chosen.Count < 2) return null;      // one row has its own key: nothing to choose between
         return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "refresh")) { Choosable = r => chosen.Contains(r) };
