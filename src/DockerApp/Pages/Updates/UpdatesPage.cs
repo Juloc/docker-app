@@ -125,7 +125,7 @@ public sealed class UpdateListPart(ReadUpdates read) : Part
         _view = result.Value;
     }
 
-    public override void Define(PageBody page) => page.Add(UpdatesBodies.Live(_view, _canWrite, null, _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null));
+    public override IComponent Define() => UpdatesBodies.Live(_view, _canWrite, null, _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null);
 }
 
 /// <summary>The page of one run: each stack with its steps (copy, update, check, way back) and where it stands. A live region redraws it after every step; without script it shows the state at load.</summary>
