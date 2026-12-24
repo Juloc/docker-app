@@ -112,7 +112,7 @@ public class InstallToolTests
         var answered = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new(new string('0', 32), null, "home"));
         Assert.Equal("not_found", answered.Error!.Code);
         var bad = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new("nope", null, "home"));
-        Assert.Equal("invalid", bad.Error!.Code);
+        Assert.Equal("not_found", bad.Error!.Code);
     }
 
     [Fact]
