@@ -71,7 +71,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
 
     public override void Define(PageBody page)
     {
-        page.Title("upd.title").HeadInBar().LargeHeadings();        // the updates design (22 Dec): the hero stands where a page head would
+        page.Title("upd.title").LargeHeadings();                    // the updates design (22 Dec): a title, the facts under it, no hero
         // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));

@@ -38,15 +38,7 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
             var waiting = rows.Count(r => r.State != UpdateRowState.Done && r.Key is null);
             var putBack = rows.Count(r => r.State == UpdateRowState.Failed && r.PutBack);
             var when = Word(ref h, "upd.checked_at", ("when", Time(checkedAt)));
-            var run = view.Running is null ? null : view.Run;
-            var now = run?.Items.FirstOrDefault(i => i.State == StepState.Run);
             var kept = rows.Count(r => r.Key is not null);
-            new UpdateHero(run is not null ? UpdateHeroState.Running : putBack > 0 ? UpdateHeroState.Failed : waiting == 0 ? UpdateHeroState.Done : UpdateHeroState.Ready, waiting)
-            {
-                Why = kept > 0 ? Word(ref h, "upd.hero_kept", ("n", kept.ToString(CultureInfo.InvariantCulture))) + " · " + when : when,
-                Percent = run?.Percent ?? 0,
-                Now = now is null ? null : now.Label + ": " + Word(ref h, "upd.doing." + Step(now).Word),
-            }.Write(ref h);
             new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = when }.Write(ref h);
             new UpdateList(rows) { Title = Word(ref h, "upd.list_title"), Subtitle = "Docker", Current = rows.Count == 0 }.Write(ref h);
             new UpdateNote(Word(ref h, "upd.copy_note")).Write(ref h);

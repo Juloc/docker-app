@@ -2506,4 +2506,3 @@ upd.short.no_address_range = Kein Adressbereich frei
 upd.short.copy_failed = Kopie fehlgeschlagen
 upd.short.not_healthy = War nicht gesund
 upd.checked_at = Gesucht {when}
-upd.hero_kept = {n} zurückgehalten

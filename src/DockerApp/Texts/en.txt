@@ -2506,4 +2506,3 @@ upd.short.no_address_range = No address range free
 upd.short.copy_failed = Copy failed
 upd.short.not_healthy = Was not healthy
 upd.checked_at = Checked {when}
-upd.hero_kept = {n} kept back
