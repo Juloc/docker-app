@@ -64,11 +64,26 @@ jobs:
               await context.close();
             }
           }
-          // "Update now" on a row, when the invented machine has one: does the row say where the run is, without a reload?
-          await page.goto(at + '/updates');
-          const form = await page.evaluate(() => { const b = document.querySelector('[popover] button[formaction*="/run"], [popover] form[action*="/run"] button'); if (!b) return false; (b.form || b.closest('form')).requestSubmit(b); return true; });
-          console.log('a row offers "update now": ' + form);
-          if (form) { await page.waitForTimeout(1500); await page.screenshot({ path: 'out/updates-running-1440.png', fullPage: true }); await page.waitForTimeout(20000); await page.screenshot({ path: 'out/updates-after-1440.png', fullPage: true }); }
+          // the key of a row that may be started: does it say where the run is, without a reload?
+          for (const [width, height] of [[1440, 900], [375, 812]]) {
+            if (width === 375) break;                                   // one run only: the phone's key is in the pictures above
+            await page.setViewportSize({ width, height });
+            await page.goto(at + '/updates');
+            await page.waitForTimeout(1500);
+            const key = page.locator('b-jobkey button.jk-key:visible').first();
+            console.log('rows with a key: ' + await page.locator('b-jobkey').count());
+            if (!await key.count()) break;
+            const states = [];
+            const read = async () => { const s = await page.evaluate(() => { const k = document.querySelector('b-jobkey'); return k ? k.dataset.state + ' ' + [...k.querySelectorAll('.jk-' + k.dataset.state + ' .jk-text')].map((e) => e.textContent).join('') : 'gone'; }); if (states[states.length - 1] !== s) states.push(s); };
+            await read();
+            const address = page.url();
+            await key.click();
+            await page.waitForTimeout(1500); await read();
+            await page.screenshot({ path: 'out/updates-running-1440.png', fullPage: true });
+            for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); await read(); }
+            await page.screenshot({ path: 'out/updates-after-1440.png', fullPage: true });
+            console.log('the key said: ' + JSON.stringify(states) + '; address kept: ' + (page.url() === address));
+          }
           await browser.close();
           JS
           node shots.mjs | tee out/report.txt
