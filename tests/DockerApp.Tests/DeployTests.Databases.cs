@@ -12,7 +12,7 @@ public partial class DeployTests
 
     private static string RenderedDb(string web, string db) => "{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + web + "\"},\"db\":{\"image\":\"" + db + "\"}}}";
 
-    private static readonly Actor Person = new("person", "Test Owner", null);
+    private static readonly Actor Clicking = new("person", "Test Owner", null);
 
     private static void DatabaseKeepsData(Rig rig)
     {
@@ -29,7 +29,7 @@ public partial class DeployTests
         await rig.SeedAsync(versions: 1);
         DatabaseKeepsData(rig);
         rig.Compose.Config(RenderedDb(Old, "postgres:19"));
-        var saved = await rig.Desk.SaveAsync(Person, null, "demo", Compose19, null, "the major", null, true, "stack.edit", TestContext.Current.CancellationToken);
+        var saved = await rig.Desk.SaveAsync(Clicking, null, "demo", Compose19, null, "the major", null, true, "stack.edit", TestContext.Current.CancellationToken);
         Assert.True(saved.Ok, saved.Error?.Code);
         Assert.Equal("database_major", saved.Value!.DeployError);
         Assert.DoesNotContain("pull", rig.Compose.ComposeCommands());
@@ -51,13 +51,13 @@ public partial class DeployTests
         rig.Kit.App.Services.GetRequiredService<MajorWall>().Off = true;                        // the wrong step, as the app made it before there was a wall
         rig.Compose.Config(RenderedDb(Old, "postgres:19"));
         rig.Compose.Effect("up", 1, ("demo-db-1", "postgres:19"));
-        var step = await rig.Desk.SaveAsync(Person, null, "demo", Compose19, null, "the major", null, true, "stack.edit", TestContext.Current.CancellationToken, wait: true);
+        var step = await rig.Desk.SaveAsync(Clicking, null, "demo", Compose19, null, "the major", null, true, "stack.edit", TestContext.Current.CancellationToken, wait: true);
         Assert.Equal("not_running", step.Value!.DeployError);
         rig.Kit.App.Services.GetRequiredService<MajorWall>().Off = false;
 
         rig.Compose.Config(RenderedDb(Old, "postgres:18"));
         rig.Compose.Effect("up", 2, ("demo-db-1", "postgres:18"));
-        var back = await rig.Desk.RestoreAsync(Person, null, "demo", 1, true, TestContext.Current.CancellationToken, wait: true);
+        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken, wait: true);
         Assert.True(back.Ok && back.Value!.DeployError is null, back.Error?.Code ?? back.Value?.DeployError);
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_point_files where kind = 'volume' and name = 'demo_pg' and engine = 'postgres'"));      // the folder as it is, marked raw
         Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
@@ -75,7 +75,7 @@ public partial class DeployTests
         rig.Compose.Config(Rendered(Old));
         rig.Compose.FailExec(1);                        // the dump
         rig.Engine.HelperFails = true;                  // the copy
-        var back = await rig.Desk.RestoreAsync(Person, null, "demo", 1, true, TestContext.Current.CancellationToken);
+        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken);
         Assert.True(back.Ok, back.Error?.Code);
         var job = back.Value!.Deploy!.Job;
         Assert.Equal("failed", await rig.FinishedAsync(job));
@@ -94,10 +94,10 @@ public partial class DeployTests
         DatabaseKeepsData(rig);
         rig.Compose.Config(Rendered(New));
         rig.Compose.Effect("up", 1, ("demo-web-1", New));
-        var forward = await rig.Desk.UpdateAsync(Person, null, "demo", 2, true, TestContext.Current.CancellationToken, wait: true);
+        var forward = await rig.Desk.UpdateAsync(Clicking, null, "demo", 2, true, TestContext.Current.CancellationToken, wait: true);
         Assert.True(forward.Ok, forward.Error?.Code);
         rig.Compose.Config(Rendered(Old));                                                   // up 2 changes nothing: the old version is not there
-        var back = await rig.Desk.RestoreAsync(Person, null, "demo", 1, true, TestContext.Current.CancellationToken);
+        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken);
         var job = back.Value!.Deploy!.Job;
         Assert.Equal("failed", await rig.FinishedAsync(job));
         Assert.Contains("down", rig.Compose.ComposeCommands());
@@ -122,7 +122,7 @@ public partial class DeployTests
         Assert.Equal("ok", await rig.FinishedAsync(forward.Value!.Job));
         rig.Compose.Config(Rendered(Old));
         rig.Compose.Effect("up", 4, ("demo-web-1", Old));            // not before the way back's own `up` calls (2, 3): only once the data goes back
-        var back = await rig.Desk.RollbackAsync(Person, null, "demo", true, TestContext.Current.CancellationToken);
+        var back = await rig.Desk.RollbackAsync(Clicking, null, "demo", true, TestContext.Current.CancellationToken);
         Assert.True(back.Ok, back.Error?.Code);
         Assert.Equal("ok", await rig.FinishedAsync(back.Value!.Job));
         Assert.Contains(rig.Desk.Status(back.Value.Job).Value!.Log, l => l.Contains("from_before_the_update"));
@@ -144,7 +144,7 @@ public partial class DeployTests
         await rig.Db.ExecAsync($"create function hold_saved() returns trigger language plpgsql as $$ begin if new.event = 'deploy.version_saved' then perform pg_advisory_xact_lock({key}); end if; return new; end $$", default);
         await rig.Db.ExecAsync("create trigger hold_saved before insert on account_audit for each row execute function hold_saved()", default);
         using var caller = new CancellationTokenSource();
-        var save = rig.Desk.SaveAsync(Person, null, "demo", ComposeNew, null, "the new image", null, true, "stack.edit", caller.Token);
+        var save = rig.Desk.SaveAsync(Clicking, null, "demo", ComposeNew, null, "the new image", null, true, "stack.edit", caller.Token);
         for (var i = 0; i < 400 && await rig.ScalarAsync("select count(*) from stack_versions") != "2"; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
         caller.Cancel();
         await HoldAsync($"select pg_advisory_unlock({key})");
