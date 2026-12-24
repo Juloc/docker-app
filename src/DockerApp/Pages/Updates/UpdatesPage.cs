@@ -27,6 +27,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
     ];
 
     public const string WindowForm = "window";
+    private const string CheckForm = "upd-check";
     private bool _edit, _canEdit;
     private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
     private UpdatesView _view = UpdatesView.NotRead;
@@ -75,17 +76,17 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         page.Title("upd.title").Sub("upd.sub");
         // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
-        if (_view.Running is { } run) page.Add(new El(Tag.Div, new Icon("refresh"), new El(Tag.Div, new T(run.Window ? "upd.running_window" : "upd.running")).Class("notice-text"), new LinkButton("/updates/runs/" + run.Id, "upd.see_run", ButtonKind.Tonal)).Class("notice").Class("info").Class("slim").Set(Attr.Role, "note"));
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
         var selection = _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null;
-        var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
+        var left = UpdatesBodies.Live(_view, _canWrite, _open, selection);
         IComponent? editor = _edit ? new SettingsGroup("upd.settings.card", WindowFields, _stored, Form, "/updates?edit=" + WindowForm) { Id = WindowForm } : null;
         page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view, editor, _canEdit)).Class("dk-grid"));
         if (_open is { } id && _view.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is { } row) page.Add(UpdatesBodies.Panel(row, _canWrite));
         // "Fetch the newest" asks the registries now (a form that posts to this page); the ticked updates are the pill's selection
         // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)
         if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
-        if (_canWrite) page.Add(new ActionBar(null, null, new PostButton("/updates", "upd.fetch") { IconName = "refresh", Kind = ButtonKind.Primary }) { Pill = true, InHeadWide = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
+        if (_canWrite) page.Add(new ActionBar(null, null, new Button("upd.fetch", ButtonKind.Primary) { FormId = CheckForm, IconName = "refresh" }) { Pill = true, InHeadWide = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
+        if (_canWrite) page.Add(new Form("/updates") { Id = CheckForm, Layout = "" });
     }
 }
 
@@ -102,10 +103,29 @@ public sealed class UpdateAskPage(StartUpdates start) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(start, new UpdateNow([.. form.GetAll("t").Distinct()]));
-        return result.Ok ? PageResult.Redirect("/updates/runs/" + result.Value.Id) : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect("/updates") : PageResult.Again(result.Error!);
     }
 
     public override void Define(PageBody page) => ActionFailed.Define(page, "updates", "/updates", Form.Problem);
+}
+
+/// <summary>The live piece of the list (<see cref="UpdatesBodies.Live"/>), asked for again while a run goes.</summary>
+[Part("/parts/updates/list", "docker.read")]
+public sealed class UpdateListPart(ReadUpdates read) : Part
+{
+    public const string Address = "/parts/updates/list";
+    private UpdatesView _view = UpdatesView.NotRead;
+    private bool _canWrite;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    public override void Define(PageBody page) => page.Add(UpdatesBodies.Live(_view, _canWrite, null, _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null));
 }
 
 /// <summary>The page of one run: each stack with its steps (copy, update, check, way back) and where it stands. A live region redraws it after every step; without script it shows the state at load.</summary>

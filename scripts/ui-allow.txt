@@ -237,10 +237,6 @@ class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-sub
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-title
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	table-bar-head
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	dk-grid
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	info
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice-text
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	slim
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	upd-busy
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit

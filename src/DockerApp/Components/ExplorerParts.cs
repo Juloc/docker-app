@@ -101,7 +101,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         if (parts.Length == 2 && parts[0] == "stacks" && what == "run")
         {
             var done = await c.Run(startUpdates, new DockerApp.Updates.UpdateNow([parts[1]]));
-            return done.Ok ? PageResult.Redirect("/updates/runs/" + done.Value.Id) : PageResult.From(done.Error!);
+            return done.Ok ? PageResult.Redirect("/updates") : PageResult.From(done.Error!);
         }
         if (parts.Length == 4 && parts[0] == "stacks" && parts[2] == "versions" && what == "restore" && int.TryParse(parts[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
         {
@@ -137,7 +137,7 @@ public sealed class BulkAskPage(DockerApp.Batches.StartBatch start, DockerApp.Up
         if (kind == "updates")
         {
             var run = await c.Run(startUpdates, new DockerApp.Updates.UpdateNow([.. form.GetAll("t").Take(50).Distinct()]));
-            return run.Ok ? PageResult.Redirect("/updates/runs/" + run.Value.Id) : PageResult.From(run.Error!);
+            return run.Ok ? PageResult.Redirect("/updates") : PageResult.From(run.Error!);
         }
         var verb = form.Get("do");
         if (kind == "containers" && verb == "remove") return PageResult.Redirect("/bulk/" + kind + "?do=" + Uri.EscapeDataString(verb) + (query.Length > 0 ? "&" + query : ""));

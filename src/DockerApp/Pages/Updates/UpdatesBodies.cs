@@ -20,6 +20,7 @@ public static class UpdatesBodies
         "core" => new("ok", "upd.state.core", "shield"),
         "failed" => new("danger", "upd.state.failed", "alert"),
         "runs_other" => new("warn", "upd.state.runs_other", "alert"),
+        "running" => new("ok", r.Code is { } step ? "upd.doing." + step : "upd.doing.queued", "refresh"),
         _ => new("off", "upd.state.held", "pause"),
     };
 
@@ -36,6 +37,8 @@ public static class UpdatesBodies
         else if (r.State == "held") parts.Add(new T("upd.held_text"));
         else if (r.State == "runs_other")
         {
+            parts.Add(new T("upd.state.runs_other_full"));
+            parts.Add(new Text(". "));
             parts.Add(new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? "")));
             parts.Add(new Text(" "));
             parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
@@ -76,7 +79,12 @@ public static class UpdatesBodies
     private static readonly Column<UpdateRow>[] Columns =
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)), Width = ColumnWidth.Medium },
-        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
+        new("col.state", static (ref Html h, UpdateRow r) =>
+        {
+            if (r.State != "runs_other") { StackTags.Write(ref h, TagOf(r)); return; }
+            // a short word that fits a phone; the whole sentence is its title
+            h.Open(Tag.Span); h.AttrT(Attr.Title, "upd.state.runs_other_full"); StackTags.Write(ref h, TagOf(r)); h.Close(Tag.Span);
+        }),
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
@@ -121,6 +129,15 @@ public static class UpdatesBodies
         };
     }
 
+    /// <summary>The list, what was done and the line of a run that is going: one live piece, redrawn after every step of the run (the same stream as the run's page), so a row shows where it is without a reload.</summary>
+    public static IComponent Live(UpdatesView v, bool canWrite, Guid? open, TableSelection<UpdateRow>? selection)
+    {
+        var inner = new El(Tag.Div).Class("stack");
+        if (v.Running is { } run) inner.Add(new Notice("info", new T(run.Window ? "upd.running_window" : "upd.running"), new Text(" "), new El(Tag.A, new T("upd.see_run")).Set(Attr.Href, "/updates/runs/" + run.Id)));
+        inner.Add(Table(v, canWrite, open, selection)).Add(Done(v));
+        return new LiveRegion(LiveNames.RegionUpdate, UpdateListPart.Address, v.Running is { } going ? LiveNames.UpdateStream(going.Id) : null, inner);
+    }
+
     /// <summary>The stacks the registries could not be asked for, as one card: their names, and the reasons when it is opened.</summary>
     public static IComponent NotChecked(IReadOnlyList<UpdateProblem> problems)
     {
@@ -157,11 +174,10 @@ public static class UpdatesBodies
 
     private static readonly TableMenu<UpdateDone> DoneMenu = new(static d => RowIds.Of("/stacks/" + d.Stack), MenuItem.Link("row.open", "/go/" + TableMenu<UpdateDone>.IdMark + "/page", Ic.Eye), MenuItem.Link("upd.back", "/go/" + TableMenu<UpdateDone>.IdMark + "/versions", "left"));
 
-    public static IComponent Done(UpdatesView v) => new Table<UpdateDone>(v.Done, DoneColumns, "upd.done_none")
+    public static IComponent Done(UpdatesView v) => v.Done.Count == 0 ? new Text("") : new Table<UpdateDone>(v.Done, DoneColumns, "upd.none")
     {
         LabelKey = "upd.done_label", Explorer = true, Key = "updates-done", RowMenu = DoneMenu,
         Head = new El(Tag.Div, new El(Tag.B, new T("upd.done_title"))).Class("table-bar-head"),
-        Empty = new Card(null, new Muted("upd.done_none")),
     };
 
     public static IComponent Side(UpdatesView v, IComponent? editor = null, bool canEdit = false)
