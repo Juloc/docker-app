@@ -53,8 +53,8 @@ public static class StacksMarkup
 
     private static Look LookOf(RowAct a) => a switch
     {
-        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
-        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
+        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", Ic.Repeat), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
+        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", Ic.Update), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
         RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"), RowAct.UninstallData => new("sk.act.uninstall_data", "trash"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
@@ -262,9 +262,9 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-net"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "net", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-ports"); h.Set(Attr.Role, "cell"); Ports(ref h, s, null, c.Host); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
-        // the second line of a phone's card: "Running · 3/3 containers · CPU · RAM · :ports" (the state in words: a wide row has its own column)
+        // the second line of a phone's card: "3/3 containers · CPU · RAM · :ports", with the state in words in front where the stack does not simply run
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "state", e); h.Text(" · "); Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
+        Live(ref h, "trouble", e); Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("stk-kids"); h.Set(DataKids, "/parts/stacks-list/" + Esc(s.Name) + "?h=" + Uri.EscapeDataString(c.Here));
@@ -315,7 +315,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c); h.Close(Tag.Div);
         // a phone's card: two number lines
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "state", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
+        Live(ref h, "trouble", e); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-line"); h.Class("l3"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "runtime", e); h.Text(" · "); Live(ref h, "healthw", e); PortsLine(ref h, s, k);

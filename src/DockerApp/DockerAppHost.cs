@@ -52,7 +52,7 @@ public static class DockerAppHost
             new("/volumes", "nav.volumes", "disk", "docker.read"),
             // the networks (decision 87); on a phone it is reached through "More"
             new("/networks", "nav.networks", "globe", "docker.read"),
-            new("/updates", "nav.updates", "upload", "docker.read"),
+            new("/updates", "nav.updates", "update", "docker.read"),
             // the live log of any container (owner's decision 10 of 9 Dec 2026)
             new("/logs", "nav.logs", "book", "docker.read"),
             // the schedules (decision 91)
