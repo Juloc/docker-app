@@ -93,7 +93,7 @@ def named(value, split=None):
 
 def port(item):
     if not isinstance(item, str):
-        return item
+        return dict(item, target=int(item["target"]))
     proto = "tcp"
     if "/" in item:
         item, proto = item.split("/")
@@ -126,6 +126,8 @@ def main(path, env_path, project):
         for key in ("environment", "labels"):
             if key in service:
                 service[key] = named(service[key], "=")
+        if "pids_limit" in service:
+            service["pids_limit"] = int(service["pids_limit"])          # Compose renders it as a number
         if "ports" in service:
             service["ports"] = [port(p) for p in service["ports"]]
         if "volumes" in service:

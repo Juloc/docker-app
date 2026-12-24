@@ -93,7 +93,7 @@ public static partial class Traits
     {
         if (string.IsNullOrEmpty(value) || value == "false") return;
         // a zero is "not set" for a number; a user, a group or a name "0" is a choice
-        if (value == "0" && word is not ("user" or "group_add")) return;
+        if (value == "0" && word is not ("user" or "group_add" or "cpuset")) return;
         if (EngineDefaults.Any(d => d.Word == word && d.Value == value)) return;
         items.Add(word + "\t" + value);
     }

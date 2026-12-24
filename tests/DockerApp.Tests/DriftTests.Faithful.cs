@@ -294,8 +294,11 @@ public partial class DriftTests
         var rebuilt = Two(Rebuild.Header, New, ProxyOnly);
         await SeedVersionsAsync(rig, Two("# render\n# hardened by hand", Old, Hardened), rebuilt);
         Disk(rig, rebuilt);
+        var mine = Two("# render\n# hardened by hand", Old, Hardened);
+        var edit = ComposeModel.Parse(mine).Model!.Apply([new ServiceEdit("web", Image: New)]);
+        var seen = await rig.Desk.PreviewAsync("dr", edit.Text ?? mine, null, true, TestContext.Current.CancellationToken);
         var found = await CheckAsync(rig);
-        Assert.Equal("adopted", found.Code);
+        Assert.True(found.Code == "adopted", found.Code + " missing=" + string.Join(", ", found.Missing) + " edit=" + edit.Code + " refused=" + (seen.Error?.Code ?? string.Join(", ", seen.Value!.Refusals.Select(f => f.Code))));
         var now = await CurrentAsync(rig);
         Assert.Contains("# hardened by hand", now);
         Assert.Contains("cap_drop:", now);
