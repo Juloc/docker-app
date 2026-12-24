@@ -55,7 +55,7 @@ CONTAINERS = [
     (12, "/blog-web-1", {"com.docker.compose.project": "blog", "com.docker.compose.service": "web"}, "registry.example.com/blog/web:latest", 5, "running", None),
     (13, "/blog-db-1", {"com.docker.compose.project": "blog", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
     (14, "/media-app-1", {"com.docker.compose.project": "media", "com.docker.compose.service": "app"}, "registry.example.com/media/app:3.2.1", 5, "exited", None),
-    (15, "/lab-api-1", {"com.docker.compose.project": "lab", "com.docker.compose.service": "api"}, "registry.example.com/lab/api:0.2.0-dev.7", 5, "running", "healthy"),
+    (15, "/lab-api-1", {"com.docker.compose.project": "lab", "com.docker.compose.service": "api"}, "registry.example.com/lab/api:0.2.0-dev.7", 10, "running", "healthy"),
     (16, "/wiki-app-1", {"com.docker.compose.project": "wiki", "com.docker.compose.service": "app"}, "registry.example.com/wiki/app:2.4.0", 5, "running", "healthy"),
     # not ours to show: no label of the family and no Compose project; it holds a secret in its environment
     (5, "/hand-made", {}, "alpine:3", 5, "running", None),

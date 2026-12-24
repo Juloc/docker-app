@@ -17,7 +17,7 @@ catalog = {"apps": [
     {"id": "web", "versions": [{"version": "1.4.1", "fingerprint": f.digest(1)}, {"version": "1.5.0", "fingerprint": fp("web-1.5.0"), "may_run_from": "2030-01-01T00:00:00Z"}]},
     {"id": "todo", "versions": [{"version": "2.0.0", "fingerprint": f.digest(3)}]},
     {"id": "notes", "versions": [{"version": "0.3.0", "fingerprint": f.digest(9)}, {"version": "0.4.0", "fingerprint": fp("notes-0.4.0"), "allowed_now": True}]},
-    {"id": "lab", "versions": [{"version": "0.2.0", "fingerprint": f.digest(5)}, {"version": "0.3.0", "fingerprint": fp("lab-0.3.0"), "allowed_now": True}]},
+    {"id": "lab", "versions": [{"version": "0.2.0", "fingerprint": f.digest(10)}, {"version": "0.3.0", "fingerprint": fp("lab-0.3.0"), "allowed_now": True}]},
 ]}
 json.dump(catalog, open(sys.argv[1], "w"))
 PY

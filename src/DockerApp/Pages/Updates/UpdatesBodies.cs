@@ -74,16 +74,18 @@ public static class UpdatesBodies
     /// <summary>Whether a person may start this update from here: it is ready (or held, failed, major), the app may rewrite it and it waits for nothing.</summary>
     public static bool May(UpdateRow r) => r.State is "ready" or "major" or "held" or "failed" && !r.Candidate.Core && r.Candidate.Rewritable && r.Candidate.MayRunFrom is null;
 
+    private static void State(ref Html h, UpdateRow r)
+    {
+        if (r.State != "runs_other") { StackTags.Write(ref h, TagOf(r)); return; }
+        // a short word that fits a phone; the whole sentence is its title
+        h.Open(Tag.Span); h.AttrT(Attr.Title, "upd.state.runs_other_full"); StackTags.Write(ref h, TagOf(r)); h.Close(Tag.Span);
+    }
+
     // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
     private static readonly Column<UpdateRow>[] Columns =
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)), Width = ColumnWidth.Medium },
-        new("col.state", static (ref Html h, UpdateRow r) =>
-        {
-            if (r.State != "runs_other") { StackTags.Write(ref h, TagOf(r)); return; }
-            // a short word that fits a phone; the whole sentence is its title
-            h.Open(Tag.Span); h.AttrT(Attr.Title, "upd.state.runs_other_full"); StackTags.Write(ref h, TagOf(r)); h.Close(Tag.Span);
-        }),
+        new("col.state", static (ref Html h, UpdateRow r) => State(ref h, r)),
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
@@ -147,22 +149,29 @@ public static class UpdatesBodies
     };
 
     /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
-    public static JobKey Key(string stack, UpdateRunView? run) => new("/updates/run", "upd.go")
+    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null) => new("/updates/run", "upd.go")
     {
-        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack)), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
         RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
     };
 
-    /// <summary>The columns with the key at the end: one per stack, on the first of its rows that may be started, or that the run works on.</summary>
+    /// <summary>
+    /// The columns with the key in the state's place: one per stack, on the first of its rows that is ready or has failed, or that a run works on. Any other row keeps its tag: it says why a person decides (a new major, auto-update off).
+    /// </summary>
     private static Column<UpdateRow>[] WithKeys(UpdatesView v)
     {
         var keyed = new HashSet<UpdateRow>();
         var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows)
-            if ((May(r) || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
+            if ((May(r) && r.State is "ready" or "failed" || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
         if (keyed.Count == 0) return Columns;
         var run = v.Run;
-        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run).Write(ref h); }) { Width = ColumnWidth.Medium }];
+        var columns = (Column<UpdateRow>[])Columns.Clone();
+        columns[1] = new("col.state", (ref Html h, UpdateRow r) =>
+        {
+            if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null).Write(ref h); else State(ref h, r);
+        }) { Width = ColumnWidth.Medium };
+        return columns;
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
