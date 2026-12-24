@@ -16,7 +16,7 @@ public sealed record ListCtx(bool CanWrite, string Host, string Here, Func<strin
 public static class StacksMarkup
 {
     private static readonly Attr AriaExpanded = Attr.Of("aria-expanded"), DataId = Attr.Data("id"), DataLive = Attr.Data("live"), DataName = Attr.Data("name"), DataStream = Attr.UrlOf("data-stream"),
-        DataFold = Attr.UrlOf("data-fold"), DataKids = Attr.UrlOf("data-kids"), AriaDisabled = Attr.Of("aria-disabled");
+        DataFold = Attr.UrlOf("data-fold"), DataKids = Attr.UrlOf("data-kids"), AriaDisabled = Attr.Of("aria-disabled"), DataTrouble = Attr.Data("trouble");
 
     private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
 
@@ -32,6 +32,13 @@ public static class StacksMarkup
         if (cell.State is { } state) { h.Class("st"); h.Class(StateClass(state)); }
         h.Text(cell.Text);
         h.Close(Tag.Span);
+    }
+
+    /// <summary>The start of a phone card's second line: the state in words where a stack or a container does not simply run, else nothing (a wide row has the state in its own column). The script keeps it up with the <c>state</c> cell.</summary>
+    private static void Trouble(ref Html h, StackEntry e)
+    {
+        var state = StackCells.Cell(ref h, "state", e);
+        h.Open(Tag.Span); h.Set(DataTrouble, ""); if (state.State != "ok") h.Text(state.Text + " · "); h.Close(Tag.Span);
     }
 
     /// <summary>The label tags of a stack: Core, App, Foreign and, when a newer version is known, Update.</summary>
@@ -264,7 +271,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
         // the second line of a phone's card: "3/3 · CPU · RAM · :ports", with the state in words in front where the stack does not simply run
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "trouble", e); Live(ref h, "ready", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
+        Trouble(ref h, e); Live(ref h, "ready", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("stk-kids"); h.Set(DataKids, "/parts/stacks-list/" + Esc(s.Name) + "?h=" + Uri.EscapeDataString(c.Here));
@@ -315,7 +322,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c); h.Close(Tag.Div);
         // a phone's card: two number lines
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "trouble", e); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
+        Trouble(ref h, e); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-line"); h.Class("l3"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "runtime", e); h.Text(" · "); Live(ref h, "healthw", e); PortsLine(ref h, s, k);

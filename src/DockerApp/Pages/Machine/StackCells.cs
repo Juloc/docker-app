@@ -8,8 +8,8 @@ namespace DockerApp.Machine;
 /// </summary>
 public static class StackCells
 {
-    public static readonly string[] StackKeys = ["state", "trouble", "ready", "runtime", "cpu", "ram", "net"];
-    public static readonly string[] KidKeys = ["state", "trouble", "health", "healthw", "runtime", "cpu", "ram", "net"];
+    public static readonly string[] StackKeys = ["state", "ready", "runtime", "cpu", "ram", "net"];
+    public static readonly string[] KidKeys = ["state", "health", "healthw", "runtime", "cpu", "ram", "net"];
 
     public static string[] Keys(StackEntry e) => e.Kid is null ? StackKeys : KidKeys;
 
@@ -39,9 +39,6 @@ public static class StackCells
     /// <summary>A stopped stack or container is red in this list (the approved mockup), not grey.</summary>
     private static LiveText Tag(ref Html h, StackTag tag) => tag.TextKey == "state.tag.stopped" ? new(LiveText.Words(ref h, tag.TextKey, tag.Count), "blocked") : LiveText.Tag(ref h, tag);
 
-    /// <summary>The start of a phone card's second line: the state in words where a stack or a container does not simply run, else nothing (a wide row has the state in its own column).</summary>
-    private static LiveText Trouble(ref Html h, StackTag tag) => new(tag.Kind == "ok" ? "" : LiveText.Words(ref h, tag.TextKey, tag.Count) + " · ");
-
     public static LiveText Cell(ref Html h, string key, StackEntry e)
     {
         if (e.Kid is { } k)
@@ -49,7 +46,6 @@ public static class StackCells
             switch (key)
             {
                 case "state": return Tag(ref h, k.Tag);
-                case "trouble": return Trouble(ref h, k.Tag);
                 case "health": return Health(ref h, k.Row.Health);
                 case "healthw": return new(LiveText.Words(ref h, Display.HealthKey(k.Row.Health)));
                 case "runtime": return Runtime(ref h, k.Row.Running, k.Row.StartedAt);
@@ -68,7 +64,6 @@ public static class StackCells
             switch (key)
             {
                 case "state": return Tag(ref h, s.Tag);
-                case "trouble": return Trouble(ref h, s.Tag);
                 case "ready": return new(Fmt.Number(ref h, s.Running, 0) + "/" + Fmt.Number(ref h, s.Total, 0));
                 case "runtime": return Runtime(ref h, s.Running > 0, StartedAt(s));
                 case "cpu": return s.Running == 0 ? LiveText.None : new(Fmt.Percent(ref h, s.Cpu));
