@@ -46,4 +46,32 @@ public sealed class SharedContainerTests
         Assert.Null(PointDesk.SharedContainer([stopped], "pg"));
         Assert.Equal("a-db-1", PointDesk.SharedContainer([running, stopped], "db"));
     }
+
+    [Fact]
+    public void The_exact_name_wins_then_an_alias_on_a_network_of_the_app_then_the_service()
+    {
+        var shared = Facts("shared-postgres-1", "infra", "postgres", "postgres:18", true, "db");
+        var own = Facts("a-db-1", "a", "db", "postgres:18", true, "a-db");
+        var other = Facts("b-db-1", "b", "db", "postgres:18", true, "b-db");
+        var app = new HashSet<string> { "db-apps" };
+        // several stacks have a service "db"; the alias on a network the app is on names one
+        Assert.Equal("shared-postgres-1", PointDesk.SharedContainer([own, other, shared], "db", app));
+        // the exact container name wins over an alias
+        var named = Facts("db", "c", "pg", "postgres:18", true, "c-pg");
+        Assert.Equal("db", PointDesk.SharedContainer([named, shared], "db", app));
+        // an alias only on a network the app is not on does not count, then the one service of that name
+        Assert.Equal("a-db-1", PointDesk.SharedContainer([own, shared], "db", new HashSet<string> { "elsewhere" }));
+    }
+
+    [Fact]
+    public void Two_in_one_step_are_not_guessed_from()
+    {
+        var app = new HashSet<string> { "db-apps" };
+        var first = Facts("x-pg-1", "x", "pg", "postgres:18", true, "db");
+        var second = Facts("y-pg-1", "y", "pg", "postgres:18", true, "db");
+        var service = Facts("z-db-1", "z", "db", "postgres:18", true, "z");
+        Assert.Null(PointDesk.SharedContainer([first, second, service], "db", app));                       // two aliases
+        Assert.Null(PointDesk.SharedContainer([Facts("a-db-1", "a", "db", "postgres:18", true, "a"), service], "db", app));   // two services
+        Assert.Equal("z-db-1", PointDesk.SharedContainer([Facts("a-db-1", "a", "db", "nginx:1", true, "db"), service], "db", app));   // no postgres does not count
+    }
 }

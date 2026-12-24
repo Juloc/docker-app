@@ -207,6 +207,10 @@ public sealed partial class DockerAccess
         return _own = own;
     }
 
+    /// <summary>The networks the app's own container is on, from containers already looked at (no call to Docker); null when the app cannot tell which container is its own (decision 224).</summary>
+    public IReadOnlySet<string>? OwnNetworks(IEnumerable<ContainerFacts> all) =>
+        _selfId.Value is { } id && all.FirstOrDefault(c => Protection.IsSelf(c.FullId, id)) is { } mine ? mine.Networks?.Keys.ToHashSet(StringComparer.Ordinal) : null;
+
     /// <summary>The names and the project of the app's own container (found once, one call to Docker); null when the app cannot tell which container is its own (fail closed).</summary>
     public Task<IReadOnlySet<string>?> OwnNamesAsync(CancellationToken ct) => OwnAsync(ct);
 

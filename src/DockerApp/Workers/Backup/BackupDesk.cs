@@ -502,7 +502,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>The container of the shared database server: the one rule of <see cref="PointDesk.SharedContainer"/> (name, service or network alias of the connection's host; never a stack name).</summary>
-    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host) => PointDesk.SharedContainer(all, host);
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host, IReadOnlySet<string>? ownNetworks = null) => PointDesk.SharedContainer(all, host, ownNetworks);
 
     private sealed record Project(string Name, IReadOnlyList<ContainerFacts> Containers, PointPlan Plan, IReadOnlyList<string> Volumes);
 
@@ -520,7 +520,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         if (!all.Ok) throw new StepFailed("dumps", "docker");
         var storage = await docker.StorageAsync(ct);
         if (!storage.Ok) throw new StepFailed("dumps", "docker");
-        var sharedContainer = SharedContainer(all.Value!, shared.Server()?.Host);
+        var sharedContainer = SharedContainer(all.Value!, shared.Server()?.Host, docker.OwnNetworks(all.Value!));
         var hidden = await docker.HiddenContainersAsync(ct);                       // the app does not show a container made by hand; the backup still looks at it
         if (!hidden.Ok) throw new StepFailed("dumps", "docker");
         var everything = all.Value!.Concat(hidden.Value!).DistinctBy(c => c.FullId).ToList();

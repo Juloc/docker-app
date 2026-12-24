@@ -45,17 +45,27 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// <summary><c>DOCKER_POINTS=off</c> switches the points off (the tests of other things use it, as <c>DOCKER_DRIFT=off</c>).</summary>
     public bool Enabled => !string.Equals(configuration["DOCKER_POINTS"], "off", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The stacks that have no point: the docker app and the shared database server's own stack (their update goes through the core program later).</summary>
-    /// <summary>The running postgres container that serves the shared database: the one the connection's host names (its container name, its compose service or one of its network aliases), wherever its stack is; null when none or more than one fit.</summary>
-    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host)
+    /// <summary>
+    /// The running postgres container that serves the shared database, found by the host the connection names, wherever its stack is (decision 224). In this order: the container of exactly that name; a network alias of it on a network this app
+    /// itself is on (<paramref name="ownNetworks"/>; null: not known, then on any network); a compose service of that name. The first step with exactly one container wins; a step with two is not guessed from, and neither is anything after it.
+    /// </summary>
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host, IReadOnlySet<string>? ownNetworks = null)
     {
         if (string.IsNullOrEmpty(host)) return null;
-        var fits = all.Where(c => c.Running && EngineOf(c.Image) == "postgres"
-            && (string.Equals(c.Name, host, StringComparison.OrdinalIgnoreCase) || string.Equals(c.Service, host, StringComparison.OrdinalIgnoreCase)
-                || (c.Aliases ?? []).Contains(host, StringComparer.OrdinalIgnoreCase))).Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList();
-        return fits.Count == 1 ? fits[0] : null;
+        var running = all.Where(c => c.Running && EngineOf(c.Image) == "postgres").ToList();
+        bool Is(string? name) => string.Equals(name, host, StringComparison.OrdinalIgnoreCase);
+        bool Alias(ContainerFacts c) => ownNetworks is null
+            ? (c.Aliases ?? []).Contains(host, StringComparer.OrdinalIgnoreCase)
+            : c.Networks?.Any(n => ownNetworks.Contains(n.Key) && n.Value.Contains(host, StringComparer.OrdinalIgnoreCase)) == true;
+        foreach (var step in new Func<ContainerFacts, bool>[] { c => Is(c.Name), Alias, c => Is(c.Service) })
+        {
+            var fits = running.Where(step).Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList();
+            if (fits.Count > 0) return fits.Count == 1 ? fits[0] : null;
+        }
+        return null;
     }
 
+    /// <summary>The stacks that have no point: the docker app and the shared database server's own stack (their update goes through the core program later).</summary>
     public static bool Excluded(string stack) => stack is "docker-app" or "db";
 
     private async Task InTxAsync(Func<SqlTx, ValueTask> work)
@@ -108,7 +118,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         if (sharedDatabase is not null && shared.Source is not null)
         {
             var all = await docker.ContainersAsync(ct);
-            container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
+            container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host, docker.OwnNetworks(all.Value!)) : null;
         }
         else sharedDatabase = null;
         var sizes = machine.Current.Storage?.Volumes.ToDictionary(v => v.Name, v => Math.Max(0, v.Size)) ?? [];
@@ -386,7 +396,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     {
         if (shared.Source is not { } server || !DbNames.ValidId(stack)) { note("{\"data\": \"failed\", \"step\": \"shared_server\"}"); return "db_failed"; }
         var all = await docker.ContainersAsync(ct);
-        var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
+        var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host, docker.OwnNetworks(all.Value!)) : null;
         if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
         var made = await DatabaseAdmin.RecreateAsync(server, stack, database, ct, log);
         if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }
