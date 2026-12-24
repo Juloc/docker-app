@@ -55,7 +55,9 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
 /// <summary>An app of the catalog that can be installed, as the list shows it. <see cref="Leftover"/> (door field <c>leftover</c>, left out when not true): a kept row without any container on the machine, which counts as not installed and which a person's install replaces.</summary>
 public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false, IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null, IReadOnlyList<string>? HubScopes = null, bool? Leftover = null, string? Address = null, bool? Foreign = null, string? Source = null, string? RunningVersion = null, bool? DockerAccess = null,
     string? IconUrl = null, IReadOnlyList<CatalogShot>? Screenshots = null, string? Category = null, string? Homepage = null, string? Path = null,
-    string? SourceUrl = null, LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? AddedAt = null, string? UpdatedAt = null, LocalText? Labels = null);
+    string? SourceUrl = null, LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? AddedAt = null, string? UpdatedAt = null, LocalText? Labels = null,
+    // decision 252: why a renewal would be refused now (left out when not), and when that was looked at
+    string? RenewBlocked = null, DateTimeOffset? RenewCheckedAt = null);
 
 /// <summary>A screenshot of a foreign entry as the store's list names it: the path of the door that serves it (no foreign address) and its caption.</summary>
 public sealed record CatalogShot(string Url, string? Caption = null);
@@ -64,6 +66,9 @@ public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, b
 {
     /// <summary>A promise to the store (decision 228), not a setting: a reinstall keeps the stack file's own changes or refuses with a reason (decision 226), and never moves a database to another major (decision 221). The store starts reinstalls when it reads it.</summary>
     public bool RenewKeeps => true;
+
+    /// <summary>A promise to the store (decision 252): several apps may be renewed one after another; a blocked one is left alone, one that does not come up is put back, the others are renewed with their data.</summary>
+    public bool RenewAll => true;
 }
 
 /// <summary>What the confirm page shows before an install: the entry, the proposal of an address (null when Caddy is not connected or does not answer) and where things stand.</summary>

@@ -312,7 +312,7 @@ public sealed partial class InstallDesk
             undo.OidcMade = false;                                                                          // the version that holds the client is saved: the client stays
             await EndAsync(job, "stack", StackDetail(saved.Value.Version, own));
             await BeginAsync(job, "start");
-            if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
+            if (saved.Value.DeployError is { } failure) { await PutBackAsync(job, row, saved.Value.Version, failure, stop); throw new InstallFailure(failure); }
             await EndAsync(job, "start", "");
 
             if (hasUi) await AddressStepAsync(job, Synthetic(app, stored, fields), stop); else Skip(job, "address");

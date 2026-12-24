@@ -46,6 +46,8 @@ jobs:
           DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*UpdateRealDockerTests' --output Detailed
           # decision 249: every supported setting once, compared both ways
           DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*TraitsRealDockerTests' --output Detailed
+          # decision 252: the promise renewAll
+          DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*RenewRealDockerTests' --output Detailed
           # decisions 221 and 222 with postgres 18 and 19; as root, because a copy of a volume is root's file and the app is root on a machine
           probe_pull postgres:19
           # sudo keeps only what it is told: every variable the test is gated on is named
