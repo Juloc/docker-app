@@ -42,7 +42,8 @@ jobs:
           DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*PutBackRealDockerTests' --output Detailed
           # decisions 221 and 222 with postgres 18 and 19; as root, because a copy of a volume is root's file and the app is root on a machine
           probe_pull postgres:19
-          sudo -E env "PATH=$PATH" DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*DatabaseMajorRealDockerTests' --output Detailed
+          # sudo keeps only what it is told: every variable the test is gated on is named
+          sudo -E env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "BASE_TEST_DB=$BASE_TEST_DB" DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*DatabaseMajorRealDockerTests' --output Detailed
           docker rm -f -v roundtrip-pg
       - name: Stack file
         run: scripts/check-stack.sh
