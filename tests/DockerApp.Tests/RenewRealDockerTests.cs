@@ -101,13 +101,14 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         {(volume ? "    volumes:\n      - data:/data\n" : "")}
         """;
 
-    private void Catalog(IReadOnlyList<(string Version, string Fingerprint)> versions)
+    /// <summary>Each app has releases of its own: a catalog names no fingerprint twice. With <paramref name="next"/> each app has its newer version too.</summary>
+    private void Catalog(IReadOnlyDictionary<string, string> old, IReadOnlyDictionary<string, string>? next = null)
     {
         const string database = "  db:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: test-throwaway\n    volumes:\n      - rows:/var/lib/postgresql/data\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -h 127.0.0.1 -U postgres\"]\n      interval: 1s\n      retries: 60\n";
         object App(string id, string compose) => new
         {
             id,
-            versions = versions.Select(v => new { version = v.Version, fingerprint = v.Fingerprint }),
+            versions = next is null ? new[] { new { version = "1.0.0", fingerprint = old[id] } } : [new { version = "1.0.0", fingerprint = old[id] }, new { version = "1.1.0", fingerprint = next[id] }],
             install = new { label = id, image = Image, compose, service = "web", port = 8080, database = false, reach = "home" },
         };
         var apps = new[]
@@ -115,7 +116,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
             App(Good, "services:\n" + Web("true", false) + "\n" + database + "volumes:\n  rows:\n"),
             App(Changed, "services:\n" + Web("true", false) + "\n"),
             // healthy only on the old release: the new one never gets healthy
-            App(Bad, "services:\n" + Web("grep -q '^3\\\\.20' /etc/alpine-release", true) + "\nvolumes:\n  data:\n"),
+            App(Bad, "services:\n" + Web("grep -q '^3\\\\.16' /etc/alpine-release", true) + "\nvolumes:\n  data:\n"),
         };
         System.IO.File.WriteAllText(Path.Combine(_data, "catalog.json"), JsonSerializer.Serialize(new { apps }));
     }
@@ -145,9 +146,10 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
     [Fact(Skip = Why, SkipUnless = nameof(Asked))]
     public async Task Several_apps_are_renewed_one_after_another_and_none_loses_anything()
     {
-        var (old, next) = (await FingerprintAsync("3.20"), await FingerprintAsync("3.21"));
+        var old = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.20"), [Changed] = await FingerprintAsync("3.18"), [Bad] = await FingerprintAsync("3.16") };
+        var next = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.21"), [Changed] = await FingerprintAsync("3.19"), [Bad] = await FingerprintAsync("3.17") };
         await DockerAsync("pull", "-q", "postgres:17");
-        Catalog([("1.0.0", old)]);
+        Catalog(old);
         foreach (var app in new[] { Good, Changed, Bad })
         {
             var made = await InstallAsync(app, false);
@@ -163,7 +165,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         Assert.True(own.Ok && own.Value!.DeployError is null, own.Error?.Code ?? own.Value?.DeployError);
         var kept = await IdsAsync(Changed);
 
-        Catalog([("1.0.0", old), ("1.1.0", next)]);
+        Catalog(old, next);
         await Get<InstallDesk>().LookRenewalsAsync(Ct);
         using (var list = JsonDocument.Parse(await (await DoorAsync(HttpMethod.Get, "/api/install/v1/apps")).Content.ReadAsStringAsync(Ct)))
         {
@@ -182,10 +184,10 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         var third = await InstallAsync(Bad, true);
         Assert.True(third.Outcome == "not_running" && third.Warnings.Contains("put_back"), Told(third));
 
-        Assert.EndsWith(next, await ImageOfAsync(Good), StringComparison.Ordinal);
+        Assert.EndsWith(next[Good], await ImageOfAsync(Good), StringComparison.Ordinal);
         Assert.Equal("3", (await DockerAsync("exec", Good + "-db-1", "psql", "-h", "127.0.0.1", "-U", "postgres", "-Atc", "select count(*) from keep")).Trim());
         Assert.Equal(kept, await IdsAsync(Changed));
-        Assert.EndsWith(old, await ImageOfAsync(Bad), StringComparison.Ordinal);
+        Assert.EndsWith(old[Bad], await ImageOfAsync(Bad), StringComparison.Ordinal);
         Assert.Equal("mine", (await DockerAsync("exec", Bad + "-web-1", "cat", "/data/keep")).Trim());
         for (var i = 0; i < 60 && (await DockerAsync("inspect", "--format", "{{.State.Health.Status}}", Bad + "-web-1")).Trim() != "healthy"; i++) await Task.Delay(500, Ct);
         Assert.Equal("healthy", (await DockerAsync("inspect", "--format", "{{.State.Health.Status}}", Bad + "-web-1")).Trim());
