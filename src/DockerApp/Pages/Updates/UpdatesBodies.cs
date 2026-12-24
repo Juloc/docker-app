@@ -70,7 +70,15 @@ public static class UpdatesBodies
     private static IComponent Change(UpdateCandidate c) => new T("upd.change." + c.Change);
 
     // a row that is no update does not show a way from one to the other
-    private static string FromTo(UpdateRow r) => r.State is "side_file_missing" or "runs_unlike_stored" ? r.Candidate.Runs ?? "" : r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
+    private static string FromTo(UpdateRow r) => r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
+
+    /// <summary>Why a kept-back row gets no update, in one short sentence, in the row at every width; the panel says the rest.</summary>
+    private static IComponent Why(UpdateRow r) => r.State switch
+    {
+        "runs_other" => new Say("upd.why.runs_other", ("stored", r.Candidate.From), ("runs", r.Candidate.To)),
+        "side_file_missing" => new Say("upd.why.side_file", ("file", r.Candidate.Runs ?? "")),
+        _ => new Say("upd.why.unlike", ("what", r.Candidate.Runs ?? "")),
+    };
 
     private static string Path(UpdateRow r) => "/stacks/" + r.Candidate.Stack;
 
@@ -93,10 +101,10 @@ public static class UpdatesBodies
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + (NeedsHand(r) ? "/edit" : "")), Width = ColumnWidth.Medium },
         new("col.state", static (ref Html h, UpdateRow r) => State(ref h, r)),
-        new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
+        new("col.from_to", static (ref Html h, UpdateRow r) => { if (NeedsHand(r)) Why(r).Write(ref h); else new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = true, Wrap = true },
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, OwnLine = true, Wrap = true },      // the whole sentence where there is room (a phone, a very wide screen); a narrower table has the state's word, the detail beside it and the panel
+        new("col.notes", static (ref Html h, UpdateRow r) => { if (!NeedsHand(r)) Note(r).Write(ref h); }) { From = ColumnFrom.L, OwnLine = true, Wrap = true },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
@@ -174,7 +182,7 @@ public static class UpdatesBodies
         var run = v.Run;
         // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
         var written = new HashSet<UpdateRow>();
-        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true, PhoneOrder = 3 }];
+        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true, PhoneOrder = 2 }];
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
