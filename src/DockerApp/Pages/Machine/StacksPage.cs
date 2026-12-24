@@ -118,17 +118,11 @@ public sealed class StacksPage(ReadOverview read) : Page
 
     private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Opens the head of a list: its title and, when there is one, the count beside it. The caller writes what else stands in the line and closes the <c>div</c>.</summary>
-    public static void Head(ref Html h, string titleKey, int count)
-    {
-        h.Open(Tag.Div); h.Class("stk-top");
-        h.Open(Tag.H1); h.Class("stk-h1"); h.T(titleKey); h.Close(Tag.H1);
-        if (count > 0) { h.Open(Tag.Span); h.Class("stk-count"); h.Number(count); h.Close(Tag.Span); }
-    }
-
     private void Top(ref Html h, StackCounts counts)
     {
-        Head(ref h, "stacks.title", counts.All);
+        h.Open(Tag.Div); h.Class("stk-top");
+        h.Open(Tag.H1); h.Class("stk-h1"); h.T("stacks.title"); h.Close(Tag.H1);
+        h.Open(Tag.Span); h.Class("stk-count"); h.Number(counts.All); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("grow"); h.Close(Tag.Span);
         // a phone: the search is an icon that opens the field (script); without script the field stays shown (F11)
         h.Open(Tag.Button); h.Class("stk-find-btn"); h.Set(Attr.Type, "button"); h.Set(Attr.Of("aria-expanded"), "false"); h.AttrT(Attr.AriaLabel, "stacks.search"); h.AttrT(Attr.Title, "stacks.search"); Icon.Write(ref h, Ic.Search); h.Close(Tag.Button);

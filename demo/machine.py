@@ -35,9 +35,14 @@ STACKS = {
     "verwaltung":     [("app", "1.0.0", None, "daten", "running", "healthy")],
 }
 # the newer version the invented catalog has for an app; the stacks the app keeps, with the version stored where it is not the running one
-NEWER = {"fotos": "2.2.0", "rezepte": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0", "gartenplan": "0.7.0", "wetterstation": "0.5.0"}
+NEWER = {"fotos": "2.2.0", "rezepte": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0", "gartenplan": "0.7.0", "wetterstation": "0.5.0",
+         "medienregal": "1.9.0", "einkaufszettel": "2.0.0", "hoerbuecher": "3.4.0"}
+# one update that waits for its day; one that already failed and was put back
+WAITS = {"hoerbuecher": "2030-01-01T00:00:00Z"}
+FAILED = {"stromzaehler": "rolled_back"}
 # one stack for each reason that keeps an update back: buchhaltung runs another version than stored, gartenplan runs with a right its file does not say, the file wetterstation needs beside its compose file is not there
-STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None}
+STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None,
+          "medienregal": None, "einkaufszettel": None, "hoerbuecher": None}
 RIGHT = {"gartenplan": ["NET_ADMIN"]}
 BESIDE = {"wetterstation": "zugang.env"}
 SELF = 11          # the number of the app's own container
@@ -90,7 +95,7 @@ class Household(f.Handler):
     def image(self, n):
         stack, service, tag = self.known[n][:3]
         repo = "postgres" if service == "db" else "%s/%s/%s" % (HOST, stack, service)
-        return {"Id": f.iid(n), "RepoTags": [repo + ":" + tag], "RepoDigests": [repo + "@" + fingerprint(stack if service != "db" else "postgres", tag)],
+        return {"Id": f.iid(n), "RepoTags": [repo + ":" + tag], "RepoDigests": [repo + "@" + (fingerprint("postgres", tag) if service == "db" else image_fingerprint(stack, [x[0] for x in STACKS[stack]].index(service), tag))],
                 "Created": "2026-11-29T09:00:00Z", "Size": (150 + 7 * (n % 40)) * 2 ** 20, "Os": "linux", "Architecture": "amd64", "Config": {"Labels": {"org.opencontainers.image.version": tag}}}
 
     def _stats(self, n):
@@ -130,29 +135,39 @@ class Household(f.Handler):
         return super().do_POST()
 
 
+def bodies(stack):
+    """The services of a stored stack with what the stored file says of each."""
+    for service, tag, port, volume, _, _ in STACKS[stack]:
+        body = {"image": "%s/%s/%s:%s" % (HOST, stack, service, STORED[stack] or tag), "restart": "unless-stopped"}
+        yield service, body, port, volume
+
+
 def compose_text(stack):
-    service, tag, port, volume = STACKS[stack][0][:4]
-    tag = STORED[stack] or tag
-    text = "services:\n  %s:\n    image: %s/%s/%s:%s\n    restart: unless-stopped\n" % (service, HOST, stack, service, tag)
-    if port:
-        text += "    ports:\n      - \"127.0.0.1:%d:8080\"\n" % port
-    if stack in BESIDE:
-        text += "    env_file:\n      - %s\n" % BESIDE[stack]
-    if volume:
-        text += "    volumes:\n      - %s:/data\nvolumes:\n  %s:\n" % (volume, volume)
-    return text
+    text, volumes = "services:\n", []
+    for service, body, port, volume in bodies(stack):
+        text += "  %s:\n    image: %s\n    restart: unless-stopped\n" % (service, body["image"])
+        if port:
+            text += "    ports:\n      - \"127.0.0.1:%d:8080\"\n" % port
+        if stack in BESIDE:
+            text += "    env_file:\n      - %s\n" % BESIDE[stack]
+        if volume:
+            text += "    volumes:\n      - %s:/data\n" % volume
+            volumes.append(volume)
+    return text + ("volumes:\n" + "".join("  %s:\n" % v for v in volumes) if volumes else "")
 
 
 def rendered(stack):
-    service, tag, port, volume = STACKS[stack][0][:4]
-    body = {"image": "%s/%s/%s:%s" % (HOST, stack, service, STORED[stack] or tag), "restart": "unless-stopped"}
-    if port:
-        body["ports"] = [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 8080, "published": str(port), "protocol": "tcp"}]
-    if volume:
-        body["volumes"] = [{"type": "volume", "source": volume, "target": "/data"}]
-    if stack in BESIDE:
-        body["env_file"] = [{"path": BESIDE[stack], "required": True}]
-    return {"name": stack, "services": {service: body}, "volumes": {volume: {"name": volume_name(stack, volume)}} if volume else {}}
+    services, volumes = {}, {}
+    for service, body, port, volume in bodies(stack):
+        if port:
+            body["ports"] = [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 8080, "published": str(port), "protocol": "tcp"}]
+        if volume:
+            body["volumes"] = [{"type": "volume", "source": volume, "target": "/data"}]
+            volumes[volume] = {"name": volume_name(stack, volume)}
+        if stack in BESIDE:
+            body["env_file"] = [{"path": BESIDE[stack], "required": True}]
+        services[service] = body
+    return {"name": stack, "services": services, "volumes": volumes}
 
 
 def seed():
@@ -163,17 +178,34 @@ def seed():
         rows.append("insert into stack_versions (id, stack_id, version, compose, note, author_kind, author_id, created_at) values ('%s', '%s', 1, E'%s', 'taken over', 'adopt', '', now() - interval '%d days');"
                     % (version, ident, compose_text(stack).replace("\\", "\\\\").replace("'", "''").replace("\n", "\\n"), 9 + k))
         rows.append("update stacks set current_version = 1 where id = '%s';" % ident)
+        if stack in FAILED:
+            service = STACKS[stack][0][0]
+            rows.append("insert into update_failures (stack, target, result, failed_at) values ('%s', '%s/%s/%s@%s', '%s', now() - interval '1 hour');"
+                        % (stack, HOST, stack, service, fingerprint(stack, NEWER[stack]), FAILED[stack]))
     return "\n".join(rows) + "\n"
+
+
+def app(stack, index):
+    """The catalog's app of a service: the stack's name, and for a further service its own."""
+    return stack if index == 0 else "%s-%s" % (stack, STACKS[stack][index][0])
+
+
+def image_fingerprint(stack, index, tag):
+    return fingerprint(stack if index == 0 else app(stack, index), tag)
 
 
 def catalog():
     apps = []
     for stack in STORED:
-        tag = STACKS[stack][0][1]
-        versions = [{"version": tag, "fingerprint": fingerprint(stack, tag)}]
-        if stack in NEWER:
-            versions.append({"version": NEWER[stack], "fingerprint": fingerprint(stack, NEWER[stack]), "allowed_now": True})
-        apps.append({"id": stack, "versions": versions})
+        for index, (_, tag, *_) in enumerate(STACKS[stack]):
+            versions = [{"version": tag, "fingerprint": image_fingerprint(stack, index, tag)}]
+            if stack in NEWER:
+                newer = {"version": NEWER[stack], "fingerprint": image_fingerprint(stack, index, NEWER[stack])}
+                newer.update({"may_run_from": WAITS[stack]} if stack in WAITS else {"allowed_now": True})
+                if stack == "rezepte":
+                    newer["notes"] = "Die Suche findet Zutaten. Zwei Fehler behoben."
+                versions.append(newer)
+            apps.append({"id": app(stack, index), "versions": versions})
     return {"apps": apps}
 
 

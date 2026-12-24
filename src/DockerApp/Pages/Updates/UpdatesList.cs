@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using Base.Ui;
+using DockerApp.Actions;
+
+namespace DockerApp.Updates;
+
+/// <summary>
+/// The updates as base's <see cref="UpdateList"/> of <see cref="UpdateRow"/>s (decision 245): one row for each stack, because a run updates all services of a stack together. A row says where its update is (ready, running, done, failed) from the
+/// candidates of the last check and the run that goes on; a stack that no update is offered for says why in its second line and has the key to its file.
+/// </summary>
+public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
+{
+    /// <summary>The failures after which the old version runs again, so a row may say "put back".</summary>
+    public static bool PutBack(string code) => code is "rolled_back" or "not_running" or "tool_failed" or "no_address_range";
+
+    /// <summary>Where a run of one stack is, on the five marks of the row (backup, download, install, restart, check), and the word for it.</summary>
+    public static (int Mark, string Word) Step(UpdateItem item)
+    {
+        var now = item.Steps.FirstOrDefault(s => s.State is StepState.Run or StepState.Failed)?.Key ?? item.Steps.LastOrDefault(s => s.State == StepState.Done)?.Key;
+        return now switch { "copy" => (0, "copy"), "check" => (4, "check"), "back" => (3, "back"), "update" => (2, "update"), _ => (0, "queued") };
+    }
+
+    public void Write(ref Html h)
+    {
+        var rows = new List<Base.Ui.UpdateRow>();
+        var byStack = view.Rows.GroupBy(r => r.Candidate.Stack, StringComparer.Ordinal).ToList();
+        foreach (var stack in byStack) rows.Add(Row(ref h, stack.Key, [.. stack]));
+        // a stack the run has brought up to date is no candidate any more: its row stays for as long as the run is shown
+        foreach (var item in view.Run?.Items ?? [])
+            if (byStack.All(s => s.Key != item.Stack)) rows.Add(Row(ref h, item.Stack, []));
+
+        if (view.CheckedAt is not { } checkedAt)
+            new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);
+        else
+        {
+            var waiting = rows.Count(r => r.State != UpdateRowState.Done && r.Key is null);
+            var putBack = rows.Count(r => r.State == UpdateRowState.Failed && r.PutBack);
+            var when = Word(ref h, "upd.checked_at", ("when", Time(checkedAt)));
+            var run = view.Running is null ? null : view.Run;
+            var now = run?.Items.FirstOrDefault(i => i.State == StepState.Run);
+            var kept = rows.Count(r => r.Key is not null);
+            new UpdateHero(run is not null ? UpdateHeroState.Running : putBack > 0 ? UpdateHeroState.Failed : waiting == 0 ? UpdateHeroState.Done : UpdateHeroState.Ready, waiting)
+            {
+                Why = kept > 0 ? Word(ref h, "upd.hero_kept", ("n", kept.ToString(CultureInfo.InvariantCulture))) + " · " + when : when,
+                Percent = run?.Percent ?? 0,
+                Now = now is null ? null : now.Label + ": " + Word(ref h, "upd.doing." + Step(now).Word),
+            }.Write(ref h);
+            new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = when }.Write(ref h);
+            new UpdateList(rows) { Title = Word(ref h, "upd.list_title"), Subtitle = "Docker", Current = rows.Count == 0 }.Write(ref h);
+            new UpdateNote(Word(ref h, "upd.copy_note")).Write(ref h);
+        }
+        History(ref h);
+    }
+
+    /// <summary>What was updated or put back lately (base's "Recently"); a failure that changed nothing stands on its row, not here.</summary>
+    private void History(ref Html h)
+    {
+        var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Select(d => new UpdatePast(d.Stack, null, Time(d.At), d.Result != "ok") { Symbol = "box" }).ToList();
+        new UpdateHistory(past).Write(ref h);
+    }
+
+    private string Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, view.Zone).ToString("dd.MM. · HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Word(ref Html h, string key, params (string Name, string Value)[] values)
+    {
+        var text = WebUtility.HtmlDecode(Encoding.UTF8.GetString(h.Texts.Get(key)));
+        foreach (var (name, value) in values) text = text.Replace("{" + name + "}", value, StringComparison.Ordinal);
+        return text;
+    }
+
+    private Base.Ui.UpdateRow Row(ref Html h, string stack, IReadOnlyList<UpdateRow> found)
+    {
+        var path = "/stacks/" + Uri.EscapeDataString(stack);
+        var item = view.Run?.Items.FirstOrDefault(i => i.Stack == stack);
+        var hand = found.FirstOrDefault(r => UpdatesBodies.NeedsHand(r) || r.State == "manual");
+        var offered = found.Where(UpdatesBodies.May).ToList();
+        var shown = hand ?? offered.FirstOrDefault() ?? found.FirstOrDefault();
+        var services = found.Select(r => r.Candidate.Service).Distinct(StringComparer.Ordinal).ToList();
+        var name = services.Count == 1 && services[0] != stack ? stack + " · " + services[0] : stack;
+        var running = view.Running is not null && item is { State: StepState.Wait or StepState.Run };
+        var detail = running ? "/updates/runs/" + view.Running!.Id : hand is not null ? path + "/edit" : path;
+
+        string? from = shown?.Candidate.From, to = shown?.Candidate.To, brief = null, now = null, done = null;
+        var state = UpdateRowState.Ready;
+        var mark = 0;
+        var percent = 0;
+        var putBack = false;
+        var start = canWrite && offered.Count > 0 && hand is null;
+        UpdateRowKey? key = null;
+
+        var failed = item is { State: StepState.Failed } ? item.Code ?? "other" : hand is null ? found.FirstOrDefault(r => r.State == "failed")?.Code : null;
+        if (running)
+        {
+            state = UpdateRowState.Running;
+            var (at, word) = item!.State == StepState.Wait ? (0, "queued") : Step(item);
+            mark = at;
+            percent = ActionPlan.Percent(item.Steps, false);
+            brief = Word(ref h, "upd.doing." + word);
+            now = brief + " · " + percent.ToString(CultureInfo.InvariantCulture) + " %";
+            start = false;
+        }
+        else if (item is { State: StepState.Done })
+        {
+            state = UpdateRowState.Done;
+            if (to is null) done = Word(ref h, "upd.done_note");
+            start = false;
+        }
+        else if (hand is not null)
+        {
+            (from, brief) = hand.State switch
+            {
+                "runs_other" => (Word(ref h, "upd.why.runs_other", ("stored", hand.Candidate.From), ("runs", hand.Candidate.To)), Word(ref h, "upd.state.runs_other")),
+                "side_file_missing" => (Word(ref h, "upd.why.side_file", ("file", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
+                "runs_unlike_stored" => (Word(ref h, "upd.why.unlike", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.runs_unlike_stored")),
+                _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
+            };
+            to = null;
+            if (canWrite) key = new UpdateRowKey("upd.open_file", "file", path + "/edit");
+        }
+        else if (failed is not null)
+        {
+            var reason = Word(ref h, "upd.err." + (UpdatesBodies.HasText(failed) ? failed : "other"));
+            var shortKey = "upd.short." + failed;
+            var few = Word(ref h, h.Texts.Has(shortKey) ? shortKey : "upd.state.failed");
+            if (PutBack(failed))
+            {
+                state = UpdateRowState.Failed;
+                putBack = true;
+                mark = item is null ? 2 : Step(item).Mark;
+                now = reason;
+                brief = few;
+            }
+            else
+            {
+                // nothing was changed, so there is nothing to call "put back": the reason is the second line and the key starts it again
+                (from, to, brief) = (reason, null, few);
+            }
+        }
+        else if (shown is { State: "waiting", Candidate.MayRunFrom: { } day }) to += " · " + Word(ref h, "upd.short_from", ("day", day.ToString("dd.MM.", CultureInfo.InvariantCulture)));
+        else if (shown is { Core: { } ask })
+        {
+            var at = Time(ask.AskedAt);
+            (from, to) = (Word(ref h, ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, ("when", at)), null);
+        }
+        else if (shown is { State: "core" }) to += " · " + Word(ref h, "upd.short_core");
+        else if (shown is { Candidate.Major: true }) to += " · " + Word(ref h, "upd.short_major");
+
+        if (services.Count > 1 && hand is null && state == UpdateRowState.Ready && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
+        var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
+        return new Base.Ui.UpdateRow(name, detail)
+        {
+            Id = stack, State = state, From = from, To = to, Symbol = "box", NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
+            ActionAddress = start ? "/updates/run" : null, ActionFields = [("t", stack)],
+            Notes = notes is null ? null : new UpdateNotes(name, [new UpdateNoteLine(UpdateNoteKind.Plain, notes.Length > 300 ? notes[..300] : notes, null)]),
+        };
+    }
+}

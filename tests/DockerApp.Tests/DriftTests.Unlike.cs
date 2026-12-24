@@ -91,7 +91,6 @@ public partial class DriftTests
         async Task<string> PageAsync(string path) => await (await rig.Kit.Client.SendAsync(rig.Kit.Get(path, admin.Token), ct)).Content.ReadAsStringAsync(ct);
         var updates = await PageAsync("/updates");
         Assert.Contains("/stacks/dr/edit", updates);
-        Assert.Contains("/go/{id}/edit", updates);
         Assert.DoesNotContain("/go/{id}/run", updates);
         Assert.DoesNotContain("name=\"t\" value=\"dr\"", updates);
         var stack = await PageAsync("/stacks/dr");
