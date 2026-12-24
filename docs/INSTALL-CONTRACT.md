@@ -88,3 +88,5 @@ What the list says is what runs: before every roll-out the docker app compares t
 **A database keeps its major (decision 221).** A job that writes a file which would move a database of the app to another major version (a reinstall, a take-over) ends with `database_major` and nothing is stopped.
 
 **A reinstall keeps own changes, or refuses (decisions 226, 227).** A reinstall job ends with `own_changes` when the running file has changes of its own that cannot be merged (the job's `warnings` name each as `own:<service>: <key>`; nothing is written), and with `not_newer` when the version it would take is older than the one that runs (nothing is written; the same version is allowed). Environment entries a person added or changed are carried into the new file; the step `stack` names them, and `own_value_kept:<service> <name>` in `warnings` says one the new recipe changed too.
+
+**`renewKeeps` (decision 228).** The answer of `GET /apps` (the object that holds `apps`, not each app) says `"renewKeeps": true`, a promise of this version: a reinstall keeps own changes of the stack file or refuses with a reason, and never moves a database to another major version.

@@ -56,7 +56,11 @@ public sealed record CatalogApp(string Id, string Label, string? Version, bool I
 /// <summary>A screenshot of a foreign entry as the store's list names it: the path of the door that serves it (no foreign address) and its caption.</summary>
 public sealed record CatalogShot(string Url, string? Caption = null);
 
-public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
+public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured)
+{
+    /// <summary>A promise to the store (decision 228), not a setting: a reinstall keeps the stack file's own changes or refuses with a reason (decision 226), and never moves a database to another major (decision 221). The store starts reinstalls when it reads it.</summary>
+    public bool RenewKeeps => true;
+}
 
 /// <summary>What the confirm page shows before an install: the entry, the proposal of an address (null when Caddy is not connected or does not answer) and where things stand.</summary>
 public sealed record InstallPlan(CatalogApp App, IReadOnlyList<StackException> Exceptions, string? ProposedHost, string? ProposedLabel, string? Domain, bool CaddyConnected, string? CaddyCode, bool DatabaseConfigured, IReadOnlyList<EntryVariable>? Asked = null, bool NeedsHub = false);

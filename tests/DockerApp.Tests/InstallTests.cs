@@ -584,6 +584,20 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_store_door_promises_that_a_reinstall_keeps_what_is_the_persons_own()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var key = Base.Accounts.ConnectRules.NewKey();
+        await rig.Db.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values ($1, 'https://hub.example.com', 'Store', 'https://hub.example.com/back', array['install'], $2, now())", default, Guid.NewGuid(), Base.Accounts.ConnectRules.Hash(key));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/install/v1/apps");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        var response = await rig.Kit.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.True(doc.RootElement.GetProperty("renewKeeps").GetBoolean());
+        Assert.False(doc.RootElement.GetProperty("apps")[0].TryGetProperty("renewKeeps", out _));      // of the answer, not of an app
+    }
+
+    [Fact]
     public async Task A_bad_inner_address_is_invalid_link_and_nothing_is_made()
     {
         await using var rig = await StartAsync(Catalog());
