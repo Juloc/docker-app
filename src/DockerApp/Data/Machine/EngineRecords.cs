@@ -21,7 +21,7 @@ public sealed record EngineReply<T>(string Code, T? Value)
 public sealed record EngineVersion(string? Version, string? ApiVersion, string? MinApiVersion, string? Os, string? Arch);
 
 /// <summary>The machine as Docker counts it (from <c>/info</c>): cores, memory and its name (the host name Docker reports, when it is a plain name).</summary>
-public sealed record EngineHost(int Cpus, long MemTotal, string? Name = null);
+public sealed record EngineHost(int Cpus, long MemTotal, string? Name = null, string? LogDriver = null);
 
 /// <summary>One line of the container list: the checked name and id, the state, and the few labels the app reads (the Compose and family ones).</summary>
 public sealed record ContainerSummary(string FullId, string Name, string State, IReadOnlyDictionary<string, string> Labels, string? ImageId = null);
@@ -48,7 +48,7 @@ public sealed record VolumeSummary(string Name, string? Driver, long Size, int U
 public sealed record PortMap(string? HostIp, int HostPort, int Port, string Proto);
 
 /// <summary>A mount of a container: its kind (<c>volume</c>, <c>bind</c>, <c>tmpfs</c>), the volume's name or the host path, where it is in the container and whether it can be written.</summary>
-public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite);
+public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite, string? Subpath = null);
 
 /// <summary>What a connect reads of one running container (decision 174): its mounts, and the value of <c>BASE_DATA</c> in its environment (the one value read; every other stays unread).</summary>
 public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData, IReadOnlyList<HostMount> HostMounts);

@@ -207,6 +207,19 @@ public sealed partial class DockerAccess
         return _own = own;
     }
 
+    /// <summary>
+    /// The logging a container has that says nothing of it (decision 230): the daemon's driver with no options, and what the app's own container got, whose file says nothing of logging (so options the daemon gives every container are in it).
+    /// </summary>
+    public async Task<IReadOnlyList<IReadOnlySet<string>>> LogDefaultsAsync(CancellationToken ct)
+    {
+        var info = await _engine.InfoAsync(ct);
+        var found = new List<IReadOnlySet<string>> { new HashSet<string>(StringComparer.Ordinal) { "logging\tdriver=" + ((info.Ok ? info.Value!.LogDriver : null) ?? "json-file") } };
+        if (_selfId.Value is { } id && await ShownAsync(all: true, ct) is { Ok: true } shown && shown.Value!.FirstOrDefault(c => Protection.IsSelf(c.FullId, id)) is { } own
+            && await _engine.InspectRebuildAsync(own.FullId, ct) is { Ok: true } mine)
+            found.Add((mine.Value!.Traits ?? new HashSet<string>()).Where(i => i.StartsWith("logging\t", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal));
+        return found;
+    }
+
     /// <summary>The networks the app's own container is on, from containers already looked at (no call to Docker); null when the app cannot tell which container is its own (decision 224).</summary>
     public IReadOnlySet<string>? OwnNetworks(IEnumerable<ContainerFacts> all) =>
         _selfId.Value is { } id && all.FirstOrDefault(c => Protection.IsSelf(c.FullId, id)) is { } mine ? mine.Networks?.Keys.ToHashSet(StringComparer.Ordinal) : null;
