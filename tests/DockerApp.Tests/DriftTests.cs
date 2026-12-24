@@ -62,7 +62,7 @@ public class DriftTests
         public async Task<string> ScalarAsync(string sql, params object[] args) => (await Db.ScalarAsync<object>(sql, default, args))?.ToString() ?? "";
     }
 
-    private static async Task<Rig> StartAsync()
+    private static async Task<Rig> StartAsync(string? catalog = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -76,6 +76,7 @@ public class DriftTests
             b.Configuration["DOCKER_HEALTH"] = Path.Combine(data, "health.json");
             b.Configuration["BASE_DATA"] = data;
             b.Configuration["DOCKER_DRIFT"] = "on";
+            if (catalog is not null) { File.WriteAllText(Path.Combine(data, "catalog.json"), catalog); b.Configuration["DOCKER_CATALOG"] = Path.Combine(data, "catalog.json"); }
         });
         return new Rig { Kit = kit, Engine = engine, Compose = compose, Data = data };
     }
@@ -108,6 +109,26 @@ public class DriftTests
         Assert.Contains("hidden-value", rig.Compose.SeenEnv(rig.Compose.Calls().Count) ?? "");                                   // the files the roll-out wrote carry the value
         var line = rig.Desk.Status(started.Value.Job).Value!.Log;
         Assert.Contains(line, l => l.StartsWith("adopted the running state as version 2"));
+    }
+
+    [Fact]
+    public async Task A_newer_image_brought_up_beside_the_app_is_taken_over_and_no_reinstall_goes_back_behind_it()
+    {
+        var catalog = "{\"apps\":[{\"id\":\"dr\",\"versions\":[{\"version\":\"1.0.0\",\"fingerprint\":\"sha256:" + new string('a', 64) + "\"}],\"install\":{\"label\":\"Dr\",\"image\":\"registry.example.com/dr/web\","
+            + "\"compose\":\"services:\\n  web:\\n    image: {{image}}\\n\",\"service\":\"web\",\"port\":80,\"database\":false,\"reach\":\"home\"}}]}";
+        await using var rig = await StartAsync(catalog);
+        var box = rig.Engine.AddProject("dr", "web", "running", image: New);      // a script changed the file and brought it up
+        rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
+        await rig.SeedAsync("dr");
+        rig.Compose.Config(Rendered());
+        var desk = rig.Kit.App.Services.GetRequiredService<DockerApp.Install.InstallDesk>();
+        var (id, error) = await desk.StartAsync(Rig.Person, null, new DockerApp.Install.InstallRequest("dr", null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        for (var i = 0; i < 600 && desk.Find(id!) is not { Done: true }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.Equal("not_newer", desk.Find(id!)!.Outcome);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
+        Assert.Contains(New, await rig.ScalarAsync("select compose from stack_versions where version = 2"));
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));
     }
 
     [Fact]

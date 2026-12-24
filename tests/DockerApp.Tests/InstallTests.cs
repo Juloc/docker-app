@@ -1237,27 +1237,54 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task The_list_of_an_installed_app_says_which_version_runs_and_the_catalogs_newest_only_when_it_differs()
+    public async Task The_list_says_which_version_runs_from_the_container_and_offers_none_that_is_older()
     {
         await using var rig = await StartAsync(Catalog());
         await KeepAsync(rig, App, "family");
-        rig.Engine.AddProject(App, "web", "running", image: ImageRef);
-        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
-        // a tag that is newer than the catalog's newest: it runs, and nothing says an update is due
-        await SetComposeAsync(rig, "services:\n  web:\n    image: " + ImageName + ":1.0.1@" + Digest + "\n");
-        var app = (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
-        Assert.Equal("1.0.1", app.RunningVersion);
-        Assert.Equal("1.0.0", app.Version);
+        var box = rig.Engine.AddProject(App, "web", "running", image: ImageName + ":1.0.1");
+        // the stored file is older than what runs
+        await SetComposeAsync(rig, "services:\n  web:\n    image: " + ImageRef + "\n");
+        async Task<(string? Running, string? Offered)> ListedAsync()
+        {
+            await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+            var app = (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+            return (app.RunningVersion, app.Version);
+        }
+        Assert.Equal(("1.0.1", null), await ListedAsync());                       // newer than the catalog: nothing is offered
         var html = await PageAsync(rig, "/install");
         Assert.Contains("1.0.1", html);
-        Assert.Contains("Store: 1.0.0", html);
-        // an image pinned by its fingerprint only: the catalog version of that fingerprint
-        await SetComposeAsync(rig, "services:\n  web:\n    image: " + ImageRef + "\n");
-        Assert.Equal("1.0.0", (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).RunningVersion);
-        Assert.DoesNotContain("Store: ", await PageAsync(rig, "/install"));
-        // not installed: no running version
+        Assert.DoesNotContain("Store: ", html);
+        rig.Engine.SetImage(box, ImageRef);                                       // pinned by its fingerprint: the catalog's version of it, offered again as the repair
+        Assert.Equal(("1.0.0", "1.0.0"), await ListedAsync());
+        rig.Engine.SetImage(box, ImageName + ":0.9.0");
+        Assert.Equal(("0.9.0", "1.0.0"), await ListedAsync());
+        Assert.Contains("Store: 1.0.0", await PageAsync(rig, "/install"));
+        rig.Engine.SetImage(box, ImageName + ":latest");                          // neither a known fingerprint nor a version: nothing is guessed, no step is offered
+        Assert.Equal((null, null), await ListedAsync());
+        rig.Engine.SetState(box, "exited");                                       // nothing runs: the stored file
+        Assert.Equal(("1.0.0", "1.0.0"), await ListedAsync());
         await ExecAsync(rig, "delete from stacks where name = $1", App);
-        Assert.Null((await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).RunningVersion);
+        Assert.Null((await ListedAsync()).Running);
+    }
+
+    [Fact]
+    public async Task A_reinstall_repairs_the_same_version_and_never_takes_an_older_one_than_runs()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short));
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        var request = new InstallRequest(App, null, null, null, false, null, null, true);
+        var (same, none) = await rig.Desk.StartAsync(rig.Person, null, request, true, default);
+        Assert.Null(none);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(same!)).Outcome);
+        rig.Engine.SetImage(App + "-web-1", ImageName + ":1.0.2");                // brought up beside the app
+        var versions = await rig.ScalarAsync("select count(*)::text from stack_versions");
+        var (older, refused) = await rig.Desk.StartAsync(rig.Person, null, request, true, default);
+        Assert.Null(refused);
+        Assert.Equal("not_newer", (await rig.DoneAsync(older!)).Outcome);
+        Assert.Equal(versions, await rig.ScalarAsync("select count(*)::text from stack_versions"));
     }
 
     [Fact]

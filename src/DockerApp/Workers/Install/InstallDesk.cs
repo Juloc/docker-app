@@ -110,19 +110,36 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 Category = page?.Info.Category, Homepage = page?.Info.Homepage, Description = page?.Info.Description, ReleaseNotes = page?.Info.ReleaseNotes, Features = page?.Info.Features, AddedAt = page?.AddedAt, UpdatedAt = page?.UpdatedAt,
             };
         }
-        return new CatalogList([.. data.Installs.Select(i => WithPage(new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
+        // (decision 227) what runs is read from the containers that run; a version that is not newer than it is offered to nobody, and so is any while what runs cannot be told
+        (string? Offered, string? Running) Versions(CatalogInstall i)
+        {
+            var offered = data.InstallVersion(i.AppId, now)?.Version;
+            if (!Has(i.AppId)) return (offered, null);
+            var images = (machine.Current.Stacks.FirstOrDefault(s => s.Name == i.AppId)?.Containers ?? []).Where(c => c.Running).Select(c => new RunningImage(c.Service, c.Image, c.Fingerprints)).ToList();
+            var stored = installed.Contains(i.AppId) && composes is not null && composes.TryGetValue(i.AppId, out var compose) ? DockerApp.Apps.DoorReadState.MainImage(i.AppId, compose).Image : null;
+            var (runs, running) = RunningApp.Of(data, i.AppId, i, images, stored);
+            if (runs && running is null || running is not null && offered is not null && RunningApp.Older(offered, running)) offered = null;
+            return (offered, running);
+        }
+        CatalogApp Entry(CatalogInstall i, CatalogApp app) { var (offered, running) = Versions(i); return app with { Version = offered, RunningVersion = running }; }
+        return new CatalogList([.. data.Installs.Select(i => WithPage(Entry(i, new CatalogApp(i.AppId, i.Label, null, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null))).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)))).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
-    /// <summary>The version that runs (decision 189): the tag of the main service's image in the stored current version, else the catalog version whose fingerprint that image is pinned to; null when neither is known.</summary>
-    private static string? RunningOf(CatalogData data, string app, IReadOnlyDictionary<string, string>? composes)
+    /// <summary>
+    /// A reinstall or a take-over that would take a version older than the one that runs is refused with <c>not_newer</c>, before anything is written (decision 227); the same version is a repair and goes on. What runs is asked of Docker now, after the drift
+    /// check has taken over what was brought up beside the app.
+    /// </summary>
+    private async Task RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
     {
-        if (composes is null || !composes.TryGetValue(app, out var compose)) return null;
-        var (image, tag) = DockerApp.Apps.DoorReadState.MainImage(app, compose);
-        if (tag is not null) { var at = tag.IndexOf('@'); return at > 0 ? tag[..at] : tag; }
-        var print = image is not null && image.Contains("@sha256:", StringComparison.Ordinal) ? image[(image.IndexOf('@') + 1)..] : null;
-        return print is null ? null : data.Versions.FirstOrDefault(v => v.AppId == app && v.Fingerprint == print)?.Version;
+        var all = await docker.ContainersAsync(ct);
+        if (!all.Ok) throw new InstallFailure("unreachable");
+        var images = all.Value!.Where(c => c.Stack == app && c.Running).Select(c => new RunningImage(c.Service, c.Image, c.Fingerprints)).ToList();
+        string? stored = null;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+            if (await stacks.FindAsync(tx, app, ct) is { CurrentVersion: { } current } row && await stacks.VersionAsync(tx, row.Id, current, ct) is { } now) stored = DockerApp.Apps.DoorReadState.MainImage(app, now.Compose).Image;
+        if (RunningApp.Of(data, app, entry, images, stored).Version is { } running && RunningApp.Older(version, running)) throw new InstallFailure("not_newer");
     }
 
     /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
@@ -547,6 +564,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
             await drift.CheckAsync(actor, app, stop);                // one truth (decision 185): the reinstall starts from what runs
+            await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
             StackRow row;
             IReadOnlyList<StackException> granted;
             await using (var tx = await SqlTx.BeginAsync(db, stop))

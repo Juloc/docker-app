@@ -147,6 +147,8 @@ public sealed partial class InstallDesk
             var data = catalog.Read();
             var entry = data.InstallOf(app) ?? throw new InstallFailure("not_in_catalog");
             var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+            await drift.CheckAsync(actor, app, stop);                        // (decision 227) what was brought up beside the app is taken over before its version is judged
+            await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
 
             // keep: the exceptions the question showed, and the stack itself when the app does not keep it (version 1 is what runs); one transaction, so a refusal changes nothing
