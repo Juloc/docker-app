@@ -54,10 +54,12 @@ public sealed partial class DeployDesk
         if (error is not null) return error;
         var running = await RunningAsync(stack, ct);
         var changes = running.Error is null ? Differences(images!, running.Images!) : [];
+        // (decision 233) what this text would take away from the running containers is said beside the other warnings
+        var takes = await drift.TakesAsync(stack, composeText, basis.Env, ct);
         var all = LineDiff.Compute(basis.Compose, composeText);
         var (added, removed) = LineDiff.Counts(all);
         var guarded = Health().ContainsKey(stack);
-        return new EditPreview(composeText, basis.Version, check!.Refusals, check.Warnings, check.Allowed, changes, LineDiff.Hunks(all), added, removed, guarded);
+        return new EditPreview(composeText, basis.Version, check!.Refusals, [.. check.Warnings, .. takes.Select(w => new Finding(w, "takes_away"))], check.Allowed, changes, LineDiff.Hunks(all), added, removed, guarded);
     }
 
     /// <summary>What a save refuses before anything is written: the rules of what may be touched, and the text. <paramref name="kind"/> is the stack's kind when it is known (a stack that is not kept yet: the kind its take-over would give).</summary>

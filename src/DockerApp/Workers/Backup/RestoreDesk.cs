@@ -372,6 +372,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             var (rows, looked) = await deploy.LookAsync(stack, ct);
             if (!looked) throw new Stop("docker") { Stack = stack };
             if (!rows.Any(r => r.Running)) throw new Stop("not_running") { Stack = stack };
+            if (await deploy.CutsNetworkAsync(stack, current, rows, ct)) throw new Stop("network_lost") { Stack = stack };       // (decision 231)
             if (w.Files.Where(f => f.Kind == BackupRules.DbOwn).Any(f => !rows.Any(r => r.Service == f.Part && r.Running))) throw new Stop("db_missing") { Stack = stack };
 
             // (b) the way back: the stack as it is now
@@ -553,6 +554,8 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                     if (row is null || current is null || deploy.IsCore(p.Stack, row.Kind)) throw new Stop("not_kept") { Stack = p.Stack };
                     var data = await points.GetAsync(p.Id, ct);
                     if (data is null) throw new Stop("point_gone") { Stack = p.Stack };
+                    var (rows, looked) = await deploy.LookAsync(p.Stack, ct);
+                    if (looked && await deploy.CutsNetworkAsync(p.Stack, current, rows, ct)) throw new Stop("network_lost") { Stack = p.Stack };
                     await MarkAsync(job, RestoreRules.StepSwap, "running", done, usable.Count, ct);
                     var paths = deploy.WriteFiles(p.Stack, current);
                     var nowKept = await points.DatabaseFoldersAsync(ct);

@@ -386,6 +386,8 @@ public sealed partial class DeployDesk(
             var databases = await LookAtDatabasesAsync(stack, rendered.Images!, target.Compose, running.Rows, row0, current, wayBack || mode == Mode.Rollback || dataPoint is not null,
                 putBack is not null || current is not null && target.Version < current.Version, ct);
             if (databases.Moved is not null) return await Refused(DatabaseMajor);
+            // (decision 231) a text the app rebuilt by itself never takes a running service off a network it shares
+            if (await CutsNetworkAsync(stack, target, running.Rows, ct)) return await Refused(NetworkLost);
             // (decision 219) an update of the version that runs is older than what runs when the running state cannot be read and an image differs: it would set the service back. A version named on purpose, and an install, go on
             if (update && (version is null || version == current?.Version) && drifted.Gaps?.Any(g => rendered.Images!.TryGetValue(g.Service, out var stored) && !DriftRules.SameImage(stored, g.Runs)) == true)
                 return await Refused(Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the stack's file first."));

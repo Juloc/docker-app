@@ -96,6 +96,8 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         // taken over by itself (the first edit, the store) it becomes version 1 with the settings the look has: a rebuilt file or an unreadable settings file has none, and the next roll-out would start the stack without them
         if (automatic && (look.NeedValues.Count > 0 || look.Notes.Any(n => n.Code == "env_unreadable")))
             return Error.Conflict("values_missing", "The settings of this stack are not known to the app, so it is not taken over by itself.");
+        if (automatic && look.Notes.Any(n => n.Code == "not_said"))
+            return Error.Conflict("adopt_blocked", "This stack cannot be taken over by itself: a file made from what runs would not say everything its containers have.");
         if (!automatic && input.WithExceptions && look.Check is { Ok: false } refused)
         {
             // decision 80: one click grants what the owner saw and takes the stack over, in this one transaction (a failure below rolls the grants back too); a refusal no exception can allow still stops it
@@ -179,6 +181,14 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         var result = ComposeCheck.Run(rebuilt.ConfigJson, context with { Machine = machineUse });
         var all = new List<AdoptNote>(notes) { new("rebuilt"), new("reason_" + source.Reason) };
         all.AddRange(rebuilt.CommandDiffers.Select(s => new AdoptNote("command_differs", s)));
+        // (decision 230) what the containers carry and this text does not say: the person sees it before the yes
+        using (var made = System.Text.Json.JsonDocument.Parse(rebuilt.ConfigJson))
+        {
+            var usual = await docker.LogDefaultsAsync(ct);
+            foreach (var s in services.DistinctBy(s => s.Service))
+                if (made.RootElement.GetProperty("services").TryGetProperty(s.Service, out var said) && DockerApp.Drift.Traits.Unsaid(said, s, usual) is { Count: > 0 } words)
+                    all.Add(new AdoptNote("not_said", s.Service + ": " + string.Join(", ", words)));
+        }
         return new Analysis(p, source, rebuilt.Yaml, "", 0, rebuilt.EnvNames, result, blockers, all, digests, kind);
     }
 
