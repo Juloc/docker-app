@@ -87,17 +87,35 @@ class BChart extends HTMLElement {
   // a stacked area: the layers that stay are drawn again from 0 under the scale of the server (data-top), from the values the server wrote (data-v)
   #restack() {
     const svg = this.querySelector('svg.ch-svg'), top = Number(svg?.dataset.top);
-    const layers = [...this.querySelectorAll('.ch-layer[data-k][data-v]')];
+    const layers = [...this.querySelectorAll('.ch-face[data-v]')];
     if (!top || !layers.length) return;
-    const paths = stackPaths(layers.map((l) => l.dataset.v.split(',').map(Number)), top, (s) => !this.#off.has(layers[s].dataset.k));
-    layers.forEach((l, s) => { if (paths[s]) l.setAttribute('d', paths[s]); });
+    const paths = stackPaths(layers.map((l) => l.dataset.v.split(',').map(Number)), top, (s) => !this.#off.has(layers[s].parentNode.dataset.k), Number(svg.dataset.r));
+    layers.forEach((l, s) => {
+      if (!paths[s]) return;
+      l.setAttribute('d', paths[s]);
+      const rim = paths[s].slice(0, paths[s].indexOf('L'));
+      for (const line of l.parentNode.querySelectorAll('.ch-rim, .ch-shade')) line.setAttribute('d', rim);
+    });
   }
 
   #indexAt(e) {
     const r = this.#plot.getBoundingClientRect();
-    if (this.#kind === 'h') return Math.floor(((e.clientY - r.top) / r.height) * this.#rows.length);
+    if (this.#kind === 'h') {                                                   // rows have their own heights: the one whose bars are nearest
+      const mids = this.#middles();
+      return mids.reduce((best, m, i) => (Math.abs(m - (e.clientY - r.top)) < Math.abs(mids[best] - (e.clientY - r.top)) ? i : best), 0);
+    }
     if (this.#kind === 'v') return Math.floor(((e.clientX - r.left) / r.width) * this.#rows.length);
     return Math.round(((e.clientX - r.left) / r.width) * (this.#rows.length - 1));
+  }
+
+  // the middle of the bars of every row, from the top of the plot
+  #middles() {
+    const top = this.#plot.getBoundingClientRect().top;
+    // (a ranking's boxes are display: contents, so the bars and their tracks are what has a place)
+    return [...this.querySelectorAll('.ch-row')].map((row) => {
+      const boxes = [...row.querySelectorAll('.ch-track, .ch-bar')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+      return (Math.min(...boxes.map((r) => r.top)) + Math.max(...boxes.map((r) => r.bottom))) / 2 - top;
+    });
   }
 
   #key(e) {
@@ -112,7 +130,7 @@ class BChart extends HTMLElement {
     const last = this.#rows.length - 1;
     this.#at = Math.max(0, Math.min(last, i));
     const row = this.#rows[this.#at];
-    const pct = this.#kind ? ((this.#at + 0.5) / this.#rows.length) * 100 : last === 0 ? 50 : (this.#at / last) * 100;
+    const pct = this.#kind === 'h' ? (this.#middles()[this.#at] / this.#plot.getBoundingClientRect().height) * 100 : this.#kind ? ((this.#at + 0.5) / this.#rows.length) * 100 : last === 0 ? 50 : (this.#at / last) * 100;
     this.#cursor.hidden = false;
     if (this.#kind === 'h') this.#cursor.style.top = pct + '%'; else this.#cursor.style.left = pct + '%';
     const lines = [], goals = [];

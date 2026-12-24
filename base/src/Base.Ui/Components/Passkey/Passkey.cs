@@ -71,7 +71,7 @@ public sealed class Passkey(PasskeyMode mode) : IComponent
         }
         h.Open(Tag.Button); ButtonLook.Classes(ref h, mode switch { PasskeyMode.SignIn => ButtonKind.Neutral, PasskeyMode.Invite => ButtonKind.Primary, _ => ButtonKind.Tonal }, iconOnly: false, wide: mode != PasskeyMode.Add);
         h.Class("passkey-go"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
-        Icon.Write(ref h, mode == PasskeyMode.Add ? Ic.Plus : Ic.Key);
+        Icon.WriteSmall(ref h, mode == PasskeyMode.Add ? Ic.Plus : Ic.Key);
         h.T(mode switch { PasskeyMode.SignIn => "passkey.sign_in", PasskeyMode.Invite => "passkey.create", _ => "passkey.add" });
         h.Close(Tag.Button);
         if (DividerKey is { } divider)

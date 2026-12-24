@@ -1,0 +1,12 @@
+/* ListRow.Slot: a chart or meter beside the text, under it on a narrow row; the amount stays at the right (RowAmount). */
+.list > li.has-slot { container: row-slot / inline-size; }
+li.has-slot .row { flex-wrap: wrap; row-gap: var(--s2); }
+li.has-slot .row > .g { flex: 1 1 0; min-width: 0; }
+.row-slot { order: 9; flex: 1 0 100%; min-width: 0; }
+@container row-slot (min-width: 520px) {
+  li.has-slot .row { flex-wrap: nowrap; }
+  .row-slot { order: 0; flex: 0 1 240px; }
+}
+.row-amount { display: flex; flex: none; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row-amount > b { font-weight: 600; }
+.row-amount > span { color: var(--text-2); font-size: var(--text-s); }

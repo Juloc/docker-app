@@ -1,0 +1,16 @@
+/* DayList.HeadAbove and DayList.DividerKey: the head of a day stands on the page, its rows are one raised card; days to come are flat. */
+.day-cards .day { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.day-cards .day-head { min-height: 32px; padding: var(--s1) var(--s4); background: var(--bg); }
+.day-cards .day-head.stuck { background: var(--glass-strong); border-radius: var(--r-btn); }
+.day-cards .day-rows { overflow: clip; padding: var(--s1) 0; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--sh); }
+.day-cards .day.future .day-rows { background: color-mix(in oklab, var(--surface-2) 55%, var(--bg)); box-shadow: none; }
+.day-cards .day.future .day-lead { opacity: .75; }
+@media (min-width: 1100px) {
+  .day-cards.day-dense .day-days { gap: var(--s3); overflow: visible; background: none; border-radius: 0; box-shadow: none; }
+  .day-cards.day-dense .day-head { background: var(--bg); }
+  .day-cards.day-dense .day-head.stuck { background: var(--glass-strong); }
+}
+.day-divider { display: flex; align-items: center; gap: var(--s3); color: var(--text-2); font-size: var(--text-s); font-weight: 600; }
+.day-divider::before, .day-divider::after { content: ""; flex: 1; border-top: 1px solid var(--hair); }
+.day-divider span { display: inline-flex; align-items: center; gap: var(--s1); }
+.day-divider .icon { width: 16px; height: 16px; }

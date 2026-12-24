@@ -124,7 +124,7 @@ input[type="color"] { min-height: 40px; }
 @media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
 /* 7. the row-menu sheet at 375 names its row (Table.js writes the title as its first line) */
 .menu-row-name { display: none; }
-@media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
+@media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: start; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
 
 /* Round 2b, Calendar b/c/d */
 @media (max-width: 599px) {

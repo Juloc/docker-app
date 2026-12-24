@@ -8,7 +8,7 @@ public delegate void DayValue<in TRow>(ref Html h, IReadOnlyList<TRow> rows, int
 
 /// <summary>
 /// A way on in a <see cref="DayList{TRow}"/>: <paramref name="Href"/> is the real link (the page with a cursor in its address, LIST-01); <paramref name="Part"/>, when the app has one, is the address of a
-/// <see cref="Part"/> that answers the days beyond the cursor as a <see cref="DayList{TRow}"/> with <c>Fragment = true</c>, so script can add them in place and keep the reader's place.
+/// <see cref="Part"/> that answers the days beyond the cursor as a <see cref="DayList{TRow}"/> with <c>Fragment = true</c>, so script can add them in place and keep the reader's place. "Earlier" needs no part (the whole page of <paramref name="Href"/> holds the same list).
 /// </summary>
 public readonly record struct DayMore(string Href, string? Part = null);
 
@@ -40,7 +40,8 @@ public static class DayLabel
 /// <summary>
 /// The endless list by day (<c>dayList()</c> of 0.x): every day is a white card whose band (the date, a value at the right) sticks under the top bar while the day is read. The server writes the days in the order the
 /// rows come (a change of day starts a section) straight into the writer, so nothing is made per row. "Earlier" and "Later" are real links with a cursor in their address, so without script the list is paged; with script
-/// (<c>DayList.js</c>) the earlier days load in place when the end comes near and the later ones on a click, through <see cref="DayMore.Part"/>, and the reader's place is kept. Choosing several rows is the plain form of
+/// the earlier days go on by themselves when the end comes near ("Earlier" is a <see cref="Pager"/>: from <see cref="DayMore.Part"/>, or without one from the whole next page) and the later ones load on a click (<c>DayList.js</c>, through
+/// <see cref="DayMore.Part"/>), and the reader's place is kept. Choosing several rows is the plain form of
 /// <see cref="Table{TRow}"/> (<see cref="TableSelection{TRow}"/>): a check box in every row and the actions under the list without script; with script the boxes appear after "Select", and a bar shows the count.
 /// A page of rows should end at the end of a day, so a day is never split between two pages. Rows that have no day (<see cref="Undated"/>) form a last group "No date" at the end of the list, after the oldest
 /// day, and the page's own order puts them there. The list's own "Select" button can be left out (<see cref="SelectInBar"/>) and the page puts a <see cref="DaySelectButton"/> into its <see cref="ActionBar"/>.
@@ -73,6 +74,14 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
     /// Off (the default) the markup and the look are as they were. On a phone the extra cells are in the markup but not shown.
     /// </summary>
     public bool Dense { get; init; }
+
+    /// <summary>
+    /// Every day is one raised card with its head ABOVE it (date and value on the page), also with <see cref="Dense"/>, whose days then do not join into one card; days after <see cref="Today"/> are flat and quiet. Off (the default) the markup and the look are as they were.
+    /// </summary>
+    public bool HeadAbove { get; init; }
+
+    /// <summary>A line with these words (a text key, "Planned") between the last day after <see cref="Today"/> and the first one that is not. Only where the page holds both. null (the default): none.</summary>
+    public string? DividerKey { get; init; }
 
     /// <summary>The extra cells of a dense row, each in a column of its own width (at most three; an empty cell keeps its place). Only written with <see cref="Dense"/>.</summary>
     public IReadOnlyList<ColumnCell<TRow>>? Columns { get; init; }
@@ -128,17 +137,19 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             (Empty ?? new EmptyState(Ic.Calendar, "day.empty") { Compact = true }).Write(ref h);
             return;
         }
-        var scripted = !Fragment && (Selection is not null || Earlier?.Part is not null || Later?.Part is not null);
+        var scripted = !Fragment && (Selection is not null || Earlier is not null || Later?.Part is not null);
         var today = Today;
         var formId = Selection?.FormId;                      // made once: the property builds a new string at every call, and a row must not
         if (Selection is { } choose && !Fragment) { Form.Begin(ref h, choose.Action, "", formId); h.Close(Tag.Form); }
         if (scripted) h.Use("c/DayList.js");
+        if (HeadAbove || DividerKey is not null) h.Use("c/DayCards.css");
         var root = Fragment ? Tag.Div : scripted ? Tag.BDays : Tag.Section;
         h.Open(root); h.Class(Fragment ? "day-fragment"u8 : "day-list"u8);
         if (!Fragment)
         {
             h.Class(Square ? "marks-square"u8 : "marks-round"u8);
             if (Dense) h.Class("day-dense"u8);
+            if (HeadAbove) h.Class("day-cards"u8);
             if (Selection is not null) h.Class("has-select"u8);
             if (Selection is not null && SelectInBar) h.Set(Attr.Id, Id);
             h.AttrT(Attr.AriaLabel, labelKey);
@@ -158,6 +169,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         if (Later is { } later) WriteMore(ref h, later, "day-later"u8, "day.later", "prev");
         h.Open(Tag.Div); h.Class("day-days"u8);
         var i = 0;
+        var ahead = false;
         while (i < rows.Count)
         {
             var none = Undated?.Invoke(rows[i]) == true;
@@ -165,11 +177,23 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             var end = i + 1;
             if (none) { while (end < rows.Count && Undated!(rows[end])) end++; }
             else while (end < rows.Count && Undated?.Invoke(rows[end]) != true && day(rows[end]) == d) end++;
+            if (DividerKey is { } divider)
+            {
+                var future = !none && d > today;
+                if (ahead && !future) WriteDivider(ref h, divider);
+                ahead = future;
+            }
             WriteDay(ref h, none ? null : d, today, i, end - i, formId);
             i = end;
         }
         h.Close(Tag.Div);
-        if (Earlier is { } earlier) WriteMore(ref h, earlier, "day-earlier"u8, "day.earlier", "next");
+        if (Earlier is { } earlier)
+        {
+            // the way to the older days is a pager (decision 879): they come as the person scrolls, and "Back" finds its day; the pager finds the days of this list
+            h.Open(Tag.Div); h.Class("day-more"u8); h.Class("day-earlier"u8);
+            new Pager(earlier.Href) { Part = earlier.Part, LabelKey = "day.earlier" }.Write(ref h);
+            h.Close(Tag.Div);
+        }
         if (Selection is { } bulk && !Fragment)
         {
             // without script these buttons are how the chosen rows are acted on; with script the bar of the page holds copies of them and the stylesheet hides this row
@@ -183,6 +207,13 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             h.Close(Tag.Div);
         }
         h.Close(root);
+    }
+
+    private static void WriteDivider(ref Html h, string textKey)
+    {
+        h.Open(Tag.Div); h.Class("day-divider"u8);
+        h.Open(Tag.Span); Icon.Write(ref h, Ic.Up); h.T(textKey); h.Close(Tag.Span);
+        h.Close(Tag.Div);
     }
 
     private static void WriteMore(ref Html h, DayMore more, ReadOnlySpan<byte> cls, string textKey, string rel)
@@ -275,9 +306,20 @@ public sealed class DaySelectButton(string listId = "day") : IComponent
 {
     private static readonly Attr DataSelectFor = Attr.Data("select-for");
 
-    public void Write(ref Html h)
+    /// <summary>The icon of the key: with one the button is a key of the frame's action pill and of a phone's top bar (icon and "Select"), like the page's other actions. null (the default): a plain button, which the frame puts behind the "⋮".</summary>
+    public string? IconName { get; init; }
+
+    public void Write(ref Html h) => WriteSlot(ref h, false, null);
+
+    /// <summary>The button as the frame writes it (<see cref="PageActions"/>): a key (<paramref name="extra"/> its classes), an icon alone, or a line of a menu.</summary>
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false)
     {
-        
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Set(DataSelectFor, listId); h.T("table.select"); h.Close(Tag.Button);
+        h.Open(Tag.Button);
+        if (menu) { ButtonLook.MenuClasses(ref h, ButtonKind.Quiet); if (extra is not null) h.Class(extra); }
+        else { h.Class("btn"u8); h.Class("ghost"u8); if (iconOnly) h.Class("icon-only"u8); if (extra is not null) h.Class(extra); }
+        h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Set(DataSelectFor, listId);
+        if (menu) ButtonLook.MenuInside(ref h, "table.select", IconName, null);
+        else { ButtonLook.Content(ref h, "table.select", IconName, iconOnly); ButtonLook.Inside(ref h, "table.select", IconName, iconOnly, null, slot); }
+        h.Close(Tag.Button);
     }
 }

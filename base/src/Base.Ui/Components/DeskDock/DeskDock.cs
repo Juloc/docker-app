@@ -42,7 +42,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         h.Open(Tag.Nav); h.Class(Inline ? "d-dock bottom inline" : "d-dock bottom"); h.AttrT(Attr.AriaLabel, "desk.dock");
         h.Open(Tag.Button); h.Class("d-dk"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.StartId); h.AttrT(Attr.AriaLabel, "desk.start");
         if (Base.Service.RequestChecks.IsOwnImagePath(StartImage)) new AppIcon("/icon.svg", "Start", Ic.Grid, StartImage).Write(ref h);
-        else { h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span); }
+        else { h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.WriteSmall(ref h, Ic.Grid); h.Close(Tag.Span); }
         h.Close(Tag.Button);
         Lead?.Write(ref h);
         // the keys of the apps in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)

@@ -3,6 +3,7 @@
 // of steps or lines than the page has (the update itself changed) reads the page again once. When the view says done or failed the last answer is drawn, the polling stops, and the page reads itself again once so
 // the server's own words stand. A failed request is asked again; a 404 stops it.
 import { reloadOnce } from './stream-plan.js';
+import { setShare } from './Meter.js';
 
 const EVERY_MS = 2000;
 const CLASS = { wait: 'wait', running: 'run', done: 'ok', failed: 'fail' };
@@ -85,8 +86,7 @@ class BStepTimeline extends HTMLElement {
     if (!dl || !m) return;
     const done = Math.max(0, Number(m.done) || 0), total = Math.max(0, Number(m.total) || 0);
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-    const fill = dl.querySelector('.mfill');
-    if (fill) { fill.className = 'mfill'; fill.classList.add('meter-w-' + (pct > 0 ? Math.max(2, pct) : 0)); }
+    setShare(dl, pct > 0 ? Math.max(2, pct) : 0);
     const row = dl.querySelector('.meter-row');
     if (row) { row.setAttribute('aria-valuenow', String(pct)); row.setAttribute('aria-valuetext', pct + ' %'); }
     const text = dl.querySelector('.ud-dl-t');

@@ -42,7 +42,9 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("people.title").Action(new LinkButton("/people/new", "people.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true });
+        page.Title("people.title");
+        // the main action stands where every page has it: at the right of the title on a computer, in the top bar on a phone
+        page.Add(new ActionBar(null, null, new LinkButton("/people/new", "people.add", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
         page.Add(new Table<PersonListed>(_people.Items, Columns, "people.empty") { LabelKey = "people.title", Empty = new EmptyState(Ic.User, "people.empty") });
         page.Add(new Pager(_people.Next is { } next ? "?after=" + next : null));
     }

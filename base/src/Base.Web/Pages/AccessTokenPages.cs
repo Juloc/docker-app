@@ -58,7 +58,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
         if (_tokens.Tokens.Count == 0) { page.Add(new Card(null, _mayMake ? new EmptyState(Ic.Key, "tokens.empty", null, AccessTokensPage.Address + "/new", "tokens.new") : new EmptyState(Ic.Key, "tokens.empty")) { Flush = true }); return; }
         // making a token is the row at the end of the list, as the reference adds an entry (addrow)
         var rows = _tokens.Tokens.Select(t => (IComponent)new TokenRow(t)).ToList();
-        if (_mayMake) rows.Add(new El(Tag.Li, new El(Tag.A, new El(Tag.Span, new Icon(Ic.Plus)).Class("dot"), new T("tokens.new")).Class("addrow").Set(Attr.Href, AccessTokensPage.Address + "/new")));
+        if (_mayMake) rows.Add(new El(Tag.Li, new El(Tag.A, new El(Tag.Span, new Icon(Ic.Plus) { Small = true }).Class("dot"), new T("tokens.new")).Class("addrow").Set(Attr.Href, AccessTokensPage.Address + "/new")));
         page.Add(new Card(null, new RowList([.. rows])) { Flush = true });
     }
 }

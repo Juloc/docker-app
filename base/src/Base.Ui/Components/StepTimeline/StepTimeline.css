@@ -42,8 +42,7 @@ b-steptimeline { display: block; }
 .ud-lines li.fail .ud-lm .icon:last-child { display: block; }
 /* a step that moves a size: a set-in track with a raised fill */
 .ud-dl { display: grid; gap: 4px; margin-top: 4px; }
-.ud-dl .meter { margin: 0; height: 10px; max-width: 420px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
-.ud-dl .mfill { --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); }
+.ud-dl .meter { margin: 0; max-width: 420px; }
 .ud-dl-t { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 /* the result line: room for two lines in every state, so nothing below it moves */
 .ud-result { margin: var(--s3) 0 0; padding: 12px 16px; border-radius: var(--r-l); font-weight: 600; line-height: 1.35; min-height: calc(2 * 1.35em + 24px); display: flex; align-items: center; color: var(--text-2); background: var(--set-in-fill); box-shadow: var(--set-in); }

@@ -136,7 +136,7 @@ internal static partial class CatalogueExamples
 
     // ---- Actions ----
 
-    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini (default false, full size) and PostButton.Mini (default true), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
+    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini and PostButton.Mini (both default false, full size), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
     private static IComponent ButtonsExample()
     {
         // show
@@ -404,6 +404,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Cards of an overview", "RowWell is a short list in a set-in well with raised rows: a title or a head of its own (Head), the rows (ListRow), a foot (the way to the whole list) and words when it is empty; every line ends in dots. OnPhone and InPairs say how many rows show where there is little room. PanelGrid puts two or four such cards under each other on a phone, two in a row on a computer and all four on a big screen, equal in height. FlagLead puts a country's flag in the place of a row's round tile, or its icon while the country is not known. No script.", typeof(RowWell), typeof(PanelGrid), typeof(FlagLead))]
+    private static IComponent OverviewCardsExample()
+    {
+        // show
+        static IComponent Name(string name) => new Text(name);
+        return new PanelGrid(
+            new RowWell("catalog.nav.open", [
+                new ListRow(new FlagLead("de", Ic.Shield), Name("192.0.2.14"), Name("2 hours left"), new StateTag("warn")),
+                new ListRow(new FlagLead(null, Ic.Shield), Name("198.51.100.7"), Name("5 hours left"), new StateTag("waiting"))])
+                { Foot = new LinkButton("/base/catalog", "catalog.nav.all", ButtonKind.Tonal) { IconName = Ic.Right } },
+            new RowWell("catalog.nav.done", [])
+                { Head = new NumberStrip("number.strip", new NumberBox(Ic.Check, 0, "catalog.nav.done")), Empty = new El(Tag.P, new Text("Nothing yet.")) });
+        // end
+    }
+
     [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
     private static IComponent RaisedNumberTilesExample()
     {
@@ -532,6 +547,19 @@ internal static partial class CatalogueExamples
                 Badge.Neutral("catalog.badge.open"), Badge.Ok("catalog.badge.done"), Badge.Gone("catalog.badge.late"),
                 Badge.Danger("catalog.badge.failed"), Badge.Wait("catalog.badge.new"), Badge.Fail("catalog.badge.error"),
                 Badge.OfText("VPN · NL", BadgeKind.Ok)).Class("cluster")).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "State of a page", "The state of a whole page in one wide line under its title: Notice.State with a bold sentence, a quiet addition and at most one button (a form, or a link button). On a phone it is a card with the button in full width.", typeof(Notice), Wide = true)]
+    private static IComponent NoticeStateExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Notice.State(NoticeKind.Ok, "catalog.state.ok", "catalog.state.ok_more"),
+            Notice.State(NoticeKind.Danger, "catalog.state.bad", "catalog.state.bad_more", new Form("/base/catalog", new Button("catalog.state.retry", ButtonKind.Primary))),
+            // words of the data are a Text (encoded); a long sentence wraps
+            Notice.State(NoticeKind.Warn, new T("catalog.state.long"), new Text("backup.example.com has not answered since last night, the copies of the pictures, the documents and the database of every app are waiting on this machine until it does"),
+                new LinkButton("/base/catalog", "catalog.state.look", ButtonKind.Quiet))).Class("stack");
         // end
     }
 
@@ -683,7 +711,7 @@ internal static partial class CatalogueExamples
 
     // ---- Icons and marks ----
 
-    [Example("Icons and marks", "Icons", "One icon per name from the sprite, in two packs (outline and filled); an app picks one for the whole app. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
+    [Example("Icons and marks", "Icons", "One icon per name from the sprite, drawn in two sizes: the 24 px drawing and one for 18 px and less. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
     private static IComponent IconsExample()
     {
         // show
@@ -811,20 +839,20 @@ internal sealed class CatalogueNumbersPart : Part
             new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"));
 }
 
-/// <summary>Every icon of the sprite with its name, in the outline pack and in the filled one. A part of the catalogue, not of the kit.</summary>
+/// <summary>Every icon of the sprite with its name, as the 24 px drawing and as the small one. A part of the catalogue, not of the kit.</summary>
 internal sealed class IconGrid : IComponent
 {
     public void Write(ref Html h)
     {
         var names = IconSprite.Names.Where(n => !n.EndsWith("-filled", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
-        foreach (var filled in new[] { false, true })
+        foreach (var small in new[] { false, true })
         {
-            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(filled ? "catalog.icons.filled" : "catalog.icons.outline"); h.Close(Tag.H3);
+            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(small ? "catalog.icons.small" : "catalog.icons.large"); h.Close(Tag.H3);
             h.Open(Tag.Div); h.Class("icon-grid"u8);
             foreach (var name in names)
             {
                 h.Open(Tag.Div); h.Class("icon-cell"u8);
-                Icon.Write(ref h, name, "l", filled);
+                if (small) Icon.WriteSmall(ref h, name, "s16"); else Icon.Write(ref h, name, "l");
                 h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span);
                 h.Close(Tag.Div);
             }

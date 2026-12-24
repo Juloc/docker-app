@@ -119,7 +119,7 @@ public sealed class PeriodStepper(string path, Period current) : IComponent
             Menu.Begin(ref h, alignStart: true);
             h.Open(Tag.Summary); h.Class("period-name"u8); h.AttrT(Attr.AriaLabel, "period.choose"); h.AttrT(Attr.Title, "period.choose");
             h.Open(Tag.Span); h.Class("period-text"u8); WriteLabel(ref h, current); h.Close(Tag.Span);
-            Icon.Write(ref h, Ic.Down);
+            Icon.WriteSmall(ref h, Ic.Down);
             h.Close(Tag.Summary);
             h.Open(Tag.Div); h.Class("menu"u8);
             for (var i = 0; i < Kinds.Count; i++)
@@ -128,7 +128,7 @@ public sealed class PeriodStepper(string path, Period current) : IComponent
                 var target = current.SwitchTo(kind, Max);
                 h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, Href(path, Keep, KindParam, DayParam, target)); if (kind == current.Kind) h.Set(Attr.AriaCurrent, "true");
                 h.Open(Tag.Span); h.Class("grow"u8); h.T(KindKey(kind)); h.Close(Tag.Span);
-                if (kind == current.Kind) Icon.Write(ref h, Ic.Check);
+                if (kind == current.Kind) Icon.WriteSmall(ref h, Ic.Check);
                 h.Close(Tag.A);
             }
             h.Close(Tag.Div);

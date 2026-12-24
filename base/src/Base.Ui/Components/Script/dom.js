@@ -17,15 +17,14 @@ export function h(tag, attrs, ...children) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** An icon of the sprite: the address of the file and the pack come from the element's data- attributes (written by the server, as it writes every icon). */
+/** An icon of the sprite: the address of the file and the pack come from the element's data- attributes (written by the server, as it writes every icon). The set has one motif per name (decision 925), so "name-filled" is "name". */
 export function icon(host, name) {
   const svg = document.createElementNS(SVG, 'svg');
   const filled = host.dataset.pack === 'filled';
   svg.setAttribute('class', filled ? 'icon filled' : 'icon');
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
   const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', host.dataset.icons + '#' + name + (filled ? '-filled' : ''));
+  use.setAttribute('href', host.dataset.icons + '#' + name.replace(/-filled$/, ''));
   svg.append(use);
   return svg;
 }

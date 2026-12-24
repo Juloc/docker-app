@@ -111,6 +111,9 @@
   /* money that comes in (0.4.7, finance): a stronger green than --ok for a positive amount as text */
   --income: light-dark(oklch(0.51 0.19 152), oklch(0.85 0.25 152));
   --warn: light-dark(oklch(0.74 0.18 68), oklch(0.85 0.18 82));
+  --warn-figure: light-dark(oklch(0.5648 0.1396 55.18), oklch(0.8238 0.1408 70.17));     /* a number that lags (the bar of a session): amber dark enough to read as text */
+  --ses-knob: light-dark(oklch(1 0 0), oklch(0.9386 0.0108 280.47));     /* the knob of a small switch in a session's menu when off */
+  --ses-knob-drop: 0 1px 3px oklch(0 0 0 / 0.333); --ses-thumb: oklch(1 0 0); --ses-thumb-drop: 0 1px 5px oklch(0 0 0 / 0.4);     /* the shadows of that knob and of a session slider's thumb */
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
   /* info (look polish, 14 Dec): a clear blue for hints and neutral notices */
@@ -132,13 +135,15 @@
   --cat-7: light-dark(oklch(0.84 0.19 128), oklch(0.89 0.18 128)); /* lime */
   --cat-8: light-dark(oklch(0.68 0.19 25), oklch(0.76 0.17 25)); /* coral */
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
+  /* the ten tones of a machine's mark (ServerMark): the categories, deep enough for white letters in both schemes */
+  --mark-0: #4c7dff; --mark-1: #c0940c; --mark-2: #1fae6b; --mark-3: #d6508e; --mark-4: #14a9c9; --mark-5: #f07a1a; --mark-6: #8a5cf0; --mark-7: #6f9a1a; --mark-8: #d9534a; --mark-9: #a0703c;
   --on-cat: oklch(0.22 0.03 260); /* the dark text on a plate in a category colour (time blocks, chips, agenda entries) */
   /* ---- chart colours: eight vivid series colours for charts (blue, violet, pink, red, orange, amber, green, teal), checked: every one has at least 3:1 against the card (light white, dark oklch 0.185) as a graphic needs (WCAG 1.4.11); neighbours differ in hue and in lightness ---- */
   --chart-0: light-dark(oklch(0.60 0.19 255), oklch(0.74 0.15 255));
   --chart-1: light-dark(oklch(0.62 0.20 300), oklch(0.76 0.15 300));
   --chart-2: light-dark(oklch(0.62 0.21 350), oklch(0.76 0.17 350));
   --chart-3: light-dark(oklch(0.62 0.20 27), oklch(0.76 0.16 27));
-  --chart-4: light-dark(oklch(0.65 0.17 52), oklch(0.80 0.15 55));
+  --chart-4: var(--cat-5);
   --chart-5: light-dark(oklch(0.65 0.14 85), oklch(0.86 0.15 90));
   --chart-6: light-dark(oklch(0.62 0.17 150), oklch(0.80 0.17 150));
   --chart-7: light-dark(oklch(0.62 0.11 205), oklch(0.82 0.11 205));
@@ -286,8 +291,8 @@
   --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
   /* the arrow of a select (Field.css): a picture is an address, and a part file holds no address, so the two pictures stand here */
   --badge-sheen: rgba(255, 255, 255, 0.08);     /* the dark sheen of a badge (Badge.css) */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808590' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --select-arrow-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808590' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.7 8.7l7.1 7 7.1-7'/%3E%3C/svg%3E");
+  --select-arrow-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.7 8.7l7.1 7 7.1-7'/%3E%3C/svg%3E");
   --field-error: var(--set-in), 0 0 0 1px oklch(from var(--danger) l c h / 0.6);    /* a field with a fault: the same border in the danger colour and a soft danger fill */
   --field-error-focus: var(--set-in), 0 0 0 1.5px var(--danger);
   --field-error-fill: light-dark(oklch(0.975 0.02 27), oklch(0.3 0.07 27 / 0.45));
@@ -297,7 +302,6 @@
   --tile-fill: light-dark(oklch(from var(--accent) 0.94 min(c, 0.05) h), oklch(from var(--accent) 0.34 min(c, 0.06) h));     /* the small symbol tile: a pale tint of the accent behind the symbol */
   --on-tile: oklch(1 0 0);                                                          /* the symbol on a state tile */
   --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
-  --dot-glow: 0 0 8px currentColor;                                                 /* the soft glow of the dot in a waiting or failed tag (a named piece, not a material) */
   --m-lift: 1;                                                                      /* how strong the fall of a raised part is (the elevation step "strong" raises it) */
   --tile-ok: oklch(0.62 0.16 150);     /* the tile of a state: its own colour for the fill and for the edges, never the accent */
   --tile-warn: oklch(0.62 0.16 75);
@@ -322,8 +326,13 @@
   --ring-cell: inset 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent);
   --ring-current: inset 0 0 0 1.5px currentColor;
   --ring-wait: inset 0 0 0 2px var(--surface-4);                                    /* a step that waits */
+  --ring-gap: 0 0 0 2px var(--surface);                                             /* a thin gap of the surface around a dot or a small picture over another */
+  --ring-in-surface: inset 0 0 0 1.5px var(--surface);
+  --ring-in-chosen: inset 0 0 0 2px var(--accent);                                  /* the chosen tile of a switch */
   --ring-drop-pin: inset 0 0 0 2px var(--accent-fill);                              /* the taskbar while an icon is held over it to be pinned */
   --ring-key-on: inset 0 0 0 1px color-mix(in oklab, var(--accent-ink) 30%, transparent);      /* the active app's key under the pointer */
+  --edge-bar: inset 0 1px color-mix(in oklab, var(--text) 9%, transparent);                     /* the taskbar at the lower edge: its one fine line */
+  --edge-snap: 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);                      /* a snapped window beside its neighbour */
   --ring-group: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent);           /* the thin edge of the remote group in the taskbar */
   --ring-battery: inset 0 0 0 1.4px currentColor;                                   /* the shell of the battery sign */
   --ring-now: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);                /* today in the year grid */
@@ -375,6 +384,8 @@
   --raised-swatch-on: var(--raised-small), 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
   --raised-small-filled: var(--raised-small), inset 0 0 0 100vmax var(--own);        /* a raised row whose fill is painted by the shadow (a row of the explorer table) */
   --ring-own: inset 0 0 0 1.5px var(--own);                                           /* a ring in the part's own colour */
+  --ring-machine: inset 0 -2px 0 var(--cat, var(--hair));                           /* the line in a machine's colour under the bar of its session */
+  --mark-shadow: inset 0 1px 0 color-mix(in srgb, white 35%, transparent), 0 3px 7px -3px color-mix(in oklab, var(--mc) 70%, black);     /* the mark of a machine (ServerMark) */
   --cat-bar: inset 3px 0 0 var(--cat, var(--accent));                                 /* the bar in a category's colour at the start of a calendar block */
   --cat-bar-focus: var(--cat-bar), 0 0 0 3px var(--accent-soft);
   --raised-ticked: var(--raised), 0 0 0 3px var(--accent);                             /* a ticked media card: an accent ring on the cover */

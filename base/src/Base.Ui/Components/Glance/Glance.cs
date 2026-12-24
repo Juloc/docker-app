@@ -97,7 +97,7 @@ public sealed class TasksCard(string title, IReadOnlyList<TaskLine> tasks) : ICo
 
     private static void Tick(ref Html h, bool on)
     {
-        h.Open(Tag.Span); h.Class("gl-tick"u8); if (on) h.Class("on"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("gl-tick"u8); if (on) h.Class("on"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span);
     }
 
     internal static void More(ref Html h, int rest)

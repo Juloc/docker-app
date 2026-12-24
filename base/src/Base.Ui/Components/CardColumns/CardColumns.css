@@ -1,0 +1,17 @@
+/* CardColumns: columns that stack cards (a container query on their own width). CardGrid: cards that wrap. */
+.card-columns { container: card-columns / inline-size; }
+.cc-grid { display: flex; flex-direction: column; gap: var(--s4); }
+.cc-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.cc-o1 { order: 1; } .cc-o2 { order: 2; } .cc-o3 { order: 3; }
+@container card-columns (min-width: 680px) {
+  .cc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: var(--s5); }
+  .cc-grid > .cc-col { order: 0; }
+  .cc-n3 { grid-template-rows: auto 1fr; }
+  .cc-n3 > .cc-col:first-child { grid-row: 1 / span 2; }
+}
+@container card-columns (min-width: 1000px) {
+  .cc-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; }
+  .cc-n3 > .cc-col:first-child { grid-row: auto; }
+}
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s4); align-items: stretch; }
+.card-grid > * { min-width: 0; margin: 0; }

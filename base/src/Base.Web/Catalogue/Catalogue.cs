@@ -42,7 +42,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks", "Media", "Updates"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Records and totals", "Parts with script", "Building blocks", "Media", "Updates"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is
@@ -407,10 +407,11 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
     {
         var state = DeskState.Empty with
         {
+            Machines = [new DeskMachine("remote", "/s/nas", "NAS", 2, "NA", "desktop")],       // a pinned machine that is closed: a pale mark
             Widgets = [new DeskWidget("todo", "today", "1x1"), new DeskWidget("calendar", "today", "1x1")], Pinned = ["files", "mail", "calendar", "todo", "finance", "photos", "docker"], Favourites = ["files", "mail", "calendar", "todo", "photos", "finance", "nas", "docker", "remote", "updates"],
             Windows = [new DeskWindow("files", "https://files.example.com/", 0.03, 0.17, 0.51, 0.8, "normal"), new DeskWindow("todo", Path, 0.56, 0.17, 0.41, 0.8, "normal")],
         };
-        if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };
+        if (_empty) state = state with { Machines = [], Widgets = [], Pinned = [], Favourites = [], Folders = [] };
         if (_save) state = state with { Icons = _icons };         // ?empty=1: a desk nobody has set up yet (decision 467)
         page.Title("catalog.title").Desktop(new DeskFrame(state, _local is null ? Apps : [.. Apps, new AppEntry("local", Word("deskdemo.app.local"), "/icon.svg", _local + "/", Symbol: "cpu")], Path)
         {
@@ -427,7 +428,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Updates = new DeskUpdates("updates", DeskDemoWindows.UpdatesOrigin, 3) { Image = AppIcons.FamilyPath("julos") },
             StartImage = AppIcons.FamilyPath("julos"),       // the start button is the JulOS picture
             RemoteImage = AppIcons.FamilyPath("remote"),
-            RemoteApp = "remote",       // the Remote window is the remote group's first key, no key of its own       // the first key of the remote group
+            RemoteApp = "remote",       // the Remote key stands by itself and opens the app; a window with sessions belongs to their groups (decision 969)
             NoticeCount = _noNotices ? 4 : 0,       // the badge of the taskbar: the four made-up notices of the panel
             NoticeApps = [new TrayApp(Apps[1], 2), new TrayApp(Apps[3], 1)],       // the phone's status bar: one small icon per app with notices (decision 851)
             Remote = Word("deskdemo.remote"),       // the chip of the status bar (decision 852); the demo's fixed values, a real host gives the open session and the device its own battery and connection
@@ -479,7 +480,7 @@ internal static class WidgetsDemo
         new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday")), new ListRow(null, new Text("Book the trip"), new Text("Friday"))) { Variant = ListVariant.Dense };
 }
 
-/// <summary>The pretend remote session of the demo desk (Remote app): an element whose script tells the desk two sessions with windows and answers its own asks the way a remote host would. It tells the desk its sessions only while a Remote window is open. Only for a look at the taskbar with a remote app.</summary>
+/// <summary>The pretend remote sessions of the demo desk (Remote app): an element whose script tells the desk two machines and a terminal with windows and answers its own asks the way a remote host would. It tells the desk its sessions only while a Remote window is open. Only for a look at the taskbar with a remote app.</summary>
 internal sealed class DeskDemoRemote : IComponent
 {
     public void Write(ref Html h)
@@ -487,7 +488,7 @@ internal sealed class DeskDemoRemote : IComponent
         h.Use("c/DeskDemo.css");
         h.Use("c/DeskDemo.js");
         h.Open(Tag.BDeskDemo);
-        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"pins\":[\"files\",\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"},{\"app\":\"todo\"},{\"app\":\"docker\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"pins\":[\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");
+        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"path\":\"/s/office\",\"mark\":{\"colour\":0},\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"},{\"app\":\"todo\"},{\"app\":\"docker\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"path\":\"/s/laptop\",\"mark\":{\"colour\":4},\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]},\"server\":{\"name\":\"Server\",\"path\":\"/s/server\",\"mark\":{\"colour\":7,\"label\":\"SV\",\"kind\":\"terminal\"},\"programs\":[],\"windows\":[{\"id\":\"1\",\"app\":\"terminal\",\"title\":\"shell\"},{\"id\":\"2\",\"app\":\"terminal\",\"title\":\"htop\"}]}}");
         h.Close(Tag.BDeskDemo);
     }
 }

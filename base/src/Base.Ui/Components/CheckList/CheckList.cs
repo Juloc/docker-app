@@ -61,7 +61,7 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         var id = Id ?? "f-" + name;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Set(Attr.Id, id); h.Set(Attr.Role, Single ? "radiogroup" : "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("check-rows"u8); h.Set(Attr.Id, id); h.Set(Attr.Role, Single ? "radiogroup" : "group"); h.AttrT(Attr.AriaLabel, labelKey);
         FieldFrame.Described(ref h, id, null, error);
         var owns = state.Owns(h.FormId);
         for (var i = 0; i < rows.Length; i++)
@@ -79,7 +79,7 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
             if (!rich) { h.Open(Tag.Span); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span); }
             else
             {
-                if (r.Icon is not null) { h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, r.Icon); h.Close(Tag.Span); }
+                if (r.Icon is not null) { h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, r.Icon); h.Close(Tag.Span); }
                 h.Open(Tag.Span); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span);
                 if (r.Sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(r.Sub); h.Close(Tag.Span); }

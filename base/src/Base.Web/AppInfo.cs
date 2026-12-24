@@ -70,6 +70,17 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string? Schema { get; init; }
 
     /// <summary>
+    /// The data folder when the environment variable <c>BASE_DATA</c> is not set: the bytes of the files, the made secret key, <c>install.json</c> and the file <c>emergency</c>. Default <c>data</c>. For a host that had a folder of its own before it served base.
+    /// </summary>
+    public string DataFolder { get; init; } = "data";
+
+    /// <summary>
+    /// The most connections EACH of base's two database pools (one writes, one reads) opens, so base takes at most twice this. Null (the default): the driver's 100 each. A <c>Maximum Pool Size</c> in <c>BASE_DB</c> wins.
+    /// For a host that shares its PostgreSQL with pools of its own.
+    /// </summary>
+    public int? PoolSize { get; init; }
+
+    /// <summary>
     /// How long a person imported with an old password hash (<c>PeopleImport</c>, decision 757) can still move over by signing in with it: from the import, 30 days by default (between a moment and ten years). After that the old hash is refused as any wrong password is,
     /// and the person becomes an invited one: an administrator sends an invitation. Only an app that imports people sets this.
     /// </summary>
@@ -220,6 +231,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ActionsDock { get; init; } = true;
 
+    /// <summary>With <see cref="AppFrame.TopBar"/>: on a phone the bar holds only the app's name, the page's own slot and the person; the bell, the settings and the administration are lines of the person's menu there (decision 982). Off by default.</summary>
+    public bool CalmPhoneBar { get; init; }
+
     /// <summary>
     /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
     /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:
@@ -268,6 +282,18 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>. A worker's script gets the policy of ITS answer, so this is the app's, not a page's. Off by default.
     /// </summary>
     public bool AllowWasm { get; init; }
+
+    /// <summary>
+    /// The app records with the microphone (a remote session, dictation): every answer then has <c>microphone=(self)</c> in its <c>Permissions-Policy</c>, so its own pages may ask; the browser still asks the person each time it has no answer. Camera, place,
+    /// payment and USB stay forbidden. Inside a window of the hub the window must pass it on too. Off by default.
+    /// </summary>
+    public bool Microphone { get; init; }
+
+    /// <summary>
+    /// The page gets smaller when the keyboard of a phone opens, instead of being covered by it (<c>interactive-widget=resizes-content</c> in the viewport): for an app whose lower edge is worked with while the person types (a remote session, a desk that
+    /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
+    /// </summary>
+    public bool KeyboardResizes { get; init; }
 
     /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it

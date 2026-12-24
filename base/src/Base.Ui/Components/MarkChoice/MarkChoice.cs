@@ -108,7 +108,7 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         if (on) h.Flag(Attr.Checked);
         var shows = value.Length > 0 ? value : _noneSymbol;
         h.Open(Tag.Span); h.Class("swatch-dot"u8); h.Class("swatch-symbol"u8);
-        if (shows.Length > 0) Icon.Write(ref h, shows);
+        if (shows.Length > 0) Icon.WriteSmall(ref h, shows);
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }

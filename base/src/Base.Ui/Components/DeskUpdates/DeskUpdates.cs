@@ -27,7 +27,7 @@ internal sealed class DeskUpdatesKey(DeskUpdates data) : IComponent
         h.Open(Tag.A); h.Class("d-tray-btn"u8); h.Class("du-key"u8); h.Set(Attr.Href, data.Href); h.Flag(Attr.Data("frame")); h.Set(Attr.Data("app"), data.App);
         if (data.Count == 0 && data.Running is null) h.Flag(Attr.Hidden);
         h.AttrT(Attr.AriaLabel, "desk.updates"); h.AttrT(Attr.Title, "desk.updates");
-        Icon.Write(ref h, "upload");
+        Icon.WriteSmall(ref h, "upload");
         h.Open(Tag.Span); h.Class("du-n"u8); if (data.Count == 0) h.Flag(Attr.Hidden); h.Number(data.Count); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("du-ring"u8); h.Class(DeskUpdatesSheet.Share(data.Running ?? 0)); h.Set(Attr.AriaHidden, "true"); if (data.Running is null) h.Flag(Attr.Hidden); h.Close(Tag.Span);
         h.Close(Tag.A);
@@ -60,7 +60,7 @@ internal sealed class DeskUpdatesSheet(DeskUpdates data) : IComponent
         for (var i = 0; i < Steps.Length; i++)
         {
             h.Open(Tag.Li); if (self is not null && (self.Done || i < self.Step)) h.Class("ok"u8); else if (self is not null && i == self.Step) h.Class("run"u8);
-            h.Open(Tag.Span); h.Class("du-mark"u8); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); h.Open(Tag.Span); h.T(Steps[i]); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("du-mark"u8); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); h.Open(Tag.Span); h.T(Steps[i]); h.Close(Tag.Span);
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ol);

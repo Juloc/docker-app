@@ -22,12 +22,12 @@ public sealed class ShownOnceBox(IReadOnlyList<string> values, string fileName, 
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("cluster"u8); h.Class("end"u8);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("rc-copy"u8); h.Set(Attr.Type, "button");
-        Icon.Write(ref h, Ic.Copy);
+        Icon.WriteSmall(ref h, Ic.Copy);
         h.Open(Tag.Span); h.Class("rc-label"u8); h.T("recovery.copy"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rc-done"u8); h.T("recovery.copied"); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("rc-download"u8); h.Set(Attr.Download, fileName); h.SetTextFile(Attr.Href, fileText);
-        Icon.Write(ref h, "download");
+        Icon.WriteSmall(ref h, "download");
         h.Open(Tag.Span); h.T("recovery.download"); h.Close(Tag.Span);
         h.Close(Tag.A);
         h.Close(Tag.Div);

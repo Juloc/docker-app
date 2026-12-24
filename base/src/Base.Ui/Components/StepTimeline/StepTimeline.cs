@@ -20,6 +20,9 @@ public sealed record TimelineStep(string Key, string State, string What, IReadOn
 {
     /// <summary>No time was measured for this step: a dash stands where the time would, also when the step is done (never "0:00"). Default false.</summary>
     public bool Untimed { get; init; }
+
+    /// <summary>The step's title as words of the app (decision 956). When EVERY step of a view has one, the view takes any one to ten steps with keys of the app (an install has other steps than an update); else it is the five of <see cref="StepTimelineView.Keys"/>.</summary>
+    public string? Title { get; init; }
 }
 
 /// <summary>
@@ -39,11 +42,13 @@ public sealed class StepTimelineView
     public StepTimelineView(string state, IReadOnlyList<TimelineStep> steps, string result)
     {
         if (Array.IndexOf(States, state) < 0) throw new ArgumentException("A timeline is ready, running, done or failed.", nameof(state));
-        if (steps is null || steps.Count != Keys.Count) throw new ArgumentException("A timeline has exactly the five steps.", nameof(steps));
-        for (var i = 0; i < Keys.Count; i++)
+        var titled = steps is { Count: > 0 and <= 10 } && steps.All(x => x.Title is not null);
+        if (steps is null || !titled && steps.Count != Keys.Count) throw new ArgumentException("A timeline has exactly the five steps, or one to ten steps that all have a title.", nameof(steps));
+        if (titled && steps.Select(x => x.Key).Distinct().Count() != steps.Count) throw new ArgumentException("The keys of the steps differ.", nameof(steps));
+        for (var i = 0; i < steps.Count; i++)
         {
             var s = steps[i];
-            if (s.Key != Keys[i]) throw new ArgumentException($"Step {i + 1} is '{Keys[i]}', not '{s.Key}'.", nameof(steps));
+            if (!titled && s.Key != Keys[i]) throw new ArgumentException($"Step {i + 1} is '{Keys[i]}', not '{s.Key}'.", nameof(steps));
             if (Array.IndexOf(StepStates, s.State) < 0) throw new ArgumentException($"The step '{s.Key}' is wait, running, done or failed.", nameof(steps));
             foreach (var l in s.Lines ?? []) if (Array.IndexOf(LineStates, l.State) < 0) throw new ArgumentException($"A line of '{s.Key}' is wait, done or failed.", nameof(steps));
         }
@@ -68,6 +73,7 @@ public sealed class StepTimelineView
                 w.WriteStartObject();
                 w.WriteString("key", s.Key); w.WriteString("state", s.State); w.WriteString("what", s.What); w.WriteNumber("seconds", Math.Max(0, s.Seconds));
                 if (s.Untimed) w.WriteBoolean("untimed", true);
+                if (s.Title is not null) w.WriteString("title", s.Title);
                 if (s.Meter is { } m) { w.WriteStartObject("meter"); w.WriteNumber("done", m.Done); w.WriteNumber("total", m.Total); w.WriteString("unit", m.Unit); w.WriteEndObject(); } else w.WriteNull("meter");
                 w.WriteStartArray("lines");
                 foreach (var l in s.Lines ?? []) { w.WriteStartObject(); w.WriteString("text", l.Text); w.WriteString("state", l.State); w.WriteEndObject(); }
@@ -90,7 +96,7 @@ public sealed class StepTimelineView
         {
             TimelineMeter? meter = s.TryGetProperty("meter", out var m) && m.ValueKind == JsonValueKind.Object ? new(m.GetProperty("done").GetInt64(), m.GetProperty("total").GetInt64(), m.GetProperty("unit").GetString() ?? "") : null;
             var lines = s.GetProperty("lines").EnumerateArray().Select(l => new TimelineLine(l.GetProperty("text").GetString() ?? "", l.GetProperty("state").GetString() ?? "wait")).ToArray();
-            steps.Add(new TimelineStep(s.GetProperty("key").GetString() ?? "", s.GetProperty("state").GetString() ?? "", s.GetProperty("what").GetString() ?? "", lines, s.GetProperty("seconds").GetInt32(), meter) { Untimed = s.TryGetProperty("untimed", out var u) && u.ValueKind == JsonValueKind.True });
+            steps.Add(new TimelineStep(s.GetProperty("key").GetString() ?? "", s.GetProperty("state").GetString() ?? "", s.GetProperty("what").GetString() ?? "", lines, s.GetProperty("seconds").GetInt32(), meter) { Untimed = s.TryGetProperty("untimed", out var u) && u.ValueKind == JsonValueKind.True, Title = s.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null });
         }
         return new StepTimelineView(root.GetProperty("state").GetString() ?? "", steps, root.GetProperty("result").GetString() ?? "");
     }
@@ -134,7 +140,7 @@ public sealed class StepTimeline(StepTimelineView view, string pollAddress) : IC
             h.Close(Tag.Span);
             h.Open(Tag.Div); h.Class("ud-body"u8);
             h.Open(Tag.Div); h.Class("ud-top"u8);
-            h.Open(Tag.Span); h.Class("ud-title"u8); h.T("steptimeline.step." + s.Key); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ud-title"u8); if (s.Title is null) h.T("steptimeline.step." + s.Key); else h.Text(s.Title); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ud-time"u8); h.Class("muted"u8); h.Text(StepTimelineView.Time(s.State, s.Seconds, s.Untimed)); h.Close(Tag.Span);
             h.Close(Tag.Div);
             h.Open(Tag.P); h.Class("ud-what"u8); h.Text(s.What); h.Close(Tag.P);
@@ -151,7 +157,7 @@ public sealed class StepTimeline(StepTimelineView view, string pollAddress) : IC
             foreach (var l in s.Lines ?? [])
             {
                 h.Open(Tag.Li); h.Class(l.State == "failed" ? "fail" : l.State == "done" ? "ok" : "wait");
-                h.Open(Tag.Span); h.Class("ud-lm"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); Icon.Write(ref h, Ic.X); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("ud-lm"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Check); Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Text(l.Text); h.Close(Tag.Span);
                 h.Close(Tag.Li);
             }

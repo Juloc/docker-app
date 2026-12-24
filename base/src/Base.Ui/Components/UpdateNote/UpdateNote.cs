@@ -7,7 +7,7 @@ public sealed class UpdateNote(string text) : IComponent
     {
         h.Use("c/UpdateNote.css");
         h.Open(Tag.P); h.Class("muted"u8); h.Class("ur-foot"u8);
-        Icon.Write(ref h, Ic.Shield);
+        Icon.WriteSmall(ref h, Ic.Shield);
         h.Open(Tag.Span); h.Text(text); h.Close(Tag.Span);
         h.Close(Tag.P);
     }

@@ -68,7 +68,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 
         // what a person drags to, while dragging: the remove target at the top (the script shows it)
         h.Open(Tag.Div); h.Class("l-remove"u8); h.Set(Attr.AriaHidden, "true");
-        Icon.Write(ref h, Ic.X);
+        Icon.WriteSmall(ref h, Ic.X);
         h.Open(Tag.Span); h.T("home.remove"); h.Close(Tag.Span);
         h.Close(Tag.Div);
 
@@ -82,7 +82,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         // the pill that opens the drawer; while the home screen is edited the same place holds "Widgets" and "Done" (the stylesheet swaps them, Home.js sets the mode)
         h.Open(Tag.Div); h.Class("l-bar"u8);
         h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DrawerId);
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Open(Tag.Span); h.T("desk.all_apps"); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Open(Tag.Div); h.Class("l-editbar"u8);

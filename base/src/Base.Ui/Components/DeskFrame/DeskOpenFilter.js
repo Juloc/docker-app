@@ -35,8 +35,8 @@ export function cleanUrl(url, appOrigin) {
 // Every id is plain text of a fixed shape; titles and names go through cleanTitle; lists have a cap; a list with one entry of the wrong shape drops the whole message (no half-read list).
 export const MAX_ID = 64, MAX_WINDOWS = 64, MAX_PINS = 32, MAX_TOOLS = 12, MAX_NAME = 80;
 /** the icons a bar tool may name: names of the kit's sprite, nothing else */
-export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'folder', 'key', 'volume', 'more'];
-export const DOTS = ['ok', 'warn', 'off'];
+export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'folder', 'key', 'volume', 'volume-off', 'more', 'wifi', 'terminal', 'plus', 'mic', 'mic-off'];
+export const DOTS = ['ok', 'warn', 'off', 'rec'], TONES = ['warn', 'bad'];
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const TOOL_ID = /^[a-z0-9-]{1,32}$/;
 const isId = (v) => typeof v === 'string' && ID.test(v);
@@ -67,30 +67,72 @@ export function cleanPins(list) {
   return out;
 }
 
-/** the tools of a program's bar in the title bar: [{id, icon?, label, text?, count?, dot?, chevron?, pill?}] or null */
+/**
+ * the tools of a program's bar in the title bar: [{id, icon?, label, text?, count?, dot?, chevron?, pill?, go?, on?, end?, tone?, part?, mark?}] or null. go: the main button; on: its word in the accent colour; end: at the right (the numbers);
+ * tone: how the numbers stand; part: a transfer, 0 to 100; mark: the machine's mark before the name. A picture this desk does not know falls away alone, the tool stays (decision 971): a newer program keeps its bar.
+ */
 export function cleanTools(list) {
   if (!Array.isArray(list) || list.length > MAX_TOOLS) return null;
   const out = [], seen = new Set();
   for (const x of list) {
     if (!plain(x) || typeof x.id !== 'string' || !TOOL_ID.test(x.id) || seen.has(x.id) || typeof x.label !== 'string' || !optText(x.text)) return null;
-    if (x.icon !== undefined && !TOOL_ICONS.includes(x.icon)) return null;
+    if (x.icon !== undefined && typeof x.icon !== 'string') return null;
+    if (x.part !== undefined && !(typeof x.part === 'number' && x.part >= 0 && x.part <= 100)) return null;
+    if (x.tone !== undefined && !TONES.includes(x.tone)) return null;
     if (x.count !== undefined && !(Number.isInteger(x.count) && x.count >= 0 && x.count <= 999)) return null;
     if (x.dot !== undefined && !DOTS.includes(x.dot)) return null;
-    for (const k of ['chevron', 'pill']) if (x[k] !== undefined && typeof x[k] !== 'boolean') return null;
+    for (const k of ['chevron', 'pill', 'go', 'on', 'end']) if (x[k] !== undefined && typeof x[k] !== 'boolean') return null;
     seen.add(x.id);
     const t = { id: x.id, label: cleanTitle(x.label), text: cleanTitle(x.text ?? '') };
-    if (x.icon) t.icon = x.icon;
+    if (TOOL_ICONS.includes(x.icon)) t.icon = x.icon;
     if (x.count !== undefined) t.count = x.count;
     if (x.dot) t.dot = x.dot;
     t.chevron = !!x.chevron; t.pill = !!x.pill;
+    for (const k of ['go', 'on', 'end']) if (x[k]) t[k] = true;
+    if (x.tone) t.tone = x.tone;
+    if (x.part !== undefined) t.part = x.part;
+    if (x.mark !== undefined) { const mark = cleanMark(x.mark); if (mark) t.mark = mark; }
     out.push(t);
+  }
+  return out;
+}
+
+// ---- what a session may say beside its windows (decision 969): where it opens again, how its machine is marked, what its programs are called and look like. All of it is foreign text; one field that is wrong falls away alone ----
+export const MAX_PATH = 300, MAX_PROGRAMS = 80, MAX_ICON = 16 * 1024;
+export const KINDS = ['desktop', 'terminal'];
+const ICON = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** the address of a session inside its app: a path that begins with one "/", without "//", backslash, space or control character; else null */
+export const cleanPath = (v) => (typeof v === 'string' && v.length <= MAX_PATH && v.startsWith('/') && !v.includes('//') && !v.includes('\\') && !/[\u0000-\u0020\u007f-\u009f\u2028\u2029]/.test(v) ? v : null);
+
+// a label of at most three visible characters (ServerMark draws what it takes); else ''
+const cleanLabel = (v) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s || s.length > 8 || /\p{Cc}/u.test(s)) return '';
+  return [...new Intl.Segmenter().segment(s)].length <= 3 ? s : '';
+};
+
+/** the mark of the machine: {colour: 0..9 or null (made from the id), label (or ''), kind}; null when the message has none */
+export function cleanMark(v) {
+  if (!plain(v)) return null;
+  return { colour: Number.isInteger(v.colour) && v.colour >= 0 && v.colour <= 9 ? v.colour : null, label: cleanLabel(v.label), kind: KINDS.includes(v.kind) ? v.kind : 'desktop' };
+}
+
+/** the programs of the machine: [{app, name, icon}] ('' for a name or picture that is missing or refused) or null; only a small PNG carried in the message is a picture */
+export function cleanPrograms(list) {
+  if (!Array.isArray(list) || list.length > MAX_PROGRAMS) return null;
+  const out = [], seen = new Set();
+  for (const p of list) {
+    if (!plain(p) || !isId(p.app) || !optText(p.name) || seen.has(p.app)) return null;
+    seen.add(p.app);
+    out.push({ app: p.app, name: cutName(p.name ?? ''), icon: typeof p.icon === 'string' && p.icon.length <= MAX_ICON && ICON.test(p.icon) ? p.icon : '' });
   }
   return out;
 }
 
 /**
  * What the desk may do for this message, or null (drop it): {kind: 'open', url, title} or {kind: 'title', title}; from a program with sessions also
- * {kind: 'hello'}, {kind: 'session', id, name, windows, pins} (pins: null when not sent), {kind: 'session', id, end: true}, {kind: 'front', id, win} and {kind: 'bar', tools}.
+ * {kind: 'hello'}, {kind: 'session', id, name, windows, pins, path, mark, programs} (null when not sent or, for path and mark, not right; an empty list of windows is a session without windows), {kind: 'session', id, end: true}, {kind: 'front', id, win}, {kind: 'bar', tools} and {kind: 'keys', all}.
  * @param event       {data, origin, source} of the message event
  * @param frameWindow the contentWindow of the app's iframe the desk holds (the source must be exactly this window)
  * @param appOrigin   the origin of the address the window shows (never taken from the message)
@@ -119,12 +161,15 @@ export function acceptOpen(event, frameWindow, appOrigin) {
     if (!windows) return null;
     let pins = null;
     if (data.pins !== undefined) { pins = cleanPins(data.pins); if (!pins) return null; }
-    return { kind: 'session', id: data.id, name: cutName(data.name), windows, pins };
+    let programs = null;
+    if (data.programs !== undefined) { programs = cleanPrograms(data.programs); if (!programs) return null; }
+    return { kind: 'session', id: data.id, name: cutName(data.name), windows, pins, path: cleanPath(data.path), mark: cleanMark(data.mark), programs };
   }
   if (data.t === 'base.desk.front') {
     if (!isId(data.id) || !isId(data.win)) return null;
     return { kind: 'front', id: data.id, win: data.win };
   }
+  if (data.t === 'base.desk.keys') return typeof data.all === 'boolean' ? { kind: 'keys', all: data.all } : null;
   if (data.t === 'base.desk.bar') {
     const tools = cleanTools(data.tools);
     return tools ? { kind: 'bar', tools } : null;
@@ -142,3 +187,11 @@ export function placeAllowed(pathname, deskPath) {
   if (p.replace(/\/+$/, '') === String(deskPath).toLowerCase().replace(/\/+$/, '')) return false;
   return !/^\/(api|sign-in|sign-out|connect|oidc|\.well-known)(\/|$)/.test(p);
 }
+
+// What a program in a window may ask the browser for beside what the sandbox lets through: its own full screen and writing the clipboard after a press, as in its own tab. The microphone and reading the clipboard
+// (and sound without a press) only for a program the desk names (data-asks, written by the server from what the owner connected); without this list the browser refuses them all to another address, and says nothing.
+const ASKS = ['microphone', 'clipboard-read', 'autoplay'];
+export const allowOf = (named) => ['fullscreen', 'clipboard-write', ...String(named ?? '').split(/\s+/).filter((n, i, all) => ASKS.includes(n) && all.indexOf(n) === i)].join('; ');
+
+// Whether the desk names "keys" for this app: then it holds all keys for its program in full screen when the program says that it wants them (FrameKeys.js, decision 967).
+export const wantsKeys = (named) => String(named ?? '').split(/\s+/).includes('keys');

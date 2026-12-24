@@ -38,3 +38,6 @@
 @media (max-width: 599px) {
   .media-item-acts .btn.go:not(.top-act) { width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; gap: 0; }     /* the main key is a circle with its icon (its word stays for a screen reader) */
 }
+/* the "⋮" of a banner (decision 956): the glass of its way back */
+.media-hero-more summary.btn { border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(10px); }
+.media-hero.has-menu:not(.has-image) .media-hero-more summary.btn { background: var(--btn-fill); color: var(--text); box-shadow: var(--raised); }

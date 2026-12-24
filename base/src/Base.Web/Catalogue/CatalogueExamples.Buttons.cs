@@ -28,7 +28,7 @@ internal static partial class CatalogueExamples
         h.Set(Attr.Type, "button"); h.Set(Attr.Data("state"), state);
         if (state == "disabled") h.Flag(Attr.Disabled);
         if (!label) { h.AttrT(Attr.AriaLabel, "common.edit"); h.AttrT(Attr.Title, "common.edit"); }
-        if (icon) Icon.Write(ref h, Ic.Check);
+        if (icon) { if (!label && !classes.Split(' ').Any(c => c is "sm" or "cmp" or "tbl")) Icon.Write(ref h, Ic.Check); else Icon.WriteSmall(ref h, Ic.Check); }
         if (label) h.T("catalog.btn.primary");
         h.Close(Tag.Button);
     }
@@ -96,7 +96,7 @@ internal static partial class CatalogueExamples
             new Muted("catalog.btn.primary"),
             Place("page", new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster")),
             Place("card", new Card("catalog.btn.primary", new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster"))),
-            Place("form-foot", new Form(Here, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example"), Button.Primary("catalog.btn.primary"), Button.Tonal("catalog.btn.tonal"), Button.Danger("catalog.btn.danger")) { Layout = "" }),
+            Place("form-foot", new Form(Here, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example"), new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster"))),
             Place("action-pill", new ActionBar(null, null, Button.Primary("catalog.btn.primary"), Button.Tonal("catalog.btn.tonal"), Button.Danger("catalog.btn.danger")) { Pill = true }),
             Place("split", new Form(Here, new SplitButton(
                 new SplitChoice("catalog.p7a.split.save_apply", Name: "do", Value: "apply", IconName: Ic.Check),

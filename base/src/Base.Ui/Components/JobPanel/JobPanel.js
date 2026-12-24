@@ -9,6 +9,7 @@ const STEP_MS = 3000;
 const RETRY_MS = 2000;
 const WAIT_S = 25;
 import { reloadOnce } from './stream-plan.js';
+import { setShare } from './Meter.js';
 
 // the page reads itself again once per job at most (sessionStorage), so a job that stays "done" in what the server writes can never make a reload loop
 const again = (key) => { if (reloadOnce(sessionStorage, key)) location.reload(); };
@@ -138,8 +139,7 @@ class BJob extends HTMLElement {
     const pct = all > 0 ? Math.round((got / all) * 100) : 0;
     const row = this.querySelector('.meter-row');
     if (row) {
-      const fill = row.querySelector('.mfill');
-      if (fill) { fill.className = 'mfill'; fill.classList.add('meter-w-' + (pct > 0 ? Math.max(2, pct) : 0)); }
+      setShare(row, pct > 0 ? Math.max(2, pct) : 0);
       row.setAttribute('aria-valuenow', String(pct));
       row.setAttribute('aria-valuetext', pct + ' %');
       const label = row.querySelector('.meter-text');

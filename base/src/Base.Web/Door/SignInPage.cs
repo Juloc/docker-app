@@ -120,9 +120,9 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
         if (_oidc.Length > 0) body.Add(OidcForm(next));
         if (_hub.Length > 0 || _oidc.Length > 0) body.Add(new El(Tag.Div, new T("auth.or")).Class("auth-or").Set(Attr.Role, "separator"));
         body.Add(new Form("/sign-in", [.. fields]) { Layout = "auth-form" });
-        if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register")).Class("auth-aside"));
+        if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register") { IconName = Ic.Plus }).Class("auth-aside"));
         // a person with a passkey alone who lost it (AUTH-07, AUTH-17): the link leads to the form with the name and a recovery code; it is there for everyone, so it tells nothing about any person
-        if (passkeys.Available) body.Add(new El(Tag.Div, new QuietLink(PasskeyLostPage.Path, "auth.lost_link")).Class("auth-aside"));
+        if (passkeys.Available) body.Add(new El(Tag.Div, new QuietLink(PasskeyLostPage.Path, "auth.lost_link") { IconName = Ic.Help }).Class("auth-aside"));
         var card = new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body]);
         // the line under the card: a fixed text, the host written encoded (the app's own server made it for this visit)
         page.Door().Title("auth.title").Add(WithGoOn(card));

@@ -28,10 +28,7 @@ b-chart { display: block; }
 /* a series with a category colour (ChartSeries.Cat) */
 .ch-scat0 { --ch-c: var(--cat-0); } .ch-scat1 { --ch-c: var(--cat-1); } .ch-scat2 { --ch-c: var(--cat-2); } .ch-scat3 { --ch-c: var(--cat-3); } .ch-scat4 { --ch-c: var(--cat-4); }
 .ch-scat5 { --ch-c: var(--cat-5); } .ch-scat6 { --ch-c: var(--cat-6); } .ch-scat7 { --ch-c: var(--cat-7); } .ch-scat8 { --ch-c: var(--cat-8); } .ch-scat9 { --ch-c: var(--cat-9); }
-/* the target lines over the plot (Chart.Targets) */
 .ch-target { pointer-events: none; }
-.ch-target line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 6 4; }
-.ch-target text { fill: var(--text-2); font: 600 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 
 /* the numbers at the left of the guide lines at 25, 50 and 75 % */
 .ch-y-25 { top: 75%; }

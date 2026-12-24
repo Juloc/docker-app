@@ -27,7 +27,7 @@ public sealed record SplitRow(string Id, string Href, string Title, string When)
 /// </summary>
 public sealed class SplitList(string address, string labelKey, IEnumerable<SplitRow> rows) : IComponent
 {
-    /// <summary>The page with more rows: a link after the last row that loads a whole page.</summary>
+    /// <summary>The page with the next rows of this list (a cursor in its address). Its rows are added by scrolling (<see cref="Pager.Endless"/>); without script it is a link that loads that page.</summary>
     public string? MoreHref { get; init; }
 
     /// <summary>The anchor of a row, for a page that leads back to it (<c>page.Back($"/mail#{SplitList.Anchor(id)}")</c>, with <c>RowList</c> rows that have this <see cref="ListRow.Id"/>).</summary>
@@ -36,13 +36,16 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
     public void Write(ref Html h)
     {
         h.Use("c/SplitList.first.js");
-        h.Open(Tag.Ul); h.Class("list"u8); h.Class("card"u8); h.Class("split-list"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Ul); h.Class("list"u8); h.Class("card"u8); h.Class("split-list"u8); h.Set(Attr.Id, RowsId(address)); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var r in rows) Row(ref h, r);
         h.Close(Tag.Ul);
-        if (MoreHref is not null) new MoreLink(MoreHref, "pager.more").Write(ref h);
+        new Pager(MoreHref) { Into = RowsId(address), Back = address, LabelKey = "pager.more" }.Write(ref h);
         // after the rows: when the parser makes this element, every row is there and the place can be set before anything is painted
         h.Open(Tag.BSplitList); h.Set(Attr.Data("list"), address); h.Close(Tag.BSplitList);
     }
+
+    // two lists of one page have two addresses, so two ids; the same on every page of one list
+    private static string RowsId(string address) => "rows-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address)))[..12];
 
     private static void Row(ref Html h, SplitRow r)
     {
@@ -63,7 +66,7 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
             foreach (var m in r.Marks ?? [])
             {
                 h.Open(Tag.Span); h.Class("split-mark"u8); h.AttrT(Attr.Title, m.LabelKey);
-                Icon.Write(ref h, m.Icon);
+                Icon.WriteSmall(ref h, m.Icon);
                 h.Open(Tag.Span); h.Class("sr-only"u8); h.T(m.LabelKey); h.Close(Tag.Span);
                 h.Close(Tag.Span);
             }

@@ -10,8 +10,8 @@ public sealed record UpdatePast(string Name, string? Version, string When, bool 
     /// <summary>The family picture (a path of this server, <c>IsOwnImagePath</c>); null draws the symbol of <see cref="Symbol"/> in a tile.</summary>
     public string? ImageHref { get => _image; init => _image = value is null || RequestChecks.IsOwnImagePath(value) ? value : throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(ImageHref)); }
 
-    /// <summary>The symbol of the tile when there is no picture; default the upload arrow.</summary>
-    public string Symbol { get; init; } = "upload";
+    /// <summary>The symbol of the tile when there is no picture; default the update sign.</summary>
+    public string Symbol { get; init; } = Ic.Refresh;
 }
 
 /// <summary>

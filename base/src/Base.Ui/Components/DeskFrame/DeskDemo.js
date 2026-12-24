@@ -1,6 +1,6 @@
-// <b-deskdemo>: a pretend remote host for the catalogue's demo desk, only for a look at the taskbar with a remote app. While a window of the app "remote" is open it tells the desk two remote sessions with windows
-// (desk.setSession, with the programs each machine has pinned and can start) and answers the asks the desk sends (the "desk-remote" event: activate, minimise, close, launch, pin, order, end) the way a real host would: it changes its own list and tells the desk again. When the Remote window closes it
-// forgets the sessions (setSession with no windows). The window's own parts (.rm-win with data-session and data-rid) are drawn by the server; this only shows, hides and fronts them. Nothing here is used by an app.
+// <b-deskdemo>: a pretend remote host for the catalogue's demo desk, only for a look at the taskbar with a remote app. While a window of the app "remote" is open it tells the desk two machines and a terminal with windows
+// (desk.setSession, with what each machine can start, its mark and its path) and answers the asks the desk sends (the "desk-remote" event: activate, minimise, close, launch, pin, order, end, again, cad) the way a real host would: it changes its own list and tells the desk again. When the Remote window closes it
+// forgets the sessions (setSession without a list). The window's own parts (.rm-win with data-session and data-rid) are drawn by the server; this only shows, hides and fronts them. Nothing here is used by an app.
 // <b-deskupdates>: the Updates mock window. It only PLAYS the steps of an update (SEC-05: createElement and textContent only, no markup). A real host gets the progress by polling its OWN server's status endpoint
 // (the page asks its own server, the server asks the update agent); the browser never talks to the update agent.
 class BDeskDemo extends HTMLElement {
@@ -41,11 +41,11 @@ class BDeskDemo extends HTMLElement {
     if (open && !this.#told) { this.#told = true; this.#tell(); this.#show(); }
     else if (!open && this.#told) {
       this.#told = false;
-      for (const [id, s] of Object.entries(this.#sessions)) this.#desk.setSession?.(id, s.name, []);
+      for (const [id, s] of Object.entries(this.#sessions)) this.#desk.setSession?.(id, s.name, null);
     }
   };
 
-  #tell() { for (const [id, s] of Object.entries(this.#sessions)) this.#desk.setSession?.(id, s.name, s.windows, { pins: s.pins, programs: s.programs }); }
+  #tell() { for (const [id, s] of Object.entries(this.#sessions)) this.#desk.setSession?.(id, s.name, s.windows, { programs: s.programs, path: s.path, mark: s.mark }); }
 
   // the pill, the count and which .rm-win shows: those of the current session that are not minimised
   #show() {
@@ -72,20 +72,14 @@ class BDeskDemo extends HTMLElement {
       delete this.#sessions[session];
       if (this.#front?.session === session) this.#front = null;
       if (this.#cur === session) this.#cur = Object.keys(this.#sessions)[0] ?? this.#cur;
-      this.#desk.setSession?.(session, s.name, []);
+      this.#desk.setSession?.(session, s.name, null);
       this.#tell();
       this.#show();
       return;
     }
-    if (action === 'pin') {      // the machine keeps its own pins
-      if (typeof more.app !== 'string') return;
-      s.pins = more.on ? [...s.pins.filter((a) => a !== more.app), more.app] : s.pins.filter((a) => a !== more.app);
-      this.#tell();
-      return;
-    }
-    if (action === 'order') {      // the machine keeps the order of its pins
-      if (!Array.isArray(more.apps)) return;
-      s.pins = more.apps.filter((a) => s.pins.includes(a));
+    if (action === 'order' || action === 'cad' || action === 'pin') return;      // a real host's machine keeps these; the demo has nothing to show for them
+    if (action === 'again') {      // a second session of the same machine, without windows
+      this.#sessions[session + '-2'] ??= { ...s, windows: [] };
       this.#tell();
       return;
     }

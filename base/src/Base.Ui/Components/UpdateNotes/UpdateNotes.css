@@ -6,7 +6,8 @@
 .nt-better .nt-ic { --own: var(--tile-info); color: var(--on-tile); }
 .nt-fixed .nt-ic { --own: var(--tile-ok); color: var(--on-tile); }
 .nt-security .nt-ic { --own: var(--tile-sec); color: var(--on-tile); }
-.nt-plain .nt-ic { height: 8px; width: 8px; margin: 0 16px; border-radius: 50%; box-shadow: none; }
+.nt-plain .nt-ic { display: none; }      /* a line without a kind is just its words: no dot (the owner, 23 Dec) */
+.nt > li.nt-plain { padding-inline-start: 16px; }
 .nt-t { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .nt-t b { font-size: var(--text-ml); font-weight: 650; line-height: 1.3; }
 .nt-t > span { color: var(--text-2); font-size: var(--text-m); line-height: 1.4; }

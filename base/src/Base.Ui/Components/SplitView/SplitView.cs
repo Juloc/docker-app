@@ -13,10 +13,12 @@ public sealed class SplitPane(IComponent body)
 /// <summary>
 /// A list at the left and the opened entry at the right (<c>new SplitView(new SplitPane(new SplitList(...)) { TitleKey = "mail.inbox" }, new SplitPane(mail) { Title = subject })</c>, decision 929). On a wide screen (1280 px of window) both fill
 /// the window's height and scroll by themselves; below that only the entry is shown and the page is an ordinary page, and the list is not displayed (no keyboard, no screen reader reaches it). <paramref name="list"/> null writes the entry alone.
-/// The page keeps <see cref="PageBody.Title"/> (the entry's title, for the tab, the phone's bar and the screen reader's <c>h1</c>) and <see cref="PageBody.Back"/>; the entry's visible heading here is a copy of it and is <c>aria-hidden</c>.
+/// The page keeps <see cref="PageBody.Title"/> (the entry's title, for the tab, the phone's bar and the screen reader's <c>h1</c>) and <see cref="PageBody.Back"/>; the entry's visible heading here is a copy of it and is <c>aria-hidden</c>. Where the list stands beside, the way back (which leads to it) is not drawn.
 /// </summary>
-public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent
+public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => list is not null && (entry.TitleKey is not null || entry.Title is not null) ? PageMarks.SplitTitle : PageMarks.None;
+
     public void Write(ref Html h)
     {
         h.Use("c/SplitView.css");

@@ -37,7 +37,7 @@ internal static class DeskDemoWindows
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.Label); h.Class("d-find"); Icon.Write(ref h, Ic.Search);
+            h.Open(Tag.Label); h.Class("d-find"); Icon.WriteSmall(ref h, Ic.Search);
             h.Open(Tag.Input); h.Set(Attr.Type, "search"); h.AttrT(Attr.Placeholder, key); h.AttrT(Attr.AriaLabel, key);
             h.Close(Tag.Input); h.Close(Tag.Label);
         }
@@ -48,7 +48,7 @@ internal static class DeskDemoWindows
         var nav = new El(Tag.Nav).Class("nav");
         foreach (var (icon, key) in places)
         {
-            var a = new El(Tag.A, new Icon(icon), new El(Tag.Span, W(key))).Class("nav-item").Set(Attr.Href, "#");
+            var a = new El(Tag.A, new Icon(icon) { Small = true }, new El(Tag.Span, W(key))).Class("nav-item").Set(Attr.Href, "#");
             if (key == current) a.Set(Attr.AriaCurrent, "page");
             nav.Add(a);
         }
@@ -57,7 +57,7 @@ internal static class DeskDemoWindows
 
     private static El Label(string key) => new El(Tag.Div, W(key)).Class("nav-label");
 
-    private static El Button(string key, string icon, bool primary) => new El(Tag.A, new Icon(icon), new El(Tag.Span, W(key))).Class(primary ? "btn go" : "btn ghost").Set(Attr.Href, "#");
+    private static El Button(string key, string icon, bool primary) => new El(Tag.A, new Icon(icon) { Small = true }, new El(Tag.Span, W(key))).Class(primary ? "btn go" : "btn ghost").Set(Attr.Href, "#");
 
     private static Say Count(string key, int n) => new(K(key), ("n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -83,7 +83,7 @@ internal static class DeskDemoWindows
             new El(Tag.Div, Count("count", 8)).Class("d-app-foot")).Class("d-app-main")).Class("d-app");
 
     /// <summary>A task row: a round tick (ticked when done), the title, the second line and a star.</summary>
-    private static ListRow TaskRow(string n, bool done, bool star = false) => new(new El(Tag.Span, done ? new Icon(Ic.Check) : new Text("")).Class(done ? "d-tick on" : "d-tick"), W(n), W(n + "s"),
+    private static ListRow TaskRow(string n, bool done, bool star = false) => new(new El(Tag.Span, done ? new Icon(Ic.Check) { Small = true } : new Text("")).Class(done ? "d-tick on" : "d-tick"), W(n), W(n + "s"),
         new Named(Tag.Button, star ? "btn ghost d-ic d-star on" : "btn ghost d-ic d-star", K("star"), new Icon(Ic.Star)) { Button = true });
 
     /// <summary>The days of the week of <paramref name="today"/>, Monday first, today chosen; a few days have things due (made-up).</summary>
@@ -118,7 +118,7 @@ internal static class DeskDemoWindows
         public void Write(ref Html h)
         {
             h.Open(Tag.Label); h.Class("d-addbar"u8);
-            h.Open(Tag.Span); h.Class("d-plus"u8); Icon.Write(ref h, Ic.Plus); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("d-plus"u8); Icon.WriteSmall(ref h, Ic.Plus); h.Close(Tag.Span);
             h.Open(Tag.Input); h.Set(Attr.Type, "text"); h.AttrT(Attr.Placeholder, key); h.AttrT(Attr.AriaLabel, key); h.Close(Tag.Input);
             h.Close(Tag.Label);
         }
@@ -131,7 +131,7 @@ internal static class DeskDemoWindows
             new WeekBar(),
             new El(Tag.Div, new El(Tag.H2, W("today")), new El(Tag.Span, new Say(K("openlate"), ("n", "3"), ("m", "1"))).Class("d-app-count")).Class("d-app-head"),
             new RowList(TaskRow("t1", false), TaskRow("t2", false, true), TaskRow("t3", false)),
-            new El(Tag.Details, new El(Tag.Summary, new Icon(Ic.Down), new Say(K("done"), ("n", "2"))), new RowList(TaskRow("t4", true), TaskRow("t5", true))).Class("d-doneg").Flag(Attr.Open),
+            new El(Tag.Details, new El(Tag.Summary, new Icon(Ic.Down) { Small = true }, new Say(K("done"), ("n", "2"))), new RowList(TaskRow("t4", true), TaskRow("t5", true))).Class("d-doneg").Flag(Attr.Open),
             new AddField(K("add"))).Class("d-app-main")).Class("d-app single");
 
     private static El Tab(string key, bool current)
@@ -145,18 +145,18 @@ internal static class DeskDemoWindows
 
     private static El Tool(string icon, string key, bool chevron = false, bool count = false)
     {
-        var t = new El(Tag.Span, new Icon(icon), new El(Tag.Span, W(key))).Class("rm-tool");
+        var t = new El(Tag.Span, new Icon(icon) { Small = true }, new El(Tag.Span, W(key))).Class("rm-tool");
         if (count) t.Add(new El(Tag.B, new Text("")).Class("rm-n"));
-        if (chevron) t.Add(new Icon(Ic.Down));
+        if (chevron) t.Add(new Icon(Ic.Down) { Small = true });
         return t;
     }
 
     /// <summary>One small window of the pretend remote screen: its session and id match the host's list (<c>DeskDemoRemote</c>), its place is the stylesheet's.</summary>
     private static El RemoteWin(string session, string rid, string icon, string titleKey, params IComponent[] body) =>
         new El(Tag.Section,
-            new El(Tag.Div, new Icon(icon), new El(Tag.B, W(titleKey)), new El(Tag.Span).Class("d-grow"),
-                new Named(Tag.Button, "rm-ctl", "desk.minimize", new Icon(Ic.Minus)) { Button = true, Act = "min" },
-                new Named(Tag.Button, "rm-ctl", "common.close", new Icon(Ic.X)) { Button = true, Act = "close" }).Class("rm-bar2"),
+            new El(Tag.Div, new Icon(icon) { Small = true }, new El(Tag.B, W(titleKey)), new El(Tag.Span).Class("d-grow"),
+                new Named(Tag.Button, "rm-ctl", "desk.minimize", new Icon(Ic.Minus) { Small = true }) { Button = true, Act = "min" },
+                new Named(Tag.Button, "rm-ctl", "common.close", new Icon(Ic.X) { Small = true }) { Button = true, Act = "close" }).Class("rm-bar2"),
             new El(Tag.Div, body).Class("rm-body")).Class("rm-win").Set(Attr.Data("session"), session).Set(Attr.Data("rid"), rid);
 
     private static El Folder(string key) => new El(Tag.Span, new Icon(Ic.Folder), new El(Tag.Span, W(key))).Class("rm-folder");
@@ -166,9 +166,9 @@ internal static class DeskDemoWindows
     /// <summary>The Remote window: the toolbar of a remote session (the pill with its green dot and name, the count of its windows, keys, view, clipboard, more) over its screen: a landscape, a column of desktop icons and the session's windows.</summary>
     /// <summary>The session's bar in the title bar of the Remote window (<see cref="DeskWin.Bar"/>): the session pill, the windows, the keys, the view, the clipboard and more; one bar as in the owner's reference.</summary>
     public static IComponent RemoteBar() => new El(Tag.Span,
-            new Named(Tag.Button, "rm-pill", K("rm.session"), new El(Tag.Span).Class("rm-dot"), new El(Tag.B, new Text("Office PC")).Class("rm-name"), new Icon(Ic.Down)) { Button = true },
+            new Named(Tag.Button, "rm-pill", K("rm.session"), new El(Tag.Span).Class("rm-dot"), new El(Tag.B, new Text("Office PC")).Class("rm-name"), new Icon(Ic.Down) { Small = true }) { Button = true },
             new El(Tag.Span).Class("d-grow"), Tool(Ic.Grid, "rm.windows", count: true), Tool(Ic.Keyboard, "rm.keys"), Tool(Ic.Monitor, "rm.view", chevron: true),
-            new Named(Tag.Span, "rm-ic", K("rm.clip"), new Icon(Ic.Clipboard)), new Named(Tag.Span, "rm-ic", K("more"), new Icon(Ic.More))).Class("rm-bar");
+            new Named(Tag.Span, "rm-ic", K("rm.clip"), new Icon(Ic.Clipboard) { Small = true }), new Named(Tag.Span, "rm-ic", K("more"), new Icon(Ic.More) { Small = true })).Class("rm-bar");
 
     public static IComponent Remote() => new El(Tag.Div,
         new Named(Tag.Div, "rm-screen", K("rm.screen"),
@@ -196,7 +196,7 @@ internal static class DeskDemoWindows
         new AppIcon(app),
         new El(Tag.Div, new El(Tag.B, new Text(app.Name)), new El(Tag.Span, new Text("1.0.1 \u2192 1.0.2")).Class("up-ver"),
             new El(Tag.Div, Progress(), new El(Tag.Span).Class("up-step")).Class("up-prog").Flag(Attr.Hidden),
-            new El(Tag.Span, new Icon(Ic.Check), W("upd.done")).Class("up-ok").Flag(Attr.Hidden)).Class("up-info"),
+            new El(Tag.Span, new Icon(Ic.Check) { Small = true }, W("upd.done")).Class("up-ok").Flag(Attr.Hidden)).Class("up-info"),
         new El(Tag.Button, W("upd.go")).Class("btn up-go").Set(Attr.Type, "button")).Class("up-row").Set(Attr.Data("id"), id);
 
     /// <summary>

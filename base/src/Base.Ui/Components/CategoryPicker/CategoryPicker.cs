@@ -191,7 +191,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         h.Open(Tag.Div); h.Class("cp-row"u8); h.Class(child ? "child"u8 : "root"u8); h.Set(DataId, item.Id); if (child && !string.IsNullOrEmpty(item.ParentId)) h.Set(DataParent, item.ParentId);
         h.Open(Tag.Label); h.Class("cp-choose"u8);
         h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, Multiple ? "checkbox" : "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, item.Id); if (IsChosen(item.Id)) h.Flag(Attr.Checked);
-        if (Multiple) { h.Open(Tag.Span); h.Class("cp-tick"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
+        if (Multiple) { h.Open(Tag.Span); h.Class("cp-tick"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); }
         WriteMark(ref h, item);
         h.Open(Tag.Span); h.Class("cp-name"u8);
         h.Open(Tag.Span); h.Text(item.Name); h.Close(Tag.Span);
@@ -207,7 +207,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         h.Open(Tag.Span); h.Class("avatar"u8);
         if (item.Colour is >= 0 and <= 9) { h.Class("cat-" + item.Colour.ToString(CultureInfo.InvariantCulture)); h.Class("cat-soft"u8); }
         h.Set(Attr.AriaHidden, "true");
-        if (item.Icon is not null) Icon.Write(ref h, item.Icon);
+        if (item.Icon is not null) Icon.WriteSmall(ref h, item.Icon);
         else if (item.Name.Length > 0) h.Text(item.Name.AsSpan(0, StringInfo.GetNextTextElementLength(item.Name)));
         h.Close(Tag.Span);
     }

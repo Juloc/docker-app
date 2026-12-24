@@ -61,3 +61,14 @@
   .btn.tbl.icon-only{ width: 36px;}
 }
 .btn.busy{ position: relative;}
+
+/* a post button of form B (decision 984) stands under its row on a phone, at full width */
+@media (max-width: 599px) {
+  .row:has(> .btn.f-b, > form > .btn.f-b, > .row-end > form > .btn.f-b) { flex-wrap: wrap; }
+  .row:has(> .btn.f-b, > form > .btn.f-b, > .row-end > form > .btn.f-b) > .g { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .row > :is(.btn.f-b, form:has(> .btn.f-b), .row-end:has(> form > .btn.f-b)) { flex: 1 0 100%; }
+  .row > :is(form, .row-end) .btn.f-b { width: 100%; }
+}
+.btn.speak.icon-only { width: 44px; }
+.btn.copy-btn.icon-only { width: 44px; }
+.gal-nav > .btn.icon-only { width: 44px; flex: none; }

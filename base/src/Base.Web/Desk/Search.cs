@@ -131,7 +131,7 @@ public sealed class SettingsSource(BaseAppOptions options, ShellInfo shell) : IS
     private static readonly (string Route, string Key, string Icon, string Permission)[] Pages =
     [
         ("/account", "account.title", Ic.User, Permissions.Session),
-        ("/settings/appearance", "settings.appearance", Ic.Sliders, Permissions.Session),
+        ("/settings/appearance", "settings.appearance", Ic.Contrast, Permissions.Session),
         ("/settings/notifications", "quiet.title", Ic.Bell, Permissions.Session),
         ("/settings/ai", "ai.title", "spark", Permissions.Session),
         ("/settings/ai-tools", "aitools.title", Ic.Bot, Permissions.Session),
@@ -140,7 +140,7 @@ public sealed class SettingsSource(BaseAppOptions options, ShellInfo shell) : IS
         ("/settings/connected-apps", "connect.apps_title", Ic.Grid, BasePermissions.Settings),
         ("/settings/outside", "outside.title", Ic.External, BasePermissions.Settings),
         ("/settings/installation", "install.title", "download", BasePermissions.Settings),
-        ("/people", "people.title", Ic.User, BasePermissions.People),
+        ("/people", "people.title", Ic.Users, BasePermissions.People),
     ];
 
     public ValueTask<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery q, CancellationToken ct)

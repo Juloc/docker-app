@@ -1,6 +1,7 @@
 /* A shelf of a store (AppShelf.cs): a set-in well with its apps as raised plates, the material of the update list; rows, or cards with a preview picture. On a phone only the plates are raised */
 .card.as-well { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); border-radius: var(--r-xl); }
-.as-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 8px 12px 4px; }
+.as-shelf { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.as-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); padding: 0 4px; }
 .as-head .ct { margin: 0; font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
 .as-head .muted { font-size: var(--text-m); }
 .as-count { flex: none; white-space: nowrap; font-size: var(--text-m); color: var(--text-2); }
@@ -32,15 +33,27 @@
 .as-pictures:focus-visible, .as-pictures a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .as-pictures > li { flex: none; width: min(78%, 620px); scroll-snap-align: start; }
 .as-pictures a { display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--r-l); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+@media (min-width: 600px) {     /* room enough: every picture stands whole, side by side and then in a second row, none cut at the edge */
+  .card.as-pictures { flex-wrap: wrap; overflow: visible; }
+  .as-pictures > li { flex: 1 1 200px; width: auto; min-width: 0; max-width: 620px; }
+}
 .as-pictures img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 @media (forced-colors: active) { .as-app, .as-pictures a { border: 1px solid CanvasText; } }     /* the plates are only shadows, which forced colours drop */
-.hero-carousel:has(+ .fbar) { margin-bottom: 4px; }
+.hero-carousel:has(+ .fbar) { margin-bottom: var(--s3); }     /* the page's normal gap (the bar's own box is display: contents, the stack's margin does not reach it) */
 @media (max-width: 899px) {
   .card.as-well { padding: 0; background: none; box-shadow: none; }
-  .as-head { padding-inline: 8px; }
 }
 /* a key that is more than one (a choice beside a switch) takes a line of its own on a phone, so the name keeps its room */
 @media (max-width: 559px) {
   .as-foot:has(> .as-do select) { flex-wrap: wrap; }
   .as-foot:has(> .as-do select) > .as-do { flex: 1 0 100%; display: flex; justify-content: flex-end; }
+}
+/* AppShelf.TwoPlaces: the key and the "⋮" at the end of every plate, each of one width */
+.as-two .as-list, .as-two .as-well.large .as-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.as-two .as-do { width: 10.5rem; display: flex; }
+.as-two .as-do > form, .as-two .as-do .btn { width: 100%; justify-content: center; }
+.as-more { position: relative; z-index: 2; flex: none; }
+.as-two .as-app:has(details[open]) { z-index: 5; }
+@media (max-width: 599px) {
+  .as-two .as-do { width: var(--touch); }
 }

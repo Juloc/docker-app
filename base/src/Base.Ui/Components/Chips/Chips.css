@@ -96,13 +96,19 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 .chips.wraps:not(.start-chips) { flex-wrap: wrap; overflow: visible; }
 .chips.wraps:not(.start-chips) > * { flex: 0 1 auto; max-width: 100%; }
 
-/* ---- the weekday chips (WeekdayChips): seven of the same width on ONE row, also on a phone, at most 64 px each; the phone's scrolling row of chips does not apply to them ---- */
-.chips.wdays:not(.start-chips) { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; overflow: visible; }
-.chips.wdays:not(.start-chips) > .chip { flex: 1 1 0; justify-content: center; min-width: 0; max-width: 64px; padding: 0; transform: none; }
-/* chosen or not is what the box says (:has), never the class "on" written at the load: a chip toggled without a reload, or without script, follows its own check box (the unchosen look is shared with CheckChips, KitParts/CheckChips.css) */
-.chips:is(.wdays, .cchips):not(.start-chips) > .chip:not(:has(input:checked)) { background: var(--surface-2); color: var(--text-2); font-weight: 500; box-shadow: none; }
-.chips.wdays:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; box-shadow: none; }
+/* ---- the weekday chips (WeekdayChips), two forms (decision 984): seven of the same width on ONE row, also on a phone; the phone's scrolling row of chips does not apply to them. A: round keys, white is off and the accent is on. B: one set-in track, the chosen days are
+ * coloured keys and neighbours grow together. Chosen or not is what the box says (:has), never the class "on" written at the load, so a chip toggled without a reload, or without script, follows its own check box. ---- */
+.chips.wdays:not(.start-chips) { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 4px; width: 100%; max-width: 420px; padding-block: 2px 6px; overflow: visible; }
+.chips.wdays:not(.start-chips) > .chip { flex: 1 1 0; justify-content: center; min-width: 0; max-width: 46px; aspect-ratio: 1; height: auto; min-height: 0; padding: 0; border-radius: 50%; transform: none; }
+.chips.wdays:not(.start-chips) > .chip:not(:has(input:checked)) { --own: var(--key-fill); background: var(--own); color: var(--text); font-weight: 600; box-shadow: var(--raised); }
+.chips.wdays:not(.start-chips) > .chip:has(input:checked) { --own: var(--accent); background: var(--own); color: var(--on-accent); font-weight: 700; box-shadow: var(--raised); }
 .chips.wdays:not(.start-chips) > .chip:has(input:focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.chips.wdays.f-b:not(.start-chips) { gap: 0; padding: 5px; box-sizing: border-box; border-radius: 999px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.chips.wdays.f-b:not(.start-chips) > .chip { max-width: none; aspect-ratio: auto; height: 44px; border-radius: 999px; }
+.chips.wdays.f-b:not(.start-chips) > .chip:not(:has(input:checked)) { background: none; box-shadow: none; }
+.chips.wdays.f-b:not(.start-chips) > .chip:has(input:checked) { box-shadow: var(--raised-small); }
+.chips.wdays.f-b:not(.start-chips) > .chip:has(input:checked):has(+ .chip input:checked) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.chips.wdays.f-b:not(.start-chips) > .chip:has(input:checked) + .chip:has(input:checked) { border-start-start-radius: 0; border-end-start-radius: 0; }
 
 /* ---- the look of the filter chips (FilterChips, class cl-1; owner, 19 Dec) ----
  * Like the side menu: no track, the others plain text, the chosen one a white raised pill (.nav-item[aria-current]). Only tokens and materials. */
@@ -112,12 +118,31 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 
 /* from Components/KitParts/CheckChips.css */
 /* CheckChips: choices from data as chips you tick. The row wraps (.chips.wraps); the unchosen look is shared with the weekday chips (Chips/Chips.css). */
-.chips.cchips:not(.start-chips) > .chip { max-width: 100%; transform: none; box-shadow: none; }
+/* two forms (decision 984). A: a key with its symbol, tinted with a ring of its colour and a check when ticked. B: tiles with a coloured symbol and a box. The colour is the chip's category (--cat), else the accent. */
+.chips.cchips:not(.start-chips) { gap: 10px; padding-bottom: 4px; }
+.chips.cchips:not(.start-chips) > .chip { max-width: 100%; min-height: 44px; padding: 0 17px; border-radius: 999px; font-size: var(--text-s); font-weight: 600; transform: none; -webkit-user-select: none; user-select: none; }
+.chips.cchips:not(.start-chips) > .chip > .icon { flex: none; width: 17px; height: 17px; color: color-mix(in oklab, var(--cat, var(--accent)) 75%, var(--text)); }
+.chips.cchips:not(.start-chips) > .chip > .cc-ok { display: none; }
+.chips.cchips:not(.start-chips) > .chip > .cc-ok .icon { width: 17px; height: 17px; }
 
-/* ticked = the chosen-chip look of the base (accent soft and a ring of the accent), read from the box so it follows it without script */
-.chips.cchips:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; box-shadow: var(--ring-in-ink); }
+/* ticked, read from the box so it follows it without script; unticked a white key */
+.chips.cchips:not(.start-chips) > .chip:not(:has(input:checked)) { --own: var(--key-fill); background: var(--own); color: var(--text); box-shadow: var(--raised-small); }
+.chips.cchips:not(.start-chips) > .chip:has(input:checked) { --own: color-mix(in oklab, var(--cat, var(--accent)) 22%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--accent)) 40%, var(--text)); outline: 1.5px solid var(--cat, var(--accent)); outline-offset: -1.5px; box-shadow: var(--raised-small); }
+.chips.cchips:not(.start-chips) > .chip:has(input:checked) > .cc-ok { display: flex; }
 
 .chips.cchips:not(.start-chips) > .chip:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+
+.chips.cchips.f-b:not(.start-chips) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); max-width: 640px; }
+.chips.cchips.f-b:not(.start-chips) > .chip { display: grid; height: auto; grid-template-columns: 1fr auto; row-gap: 10px; align-items: start; justify-items: start; min-width: 0; max-width: none; padding: 12px; border-radius: 22px; text-align: start; }
+.chips.cchips.f-b:not(.start-chips) > .chip > b { grid-column: 1 / -1; grid-row: 2; font-size: var(--text-s); overflow-wrap: anywhere; }
+.chips.cchips.f-b:not(.start-chips) > .chip > .cc-ic { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; --own: var(--cat, var(--accent)); background: var(--own); box-shadow: var(--raised-small); color: var(--on-tile); }
+.chips.cchips.f-b:not(.start-chips) > .chip > .cc-ic .icon { width: 20px; height: 20px; }
+.chips.cchips.f-b:not(.start-chips) > .chip > .cc-box { grid-column: 2; grid-row: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; box-sizing: border-box; border: 2px solid color-mix(in oklab, var(--cat, var(--accent)) 60%, var(--surface)); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.chips.cchips.f-b:not(.start-chips) > .chip > .cc-box .icon { display: none; width: 16px; height: 16px; }
+.chips.cchips.f-b:not(.start-chips) > .chip:has(input:checked) { --own: color-mix(in oklab, var(--cat, var(--accent)) 20%, var(--surface)); color: var(--text); outline: none; box-shadow: var(--raised); }
+.chips.cchips.f-b:not(.start-chips) > .chip:has(input:checked) > .cc-box { --own: var(--cat, var(--accent)); border-color: transparent; background: var(--own); box-shadow: var(--raised-small); color: var(--on-tile); }
+.chips.cchips.f-b:not(.start-chips) > .chip:has(input:checked) > .cc-box .icon { display: block; }
+.chips.cchips.f-b:not(.start-chips) > .chip:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 /* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
 @media (pointer: coarse), (max-width: 899px) {
 .chips.cchips:not(.start-chips) > .chip { min-height: var(--touch); }
@@ -135,3 +160,11 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 
 /* ---- the pair of the filter dialog (FilterSheet.Sections): with, without, off; "without" is red ---- */
 .chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); color: var(--on-danger-soft); }
+
+/* ---- Chip.Cat: a category colour (decision 956): the icon wears it, the chosen chip is tinted with it and ringed; the words and the ring say it too ---- */
+.chip.hue > .icon { color: var(--cat); }
+a.chip.hue.on, a.chip.hue.on:hover { background: color-mix(in oklab, var(--cat) 16%, var(--surface)); color: color-mix(in oklab, var(--cat) 40%, var(--text)); box-shadow: none; outline: 2px solid var(--cat); outline-offset: -2px; }
+a.chip.hue.on:focus-visible { outline-color: var(--accent-ink); }
+@media (forced-colors: active) { .chip.hue.on { outline: 2px solid Highlight; } }
+/* a row of category chips stays ONE line that swipes in a window of the desk as on a phone (decision 956); in a wide tab it wraps */
+.shell.in-desk .chips.swipe:has(> .chip.hue) { flex-wrap: nowrap; overflow-x: auto; }

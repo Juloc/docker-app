@@ -1,0 +1,18 @@
+/* ---------- the state of a page in one wide line (Notice.State, decision 974): linked only where a page has one ----------
+   A form of the notice: its tone and role are Notice.css's; the shape is the accepted draft's, a plain 24 px icon in the tone without the notice's tile. */
+.notice.notice-state { box-sizing: border-box; align-items: center; gap: 12px; min-height: 48px; padding: 5px 8px 5px 16px; border-radius: var(--r-card); background: color-mix(in oklab, var(--tone) 13%, var(--surface)); box-shadow: var(--raised-small); color: var(--text); font-size: var(--text-m); line-height: 1.5; }
+.notice.notice-state > .icon { width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--tone); }
+/* one row: the sentence and the addition side by side; what does not fit wraps, nothing is cut */
+.notice-state > .notice-text { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; overflow-wrap: anywhere; }
+.notice-state .notice-say { flex: 0 1 auto; min-width: 0; font-size: var(--text-ml); font-weight: 700; }
+.notice-state .notice-more { flex: 1 1 12rem; min-width: 0; color: var(--text-2); }
+.notice-state > .notice-act { flex: none; }
+/* a phone: a card; the icon beside the two lines, the button in full width under them */
+@media (max-width: 899px) {
+  .notice.notice-state { flex-wrap: wrap; row-gap: 0; padding: var(--s2) 16px; border-radius: calc(20px * var(--r-k)); }
+  .notice-state > .notice-text { display: block; flex: 1 1 0; }
+  .notice-state .notice-say { display: block; }
+  .notice-state .notice-more { display: block; font-size: 0.875rem; }
+  .notice-state > .notice-act { flex: 0 0 100%; margin: var(--s2) 0 var(--s1); }
+  .notice-state > .notice-act .btn { box-sizing: border-box; width: 100%; }
+}

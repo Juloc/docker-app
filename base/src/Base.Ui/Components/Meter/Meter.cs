@@ -38,6 +38,22 @@ public sealed class Meter : IComponent
     /// <summary>A thin mark on the bar at this value, in the units of the meter's total (a limit, a threshold: "warn from 80"); a class like the width, so no style (SEC-02). Null for none.</summary>
     public double? Mark { get; init; }
 
+    /// <summary>The form (decision 953): <c>App</c> (default) reads <see cref="Look.Forms"/>. A one raised fill in a set-in track, B twenty segments.</summary>
+    public PartForm Form { get; init; } = PartForm.App;
+
+    private const int Segments = 20;
+
+    /// <summary>How many of the twenty segments are filled for a fill of <paramref name="percent"/> (the nearest; a share above zero is never none, one below all is never full).</summary>
+    internal static int Filled(int percent) => percent <= 0 ? 0 : percent >= 100 ? Segments : Math.Clamp((int)Math.Round(percent / 5.0, MidpointRounding.AwayFromZero), 1, Segments - 1);
+
+    /// <summary>The bar itself (the <c>span.meter</c>, opened by the caller) of a fill of <paramref name="percent"/>: form A one fill, form B the segments. Used by every bar the base draws (decision 868).</summary>
+    internal static void Fill(ref Html h, int percent, bool formB)
+    {
+        if (!formB) { h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[percent]); h.Close(Tag.I); return; }
+        var filled = Filled(percent);
+        for (var i = 0; i < Segments; i++) { h.Open(Tag.I); h.Class("mseg"u8); if (i < filled) h.Class("f"u8); h.Close(Tag.I); }
+    }
+
     /// <summary>Where a mark at <paramref name="mark"/> stands on a bar of <paramref name="max"/>: the whole percent, clamped 0 to 100 (a total of zero or less, or a number that is no number, is 0).</summary>
     public static int MarkPercent(double mark, double max) => double.IsNaN(mark) || double.IsNaN(max) || max <= 0 || mark <= 0 ? 0 : mark >= max ? 100 : (int)Math.Round(mark * 100.0 / max, MidpointRounding.AwayFromZero);
 
@@ -67,8 +83,9 @@ public sealed class Meter : IComponent
             h.Open(Tag.Span); h.Class("meter-text"u8); if (TextKey is not null) h.T(TextKey, ("value", now), ("max", top)); else if (Text is not null) h.Text(Text); else h.Text(PartWords.PercentText[share]); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Span); h.Class("meter"u8);
-        h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[fill]); h.Close(Tag.I);
+        var formB = PartForms.Of(Form, h.Forms.Meter) == PartForm.B;
+        h.Open(Tag.Span); h.Class("meter"u8); if (formB) h.Class("f-b"u8);
+        Fill(ref h, fill, formB);
         WriteMark(ref h, total);
         h.Close(Tag.Span);
         h.Close(Tag.Div);
@@ -78,7 +95,7 @@ public sealed class Meter : IComponent
     {
         if (Tone is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A meter has no tone '" + Tone + "' (empty, ok, warn or danger).", nameof(Tone));
         
-        h.Open(Tag.Div); h.Class("meter-row"u8); if (Bare) h.Class("bare"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat));
+        h.Open(Tag.Div); h.Class("meter-row"u8); if (Bare) h.Class("bare"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat)); if (PartForms.Of(Form, h.Forms.Meter) == PartForm.B) h.Class("f-b"u8);
         h.Set(Attr.Role, "meter"); PartWords.Attribute(ref h, Attr.AriaLabel, LabelKey, LabelText);
     }
 
@@ -99,8 +116,9 @@ public sealed class Meter : IComponent
             h.Open(Tag.Span); h.Class("meter-text"u8); if (TextKey is not null) h.T(TextKey, ("value", shown), ("max", total)); else if (Text is not null) h.Text(Text); else h.Text(PartWords.PercentText[share]); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Span); h.Class("meter"u8);
-        h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[fill]); h.Close(Tag.I);
+        var formB = PartForms.Of(Form, h.Forms.Meter) == PartForm.B;
+        h.Open(Tag.Span); h.Class("meter"u8); if (formB) h.Class("f-b"u8);
+        Fill(ref h, fill, formB);
         WriteMark(ref h, total);
         h.Close(Tag.Span);
         h.Close(Tag.Div);

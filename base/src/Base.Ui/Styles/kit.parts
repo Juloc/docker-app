@@ -29,6 +29,7 @@ Components/SplitButton/SplitButton.css
 Components/ShownWhen/ShownWhen.css
 Components/Steps/Steps.css
 Components/Table/Table.css
+Components/ServerMark/ServerMark.css
 Components/Timeline/Timeline.css
 Styles/legacy-late.css
 Components/Catalogue/Catalogue.css

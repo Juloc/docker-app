@@ -229,10 +229,11 @@ internal static class FileDoors
         return await ServeAsync(ctx, disk, found.Value, ctx.Request.Query["inline"] == "1", log);
     }
 
-    // the picture icon of the base (image) as a stand-alone drawing: an <img> does not inherit the page's colour, so the stroke is a mid grey that reads on light and dark
+    // the picture symbol of the base (image in icons.svg) as a stand-alone drawing: an <img> does not inherit the page's colour, so it is a mid grey that reads on light and dark, over the symbol's darker lower edge
     private static readonly byte[] PlaceholderThumb = System.Text.Encoding.UTF8.GetBytes(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#8a8f98\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><circle cx=\"9\" cy=\"9.5\" r=\"1.6\"/><path d=\"M3.5 17.5l5.5-5.5 4 4 2.5-2.5 5 5\"/></svg>");
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill-rule=\"evenodd\">"
+        + "<path fill=\"#19152d\" opacity=\".34\" d=\"M5.75 3.56h12.5c2.07 0 3.75 1.68 3.75 3.75v10.6c0 2.07-1.68 3.75-3.75 3.75h-12.5c-2.07 0-3.75-1.68-3.75-3.75v-10.6c0-2.07 1.68-3.75 3.75-3.75Zm12.2 5.35c0 1.16-.94 2.1-2.1 2.1-1.16 0-2.1-.94-2.1-2.1 0-1.16 .94-2.1 2.1-2.1 1.16 0 2.1 .94 2.1 2.1Zm-13.35 9.75l4.7-6.9 3.85 4.25 2.75-2.65 3.75 5.3Z\"/>"
+        + "<path fill=\"#8a8f98\" d=\"M5.75 2.7h12.5c2.07 0 3.75 1.68 3.75 3.75v10.6c0 2.07-1.68 3.75-3.75 3.75h-12.5c-2.07 0-3.75-1.68-3.75-3.75v-10.6c0-2.07 1.68-3.75 3.75-3.75Zm12.2 5.35c0 1.16-.94 2.1-2.1 2.1-1.16 0-2.1-.94-2.1-2.1 0-1.16 .94-2.1 2.1-2.1 1.16 0 2.1 .94 2.1 2.1Zm-13.35 9.75l4.7-6.9 3.85 4.25 2.75-2.65 3.75 5.3Z\"/></svg>");
 
     /// <summary>
     /// The thumbnail of a picture (FILE-06): the same session, the same rule of who may read (<see cref="OpenFile"/>: the owner, or a person the app's <see cref="IFileAccess"/> lets in) and the same strict headers as the file; WebP and nothing else,

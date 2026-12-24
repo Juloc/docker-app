@@ -54,6 +54,8 @@ class BSwitch extends HTMLElement {
     addEventListener('popstate', this.#pop);
     document.addEventListener('pointerdown', this.#edgeDown);
     document.addEventListener('pointerdown', this.#navDown, true);
+    const nav = this.#desk?.querySelector('.p-nav');
+    if (nav) nav.style.touchAction = 'none';
     document.addEventListener('pointerup', this.#edgeUp);
     document.addEventListener('pointercancel', this.#edgeCancel);
     this.#guard();
@@ -130,11 +132,11 @@ class BSwitch extends HTMLElement {
     this.#panelsAtPress = e.target instanceof Element && e.target.closest('.p-nav') ? [...document.querySelectorAll(':popover-open')] : null;
   };
 
-  // on the home screen a swipe up from the bottom edge opens the cards (the strip is `.l-edge` of the launcher)
+  // on the home screen a swipe up from the bottom edge opens the cards. The strip is `.l-edge` of the launcher; the phone's navigation (decision 851) lies over it, so a swipe that starts on it counts too
   #edge = null;
 
   #edgeDown = (e) => {
-    if (!this.#phone || !(e.target instanceof Element) || !e.target.closest('.l-edge')) return;
+    if (!this.#phone || !(e.target instanceof Element) || !(e.target.closest('.l-edge') || (!this.#mode && e.target.closest('.p-nav')))) return;
     this.#edge = { id: e.pointerId, y: e.clientY };
   };
 

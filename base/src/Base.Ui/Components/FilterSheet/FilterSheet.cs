@@ -206,7 +206,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
             var words = o.Text ?? h.Plain(o.TextKey ?? "");
             h.Gap(); h.Open(Tag.Label); h.Class("chip"u8); h.Class("chip-not"u8); if (o.Not) h.Class("on"u8);
             h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, FilterGroup.NotName(g.Name)); h.Set(Attr.Value, o.Value); if (o.Not) h.Flag(Attr.Checked); h.Close(Tag.Input);
-            Icon.Write(ref h, Ic.X);
+            Icon.WriteSmall(ref h, Ic.X);
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("filtersheet.without", ("name", words)); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }

@@ -14,8 +14,10 @@ public readonly record struct ToolbarChip(string Text, string RemoveHref, string
 /// lands in the address (<see cref="SearchName"/>, <c>q</c>) and a reload shows the same list. <see cref="Keep"/> carries the other parts of the address (a sort, a filter) as hidden fields so a search does
 /// not lose them. The filter buttons and the chips are links. On a phone the filter buttons show their symbol and count, the search keeps the room. Pressing Enter in the field searches (the phone's key is marked as a search key).
 /// </summary>
-public sealed class Toolbar(string labelKey, string action) : IComponent, IFilterHead
+public sealed class Toolbar(string labelKey, string action) : IComponent, IFilterHead, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => Search ? PageMarks.Search : PageMarks.None;
+
     public bool Search { get; init; } = true;
     public string SearchName { get; init; } = "q";
     public string SearchValue { get; init; } = "";
@@ -53,7 +55,7 @@ public sealed class Toolbar(string labelKey, string action) : IComponent, IFilte
         {
             ref readonly var f = ref Filters[i];
             h.Open(Tag.A); h.Class("btn"u8); h.Set(Attr.Href, f.Href);
-            if (f.IconName is not null) Icon.Write(ref h, f.IconName);
+            if (f.IconName is not null) Icon.WriteSmall(ref h, f.IconName);
             h.Open(Tag.Span); h.T(f.TextKey); h.Close(Tag.Span);
             if (f.Count > 0) { h.Open(Tag.Span); h.Class("list-bar-count"u8); h.Number(f.Count); h.Close(Tag.Span); }
             h.Close(Tag.A);
@@ -97,7 +99,7 @@ public sealed class Toolbar(string labelKey, string action) : IComponent, IFilte
                 else { h.T(c.TextKey); words = h.Plain(c.TextKey); }
                 h.Close(Tag.Span);
                 h.Open(Tag.A); h.Class("chip-x"u8); h.Set(Attr.Href, c.RemoveHref);
-                Icon.Write(ref h, Ic.X);
+                Icon.WriteSmall(ref h, Ic.X);
                 h.Open(Tag.Span); h.Class("sr-only"u8); h.T("toolbar.remove", "name", words); h.Close(Tag.Span);
                 h.Close(Tag.A);
                 h.Close(Tag.Span);

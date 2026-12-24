@@ -38,6 +38,6 @@
  * Below 900 px the bar of BOTH frames shows the way back, ONE title (the brand only on a page without a title), the page's slot and a "⋮" whose popover holds the bell, the settings and the account.
  * The page's own big heading and its sub text step aside (they stay for a screen reader); the actions of the page stay. A wide screen keeps the bar as it was: the "⋮" is not drawn there. */
 .head-more { flex: none; position: relative; }
-.head-dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: var(--r-full); background: var(--danger); }
+.head-dot { position: absolute; top: 9px; right: 9px; min-width: 16px; height: 16px; border-radius: var(--r-full); background: var(--danger); color: var(--on-danger); font: 700 10px/16px var(--font); text-align: center; }
 .head-more-menu .menu-item .bell-count { margin-left: auto; }
 @media (min-width: 900px) { .head-more, .head-more-menu { display: none; } }

@@ -1,6 +1,7 @@
 // <b-wake>: the progress of a wake, with script (decision 734). While the dialog is open it asks the app's status address (GET, JSON {state, step, readyInSeconds, error?}) every 3 seconds, moves the steps, the seconds and the meter,
 // goes to the address the server wrote when the state is "ready", and shows the error the server wrote for the code when it is "error". It writes only text (textContent) and class names, never markup (SEC-05), and asks nothing but
 // a path of this server. One timer: it stops when the element leaves the page, when the dialog is closed, and when the wake ended. Without script the page's own refresh does the same, slower (WakeAsk.cs).
+import { setShare } from './Meter.js';
 const TICK_MS = 1000;
 const POLL_EVERY = 3;       // ticks: 3 seconds
 
@@ -98,8 +99,7 @@ class BWake extends HTMLElement {
     const total = Math.max(this.#estimate, 1);
     const now = Math.min(this.#elapsed(), total);
     const pct = now <= 0 ? 0 : Math.min(100, Math.max(2, Math.round((now * 100) / total)));
-    const fill = row.querySelector('.mfill');
-    if (fill) { fill.className = 'mfill'; fill.classList.add('meter-w-' + pct); }
+    setShare(row, pct);
     const text = (this.dataset.meterTpl || '').replace('{value}', String(now)).replace('{max}', String(total));
     row.setAttribute('aria-valuenow', String(now));
     row.setAttribute('aria-valuemax', String(total));

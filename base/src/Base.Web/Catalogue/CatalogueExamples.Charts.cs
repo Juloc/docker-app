@@ -17,7 +17,7 @@ internal static partial class CatalogueExamples
         return new Chart(id, ChartSample.Series(pick.Active), ChartSample.Points(pick.Range, pick.Active, today)) { TitleKey = titleKey, Kind = kind, Height = height, Select = pick.Select(Catalogue.Path, "group=charts", ChartSample.Names) };
     }
 
-    [Example("Charts", "Chart area stacked", "Stacked areas, the default kind: smooth layers in the vivid chart colours (--chart-0 to --chart-7) in a raised card, the plot set in, soft dotted guides and a legend of raised chips (with script they hide a layer). Under it the data selector: a range (7 d, 30 d, 12 mo) and one chip per series. It is a set of plain links (the page reads ChartPick from its query and builds the chart again), so it works without script; with script a click swaps the chart in place.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint), typeof(ChartMath), typeof(ChartPick))]
+    [Example("Charts", "Chart area stacked", "Stacked areas, the default kind (form Plate): solid plates in the vivid chart colours in a raised card, the plot set in, soft dotted guides and a legend of raised chips (with script they hide a layer). Under it the data selector: a range (7 d, 30 d, 12 mo) and one chip per series. It is a set of plain links (the page reads ChartPick from its query and builds the chart again), so it works without script; with script a click swaps the chart in place.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint), typeof(ChartMath), typeof(ChartPick))]
     private static IComponent ChartAreaExample()
     {
         // show

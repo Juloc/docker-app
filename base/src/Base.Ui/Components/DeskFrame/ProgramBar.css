@@ -1,0 +1,36 @@
+/* The bar a program names for the title bar of its window (decision 971, ProgramBar.js; linked by DeskFrame after its own styles): one flat line, 2 px of the machine's colour under it, a picture and a word per menu, the numbers at the right. */
+.d-wbar.d-wmc { position: relative; background: var(--surface); }
+.d-wbar.d-wmc::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--mc, var(--cat)); pointer-events: none; }
+/* the machine's mark stands for the app's picture, and reloading stays in the window's menu: one line as approved */
+.d-wbar.d-wmc > .ico, .d-wbar.d-wmc > .d-wctl > [data-act="reload"] { display: none; }
+.d-wtools[data-program] { gap: 1px; }
+.d-wtools[data-program] > .d-grow { flex: 1; }
+.d-wtools[data-program] > .d-wtool { gap: 6px; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 13.5px; font-weight: 550; color: var(--text); position: relative; }
+.d-wtools[data-program] > .d-wtool:is(:hover, :focus-visible) { background: var(--accent-soft); }
+.d-wtools[data-program] > .d-wtool:not(.d-wtext):not(.d-wses) { width: 36px; padding: 0; }
+.d-wtools[data-program] > .d-wses { flex: 0 1 auto; max-width: 210px; gap: 10px; }
+.d-wtools[data-program] > .d-wses > b { font-weight: 650; font-size: 14px; }
+.d-wtools[data-program] .mk { --s: 22px; }
+.d-wic { position: relative; display: grid; flex: none; }
+.d-wic > .icon { width: 19px; height: 19px; color: var(--accent-ink); fill: color-mix(in oklab, currentColor 20%, transparent); }
+.d-wdown { display: grid; flex: none; }
+.d-wdown > .icon { width: 12px; height: 12px; color: var(--text-2); }
+.d-wdot-rec { position: absolute; top: -2px; right: -2px; background: var(--danger); }
+.d-won > .d-wword { color: var(--accent-ink); font-weight: 700; }
+.d-wtools[data-program] > .d-wend { color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.d-wtools[data-program] > .d-w-warn { color: var(--warn-ink, var(--warn)); font-weight: 700; }
+.d-wtools[data-program] > .d-w-bad { color: var(--danger); font-weight: 700; }
+.d-wtools[data-program] > .d-wgo { background: var(--accent-fill); color: var(--on-accent); }
+.d-wtools[data-program] > .d-wgo:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--accent-fill) 88%, var(--text)); }
+.d-wgo > .d-wic > .icon { color: inherit; }
+/* a transfer: a line under the tool, as wide as it is far */
+.d-wpart { position: absolute; left: 8px; right: 8px; bottom: 1px; width: calc(100% - 16px); height: 3px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: color-mix(in oklab, var(--accent) 18%, transparent); }
+.d-wpart::-webkit-progress-bar { background: transparent; }
+.d-wpart::-webkit-progress-value { border-radius: 3px; background: var(--accent); }
+.d-wpart::-moz-progress-bar { border-radius: 3px; background: var(--accent); }
+.d-wtools.d-measure > .d-wses { flex-shrink: 0; }
+/* too narrow: the numbers go first, then every word at once (the main button keeps its own) */
+.d-wtools.d-few > .d-wend > .d-wword { display: none; }
+.d-wtools.d-fewer > .d-wtext:not(.d-wgo, .d-wend) > .d-wword, .d-wtools.d-fewer > .d-wtext > .d-wdown { display: none; }
+.d-wtools.d-fewer > .d-wtext:not(.d-wgo, .d-wend) { width: 36px; padding: 0; justify-content: center; }
+.d-wtools.d-few > .d-wend:not(:has(.d-wic)) { display: none; }

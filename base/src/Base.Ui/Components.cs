@@ -21,7 +21,14 @@ public sealed class T(string key) : IComponent
 /// <summary>A text of the page by key with words of the page itself in it (<c>{name}</c> in the text), each encoded: <c>new Say("people.link_text", ("name", p.Name), ("date", when))</c>.</summary>
 public sealed class Say(string key, params (string Name, string Value)[] values) : IComponent
 {
-    public void Write(ref Html h) => h.T(key, values);
+    private static readonly Attr DataShown = Attr.Data("shown");
+
+    public void Write(ref Html h)
+    {
+        if (key != "table.shown") { h.T(key, values); return; }
+        // "50 shown" in a list's foot follows the rows the pager adds (Pager.js)
+        h.Open(Tag.Span); h.AttrT(DataShown, key); h.T(key, values); h.Close(Tag.Span);
+    }
 }
 
 /// <summary>
@@ -95,12 +102,12 @@ public sealed class El(Tag tag, params IComponent[] children) : IComponent
 /// </summary>
 public sealed partial class Glyph : IComponent
 {
-    private static readonly Dictionary<string, Attr> Allowed = new[] { "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height" }.ToDictionary(n => n, Attr.Of, StringComparer.Ordinal);
+    private static readonly Dictionary<string, Attr> Allowed = new[] { "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "stroke-width", "opacity" }.ToDictionary(n => n, Attr.Of, StringComparer.Ordinal);
 
     [System.Text.RegularExpressions.GeneratedRegex("""<(?<tag>path|circle|ellipse|rect)\b(?<attrs>[^>]*?)/?>""")]
     private static partial System.Text.RegularExpressions.Regex Element();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<name>[a-z]+)=""(?<value>[^""]*)""")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<name>[a-z-]+)=""(?<value>[^""]*)""")]
     private static partial System.Text.RegularExpressions.Regex Attribute();
 
     private readonly (Tag Tag, string? Class, (Attr Attr, string Value)[] Attrs)[] _parts;
@@ -130,7 +137,7 @@ public sealed partial class Glyph : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Svg); h.Class("icon"u8); h.Set(Attr.Viewbox, "0 0 24 24"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("icon"u8); h.Set(Attr.Viewbox, "0 0 24 24"); h.Set(Attr.AriaHidden, "true");
         foreach (var (tag, cls, attrs) in _parts)
         {
             h.Open(tag);
@@ -166,11 +173,38 @@ public sealed class HiddenField(string name, string value) : IComponent
     }
 }
 
-/// <summary>A link that looks like a quiet text button. <paramref name="href"/> must be an address the writer accepts.</summary>
+/// <summary>
+/// The second way under a page's main button ("Use a one-time code instead"). Two forms (decision 984, <see cref="PartForms.QuietLink"/>): A (the default) the white secondary key, as wide as the main button, with <see cref="IconName"/> before its words;
+/// B a set-in row with a tile and an arrow, the <see cref="QuestionKey"/> ("No passkey at hand?") above the way. <paramref name="href"/> must be an address the writer accepts.
+/// </summary>
 public sealed class QuietLink(string href, string labelKey) : IComponent
 {
+    /// <summary>The form of this link: <see cref="PartForm.App"/> (the default) is what <see cref="Look.Forms"/> says.</summary>
+    public PartForm Form { get; init; }
+
+    /// <summary>The symbol before the words (form A) or in the tile (form B, else a lock).</summary>
+    public string? IconName { get; init; }
+
+    /// <summary>The line above the way in form B (a text key); form A does not show it.</summary>
+    public string? QuestionKey { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); h.Class("quiet-link"u8); h.Set(Attr.Href, href); h.T(labelKey); h.Close(Tag.A);
+        if (PartForms.Of(Form, h.Forms.QuietLink) != PartForm.B)
+        {
+            h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Tonal, false, true); h.Set(Attr.Href, href);
+            if (IconName is not null) Icon.Write(ref h, IconName);
+            h.T(labelKey); h.Close(Tag.A);
+            return;
+        }
+        h.Use("c/QuietLink.css");
+        h.Open(Tag.A); h.Class("way-b"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("way-ic"u8); Icon.Write(ref h, IconName ?? Ic.Lock); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("way-t"u8);
+        if (QuestionKey is not null) { h.Open(Tag.Span); h.T(QuestionKey); h.Close(Tag.Span); }
+        h.Open(Tag.B); h.T(labelKey); h.Close(Tag.B);
+        h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.Right);
+        h.Close(Tag.A);
     }
 }

@@ -36,7 +36,7 @@ public sealed class ToggleChip(string href, string labelKey, bool on) : ICompone
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("chip"u8); if (on) h.Class("on"u8); h.Set(Attr.Href, href);
-        if (IconName is not null) Icon.Write(ref h, IconName);
+        if (IconName is not null) Icon.WriteSmall(ref h, IconName);
         h.T(labelKey);
         h.Open(Tag.Span); h.Class("sr-only"u8); h.T(on ? "toggle.on" : "toggle.off"); h.Close(Tag.Span);
         h.Close(Tag.A);

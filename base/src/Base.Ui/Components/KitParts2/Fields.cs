@@ -58,8 +58,8 @@ public sealed class ApplySteps(string labelKey, IReadOnlyList<ApplyStep> steps) 
             h.Open(Tag.Li); h.Class("ap-step"u8); h.Class(StateClasses[s]); if (step.State == ApplyState.Running) h.Set(Attr.AriaCurrent, "step");
             h.Open(Tag.Span); h.Class("ap-mark"u8); h.Set(Attr.AriaHidden, "true");
             if (step.State == ApplyState.Running) { h.Open(Tag.I); h.Close(Tag.I); }
-            else if (step.State == ApplyState.Done) Icon.Write(ref h, Ic.Check);
-            else if (step.State == ApplyState.Failed) Icon.Write(ref h, Ic.X);
+            else if (step.State == ApplyState.Done) Icon.WriteSmall(ref h, Ic.Check);
+            else if (step.State == ApplyState.Failed) Icon.WriteSmall(ref h, Ic.X);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-body"u8);
             h.Open(Tag.Span); h.Class("ap-name"u8); h.T(step.TextKey); h.Close(Tag.Span);
@@ -67,7 +67,7 @@ public sealed class ApplySteps(string labelKey, IReadOnlyList<ApplyStep> steps) 
             if (step.DetailKey is not null)
             {
                 h.Open(Tag.Details); h.Class("ap-more"u8);
-                h.Open(Tag.Summary); Icon.Write(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.T("apply.more"); h.Close(Tag.Span); h.Close(Tag.Summary);
+                h.Open(Tag.Summary); Icon.WriteSmall(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.T("apply.more"); h.Close(Tag.Span); h.Close(Tag.Summary);
                 h.Open(Tag.P); h.T(step.DetailKey); h.Close(Tag.P);
                 h.Close(Tag.Details);
             }

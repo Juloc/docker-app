@@ -44,6 +44,12 @@ public static class KitCss
         ("c/Chips.css", "parts.chip"),
     ];
 
+    /// <summary>
+    /// The part files that are the look of a whole view whose rules override the app's frame around them (decision 972): served in no layer and linked after the app's own stylesheet, where those rules stood before they were parts.
+    /// Keep it short: a part that does not have to beat the app's own rules belongs in the layer parts.
+    /// </summary>
+    public static readonly string[] AfterApp = ["c/SessionBar.css", "c/SessionPhone.css", "c/SessionFiles.css", "c/SessionClipboard.css", "c/StartTiles.css"];
+
     private const string Prefix = "kitsrc/";
 
     /// <summary>The embedded sources of the assemblies, by path relative to src/Base.Ui; empty when no assembly holds kit.parts.</summary>
@@ -77,6 +83,7 @@ public static class KitCss
                 // the button is the base of the others: its own sublayer, the lowest of the layer parts, so a part that sizes or places a key of its own (the person's link in the head, the top bar's search) wins over it as it won over the legacy text
                 var layer = CoreParts.FirstOrDefault(c => c.File == name).Layer ?? "parts";
                 var wrapped = Encoding.UTF8.GetBytes("@layer " + layer + " {\n" + Encoding.UTF8.GetString(bytes) + (bytes.Length > 0 && bytes[^1] == (byte)'\n' ? "" : "\n") + "}\n");
+                if (AfterApp.Contains(name)) wrapped = bytes;
                 if (!result.TryAdd(name, wrapped)) throw new InvalidOperationException($"Two part files are named '{name}'; rename one.");
             }
         return result;

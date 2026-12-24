@@ -179,6 +179,9 @@ public sealed class PageContext
     /// <summary>Whether the caller has this permission (in memory). A page uses it to show or hide what only some people may do; the service still checks.</summary>
     public bool Allows(string permission) => _scope.Allows(permission);
 
+    /// <summary>The name of a cookie of this app; null outside an app (a test).</summary>
+    internal string? CookieName(string kind) => _app is { } app ? Cookies.Name(app, kind, _request.IsHttps) : null;
+
     /// <summary>Set by <see cref="Fail"/>: the answer is then this error and nothing is rendered.</summary>
     public Error? Error { get; private set; }
 
@@ -312,7 +315,7 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
-    /// <summary>The page drew itself no head with <see cref="WithoutHead"/> (it writes its own heading, or an unseen one): the shell bar then shows no title either, so nothing stands twice.</summary>
+    /// <summary>The page wrote its own heading (<see cref="WithoutHead"/>): the shell bar then shows no title either, so nothing stands twice.</summary>
     internal bool NoBarTitle { get; private set; }
 
     /// <summary>The place this page says it belongs to (<see cref="Place"/>); null when it says none.</summary>
@@ -365,6 +368,19 @@ public sealed class PageBody
     public PageBody HeadMenuSlot()
     {
         HeadSlotWanted = true;
+        return this;
+    }
+
+    /// <summary>The page's own part of the side menu (<see cref="SideSlot"/>).</summary>
+    internal IComponent? SidePart { get; private set; }
+
+    /// <summary>
+    /// The page's own part in the side menu of a wide screen (decision 910), below the places and above the foot: a small month, the calendars. The places and the part scroll together; without it the menu is as ever.
+    /// A phone has no side menu, so what the part holds must be reachable there another way (a calendar: <see cref="CalendarBar.InTopBar"/>). Under the settings the menu holds the areas and the part is not drawn.
+    /// </summary>
+    public PageBody SideSlot(IComponent part)
+    {
+        SidePart = part;
         return this;
     }
 
@@ -539,29 +555,24 @@ public sealed class PageBody
     }
 
     /// <summary>
-    /// A page that shows no head but keeps its heading (decision 893): like <see cref="WithoutHead"/>, and the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen
-    /// <c>h1</c> at the start of the page, for a screen reader and for a page without style (PAGE-01). A page that writes its own heading uses <see cref="WithoutHead"/>.
+    /// A page that shows no head but keeps its heading (decision 893): the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen <c>h1</c> at the start of the page, for a
+    /// screen reader and for a page without style (PAGE-01), and on a phone the top bar shows it too (the heading is unseen, so nothing stands twice). A wide screen has no page head and no title in its top row. Actions go
+    /// into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>. <see cref="WithoutHead"/> (the page writes its own heading) leaves the app's name in the bar.
     /// </summary>
     public PageBody HeadUnseen()
     {
         if (!Children.Exists(static c => c is UnseenHeading)) Children.Insert(0, new UnseenHeading(this));
-        return WithoutHead();
-    }
-
-    /// <summary>The page's title stands in the phone's bar only (<see cref="HeadInBar"/>): the shell marks it so the stylesheet leaves it out from 900 px.</summary>
-    internal bool BarTitleOnPhoneOnly { get; private set; }
-
-    /// <summary>
-    /// A page whose wide screen starts with its first card: like <see cref="HeadUnseen"/> (no page head, the title once as an unseen <c>h1</c>) and no title in the top row of a wide screen, but a phone's bar shows the page's title,
-    /// also on a place of the menu without a way back (where <see cref="HeadUnseen"/> leaves the app's name). Actions go into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>.
-    /// </summary>
-    public PageBody HeadInBar()
-    {
-        HeadUnseen();
+        NoHead = true;
         NoBarTitle = false;
         BarTitleOnPhoneOnly = true;
         return this;
     }
+
+    /// <summary>The page's title stands in the phone's bar only (<see cref="HeadUnseen"/>): the shell marks it so the stylesheet leaves it out from 900 px.</summary>
+    internal bool BarTitleOnPhoneOnly { get; private set; }
+
+    /// <summary>The same as <see cref="HeadUnseen"/> (a wide screen starts with its first card, a phone's bar shows the title); kept for the apps that call it.</summary>
+    public PageBody HeadInBar() => HeadUnseen();
 
     private sealed class UnseenHeading(PageBody page) : IComponent
     {
@@ -602,6 +613,7 @@ public sealed class PageBody
     public PageBody Add(IComponent component)
     {
         Children.Add(component);
+        if (component is CalendarBar { InTopBar: true } bar) TopSlot = bar.Top;      // the bar's phone form (decision 910)
         return this;
     }
 }

@@ -24,7 +24,7 @@ public sealed class Assets
     public string BuildId { get; }
 
     /// <summary>
-    /// The address of a file: <c>/a/&lt;hash of this file&gt;/&lt;path&gt;</c>. The hash covers the file's own bytes and, for a script or a stylesheet, the addresses of the files it names (an import, a <c>url()</c>),
+    /// The address of a file: <c>/a/&lt;hash of this file&gt;/&lt;path&gt;</c>. The hash covers the file's own bytes and, for a script or a stylesheet, the addresses of the files it names (an import, a <c>new URL('./file.js', import.meta.url)</c> of a worker or worklet, a <c>url()</c>),
     /// so a changed file gets a new address and so does everything that names it, and nothing else does.
     /// </summary>
     public string Url(string path) =>
@@ -69,7 +69,8 @@ public sealed class Assets
 
         // the app's own symbols join the one sprite (KIT-01, decision 677); the app's file is never served alone
         if (raw.Remove("icons.app.svg", out var appIcons))
-            raw["icons.svg"] = IconSprite.Merge(raw.TryGetValue("icons.svg", out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
+            foreach (var sprite in new[] { "icons.svg", "icons-16.svg" })
+                raw[sprite] = IconSprite.Merge(raw.TryGetValue(sprite, out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
 
         // every relative reference inside a script or stylesheet (an import, a url()) is written as the absolute address of the file it names, so a module is one module
         // whoever imports it and a font or icon file is versioned by its own bytes; the importer's hash then includes what it imports
@@ -96,7 +97,7 @@ public sealed class Assets
         }
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ScriptRef = new(@"(?<pre>\b(?:from|import)\s*\(?\s*)(?<q>['""])(?<ref>\.{1,2}/[^'""\r\n]+)\k<q>", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ScriptRef = new(@"(?<pre>\b(?:from|import|new\s+URL)\s*\(?\s*)(?<q>['""])(?<ref>\.{1,2}/[^'""\r\n]+)\k<q>", System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex StyleRef = new(@"url\(\s*(?<q>['""]?)(?<ref>[^)'""\s]+)\k<q>\s*\)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static (byte[] Bytes, string Hash) Finish(string path, SortedDictionary<string, byte[]> raw, Dictionary<string, (byte[] Bytes, string Hash)> done, List<string> chain)

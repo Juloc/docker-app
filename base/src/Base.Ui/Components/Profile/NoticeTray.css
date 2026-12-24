@@ -44,4 +44,4 @@ a.np-card:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 .np-card .rn a:hover { text-decoration: underline; }
 .np-page { padding-bottom: var(--s2); }
 /* the way back of this page is for a phone; a computer has the side list */
-@media (min-width: 900px) { .shell-body:has(.np-tray) > .shell-head > .btn:first-child { display: none; } }
+@media (min-width: 900px) { .shell-body:has(.np-tray) > .shell-head > .btn:first-child, .shell.with-tray > .shell-body > .shell-head > .btn:first-child { display: none; } }

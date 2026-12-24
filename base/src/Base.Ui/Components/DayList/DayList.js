@@ -1,6 +1,6 @@
 // <b-days>: what the day list of the base does with script (CODE-06). Without it the list is plain markup: days, rows (links), real "Earlier" and "Later" links, a check box in every row.
-//  1. The earlier days load in place when the end of the list comes near (and on a click on "Earlier"), the later ones on a click on "Later": the link's data-part is a Part of this server that answers
-//     days as a fragment; they are put in through the one fragment function and the reader's place is kept. A failure leaves the real link, which still works.
+//  1. The later days load in place on a click on "Later": the link's data-part is a Part of this server that answers days as a fragment; they are put in through the one fragment function and the reader's place
+//     is kept. A failure leaves the real link, which still works. The earlier days are the pager's (Pager.js).
 //  2. Choosing several rows (as <b-table>): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done" ends it. The action is a
 //     normal form POST: this script sends nothing but the request for more days.
 //  3. The band of the day that is stuck under the top bar gets the glass look (class stuck).
@@ -14,7 +14,6 @@ class BDays extends HTMLElement {
   #text = null;
   #select = null;
   #label = '';
-  #watch = null;
   #busy = false;
   #frame = 0;
   #onScroll = () => { if (!this.#frame) this.#frame = requestAnimationFrame(() => this.#look()); };
@@ -26,7 +25,7 @@ class BDays extends HTMLElement {
   #onOuter = (e) => {
     const button = e.target.closest?.('[data-select-for]');
     if (!button || button.dataset.selectFor !== this.id) return;
-    if (!this.#select) { this.#select = button; this.#label = button.textContent; }
+    if (!this.#select) { this.#select = button; this.#label = (button.querySelector('.act-label') ?? button).textContent; }
     this.#setSelecting(!this.classList.contains('selecting'));
   };
   #onChange = (e) => { if (e.target.matches('input.t-check')) this.#changed(); };
@@ -44,12 +43,6 @@ class BDays extends HTMLElement {
         document.addEventListener('click', this.#onOuter);
       }
     }
-    if (typeof IntersectionObserver === 'function') {      // the margin is below only: an end that lies above the reader (they arrived further down) is not loaded, so nothing moves under them
-      this.#watch = new IntersectionObserver((entries) => {
-        for (const entry of entries) if (entry.isIntersecting) this.#more(entry.target.querySelector('a[data-part]'));
-      }, { rootMargin: '0px 0px 900px 0px' });
-      this.#observe();
-    }
     addEventListener('scroll', this.#onScroll, { passive: true });
     addEventListener('resize', this.#onScroll);
     this.#onScroll();
@@ -62,14 +55,8 @@ class BDays extends HTMLElement {
     document.removeEventListener('keydown', this.#onKey);
     removeEventListener('scroll', this.#onScroll);
     removeEventListener('resize', this.#onScroll);
-    if (this.#watch) { this.#watch.disconnect(); this.#watch = null; }
     if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
     this.#closeBar();
-  }
-
-  #observe() {
-    const edge = this.querySelector('.day-earlier');
-    if (edge && this.#watch && edge.querySelector('a[data-part]')) this.#watch.observe(edge);
   }
 
   #days() { return this.querySelector('.day-days'); }
@@ -85,13 +72,13 @@ class BDays extends HTMLElement {
     }
   }
 
-  /* ---- more days in place ---- */
+  /* ---- later days in place ---- */
   #click(e) {
-    const more = e.target.closest('a[data-part]');
+    const more = e.target.closest('.day-later a[data-part]');
     if (more && this.contains(more)) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;              // a new tab or window: the real link
       e.preventDefault();
-      this.#more(more, true);
+      this.#more(more);
       return;
     }
     const row = e.target.closest('.day-row');
@@ -103,9 +90,8 @@ class BDays extends HTMLElement {
     this.#changed();
   }
 
-  async #more(link, fallback = false) {
-    if (!link || this.#busy || !link.isConnected) return;
-    const later = link.closest('.day-later') !== null;
+  async #more(link) {
+    if (this.#busy || !link.isConnected) return;
     this.#busy = true;
     this.setAttribute('aria-busy', 'true');
     try {
@@ -120,37 +106,31 @@ class BDays extends HTMLElement {
       await styled(answer);
       const piece = fragment(await answer.text());
       if (!this.isConnected) return;
-      this.#put(piece, later);
+      this.#put(piece);
     } catch {
-      if (this.#watch) this.#watch.disconnect();                                  // no more asking by itself; the real link is still there
-      if (fallback && link.isConnected) location.assign(link.href);              // a click that could not be served in place goes to the page
+      if (link.isConnected) location.assign(link.href);                           // a click that could not be served in place goes to the page
     } finally {
       this.#busy = false;
       this.removeAttribute('aria-busy');
     }
   }
 
-  #put(piece, later) {
+  #put(piece) {
     const days = this.#days();
     const sections = [...piece.querySelectorAll('section.day')];
-    const edgeName = later ? '.day-later' : '.day-earlier';
-    const edge = this.querySelector(edgeName);
-    const next = piece.querySelector(edgeName);
+    const edge = this.querySelector('.day-later');
+    const next = piece.querySelector('.day-later');
     // a day that is split between two pages stays one section: its rows join the section that stands (the server should cut at the end of a day)
-    const touching = later ? days.firstElementChild : days.lastElementChild;
-    const first = later ? sections[sections.length - 1] : sections[0];
+    const touching = days.firstElementChild;
+    const first = sections[sections.length - 1];
     if (touching && first && touching.dataset.day === first.dataset.day) {
-      const rows = [...first.querySelectorAll('li.day-item')];
-      const list = touching.querySelector('.day-rows');
-      if (later) list.prepend(...rows); else list.append(...rows);
-      sections.splice(sections.indexOf(first), 1);
+      touching.querySelector('.day-rows').prepend(...first.querySelectorAll('li.day-item'));
+      sections.pop();
     }
-    const change = () => {
-      if (later) days.prepend(...sections); else days.append(...sections);
+    this.#keepPlace(() => {
+      days.prepend(...sections);
       if (edge && next) edge.replaceWith(next); else if (edge) edge.remove();
-    };
-    if (later) this.#keepPlace(change); else change();
-    if (!later) this.#observe();
+    });
     this.#onScroll();
   }
 
@@ -173,7 +153,10 @@ class BDays extends HTMLElement {
   #setSelecting(on) {
     if (!this.#select || this.classList.contains('selecting') === on) return;
     this.classList.toggle('selecting', on);
-    this.#select.textContent = on ? word(this, 'done') : this.#label;
+    // a key with an icon keeps it: its name is in .act-label, or (icon alone) in its tooltip
+    const name = this.#select.querySelector('.act-label') ?? (this.#select.querySelector('.icon') ? null : this.#select);
+    if (name) name.textContent = on ? word(this, 'done') : this.#label;
+    else this.#select.title = this.#select.ariaLabel = on ? word(this, 'done') : (this.#label || this.#select.dataset.name || (this.#select.dataset.name = this.#select.title));
     this.#select.setAttribute('aria-pressed', String(on));
     if (on) document.addEventListener('keydown', this.#onKey);
     else {

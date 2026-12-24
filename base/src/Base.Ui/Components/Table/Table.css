@@ -211,6 +211,14 @@ b-table { display: block; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(3)) :is(th, td).c-act { width: 100px; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(4)) :is(th, td).c-act { width: 132px; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(5)) :is(th, td).c-act { width: 164px; }
+/* room for a key with its word (about 80 px more), so none stands over the edge */
+@container t-table (min-width: 640px) {
+  .t-explorer .table.rich:has(.t-acts .btn-text) :is(th, td).c-act { width: 180px; }
+  .t-explorer .table.rich:has(.t-acts > :nth-child(4)):has(.t-acts .btn-text) :is(th, td).c-act { width: 212px; }
+  .t-explorer .table.rich:has(.t-acts > :nth-child(5)):has(.t-acts .btn-text) :is(th, td).c-act { width: 244px; }
+}
+/* phone: the head is hidden, so a flat table's first and last row need air */
+@container t-table (max-width: 639px) { .table-panel:not(.t-explorer) > .table-wrap { padding-block: var(--s2); } }
 /* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
@@ -328,3 +336,31 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
   .table-panel.t-explorer:not(.t-pinned) { background: none; box-shadow: none; }
   .t-explorer:not(.t-pinned) .table-wrap { margin-inline: calc(-1 * (var(--s2) + var(--s1))); }
 }
+
+/* without script there is no row menu: the quiet buttons of a row with a menu stay on a phone too (decision 963) */
+@media (scripting: none) { .table-panel:has(template.t-menu) .table.rich tr.t-row .t-acts .btn.quiet { display: inline-flex; } }
+
+/* ---------- rows as tiles (Variant = ListVariant.Tiles, decision 963): the same table, groups and row menu; the title cell on top, the other cells as quiet lines, the menu in the corner; the whole tile follows the title's link ---------- */
+.table-panel.v-tiles, .table-panel.v-tiles .table-wrap { padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+.table-panel.v-tiles table.table.rich { display: block; }
+.table-panel.v-tiles .table.rich thead { display: none; }
+.table-panel.v-tiles .table.rich tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s2); margin-bottom: var(--s2); }
+.table-panel.v-tiles .table.rich tr.t-group { display: flex; grid-column: 1 / -1; align-items: center; background: transparent; }
+.table-panel.v-tiles .table.rich tr.t-group > td { padding: 0; border: 0; background: transparent; }
+.table-panel.v-tiles .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; }
+.table-panel.v-tiles .table.rich tr.t-group > td:empty { display: none; }
+.table-panel.v-tiles .table.rich tr.t-group > td.c-act { flex: none; width: auto; }
+.table-panel.v-tiles .table.rich tr.t-row { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); }
+.table-panel.v-tiles .table.rich tr.t-row:hover { background: var(--surface-2); }
+.table-panel.v-tiles .table.rich tr.t-row > td { width: auto; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: transparent; }
+.table-panel.v-tiles .table.rich tr.t-row .t-name { display: block; }
+.table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text:not(.wrap), .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
+.table-panel.v-tiles .table.rich tr.t-row td.c-title .mk { --s: 36px; display: grid; margin: 0 0 var(--s3); }
+.table-panel.v-tiles .table.rich tr.t-row :is(td.c-col, .t-sub-m) { margin: 0; padding: 0; overflow: hidden; color: var(--text-2); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
+.table-panel.v-tiles .table.rich tr.t-row > td.c-act { position: absolute; z-index: 1; top: var(--s2); right: var(--s2); display: block; }
+.table-panel.v-tiles .table.rich tr.t-row .t-acts { display: inline-flex; }
+.table-panel.v-tiles .table.rich tr.t-row .t-acts > a.btn:not(.quiet), .table-panel.v-tiles .table.rich tr.t-row .t-acts .t-gap { display: none; }
+@media (scripting: enabled) { .table-panel.v-tiles:has(template.t-menu) .table.rich tr.t-row .t-acts .btn.quiet { display: none; } }
+@media (scripting: none) { .table-panel.v-tiles .table.rich tr.t-row .t-acts .btn.quiet { display: inline-flex; } }
+@media (min-width: 700px) { .table-panel.v-tiles .table.rich tbody { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--s3); } }

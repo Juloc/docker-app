@@ -37,7 +37,7 @@ public static class NoticeButtons
         foreach (var a in e.Actions!)
         {
             if (!RequestChecks.IsLocalPath(a.Path)) continue;        // a token of the form never travels to another server
-            new PostButton(a.Path, "") { Text = a.Text, Confirms = a.Confirms, Kind = a.Primary ? ButtonKind.Primary : ButtonKind.Outline, IconName = a.Icon,
+            new PostButton(a.Path, "") { Text = a.Text, Confirms = a.Confirms, Mini = true, Kind = a.Primary ? ButtonKind.Primary : ButtonKind.Outline, IconName = a.Icon,
                 Fields = [(IdField, e.Id.ToString(CultureInfo.InvariantCulture)), (BackField, to)] }.Write(ref h);
         }
         h.Close(Tag.Div);
@@ -100,6 +100,7 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
             {
                 if (e.App != app) continue;
                 h.Open(Tag.Li); h.Class("notice-item"u8); if (e.Level is "danger" or "warn" or "ok") h.Class(e.Level); if (!e.Read) h.Class("unread"u8);
+                if (!e.Read) { h.Open(Tag.Span); h.Class("notice-new"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Bell); h.Close(Tag.Span); }      // unread: a symbol, never a dot
                 h.Open(Tag.Div); h.Class("notice-main"u8);
                 var linked = e.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
                 // the app's name again inside the entry: a phone has no group heading, each card says whose it is (hidden on a wide screen)
@@ -174,7 +175,7 @@ public static class Bell
     public static void Write(ref Html h, int unread, string extraClass)
     {
         h.Open(Tag.A); h.Class("bell"u8); h.Class(extraClass); h.Set(Attr.Href, Address); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
-        Icon.Write(ref h, Ic.Bell);
+        Icon.WriteSmall(ref h, Ic.Bell);
         Count(ref h, unread);
         h.Close(Tag.A);
     }

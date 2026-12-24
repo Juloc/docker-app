@@ -232,7 +232,7 @@ class BDropdown extends HTMLElement {
     optionsEl.addEventListener('click', (e) => { const el = e.target.closest('.dd-option'); this.#choose(this.#items.find((i) => i.el === el)); });
     optionsEl.addEventListener('pointermove', (e) => { const el = e.target.closest('.dd-option'), item = this.#items.find((i) => i.el === el); if (item && item !== this.#items[this.#active]) this.#setActive(item, false); });
     const outside = (e) => { if (!list.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
-    const reposition = (e) => { if (!e || !list.contains(e.target)) this.#place(); };
+    const reposition = (e) => { if (!(e?.target instanceof Node && list.contains(e.target))) this.#place(); };      // a resize comes from the window, which is no node
     document.addEventListener('pointerdown', outside, true);
     addEventListener('resize', reposition); addEventListener('scroll', reposition, true);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', reposition);

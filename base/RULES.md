@@ -133,7 +133,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## LIST: lists
 
-- **LIST-01 (GUIDE)** More rows load by a next link after the last row (`?after=`, `Pager`), never by page number; search and filter stay.
+- **LIST-01 (GUIDE)** A long list goes on by itself as it is scrolled (`Pager`, script; without it a link with a cursor or page number), with "Page x of y" and a jump where the total is known; search and filter stay.
 - **LIST-02 (GUIDE)** An empty list says what belongs here and offers the first step (`EmptyState`).
 
 ## DIALOG: dialogs
@@ -160,7 +160,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## KIT: the parts of the look
 
-- **KIT-01 (GUIDE)** Icons come from the base's one icon file (`Icon`), one pack per app (`BaseAppOptions.IconPack`: `outline`, `filled`); no icon font or pasted SVG.
+- **KIT-01 (GUIDE)** Icons come from the base's icon files (`Icon`: `icons.svg`, and `icons-16.svg` for 18 px and less), one motif per name; no icon font or pasted SVG.
 - **KIT-02 (GUIDE)** Every part of the look has an entry in the catalogue `/base/catalog` (example and C# code).
 - **KIT-03 (GUIDE)** Text buttons in an action row (`.form-actions`), a sheet foot and a split button start with an icon (Cancel a cross, Save a tick).
 - **KIT-04 (GUIDE)** An app's icon on the desk, in the dock, the launcher, the window title, the store tiles and `AppLead` is the app's own 3D picture (decision 843, the owner, 21 Dec: "Ja, 3D-Icons überall"): an `img` of THIS server (`AppEntry.ImageHref`, else, for an entry without a known symbol, `AppEntry.IconHref`; a local path: no `//`, scheme, backslash or `..`) that is the tile itself, with no plate or border behind it; never a picture of another origin (SEC-02; a connected app's picture is only the host's re-encoded `IconImage`, a square WebP of at most 128 px, served with `nosniff`). An app without a picture keeps the themed kit symbol (`AppEntry.Symbol`) or the first letter. In dark mode a picture shows its built-in dark form.

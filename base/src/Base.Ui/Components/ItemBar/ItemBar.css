@@ -8,7 +8,7 @@
 .item-bar .ib-name { display: inline-flex; align-items: center; gap: var(--s1); color: var(--text); font-weight: 600; }
 .item-bar .ib-name .icon { width: 16px; height: 16px; }
 .item-bar .ib-live { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ok); font-weight: 600; }
-.item-bar .ib-live i { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--ok); }
+.item-bar .ib-live .icon { width: 14px; height: 14px; }
 .item-bar .ib-ic { display: inline-flex; gap: var(--s1); }
 .item-bar .ib-grow { flex: 1 1 0; }
 @media (max-width: 899px) { .item-bar .ib-i { display: none; } .item-bar .ib-name + .ib-i, .item-bar .chips + .ib-i { display: inline; white-space: normal; min-width: 0; } .item-bar .ib-facts { display: none; } }
@@ -37,7 +37,7 @@
  * (the search field the top bar's icon opened, or active filters as a row of chips), and then as a light row, not a card. */
 .top-filter { display: none; position: relative; flex: none; place-items: center; }
 @media (max-width: 899px) {
-  .top-filter .head-dot.on-filter { top: 8px; right: 8px; background: var(--accent); }
+  .top-filter .head-dot.on-filter { top: 4px; right: 2px; background: var(--accent); color: var(--on-accent); }
   .list-bar-row > :is(.btn, .list-bar-slot, b-menu, .menu-wrap) { display: none; }
   .list-bar:not(:has(.list-bar-chips, .list-bar-search:target, .list-bar-search:focus-within, .list-bar-search input[value]:not([value=""]))) { display: none; }
   .list-bar { position: static; margin: 0 0 var(--s3); padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }

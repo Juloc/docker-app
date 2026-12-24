@@ -1,4 +1,4 @@
-/* CheckList: the rows of a single choice (radio buttons that share a name) and rich rows with a lead, a second line and an end value, as in a pick dialog. A plain list of check boxes needs none of this. */
+/* CheckList: the rows of a single choice (radio buttons that share a name) and rich rows with a lead, a second line and an end value, as in a pick dialog. A plain list of check boxes needs none of this. The group has a class, so no red frame of a bare invalid control. */
 .check.single input::before { border-radius: 50%; }
 .check.single input:not(:checked)::before { border: 1.5px solid color-mix(in srgb, var(--text-3) 75%, transparent); }
 .check.single input::after { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--on-accent-mark); transform: translate(-50%, -50%); }

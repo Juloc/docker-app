@@ -1,0 +1,29 @@
+/* FrameTabs: pages of this server side by side (decision 962). A frame in the back keeps its size (visibility, never display), so what it shows does not change while it waits. */
+.frame-tabs.on { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); }
+.frame-tabs.on.left { flex-direction: row; }
+.frame-tabs-strip { flex: none; display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2); min-width: 0; background: var(--surface); border-bottom: 1px solid var(--hair); }
+.frame-tabs.left > .frame-tabs-strip { flex-direction: column; align-items: stretch; width: 190px; border-bottom: 0; border-right: 1px solid var(--hair); }
+.frame-tabs.bare > .frame-tabs-strip { display: none; }
+.frame-tabs-list { flex: 1 1 auto; display: flex; gap: var(--s1); min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; }
+.frame-tabs.left .frame-tabs-list { flex-direction: column; }
+.frame-tab { flex: 0 1 210px; min-width: 92px; height: 34px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s1) 0 var(--s2); border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.frame-tabs.left .frame-tab { flex: none; width: 100%; height: 40px; }
+.frame-tab:hover { background: var(--accent-soft); }
+.frame-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.frame-tab-sign { flex: none; display: inline-grid; place-items: center; }
+.frame-tab-sign > .icon { width: 17px; height: 17px; }
+.frame-tab-sign > .mk { margin: 0; }
+.frame-tab-name { flex: 1 1 auto; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame-tab-lost { flex: none; font-size: 11px; font-weight: 600; color: var(--danger); }
+.frame-tab-x { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); }
+.frame-tab-x:hover { background: color-mix(in oklab, var(--text) 14%, transparent); }
+.frame-tab-x > .icon { width: 13px; height: 13px; }
+.frame-tabs-place { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text-2); cursor: pointer; }
+.frame-tabs-place:hover { background: var(--accent-soft); }
+.frame-tabs-place > .icon { width: 16px; height: 16px; }
+.frame-tabs-body { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.frame-tabs-body > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.frame-tabs-body > iframe.front { visibility: visible; }
+.frame-tabs-note { position: absolute; left: 50%; top: 54px; translate: -50% 0; z-index: 1; margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--danger-soft); color: var(--on-danger-soft); }
+.frame-tab:focus-visible, .frame-tabs-place:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (forced-colors: active) { .frame-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }

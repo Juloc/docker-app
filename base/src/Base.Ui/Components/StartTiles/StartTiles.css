@@ -1,0 +1,46 @@
+/* A start of tiles with a picture (StartTiles.cs, decision 972): the last one large, the others beside it, from six on in two columns; on a phone the large one and rows below. Linked after the app's own stylesheet, in no layer
+ * (KitCss.AfterApp). The look of the key in the top bar (.st-add) is in Button.css; here it is placed. */
+.st { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: 20px; height: calc(100dvh - var(--bar-h, 56px) - 2 * var(--s5, 24px)); min-height: 420px; }
+/* the key of the row at the top; in the desktop the title bar of the window has it */
+.st-add { display: flex; justify-content: flex-end; width: 100%; }
+.st.st-one { grid-template-columns: minmax(0, 1fr); max-width: 760px; margin-inline: auto; }
+.st.st-many { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.st-rest { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 16px; min-width: 0; min-height: 0; }
+.st-many .st-rest { grid-template-columns: repeat(2, minmax(0, 1fr)); --pic-mark: 36px; }
+.st-item { position: relative; display: flex; min-width: 0; min-height: 0; }
+.st-item > .menu-wrap { position: absolute; top: 12px; right: 12px; }
+.st-tile { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; border-radius: 22px; background: var(--key-fill); box-shadow: var(--plate); color: var(--text); text-decoration: none; transition: translate .15s; }
+.st-tile:hover { translate: 0 -3px; }
+@media (prefers-reduced-motion: reduce) { .st-tile { transition: none; } }
+.st-pic { flex: 1 1 0; display: grid; place-items: center; min-height: 60px; overflow: hidden; border-radius: 16px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.st-big .st-pic { min-height: 250px; }
+.st-pic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; }     /* a wide screen loses its right side: the top and the beginning of the lines stay */
+.st-pic .mk { --s: var(--pic-mark, 56px); }
+.st-big .st-pic .mk { --s: 96px; }
+.st-cap { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 10px 8px; }
+.st-cap .mk { --s: 34px; }
+.st-big .st-cap .mk { --s: 44px; }
+.st-name { flex: 1; display: grid; min-width: 0; }
+.st-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 650; }
+.st-big .st-name strong { font-size: 21px; }
+.st-name small { color: var(--text-2); font-size: 13px; }
+.st-big .st-name small { font-size: 14px; }
+.st-go { flex: none; height: 46px; padding: 0 22px; font-size: 15px; background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-accent); }
+.st-many .st-rest .st-cap { gap: 13px; padding: 9px 6px 5px; }
+.st-many .st-rest .st-name strong { font-size: 14.5px; }
+.st-many .st-rest .st-cap .mk { --s: 28px; }
+.st-free { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+@media (max-width: 700px) {
+  .st { display: block; height: auto; min-height: 0; }
+  .st-add > a { width: 40px; justify-content: center; gap: 0; }          /* the row holds the name, the gears, the bell and the person: only the sign */
+  .st-big .st-pic { height: 250px; flex: none; }
+  .st .st-rest { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 10px; margin-top: 14px; }
+  .st .st-rest .st-tile { flex-direction: row; align-items: center; }
+  .st .st-rest .st-pic { flex: none; width: 112px; height: 66px; min-height: 0; }
+  .st .st-rest .st-pic .mk { --s: 34px; }
+  .st .st-rest .st-cap { padding: 0 8px 0 16px; }
+  .st .st-rest .st-cap .mk { display: none; }
+  .st-big .st-name strong { font-size: 18px; }
+  .st-go { height: 42px; padding: 0 15px; font-size: 14px; }
+}
+@media (min-width: 900px) { .shell.topbar .shell-main:has(.st) { padding-right: var(--s6); } }

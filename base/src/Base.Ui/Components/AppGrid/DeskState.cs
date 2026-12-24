@@ -37,6 +37,14 @@ public sealed record DeskIcon(string App, int Col, int Row, string? Widget = nul
 public sealed record DeskWidget(string App, string Widget, string Size);
 
 /// <summary>
+/// A machine a person pinned to the taskbar (decision 969): the app that shows it, the address of its session inside that app (a path, never an address of another server), and how its mark looks. Opened at the origin of the app's own tile.
+/// </summary>
+public sealed record DeskMachine(string App, string Path, string Name, int Colour, string Label, string Kind)
+{
+    public static readonly IReadOnlyList<string> Kinds = ["desktop", "terminal"];
+}
+
+/// <summary>
 /// A window of the desktop: the app, the address inside it (a path of this server or the address of a connected app), its place and size as fractions 0..1 of the work area, and its state
 /// (<see cref="States"/>: <c>normal</c>, <c>min</c>, <c>max</c>, the halves <c>left</c> and <c>right</c>, the quarters <c>tl</c>, <c>tr</c>, <c>bl</c>, <c>br</c>, the thirds <c>third1</c> to <c>third3</c> and the two thirds <c>l23</c> and <c>r23</c>, like the snap layouts of Windows 11 and the six of the old JulOS).
 /// </summary>
@@ -44,14 +52,17 @@ public sealed record DeskWindow(string App, string Href, double X, double Y, dou
 {
     /// <summary>The states a window may have; the stylesheet and the script know the same names. A state that is a place of the work area (not <c>normal</c> or <c>min</c>) is drawn by its class, the place of <c>X</c> to <c>H</c> is the one the window has when it is normal again.</summary>
     public static readonly IReadOnlyList<string> States = ["normal", "min", "max", "left", "right", "tl", "tr", "bl", "br", "third1", "third2", "third3", "l23", "r23"];
+
+    /// <summary>What a minimised window was before (<c>max</c>, a half, a quarter, a third): it comes back like that; null for a window that floated, and for every one that is not minimised.</summary>
+    public string? Was { get; init; }
 }
 
 /// <summary>
 /// What a person keeps of their desk, at their account (decision 389): the side of the dock, the apps pinned to it, the favourites, the folders, the widgets, the open windows and the switched-on search sources.
 /// Read by <c>ReadDesk</c>, changed by <c>ChangeDesk</c>; the parts of the desktop only read it.
 /// </summary>
-/// <remarks><paramref name="Known"/> are the app ids the person has had on their grid when they last saved it; an app that is not in it is new to them and shows at the end of the wall and the home screen until they remove or move it (like a phone that puts a new app on the home screen). None (a desk never saved since this existed): no app counts as new, so nothing floods an old desk; the first save fills it. <paramref name="Icons"/> are the cells the person gave to icons of the wall on THIS device (decision 737; none: the icons flow as before). <paramref name="Arranged"/> says the person has arranged the phone's home screen (decision 469): from then on an empty list of favourites is a home screen with nothing on it, not "nothing chosen yet, show every app".</remarks>
-public sealed record DeskState(string Dock, IReadOnlyList<string> Pinned, IReadOnlyList<string> Favourites, IReadOnlyList<DeskFolder> Folders, IReadOnlyList<DeskWidget> Widgets, IReadOnlyList<DeskWindow> Windows, IReadOnlyList<string> Sources, bool Arranged = false, IReadOnlyList<DeskIcon>? Icons = null, IReadOnlyList<string>? Known = null)
+/// <remarks><paramref name="Machines"/> are the pinned machines of the taskbar (decision 969). <paramref name="Known"/> are the app ids the person has had on their grid when they last saved it; an app that is not in it is new to them and shows at the end of the wall and the home screen until they remove or move it (like a phone that puts a new app on the home screen). None (a desk never saved since this existed): no app counts as new, so nothing floods an old desk; the first save fills it. <paramref name="Icons"/> are the cells the person gave to icons of the wall on THIS device (decision 737; none: the icons flow as before). <paramref name="Arranged"/> says the person has arranged the phone's home screen (decision 469): from then on an empty list of favourites is a home screen with nothing on it, not "nothing chosen yet, show every app".</remarks>
+public sealed record DeskState(string Dock, IReadOnlyList<string> Pinned, IReadOnlyList<string> Favourites, IReadOnlyList<DeskFolder> Folders, IReadOnlyList<DeskWidget> Widgets, IReadOnlyList<DeskWindow> Windows, IReadOnlyList<string> Sources, bool Arranged = false, IReadOnlyList<DeskIcon>? Icons = null, IReadOnlyList<string>? Known = null, IReadOnlyList<DeskMachine>? Machines = null)
 {
     public const string DefaultDock = "bottom";
 

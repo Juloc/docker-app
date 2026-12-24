@@ -1,0 +1,4 @@
+/* The entries of a row menu that also stand as icons in the row (MenuItem.Icon): Table.js puts them beside the "..." and shows them where the free column keeps its width (b-table.t-icons). Served on its own as c/TableIcons.css. */
+.t-acts > .t-inrow { display: none; }
+@container t-table (min-width: 640px) { b-table.t-icons .t-acts > .t-inrow { display: inline-flex; } }
+.t-acts > form.t-inrow { margin: 0; }

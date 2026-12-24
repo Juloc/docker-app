@@ -1,0 +1,13 @@
+/* ShareBar: the total, one bar in the colours of its parts, the legend. */
+.share { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.share-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+.share-total > b { font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.share-total > span { color: var(--text-2); font-size: var(--text-s); }
+.share-bar { display: flex; gap: 3px; height: 18px; overflow: hidden; border-radius: var(--r-full); background: var(--surface-2); }
+.share-bar > i { display: block; flex: 0 1 auto; min-width: 4px; background: var(--cat); }
+.share-legend { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.share-legend > li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); }
+.share-legend i { width: 12px; height: 12px; border-radius: 4px; background: var(--cat); }
+.share-legend span { overflow-wrap: anywhere; }
+.share-legend b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (forced-colors: active) { .share-bar > i, .share-legend i { forced-color-adjust: none; background: CanvasText; } }

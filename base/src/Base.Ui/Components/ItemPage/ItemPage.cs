@@ -6,7 +6,7 @@ namespace Base.Ui;
 /// The head of an item: the line that says what it is. A round mark, the name, a line under it and, at the right, anything the item shows large (an amount, a field that is edited in place). What stands right under the head
 /// (<see cref="Under"/>) is the app's own component: a note, a field that edits one value.
 /// </summary>
-public sealed class ItemHead
+public sealed class ItemHead : IComponent
 {
     /// <summary>The round mark at the start (a <see cref="Lead"/>, an <see cref="Avatar"/>); null for none.</summary>
     public IComponent? Lead { get; init; }
@@ -28,6 +28,88 @@ public sealed class ItemHead
 
     /// <summary>What is written right after the head, before the facts: any component.</summary>
     public IComponent? Under { get; init; }
+
+    /// <summary>One large figure (an amount, without a label) or up to three with labels, beside the name; on a narrow card they stand under it. With figures or <see cref="Tiles"/> the head is a card of its own with a 56 px tile.</summary>
+    public IReadOnlyList<ItemFigure> Figures { get; init; } = [];
+
+    /// <summary>Facts with an icon tile each, in a grid under the name.</summary>
+    public IReadOnlyList<ItemTile> Tiles { get; init; } = [];
+
+    public void Write(ref Html h)
+    {
+        if (Name is null) throw new InvalidOperationException("An item head needs its name (Name or NameText).");
+        h.Open(Tag.Div); h.Class("item-head"u8);
+        if (Figures.Count == 0 && Tiles.Count == 0) new Card(null, new RowList(new ListRow(Lead, Name, Sub, End is null ? [] : [End]))) { Flush = true }.Write(ref h);
+        else { h.Use("c/ItemFigures.css"); h.Class("ih-rich"u8); new Card(null, new Rich(this)).Write(ref h); }
+        h.Close(Tag.Div);
+        Under?.Write(ref h);
+    }
+
+    private sealed class Rich(ItemHead head) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Div); h.Class("ih-top"u8);
+            head.Lead?.Write(ref h);
+            h.Open(Tag.Div); h.Class("ih-g"u8);
+            h.Open(Tag.Div); h.Class("ih-name"u8); head.Name!.Write(ref h); h.Close(Tag.Div);
+            if (head.Sub is not null) { h.Open(Tag.Div); h.Class("ih-sub"u8); head.Sub.Write(ref h); h.Close(Tag.Div); }
+            h.Close(Tag.Div);
+            head.End?.Write(ref h);
+            ItemFigure.Write(ref h, head.Figures);
+            h.Close(Tag.Div);
+            ItemTile.Write(ref h, head.Tiles);
+        }
+    }
+}
+
+/// <summary>A large figure: its label (a text key; null for the one amount that needs none), its value, and what stands under it (a line, a badge).</summary>
+public sealed record ItemFigure(string? LabelKey, IComponent Value)
+{
+    public IComponent? Sub { get; init; }
+
+    internal static void Write(ref Html h, IReadOnlyList<ItemFigure> figures)
+    {
+        if (figures.Count == 0) return;
+        if (figures.Count > 3) throw new ArgumentException("At most three large figures.", nameof(figures));
+        h.Open(Tag.Ul); h.Class("ih-figs"u8); if (figures.Count == 1 && figures[0].LabelKey is null) h.Class("one"u8);
+        foreach (var f in figures)
+        {
+            h.Open(Tag.Li);
+            if (f.LabelKey is not null) { h.Open(Tag.Span); h.Class("ih-l"u8); h.T(f.LabelKey); h.Close(Tag.Span); }
+            h.Open(Tag.B); f.Value.Write(ref h); h.Close(Tag.B);
+            if (f.Sub is not null) { h.Open(Tag.Span); h.Class("ih-l"u8); f.Sub.Write(ref h); h.Close(Tag.Span); }
+            h.Close(Tag.Li);
+        }
+        h.Close(Tag.Ul);
+    }
+}
+
+/// <summary>One fact with an icon tile: the icon, the colour of a category (0 to 9; null for none), the label (a text key), the value; with <see cref="Href"/> the tile is a link.</summary>
+public sealed record ItemTile(string Icon, string LabelKey, IComponent Value)
+{
+    public int? Cat { get; init; }
+    public string? Href { get; init; }
+
+    internal static void Write(ref Html h, IReadOnlyList<ItemTile> tiles)
+    {
+        if (tiles.Count == 0) return;
+        h.Open(Tag.Ul); h.Class("ih-tiles"u8);
+        foreach (var t in tiles)
+        {
+            h.Open(Tag.Li);
+            var tag = t.Href is null ? Tag.Div : Tag.A;
+            h.Open(tag); h.Class("ih-tile"u8); if (t.Href is not null) h.Set(Attr.Href, t.Href);
+            h.Open(Tag.Span); h.Class("dot"u8); if (t.Cat is { } cat) { h.Class(PartWords.Category(cat)); h.Class("cat-soft"u8); } Base.Ui.Icon.Write(ref h, t.Icon); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ih-g"u8);
+            h.Open(Tag.Span); h.Class("ih-l"u8); h.T(t.LabelKey); h.Close(Tag.Span);
+            h.Open(Tag.B); t.Value.Write(ref h); h.Close(Tag.B);
+            h.Close(Tag.Span);
+            h.Close(tag);
+            h.Close(Tag.Li);
+        }
+        h.Close(Tag.Ul);
+    }
 }
 
 /// <summary>One fact: its label (a text key) and its value, any component (a text, a <see cref="Badge"/>, a link). <see cref="Of"/> is the common case, a text of the data.</summary>
@@ -157,13 +239,7 @@ public sealed class ItemBody(ItemSpec spec) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("stack"u8); h.Class("item-body"u8);          // the page's own layout is a stack too; this keeps the body one block with the same spaces wherever it is written (the catalogue)
-        if (spec.Head is { } head)
-        {
-            h.Open(Tag.Div); h.Class("item-head"u8);
-            new Card(null, new RowList(new ListRow(head.Lead, head.Name!, head.Sub, head.End is null ? [] : [head.End]))) { Flush = true }.Write(ref h);
-            h.Close(Tag.Div);
-            head.Under?.Write(ref h);
-        }
+        spec.Head?.Write(ref h);
         // the boxes: the facts and the sections, a heading above each box, indented to the text inside it; a wide screen puts the facts and the sections side by side (ItemPage.css)
         if (spec.Facts.Count > 0 || spec.Sections.Count > 0)
         {

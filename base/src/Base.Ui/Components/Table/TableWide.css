@@ -1,0 +1,3 @@
+/* ColumnWidth.Wide (opt-in): as Medium on a narrow table, 18rem from 90rem of table on. Served on its own as c/TableWide.css, linked only by a table with such a column. */
+@container t-table (min-width: 640px) { .t-explorer .table.rich th.c-w-w { width: 12rem; } }
+@container t-table (min-width: 90rem) { .t-explorer .table.rich th.c-w-w { width: 18rem; } }

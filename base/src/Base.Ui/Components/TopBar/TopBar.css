@@ -26,7 +26,7 @@
   .shell.topbar > .shell-head > .top-slot { display: flex; }
 }
 @media (max-width: 899px) {
-  body:has(.list-bar-search) .shell-head > .top-search { display: inline-grid; }
+  body:has(.list-bar-search) .shell-head > .top-search, .shell.with-search > .shell-body > .shell-head > .top-search { display: inline-grid; }
   .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
   .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
 }
@@ -53,7 +53,7 @@
 }
 .shell.in-desk .head-brand, .shell.in-desk .mb-av, .shell.in-desk .mb-bell { display: none; }
 @media (max-width: 899px) {
-  .shell:has(.page-head.keep-title) > .shell-head > .shell-title, .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title { display: none; }
+  .shell:has(.page-head.keep-title) > .shell-head > .shell-title, .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title, .shell.keeps-title > .shell-body > .shell-head > .shell-title { display: none; }
   .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title .page-title { display: block; }
   .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title:not(:has(.page-sub, .page-actions)) { display: flex; }
   .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
@@ -70,7 +70,7 @@
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .grow { display: block; flex: 1 1 0; order: 3; }
   /* a page with no head (WithoutHead) writes no title: when nothing else stands in the first row (no slot, no actions in it) the row is not drawn, so no empty gap stays above the page's own heading; a way back does not keep it,
      because the first row never draws its back key on a computer (Notify.css hides every item but the bell and the menu; a details banner has its own key) */
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)), .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone))) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone))) { display: none; }
   /* the side list (the Jularr draft): the app at the top, the places, and at the foot the person row (avatar, name, count of the notifications) that opens the person menu upward */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s2); }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head { padding-right: 0; }
@@ -78,7 +78,7 @@
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main > .setup-banner { margin-right: 0; }
   /* the page's actions are icon buttons in the head row, at its right (the main action as an icon with its name as a tooltip and for a screen reader, the others behind the "⋮"); the page's head does not repeat them */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .top-acts { order: 5; display: flex; margin-left: 0; }
-  .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head > .top-acts { display: none; }     /* the dock at the bottom holds the page's actions (BaseAppOptions.ActionsDock, on by default); the head row keeps only the title */
+  .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head > .top-acts { display: none; }     /* the dock at the bottom holds the page's actions (BaseAppOptions.ActionsDock, on by default); the head row keeps only the title */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head > .page-acts, .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.acts-only { display: none; }
   /* the head row carries the title: the page does not write it again (its sub line and its actions stay, as on a phone) */
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -118,55 +118,61 @@
 .head-more-menu > .fit-twin { display: none; }
 @media (max-width: 899px) {
   .shell-head .top-acts > .btn.top-key:not(.no-icon), .shell-head > .top-filter.top-key { display: var(--k, inline-flex); }
-  body:has(.list-bar-search) .shell-head > .top-search.top-key { display: var(--k, inline-grid); }
-  body:not(:has(.list-bar-search)) .shell-head > .top-search.top-key { display: none; }     /* a page with no search has no search key (decision 748; the button's own display showed it) */
+  body:has(.list-bar-search) .shell-head > .top-search.top-key, .shell.with-search > .shell-body > .shell-head > .top-search.top-key { display: var(--k, inline-grid); }
+  body:not(:has(.list-bar-search)) .shell:not(.with-search) .shell-head > .top-search.top-key { display: none; }     /* a page with no search has no search key (decision 748; the button's own display showed it) */
   .head-more-menu > .fit-twin { display: var(--m, none); }
-  body:not(:has(.list-bar-search)) .head-more-menu > .search-twin { display: none; }
+  body:not(:has(.list-bar-search)) .shell:not(.with-search) .head-more-menu > .search-twin { display: none; }
   .shell-head > .head-more.rest-fit { display: var(--m, none); }
 }
-@media (max-width:263px){.kw-264,:has(.list-bar-search) .ks-264{--k:none;--m:flex}}
-@media (max-width:271px){.kw-272,:has(.list-bar-search) .ks-272{--k:none;--m:flex}}
-@media (max-width:279px){.kw-280,:has(.list-bar-search) .ks-280{--k:none;--m:flex}}
-@media (max-width:287px){.kw-288,:has(.list-bar-search) .ks-288{--k:none;--m:flex}}
-@media (max-width:295px){.kw-296,:has(.list-bar-search) .ks-296{--k:none;--m:flex}}
-@media (max-width:303px){.kw-304,:has(.list-bar-search) .ks-304{--k:none;--m:flex}}
-@media (max-width:311px){.kw-312,:has(.list-bar-search) .ks-312{--k:none;--m:flex}}
-@media (max-width:319px){.kw-320,:has(.list-bar-search) .ks-320{--k:none;--m:flex}}
-@media (max-width:327px){.kw-328,:has(.list-bar-search) .ks-328{--k:none;--m:flex}}
-@media (max-width:335px){.kw-336,:has(.list-bar-search) .ks-336{--k:none;--m:flex}}
-@media (max-width:343px){.kw-344,:has(.list-bar-search) .ks-344{--k:none;--m:flex}}
-@media (max-width:351px){.kw-352,:has(.list-bar-search) .ks-352{--k:none;--m:flex}}
-@media (max-width:359px){.kw-360,:has(.list-bar-search) .ks-360{--k:none;--m:flex}}
-@media (max-width:367px){.kw-368,:has(.list-bar-search) .ks-368{--k:none;--m:flex}}
-@media (max-width:375px){.kw-376,:has(.list-bar-search) .ks-376{--k:none;--m:flex}}
-@media (max-width:383px){.kw-384,:has(.list-bar-search) .ks-384{--k:none;--m:flex}}
-@media (max-width:391px){.kw-392,:has(.list-bar-search) .ks-392{--k:none;--m:flex}}
-@media (max-width:399px){.kw-400,:has(.list-bar-search) .ks-400{--k:none;--m:flex}}
-@media (max-width:407px){.kw-408,:has(.list-bar-search) .ks-408{--k:none;--m:flex}}
-@media (max-width:415px){.kw-416,:has(.list-bar-search) .ks-416{--k:none;--m:flex}}
-@media (max-width:423px){.kw-424,:has(.list-bar-search) .ks-424{--k:none;--m:flex}}
-@media (max-width:431px){.kw-432,:has(.list-bar-search) .ks-432{--k:none;--m:flex}}
-@media (max-width:439px){.kw-440,:has(.list-bar-search) .ks-440{--k:none;--m:flex}}
-@media (max-width:447px){.kw-448,:has(.list-bar-search) .ks-448{--k:none;--m:flex}}
-@media (max-width:479px){.kw-480,:has(.list-bar-search) .ks-480{--k:none;--m:flex}}
-@media (max-width:511px){.kw-512,:has(.list-bar-search) .ks-512{--k:none;--m:flex}}
-@media (max-width:543px){.kw-544,:has(.list-bar-search) .ks-544{--k:none;--m:flex}}
-@media (max-width:575px){.kw-576,:has(.list-bar-search) .ks-576{--k:none;--m:flex}}
-@media (max-width:607px){.kw-608,:has(.list-bar-search) .ks-608{--k:none;--m:flex}}
-@media (max-width:639px){.kw-640,:has(.list-bar-search) .ks-640{--k:none;--m:flex}}
-@media (max-width:671px){.kw-672,:has(.list-bar-search) .ks-672{--k:none;--m:flex}}
-@media (max-width:703px){.kw-704,:has(.list-bar-search) .ks-704{--k:none;--m:flex}}
-@media (max-width:735px){.kw-736,:has(.list-bar-search) .ks-736{--k:none;--m:flex}}
-@media (max-width:767px){.kw-768,:has(.list-bar-search) .ks-768{--k:none;--m:flex}}
-@media (max-width:799px){.kw-800,:has(.list-bar-search) .ks-800{--k:none;--m:flex}}
-@media (max-width:831px){.kw-832,:has(.list-bar-search) .ks-832{--k:none;--m:flex}}
-@media (max-width:863px){.kw-864,:has(.list-bar-search) .ks-864{--k:none;--m:flex}}
-@media (max-width:895px){.kw-896,:has(.list-bar-search) .ks-896{--k:none;--m:flex}}
+@media (max-width:263px){.kw-264,:is(.with-search, :has(.list-bar-search)) .ks-264{--k:none;--m:flex}}
+@media (max-width:271px){.kw-272,:is(.with-search, :has(.list-bar-search)) .ks-272{--k:none;--m:flex}}
+@media (max-width:279px){.kw-280,:is(.with-search, :has(.list-bar-search)) .ks-280{--k:none;--m:flex}}
+@media (max-width:287px){.kw-288,:is(.with-search, :has(.list-bar-search)) .ks-288{--k:none;--m:flex}}
+@media (max-width:295px){.kw-296,:is(.with-search, :has(.list-bar-search)) .ks-296{--k:none;--m:flex}}
+@media (max-width:303px){.kw-304,:is(.with-search, :has(.list-bar-search)) .ks-304{--k:none;--m:flex}}
+@media (max-width:311px){.kw-312,:is(.with-search, :has(.list-bar-search)) .ks-312{--k:none;--m:flex}}
+@media (max-width:319px){.kw-320,:is(.with-search, :has(.list-bar-search)) .ks-320{--k:none;--m:flex}}
+@media (max-width:327px){.kw-328,:is(.with-search, :has(.list-bar-search)) .ks-328{--k:none;--m:flex}}
+@media (max-width:335px){.kw-336,:is(.with-search, :has(.list-bar-search)) .ks-336{--k:none;--m:flex}}
+@media (max-width:343px){.kw-344,:is(.with-search, :has(.list-bar-search)) .ks-344{--k:none;--m:flex}}
+@media (max-width:351px){.kw-352,:is(.with-search, :has(.list-bar-search)) .ks-352{--k:none;--m:flex}}
+@media (max-width:359px){.kw-360,:is(.with-search, :has(.list-bar-search)) .ks-360{--k:none;--m:flex}}
+@media (max-width:367px){.kw-368,:is(.with-search, :has(.list-bar-search)) .ks-368{--k:none;--m:flex}}
+@media (max-width:375px){.kw-376,:is(.with-search, :has(.list-bar-search)) .ks-376{--k:none;--m:flex}}
+@media (max-width:383px){.kw-384,:is(.with-search, :has(.list-bar-search)) .ks-384{--k:none;--m:flex}}
+@media (max-width:391px){.kw-392,:is(.with-search, :has(.list-bar-search)) .ks-392{--k:none;--m:flex}}
+@media (max-width:399px){.kw-400,:is(.with-search, :has(.list-bar-search)) .ks-400{--k:none;--m:flex}}
+@media (max-width:407px){.kw-408,:is(.with-search, :has(.list-bar-search)) .ks-408{--k:none;--m:flex}}
+@media (max-width:415px){.kw-416,:is(.with-search, :has(.list-bar-search)) .ks-416{--k:none;--m:flex}}
+@media (max-width:423px){.kw-424,:is(.with-search, :has(.list-bar-search)) .ks-424{--k:none;--m:flex}}
+@media (max-width:431px){.kw-432,:is(.with-search, :has(.list-bar-search)) .ks-432{--k:none;--m:flex}}
+@media (max-width:439px){.kw-440,:is(.with-search, :has(.list-bar-search)) .ks-440{--k:none;--m:flex}}
+@media (max-width:447px){.kw-448,:is(.with-search, :has(.list-bar-search)) .ks-448{--k:none;--m:flex}}
+@media (max-width:479px){.kw-480,:is(.with-search, :has(.list-bar-search)) .ks-480{--k:none;--m:flex}}
+@media (max-width:511px){.kw-512,:is(.with-search, :has(.list-bar-search)) .ks-512{--k:none;--m:flex}}
+@media (max-width:543px){.kw-544,:is(.with-search, :has(.list-bar-search)) .ks-544{--k:none;--m:flex}}
+@media (max-width:575px){.kw-576,:is(.with-search, :has(.list-bar-search)) .ks-576{--k:none;--m:flex}}
+@media (max-width:607px){.kw-608,:is(.with-search, :has(.list-bar-search)) .ks-608{--k:none;--m:flex}}
+@media (max-width:639px){.kw-640,:is(.with-search, :has(.list-bar-search)) .ks-640{--k:none;--m:flex}}
+@media (max-width:671px){.kw-672,:is(.with-search, :has(.list-bar-search)) .ks-672{--k:none;--m:flex}}
+@media (max-width:703px){.kw-704,:is(.with-search, :has(.list-bar-search)) .ks-704{--k:none;--m:flex}}
+@media (max-width:735px){.kw-736,:is(.with-search, :has(.list-bar-search)) .ks-736{--k:none;--m:flex}}
+@media (max-width:767px){.kw-768,:is(.with-search, :has(.list-bar-search)) .ks-768{--k:none;--m:flex}}
+@media (max-width:799px){.kw-800,:is(.with-search, :has(.list-bar-search)) .ks-800{--k:none;--m:flex}}
+@media (max-width:831px){.kw-832,:is(.with-search, :has(.list-bar-search)) .ks-832{--k:none;--m:flex}}
+@media (max-width:863px){.kw-864,:is(.with-search, :has(.list-bar-search)) .ks-864{--k:none;--m:flex}}
+@media (max-width:895px){.kw-896,:is(.with-search, :has(.list-bar-search)) .ks-896{--k:none;--m:flex}}
 /* PageBody.HeadInBar: no title and no first row from 900 px */
 @media (min-width: 900px) {
   .shell:not(.in-desk) .shell-head > .shell-title.shell-title.bar-only { display: none; }
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone), > .top-acts)), .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
   /* room above the first card */
   .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page,
-  .shell:not(.topbar, .in-desk):has(.actions-dock) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
+  .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
 }
+/* the calm bar of a phone (BaseAppOptions.CalmPhoneBar, decision 982): the app's name, the page's slot and the person */
+@media (max-width: 899px) {
+  .shell.topbar > .shell-head.calm-phone > :is(.top-gear, .mb-bell, .head-more.page-lines) { display: none; }
+  .shell.topbar > .shell-head.calm-phone:not(.has-back) > .head-brand { display: flex; flex: 0 0 auto; }
+}
+@media (min-width: 900px) { .prof-pop > .phone-only { display: none; } }

@@ -14,7 +14,7 @@ public sealed class AddBar(string sheetId, string labelKey) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("add-bar"u8); h.Set(Attr.Href, BottomSheet.Opener(sheetId));
-        h.Open(Tag.Span); h.Class("plus"u8); Icon.Write(ref h, IconName); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("plus"u8); Icon.WriteSmall(ref h, IconName); h.Close(Tag.Span);
         h.T(labelKey);
         h.Close(Tag.A);
     }

@@ -1,0 +1,18 @@
+/* MiniMonth (decision 910): a small month. Days are true circles of 26 px, smaller only where the column is narrower (the narrow side list); the number is centred by the grid. */
+.minimonth { max-width: 360px; padding: var(--s2) 0 var(--s1); }
+.mm-h { display: flex; align-items: center; padding: 0 0 var(--s1) var(--s2); font-size: 13px; }
+.mm-h > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mm-a { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--text-2); }
+.mm-a:hover { background: var(--surface-2); }
+.mm-a .icon { width: 14px; height: 14px; }
+.mm-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; align-items: center; row-gap: 0; }
+.mm-w { color: var(--text-3); font: 600 10px/20px var(--font); }
+.mm-d { position: relative; display: grid; place-items: center; width: 26px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; color: var(--text); text-decoration: none; font: 500 11.5px/1 var(--font); font-variant-numeric: tabular-nums; }
+a.mm-d:hover { background: var(--surface-2); }
+.mm-d.out { color: var(--text-3); }
+a.mm-d.sel { background: var(--accent-soft); color: var(--on-accent-soft); }
+a.mm-d.today { --own: var(--accent); background: var(--accent); color: var(--on-accent); }
+a.mm-d:focus-visible, .mm-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mm-d.marked::after { content: ""; position: absolute; left: calc(50% - 1.5px); bottom: 2px; width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
+.mm-d.today.marked::after { background: var(--on-accent); }
+@media (forced-colors: active) { a.mm-d.today { outline: 2px solid Highlight; } a.mm-d.sel { outline: 1px solid CanvasText; } .mm-d.marked::after { background: CanvasText; } }

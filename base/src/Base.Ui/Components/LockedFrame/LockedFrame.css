@@ -1,7 +1,7 @@
 /* LockedFrame: outside HTML (a mail) in a locked frame, and plain text of a mail. The frame is a WHITE reading surface in both schemes on purpose: the HTML of a mail is written for white and
    brings its own colours, so the page's dark scheme must not turn it into dark text on a dark ground. The height is one of three steps the server chose, and the frame scrolls inside (no script may grow it, see LockedFrame.cs). */
 .locked { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.locked-note a { margin-inline-start: var(--s2); }
+.locked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }     /* the words and "Bilder laden" in one line; on a narrow card the button goes under them */
 .locked-frame { display: block; width: 100%; height: clamp(24rem, 75dvh, 64rem); border: 1px solid color-mix(in oklab, currentcolor 18%, transparent); border-radius: var(--r-m); background: Canvas; color-scheme: light; }
 .locked-frame.locked-short { height: 15rem; }
 .locked-frame.locked-medium { height: 28rem; }

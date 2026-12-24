@@ -143,7 +143,7 @@ public sealed class WakeAsk : IComponent
         }
         new NoScriptRefresh(5).Write(ref h);        // without script: the page asks again by itself, and the link does it now
         h.Open(Tag.Noscript); new LinkButton(_refresh!, "wakeask.refresh", ButtonKind.Tonal) { IconName = Ic.Refresh }.Write(ref h); h.Close(Tag.Noscript);
-        h.Open(Tag.Template); h.Flag(Attr.Data("check")); Icon.Write(ref h, Ic.Check); h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Flag(Attr.Data("check")); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Template);
         h.Close(Tag.Div);
         h.Close(Tag.BWake);
     }
@@ -156,7 +156,7 @@ public sealed class WakeAsk : IComponent
             var (cls, key) = step.State switch { ApplyState.Done => ("ok", "apply.done"), ApplyState.Running => ("run", "apply.running"), _ => ("wait", "apply.waiting") };
             h.Open(Tag.Li); h.Class("ap-step"u8); h.Class(cls); h.Set(DataStep, step.Id); if (step.State == ApplyState.Running) h.Set(Attr.AriaCurrent, "step");
             h.Open(Tag.Span); h.Class("ap-mark"u8); h.Set(Attr.AriaHidden, "true");
-            if (step.State == ApplyState.Running) { h.Open(Tag.I); h.Close(Tag.I); } else if (step.State == ApplyState.Done) Icon.Write(ref h, Ic.Check);
+            if (step.State == ApplyState.Running) { h.Open(Tag.I); h.Close(Tag.I); } else if (step.State == ApplyState.Done) Icon.WriteSmall(ref h, Ic.Check);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-body"u8); h.Open(Tag.Span); h.Class("ap-name"u8); step.Label.Write(ref h); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-state"u8); h.T(key); h.Close(Tag.Span);

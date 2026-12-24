@@ -56,7 +56,7 @@ internal static class DeskCalendar
     private static void Step(ref Html h, string by, string labelKey, string icon)
     {
         h.Open(Tag.Button); h.Class("d-cal-step"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("cal"), by); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Close(Tag.Button);
     }
 }

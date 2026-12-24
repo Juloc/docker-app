@@ -64,8 +64,13 @@ internal static partial class CatalogueExamples
                 new UpdateRow("Mail", "/base/catalog?part=update-list&update=mail") { From = "1.2.0", To = "1.2.1", State = UpdateRowState.Failed, Step = 4, Now = "Check not green · the old version runs again", NowShort = "Put back", PutBack = true, ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
                 new UpdateRow("Calendar", "/base/catalog?part=update-list&update=calendar") { From = "1.4.0", To = "1.5.0", State = UpdateRowState.Done, ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
             ]) { Title = "Home server", Subtitle = "Debian 13 · Docker", Tag = Badge.OfText("Restart needed", BadgeKind.Info) },
+            new UpdateList([
+                new UpdateRow("Restart needed", "/base/catalog?sheet=1") { Symbol = "power", From = "New kernel", Key = new("catalog.entry.open", "power", "/base/catalog?sheet=1") },
+                new UpdateRow("Caddy does not start", "/base/catalog?part=update-list&update=caddy") { Symbol = "power", From = "Apps are away", State = UpdateRowState.Failed, Key = new("catalog.bar_restart", "check"), ActionAddress = "/base/catalog" },
+                new UpdateRow("Office PC is back", "/base/catalog?part=update-list&update=office") { Symbol = "check-circle", State = UpdateRowState.Done, Note = "All apps run", NoBadge = true },
+            ]) { Title = "Office PC", Subtitle = "Debian 13" },
             new UpdateList([]) { Title = "Laptop", Subtitle = "Windows 11", Current = true },
-            new UpdateList([new UpdateRow("Photos", "/base/catalog?part=update-list&update=photos") { To = "1.4.0", Undo = true, SkipAddress = "/base/catalog", SkipFields = Of("photos") }]) { Title = "Skipped", Subtitle = "The next version appears by itself again", Symbol = "skip-next" }).Class("stack");
+            new UpdateList([new UpdateRow("Photos", "/base/catalog?part=update-list&update=photos") { To = "1.4.0", Undo = true, SkipAddress = "/base/catalog", SkipFields = Of("photos") }]) { Title = "Skipped", Subtitle = "The next version appears by itself again", Symbol = "x" }).Class("stack");
         // an app: new UpdateList(rows) { Title = machine.Name, Subtitle = ... }; a row is made from what the Rechner server knows: ActionAddress and SkipAddress are its own post addresses with the id (and the version) in the fields
         // end
     }

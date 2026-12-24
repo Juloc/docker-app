@@ -12,3 +12,12 @@
   .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
   .ur-one > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
+/* a list with two places (UpdateRow.TwoPlaces, AppShelf.TwoPlaces): the same round key for a link and on a shelf */
+@container ur-list (max-width: 559px) {
+  .ur-two .ur-one > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-two .ur-one > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@media (max-width: 599px) {
+  .as-two .as-do > form > .btn.phone-round, .as-two .as-do > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .as-two .as-do > form > .btn.phone-round > .icon, .as-two .as-do > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}

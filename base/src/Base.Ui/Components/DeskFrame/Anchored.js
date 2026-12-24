@@ -20,7 +20,7 @@ if (typeof document !== 'undefined') {
     const bar = panel.classList.contains('d-notices') ? document.querySelector('.d-dock')?.getBoundingClientRect() : null;
     if (bar) {
       panel.classList.add('placed');
-      Object.assign(panel.style, { left: 'auto', top: 'auto', right: Math.round(innerWidth - bar.right - 16) + 'px', bottom: Math.round(innerHeight - bar.top + 14 - 16) + 'px' });
+      Object.assign(panel.style, { left: 'auto', top: 'auto', right: Math.round(Math.max(8, innerWidth - bar.right) - 16) + 'px', bottom: Math.round(innerHeight - bar.top + 14 - 16) + 'px' });
       return;
     }
     const button = (e.source instanceof Element ? e.source : null) ?? document.querySelector(`[popovertarget="${CSS.escape(panel.id)}"]`);

@@ -10,7 +10,7 @@ public enum LockedSize { Long, Medium, Short }
 /// (never <c>allow-scripts</c>, <c>allow-same-origin</c> or <c>allow-forms</c>), <c>referrerpolicy="no-referrer"</c> and <c>loading="lazy"</c>. The address is an endpoint of the app's own that answers with
 /// <c>LockedHtml</c> (Base.Web), which adds the content policy; this component only holds the frame and the way to the pictures. A link in the HTML opens in a new tab (the frame says so with <c>&lt;base target&gt;</c>).
 /// <para>
-/// Pictures from outside stay blocked: the endpoint is asked WITHOUT the images flag, so its policy has no <c>https:</c> in <c>img-src</c>, and next to the frame a notice says so with a plain link
+/// Pictures from outside stay blocked: the endpoint is asked WITHOUT the images flag, so its policy has no <c>https:</c> in <c>img-src</c>, and next to the frame a notice says so with a small button that is a plain link
 /// (<see cref="LoadImagesHref"/>, usually the page itself with the flag, a GET, no script). With <see cref="OutsideImages"/> the frame address gets <c>images=1</c> and the notice is not written.
 /// </para>
 /// <para>
@@ -51,7 +51,7 @@ public sealed class LockedFrame(string src) : IComponent
         if (!OutsideImages && LoadImagesHref is { } load)
         {
             h.Open(Tag.Div); h.Class("locked-note"u8);
-            Notice.Info(new T("locked.images_blocked"), new QuietLink(load, "locked.load_images")).Write(ref h);
+            Notice.Info(new El(Tag.Div, new El(Tag.Span, new T("locked.images_blocked")), new LinkButton(load, "locked.load_images", ButtonKind.Neutral) { Mini = true }).Class("locked-line")).Write(ref h);
             h.Close(Tag.Div);
         }
         h.Open(Tag.Iframe); h.Class("locked-frame"u8);

@@ -14,8 +14,9 @@
     <EmbeddedResource Include="Kit\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
     <!-- the flags of the countries (the 4x3 SVG set of flag-icons, MIT, THIRD-PARTY.md), served as flags/xx.svg under the build id; the licence text lies beside them -->
     <EmbeddedResource Include="Kit\flags\*.svg" LogicalName="assets/flags/%(Filename)%(Extension)" />
-    <!-- the icon sprite (made by Icons/make-icons.sh from ui/icons.js) -->
+    <!-- the icon sprites: the set "Relief" (decision 925), and its drawing for 18 px and less -->
     <EmbeddedResource Include="Kit\icons.svg" LogicalName="assets/icons.svg" />
+    <EmbeddedResource Include="Kit\icons-16.svg" LogicalName="assets/icons-16.svg" />
     <!-- the one small module that registers the worker of an installable app and offers a new version (1.0 step 6a) -->
     <EmbeddedResource Include="Theme\pwa.js" LogicalName="assets/pwa.js" />
     <!-- the scripts that sit beside a component (Components/<Name>/<Name>.js) and the plain helper every scripted part imports: plain modules, served as written (CODE-06). The look of a component is in the Kit -->

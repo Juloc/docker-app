@@ -1,0 +1,9 @@
+/* ---------- the one question whether the desk shall be installed (decision 970): small, at the lower right over the clock, where notices of a computer stand; it covers no icon of the wall ---------- */
+b-install:not([hidden]) { position: fixed; z-index: 60; right: 14px; bottom: 88px; display: block; }
+.install-ask { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s2) var(--s3); width: min(340px, calc(100vw - 28px)); padding: var(--s3); border-radius: var(--r-m); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); }
+.install-ask > .ico { --i: 40px; }
+.install-t { display: grid; gap: 2px; font-size: var(--text-s); line-height: 1.35; }
+.install-t:first-child { grid-column: 1 / -1; }
+.install-t > b { font-weight: 650; }
+.install-t > span { color: var(--text-2); }
+.install-b { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--s2); }

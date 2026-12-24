@@ -28,7 +28,7 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false)
     {
         h.Raw("<!doctype html>"u8);
         h.Open(Tag.Html); h.Set(Attr.Lang, set.Language);
@@ -44,7 +44,7 @@ internal static class PageDocument
         if (steps.Side == Side.Narrow) h.Set(Attr.DataSide, Look.Word(steps.Side));      // opt-in: written only for an app that names it
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
-        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, "width=device-width, initial-scale=1");
+        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, keyboardResizes ? "width=device-width, initial-scale=1, interactive-widget=resizes-content" : "width=device-width, initial-scale=1");
         // the nonce of a page that declared StyleNonce, for its script to read (SEC-02); no other page has the element
         if (styleNonce is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "style-nonce"); h.Set(Attr.Content, styleNonce); }
         // an app that opted in to the dock (decision 475) names the origin of the desk that frames it, taken from its own settings by the server (the one it allows in frame-ancestors), never from a request; dock.js posts to that origin only
@@ -79,8 +79,10 @@ internal static class PageDocument
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404
         foreach (var file in uses.Files) if (!assets.Has(file)) throw new InvalidOperationException($"A part of the page uses the file '{file}', which is not in the build.");
         // the order of the cascade: the base's files, the files of the parts the page used, the app's stylesheet, then the files of the page itself (a later one may refine an earlier one)
-        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file)) Style(ref h, assets, file);
+        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file) && !KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         if (assets.Has("app.css")) Style(ref h, assets, "app.css");
+        // the views that override the app's frame around them (KitCss.AfterApp, decision 972)
+        foreach (var file in uses.Files) if (KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         foreach (var file in uses.Files) if (IsStyle(file) && IsPageFile(file)) Style(ref h, assets, file);
         if (AccentFile(caller?.Accent) is { } accent)
         {

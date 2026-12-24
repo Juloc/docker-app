@@ -13,7 +13,8 @@
 .notice-item.warn { background: var(--warn-soft); }
 .notice-item.danger { background: var(--danger-soft); }
 .notice-item.ok { background: var(--ok-soft); }
-.notice-item.unread::before { content: ""; position: absolute; left: var(--s2); top: calc(var(--s2) + 0.45em); width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.notice-new { position: absolute; left: var(--s1); top: var(--s2); display: inline-flex; color: var(--accent); }
+.notice-new .icon { width: 14px; height: 14px; }
 .notice-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; font-size: var(--text-s); line-height: 1.4; }
 .notice-title { color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; display: inline-block; padding-block: var(--s3); margin-block: calc(-1 * var(--s3)); }
 a.notice-title:hover { text-decoration: underline; }
@@ -38,7 +39,7 @@ a.notice-title:hover { text-decoration: underline; }
   .notice-item.warn, .d-notices .notice-item.warn { background: var(--warn-soft); }
   .notice-item.danger, .d-notices .notice-item.danger { background: var(--danger-soft); }
   .notice-item.ok { background: var(--ok-soft); }
-  .notice-item.unread::before { left: 8px; top: 20px; }
+  .notice-new { left: 6px; top: 16px; }
   .notice-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 0; }
   .notice-from { display: block; order: -2; color: var(--text-2); font: 500 var(--text-xs)/1.2 var(--font); }
   .notice-time { display: block; color: var(--text-2); font: 500 var(--text-xs)/1.2 var(--font); order: -1; }

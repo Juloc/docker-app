@@ -196,8 +196,8 @@ public static class TimeGrid
     /// <summary>The small icons before a title: the mark of the entry, and a check when it is done.</summary>
     internal static void Marks(ref Html h, string? mark, BlockState state)
     {
-        if (!string.IsNullOrEmpty(mark)) Icon.Write(ref h, mark, "bm");
-        if (state == BlockState.Done) Icon.Write(ref h, Ic.Check, "bm");
+        if (!string.IsNullOrEmpty(mark)) Icon.WriteSmall(ref h, mark, "bm");
+        if (state == BlockState.Done) Icon.WriteSmall(ref h, Ic.Check, "bm");
     }
 
     /// <summary>The state in words for a screen reader (the colour and the icon say it to the eye).</summary>
@@ -238,7 +238,7 @@ public static class TimeGrid
             h.Open(Tag.Button); h.Class("ad-tick"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.AriaPressed, item.Done ? "true" : "false");
             var tickKey = "time.tick"; if (item.Done) tickKey = "time.untick";
             h.AttrT(Attr.AriaLabel, tickKey, ("title", item.Title));
-            if (item.Done) Icon.Write(ref h, Ic.Check);
+            if (item.Done) Icon.WriteSmall(ref h, Ic.Check);
             h.Close(Tag.Button);
             h.Close(Tag.Form);
             h.Open(item.Href is null ? Tag.Span : Tag.A); h.Class("ad-t"u8); if (item.Href is not null) h.Set(Attr.Href, item.Href);
@@ -395,7 +395,7 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
 {
     private static readonly string[] WeekdayKeys = ["", "fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
 
-    /// <summary>How many dots a day with <paramref name="due"/> things shows: none, one, two or three.</summary>
+    /// <summary>How many things of a day count for its mark: none, one, two or three and more.</summary>
     public static int Dots(int due) => Math.Clamp(due, 0, 3);
 
     public void Write(ref Html h)
@@ -410,7 +410,7 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
             h.Open(Tag.B); h.Class("ws-num"u8); h.Number(d.Head.DayOfMonth); h.Close(Tag.B);
             h.Open(Tag.Span); h.Class("ws-dots"u8); h.Set(Attr.AriaHidden, "true");
             if (d.Done) Icon.Write(ref h, Ic.Check);
-            else for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
+            else if (d.Due > 0) h.Number(d.Due);      // how many are due, as a number, never as dots
             h.Close(Tag.Span);
             if (d.Done) { h.Open(Tag.Span); h.Class("sr-only"u8); h.T("strip.done"); h.Close(Tag.Span); }
             else if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("strip.due", d.Due); h.Close(Tag.Span); }

@@ -371,7 +371,7 @@ internal static class FieldFrame
         {
             var key = "form.error." + error;
             if (!h.Texts.Has(key)) key = "form.error.invalid";
-            h.Open(Tag.P); h.Class("field-error"u8); h.Set(Attr.Id, id + "-error"); Icon.Write(ref h, Ic.Alert);
+            h.Open(Tag.P); h.Class("field-error"u8); h.Set(Attr.Id, id + "-error"); Icon.WriteSmall(ref h, Ic.Alert);
             h.Open(Tag.Span); h.T(key); h.Close(Tag.Span);
             h.Close(Tag.P);
         }
@@ -565,7 +565,7 @@ public sealed class FormSegmented(string name, string labelKey, FormState state,
             h.Open(Tag.Label);
             h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, c.Value); if (c.Value == chosen) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, c.Value);
             h.Open(Tag.Span);
-            if (c.IconName is not null) Icon.Write(ref h, c.IconName);
+            if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
             if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);      // words of the data (a name the app gives) or a text key
             h.Close(Tag.Span);
             h.Close(Tag.Label);
@@ -621,7 +621,7 @@ internal static class ButtonLook
 
     public static void MenuInside(ref Html h, string labelKey, string? icon, (string Name, string Value)[]? words)
     {
-        if (icon is not null) Icon.Write(ref h, icon);
+        if (icon is not null) Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("grow"u8); if (words is null) h.T(labelKey); else h.T(labelKey, words); h.Close(Tag.Span);
     }
 
@@ -631,9 +631,13 @@ internal static class ButtonLook
         if (iconOnly) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
     }
 
-    public static void Inside(ref Html h, string labelKey, string? icon, bool iconOnly, (string Name, string Value)[]? words = null, bool slot = false)
+    /// <summary>Whether the button draws its icon above 18 px (and so takes the 24 px drawing, decision 925): a key of the top bar or the dock, and an icon-only button of normal size or larger.</summary>
+    public static bool Large(bool iconOnly, ButtonSize size, string? extra) =>
+        extra?.Contains("top-act", StringComparison.Ordinal) == true || iconOnly && size is not (ButtonSize.Small or ButtonSize.Compact) && extra?.EndsWith(" sm", StringComparison.Ordinal) != true;
+
+    public static void Inside(ref Html h, string labelKey, string? icon, bool iconOnly, (string Name, string Value)[]? words = null, bool slot = false, bool large = false)
     {
-        if (icon is not null) Icon.Write(ref h, icon);
+        if (icon is not null) { if (large) Icon.Write(ref h, icon); else Icon.WriteSmall(ref h, icon); }
         if (iconOnly) return;
         if (slot) { h.Open(Tag.Span); h.Class("act-label"u8); }
         if (words is null) h.T(labelKey); else h.T(labelKey, words);
@@ -712,7 +716,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
         if (Disabled) h.Flag(Attr.Disabled);
         if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.Button); return; }
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
-        ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
+        ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot, ButtonLook.Large(iconOnly, Size, extra));
         h.Close(Tag.Button);
     }
 }

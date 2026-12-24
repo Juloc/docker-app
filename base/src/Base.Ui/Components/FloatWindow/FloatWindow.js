@@ -1,7 +1,7 @@
 // <b-window>: the window that floats over a page (decision 930). The server wrote it in its state; without script the buttons post to /window and the page loads again. This script changes the state in place and
 // posts it in the background, puts the focus into the first field when the person opens it (never on a mere page load), shrinks it on Escape (nothing is discarded) and keeps what was typed: the named form is
-// posted a few seconds after typing stops and when the page is left, and a link or another form of the page waits for that post.
-const WAIT = 3000;       // after the last key
+// posted 0.8 s after typing stops and when the page is left, and a link or another form of the page waits for that post.
+const WAIT = 800;        // after the last key: a reload soon after typing keeps the words
 const GIVE_UP = 4000;    // a link is not held longer than this
 
 class BWindow extends HTMLElement {

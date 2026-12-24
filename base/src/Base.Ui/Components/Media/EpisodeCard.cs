@@ -12,7 +12,7 @@ internal sealed class MediaStill(string? image, bool backdrop, string icon, int?
         h.Open(Tag.Div); h.Class("media-pic"u8); if (backdrop) h.Class("backdrop"u8); h.Set(Attr.AriaHidden, "true");
         if (image is not null) { h.Open(Tag.Img); h.Set(Attr.Src, image); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Set(Attr.Of("decoding"), "async"); h.Close(Tag.Img); }
         else Icon.Write(ref h, icon, "l");
-        if (progress is { } p) { h.Open(Tag.Span); h.Class("episode-bar"u8); new Meter(p, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h); h.Close(Tag.Span); }
+        if (progress is { } p) { h.Open(Tag.Span); h.Class("episode-bar"u8); new Meter(p, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
 }
@@ -68,7 +68,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         new ListRow(new MediaStill(Image, true, Ic.Video), new Text(Name), Facts is null ? null : new Text(Facts), state)
         {
             Href = PlayHref,
-            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, LabelKey = "media.progress" } } : [], new PlayWords(PlayHref is not null, ResumeAt)],
+            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" } } : [], new PlayWords(PlayHref is not null, ResumeAt)],
         }.Write(ref h);
     }
 
@@ -96,11 +96,11 @@ public sealed class EpisodeCard(string label, string title) : IComponent
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("episode-tick"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.AriaPressed, seen ? "true" : "false");
             var key = seen ? "media.episode.unmark" : "media.episode.mark";
             h.AttrT(Attr.AriaLabel, key, ("title", title)); h.AttrT(Attr.Title, key, ("title", title));
-            Icon.Write(ref h, Ic.Check);
+            Icon.WriteSmall(ref h, Ic.Check);
             h.Close(Tag.Button);
             h.Close(Tag.Form);
         }
-        else if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Class("mark"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "media.episode.seen"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
+        else if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Class("mark"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "media.episode.seen"); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
 }
@@ -129,7 +129,7 @@ internal sealed class PlayWords(bool on, string? at) : IComponent
     {
         if (!on) return;
         h.Open(Tag.Span); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8);
-        Icon.Write(ref h, "play");
+        Icon.WriteSmall(ref h, "play");
         h.Open(Tag.Span); if (at is null) h.T("media.play"); else h.T("media.resume", ("at", at)); h.Close(Tag.Span);
         h.Close(Tag.Span); h.Close(Tag.Span);
     }
@@ -161,7 +161,7 @@ public sealed class ContinueReading(string title, string href) : IComponent
         IComponent[] end = MenuItems is { } items ? [new Menu("media.menu", items)] : [];
         new ListRow(new MediaStill(Image, false, KindIcon), new Text(title), Unit is null ? null : new Text(Unit), end)
         {
-            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, LabelKey = "media.progress" } } : [], go],
+            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" } } : [], go],
         }.Write(ref h);
     }
 }

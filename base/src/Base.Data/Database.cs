@@ -66,10 +66,14 @@ public static partial class Database
     /// command of its own); the connection is not reset when it returns to the pool, which saves the server the <c>DISCARD ALL</c> (the driver would send it with the next
     /// command, so it is not a trip of its own either way; nothing sets session state on this source, so there is nothing to undo); and statements used twice are prepared by the driver, per connection.
     /// </summary>
-    public static DataSources CreatePair(string connectionString, string? passwordFile = null, string? schema = null)
+    /// <param name="poolSize">The most connections EACH of the two pools opens (<c>BaseAppOptions.PoolSize</c>); null leaves the driver's default (100). A <c>Maximum Pool Size</c> in the connection string wins.</param>
+    public static DataSources CreatePair(string connectionString, string? passwordFile = null, string? schema = null, int? poolSize = null)
     {
-        var write = Builder(connectionString, passwordFile, schema).Build();
+        var writer = Builder(connectionString, passwordFile, schema);
         var read = Builder(connectionString, passwordFile, schema);
+        if (poolSize is { } most && !new NpgsqlConnectionStringBuilder(connectionString).ShouldSerialize("Maximum Pool Size"))
+            writer.ConnectionStringBuilder.MaxPoolSize = read.ConnectionStringBuilder.MaxPoolSize = most;
+        var write = writer.Build();
         var c = read.ConnectionStringBuilder;
         c.Options = "-c default_transaction_read_only=on";
         c.NoResetOnClose = true;

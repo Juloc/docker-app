@@ -1,0 +1,43 @@
+/* The clipboard of a session (SessionClipboard.cs, decision 981): search, the entries with where each was copied and a pin, what can be done with one, the direction. The app's script builds the elements; the class names are the contract.
+ * Linked after the app's own stylesheet and in no layer (KitCss.AfterApp), after SessionBar and SessionPhone. The first button of a row (its class is the script's "go", no key of the kit) is named by its place. */
+.cm .cse { display: flex; align-items: center; gap: 8px; }
+.cm .cse .mb { height: 36px; }
+.cm .xse { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 99px; background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
+.cm .xse .xi { flex: none; width: 17px; height: 17px; }
+.cm .xse input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--text); font: 500 14px/1 var(--font); }
+.cm .xse:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.cm .cl { display: grid; gap: 1px; max-height: 330px; margin: 6px 0 0; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; }
+.cm .ci { border-radius: 12px; }
+.cm .ci.open { background: var(--set-in-fill); box-shadow: var(--set-in); }
+.cm .ci.gone { opacity: .6; }
+.cm .cr { display: flex; align-items: center; padding-right: 2px; border-radius: 12px; }
+.cm .cr:hover { background: var(--accent-soft); }
+.cm .cr > button:first-child { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 6px; border: 0; background: none; color: var(--text); font: 550 14px/1.4 var(--font); text-align: left; cursor: pointer; }
+.cm .cr .xk, .cm .cr .xshot { flex: none; width: 28px; height: 28px; border-radius: 9px; object-fit: cover; }
+.cm .xk.text { background: color-mix(in oklab, var(--cat-0) 18%, var(--surface)); color: color-mix(in oklab, var(--cat-0) 72%, var(--text)); }
+.cm .cr .xib { width: 32px; height: 34px; }
+.cm .cr .xib:not(.on) { color: var(--text-3, var(--text-2)); }
+.cm .cr .xib.on { color: var(--accent-ink); background: var(--accent-soft); }
+.cm .cr .xib .xi { width: 17px; height: 17px; }
+.cm .og { flex: none; color: var(--text-2); font: 700 10.5px/1 var(--font); }
+.cm .og .xi { width: 16px; height: 16px; }
+.cm .og.m { padding: 4px 5px; border-radius: 6px; color: white; background: color-mix(in oklab, var(--mc) 84%, black); }
+.cm .ca { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 10px; }
+.cm .ca .mb { height: 30px; padding: 0 11px; }
+.cm .mb.danger { color: var(--danger); }
+.cm .mb:disabled { opacity: .5; }
+.cm hr { height: 1px; margin: 5px 10px; border: 0; background: var(--surface-2); }
+.cm .mlab { display: flex; align-items: center; gap: 12px; padding: 2px 10px; font-weight: 550; }
+.cm .mlab .fsw { flex: 1; margin: 0; }
+.cm .mlab .fsw button { height: 26px; }
+.cm .mr { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 550 14px/1.4 var(--font); text-align: left; cursor: pointer; }
+.cm .mr:hover { background: var(--accent-soft); }
+.cm .mr > .xi { width: 18px; height: 18px; color: var(--text-2); }
+.cm .csw { flex: none; position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--track, var(--surface-3)); transition: background .15s; }
+.cm .csw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: white; box-shadow: var(--shadow-1); transition: translate .15s; }
+.cm .csw.on { background: var(--accent); }
+.cm .csw.on::after { translate: 14px 0; }
+.cm .mout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; color: var(--text-2); font-size: 12.5px; }
+.cm .mout .xi { width: 14px; height: 14px; }
+.rs2.rs-pc .rs-panel.sp-menu:has(.sp-clip:not([hidden])) { width: 416px; }
+.rs-phone .cm .cl { max-height: 44dvh; }

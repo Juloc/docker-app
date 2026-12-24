@@ -72,7 +72,7 @@ public sealed class TickCell(string title, string href, string tickAction, strin
             case TickPartKind.Accent: h.Class("tm"u8); break;
             case TickPartKind.Label: h.Class("badge"u8); h.Class("cat-soft"u8); h.Class("cat-" + (p.Colour is >= 0 and <= 9 ? p.Colour : 0).ToString(System.Globalization.CultureInfo.InvariantCulture)); break;
         }
-        if (p.Icon is { } icon) Icon.Write(ref h, icon);
+        if (p.Icon is { } icon) Icon.WriteSmall(ref h, icon);
         h.Text(p.Text);
         h.Close(Tag.Span);
     }

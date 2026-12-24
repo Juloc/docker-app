@@ -33,7 +33,7 @@ public sealed class ViewSwitch
         {
             h.Open(Tag.A); h.Set(Attr.Href, address(c.Value)); h.AttrT(Attr.AriaLabel, c.TextKey); h.AttrT(Attr.Title, c.TextKey);
             if (c.Value == Current) h.Set(Attr.AriaCurrent, "true");
-            Icon.Write(ref h, c.IconName);
+            Icon.WriteSmall(ref h, c.IconName);
             h.Close(Tag.A);
         }
         h.Close(Tag.Div);

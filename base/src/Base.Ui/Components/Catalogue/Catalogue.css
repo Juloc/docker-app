@@ -41,6 +41,7 @@
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s2); }
 .icon-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--s3) var(--s1); border-radius: var(--r-m); font: 400 var(--text-xs)/1.3 var(--font-mono); color: var(--text-2); text-align: center; }
 .icon-cell .icon { width: 24px; height: 24px; color: var(--text); }
+.icon-cell .icon.s16 { width: 16px; height: 16px; }
 .scale { display: flex; flex-direction: column; gap: var(--s2); }
 .scale-row { display: flex; align-items: center; gap: var(--s3); font-size: var(--text-s); }
 .scale-row code { width: 110px; flex: none; color: var(--text-2); }

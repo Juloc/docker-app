@@ -105,3 +105,6 @@ export function settle(items, cols, rows, pages = 1, phone = false) {
   }
   return items.filter((i) => out.has(i.id)).map((i) => out.get(i.id));
 }
+
+/** What the frame of a widget of these cells asks for: the word every app understands, then the cells (WidgetSize.Query on the server, decision 968). */
+export const sizeQuery = (w, h) => `?size=${w * h <= 4 ? '1x1' : h <= 2 ? '2x1' : '2x2'}&cells=${w}x${h}`;

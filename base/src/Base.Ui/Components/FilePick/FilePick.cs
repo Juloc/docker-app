@@ -129,7 +129,7 @@ internal sealed class FilePickField(string name, string labelKey) : IComponent
             // the button is a link of the dialog host: it fetches the card of the page /base/pick and shows it (without script the plain input above is what there is, and this link is not shown)
             h.Use("c/DialogHost.js");
             h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Neutral, false, false); h.Class("pick-open"u8); h.Set(Attr.Href, FilePick.DialogPath + "?field=" + id + (Multiple ? "&multiple=1" : "") + (Accept.Length > 0 ? "&accept=" + Uri.EscapeDataString(Accept) : "")); h.Flag(Attr.DataDialog);
-            Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.T("pick.choose"); h.Close(Tag.Span);
+            Icon.WriteSmall(ref h, Ic.Paperclip); h.Open(Tag.Span); h.T("pick.choose"); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
         h.Open(Tag.Ul); h.Class("chips"u8); h.Class("wraps"u8); h.Class("pick-chips"u8); h.Set(Attr.Role, "list"); if (Held.Count == 0) h.Flag(Attr.Hidden);
@@ -151,7 +151,7 @@ internal sealed class FilePickField(string name, string labelKey) : IComponent
         h.Open(Tag.Span); h.Class("pick-size"u8); h.Bytes(file.Size); h.Close(Tag.Span);
         h.Close(Tag.Label);
         h.Open(Tag.Button); h.Class("chip-x"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "drop.remove", ("name", file.Name)); h.AttrT(Attr.Title, "drop.remove", ("name", file.Name));
-        Icon.Write(ref h, Ic.X);
+        Icon.WriteSmall(ref h, Ic.X);
         h.Close(Tag.Button);
         h.Close(Tag.Li);
     }
@@ -174,7 +174,7 @@ public sealed class FileSaveDialog(string fileRef, string name, string filesUrl,
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
         h.AttrT(DataSaved, "pick.saved"); h.AttrT(DataOpen, "pick.saved_open"); h.AttrT(DataGone, "pick.save_gone"); h.AttrT(DataTooLarge, "pick.save_too_large"); h.AttrT(DataFailed, "pick.save_failed");
         h.Open(Tag.Iframe); h.Class("pick-frame"u8); h.Set(Sandboxed, FilePick.FrameSandbox); h.AttrT(Attr.Title, "pick.save_title"); h.Close(Tag.Iframe);
-        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Class("pick-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.Write(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Class("pick-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
         h.Close(Tag.BPickSave);
     }
 
@@ -209,7 +209,7 @@ public sealed class FilePickDialog(string fieldId, bool multiple, string accept)
     {
         h.Open(Tag.Label);
         h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "pick-src"); h.Set(Attr.Value, value); if (on) h.Flag(Attr.Checked);
-        h.Open(Tag.Span); Icon.Write(ref h, icon);
+        h.Open(Tag.Span); Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("pick-long"u8); h.T(longKey); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("pick-short"u8); h.T(shortKey); h.Close(Tag.Span);
         h.Close(Tag.Span);
@@ -247,11 +247,11 @@ public sealed class FilePickDialog(string fieldId, bool multiple, string accept)
         h.Open(Tag.Span); h.Class("drop-mark"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, "upload"); h.Close(Tag.Span);
         h.Open(Tag.P); h.Class("drop-title"u8); h.T(multiple ? "pick.drop_many" : "pick.drop_one"); h.Close(Tag.P);
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Primary, false, false); h.Class("pick-choose"u8); h.Set(Attr.Type, "button");
-        Icon.Write(ref h, Ic.Folder); h.Open(Tag.Span); h.T(multiple ? "pick.choose_many" : "pick.choose_one"); h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Folder); h.Open(Tag.Span); h.T(multiple ? "pick.choose_many" : "pick.choose_one"); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Open(Tag.Input); h.Class("pick-file"u8); h.Set(Attr.Type, "file"); h.Flag(Attr.Hidden); if (multiple) h.Flag(Attr.Multiple); if (accept.Length > 0) h.Set(AcceptAttr, accept);
         h.Close(Tag.Div);
-        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Class("pick-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.Write(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Class("pick-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
         h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-rows"u8); h.Class("pick-list"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);
         h.Close(Tag.Div);
         // the Files app: its own page in a frame (it knows the folders and has its own "Attach" and "Cancel"); Google Drive is a second frame of the same page, which the Files app answers with the person's Drive (decision 889).
@@ -272,7 +272,7 @@ public sealed class FilePickDialog(string fieldId, bool multiple, string accept)
         public void Write(ref Html h)
         {
             h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, false, false); h.Set(Attr.Type, "button"); h.Flag(CancelMark);
-            Icon.Write(ref h, Ic.X); h.Open(Tag.Span); h.T("common.cancel"); h.Close(Tag.Span);
+            Icon.WriteSmall(ref h, Ic.X); h.Open(Tag.Span); h.T("common.cancel"); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
     }
@@ -285,7 +285,7 @@ public sealed class FilePickDialog(string fieldId, bool multiple, string accept)
         public void Write(ref Html h)
         {
             h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Primary, false, false); h.Set(Attr.Type, "button"); h.Flag(GoMark); h.Flag(Attr.Disabled);
-            Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.T("pick.attach"); h.Open(Tag.Span); h.Class("pick-go-n"u8); h.Close(Tag.Span); h.Close(Tag.Span);
+            Icon.WriteSmall(ref h, Ic.Paperclip); h.Open(Tag.Span); h.T("pick.attach"); h.Open(Tag.Span); h.Class("pick-go-n"u8); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
     }

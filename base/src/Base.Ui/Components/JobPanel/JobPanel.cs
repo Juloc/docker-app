@@ -86,7 +86,7 @@ public sealed class JobPanel(JobProgress? job, string then, string retry) : ICom
                 new LinkButton(_then, "jobpanel.go_on", true) { IconName = Ic.Right }.Write(ref h);
                 break;
             case "failed":
-                h.Open(Tag.Div); h.Class("line-error"u8); h.Class("job-error"u8); Icon.Write(ref h, Ic.Alert);
+                h.Open(Tag.Div); h.Class("line-error"u8); h.Class("job-error"u8); Icon.WriteSmall(ref h, Ic.Alert);
                 h.Open(Tag.Span); if (job!.Value.Error is null || !h.TryT("err." + job.Value.Error)) h.T("err.failed"); h.Close(Tag.Span);
                 new LinkButton(_retry, "jobpanel.retry") { IconName = Ic.Refresh, Mini = true }.Write(ref h);
                 h.Close(Tag.Div);
@@ -151,7 +151,7 @@ public sealed class JobPanel(JobProgress? job, string then, string retry) : ICom
             h.Set(DataDone, step.Done.ToString(CultureInfo.InvariantCulture)); h.Set(DataTotal, step.Total.ToString(CultureInfo.InvariantCulture));
             if (step.State == "running") h.Set(Attr.AriaCurrent, "step");
             h.Open(Tag.Span); h.Class("ap-mark"u8); h.Set(Attr.AriaHidden, "true");
-            if (step.State == "running") { h.Open(Tag.I); h.Close(Tag.I); } else if (cls == "ok") Icon.Write(ref h, Ic.Check); else if (cls == "fail") Icon.Write(ref h, Ic.Alert);
+            if (step.State == "running") { h.Open(Tag.I); h.Close(Tag.I); } else if (cls == "ok") Icon.WriteSmall(ref h, Ic.Check); else if (cls == "fail") Icon.WriteSmall(ref h, Ic.Alert);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-body"u8); h.Open(Tag.Span); h.Class("ap-name"u8); h.T(StepPrefix + step.Key); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-state"u8);
@@ -161,8 +161,8 @@ public sealed class JobPanel(JobProgress? job, string then, string retry) : ICom
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ol);
-        h.Open(Tag.Template); h.Flag(DataCheck); Icon.Write(ref h, Ic.Check); h.Close(Tag.Template);
-        h.Open(Tag.Template); h.Flag(DataAlert); Icon.Write(ref h, Ic.Alert); h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Flag(DataCheck); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Flag(DataAlert); Icon.WriteSmall(ref h, Ic.Alert); h.Close(Tag.Template);
         new Meter(pct, 100) { LabelKey = "jobpanel.progress", Tone = view.State == "ok" ? "ok" : view.State == "failed" ? "danger" : "" }.Write(ref h);
         // the gap line: written by the server when the page is made inside a gap, by the script while it polls
         h.Open(Tag.P); h.Class("job-gap"u8); h.Class("muted"u8); h.Set(Attr.Role, "status");

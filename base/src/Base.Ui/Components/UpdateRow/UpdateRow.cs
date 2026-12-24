@@ -18,7 +18,7 @@ internal static class UpdatePicture
         }
         else
         {
-            h.Class("sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(symbol) ? symbol : "upload");
+            h.Class("sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, IconSprite.Has(symbol) ? symbol : Ic.Refresh);
         }
         h.Close(Tag.Span);
     }
@@ -34,6 +34,14 @@ internal static class UpdateTags
         if (restart) Badge.Tagged(ref h, "info", "power", "updaterow.tag_restart", titled);
     }
 }
+
+/// <summary>
+/// A key of its own for an <see cref="UpdateRow"/> that waits for something else than an update (a machine that needs a restart, an app that did not come back): it stands where "Update" stands and keeps its words on a phone too.
+/// </summary>
+/// <param name="TextKey">The words of the key (a text of the app: "Restart now", "Fix").</param>
+/// <param name="IconName">Its symbol.</param>
+/// <param name="Question">A path of this server with a <see cref="DialogCard"/> or <see cref="ConfirmDialog"/>: the key opens that question over the page (without script as a page). Null: the key posts to <see cref="UpdateRow.ActionAddress"/>.</param>
+public sealed record UpdateRowKey(string TextKey, string IconName, string? Question = null);
 
 /// <summary>
 /// One update in the list of an updates page (the owner's design of 22 December): the family picture (or a symbol tile), the name as a link to the detail page, "from to" and the size, small tags (security, restart), a live area
@@ -63,7 +71,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     /// <summary>The family picture (a path of this server, <c>IsOwnImagePath</c>); null draws the symbol of <see cref="Symbol"/> in a tile.</summary>
     public string? ImageHref { get => _image; init => _image = value is null || RequestChecks.IsOwnImagePath(value) ? value : throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(ImageHref)); }
 
-    public string Symbol { get; init; } = "upload";
+    public string Symbol { get; init; } = Ic.Refresh;
 
     /// <summary>Tags: this update closes a security hole; this update restarts what it updates.</summary>
     public bool Security { get; init; }
@@ -96,6 +104,21 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     /// <summary>Hidden fields that travel with the post (which update).</summary>
     public (string Name, string Value)[] ActionFields { get; init; } = [];
 
+    /// <summary>The first key says and does something else than "Update": see <see cref="UpdateRowKey"/>. A failed row with it shows its second line (<see cref="From"/>) on the red ground, without step marks and badge. A running or done row hides it as any key. The row is no update: the head of the list does not count it.</summary>
+    public UpdateRowKey? Key { get; init; }
+
+    /// <summary>A done row says all in its words (<see cref="Note"/>): no state badge at its end.</summary>
+    public bool NoBadge { get; init; }
+
+    /// <summary>The purpose of the dangerous step the key "Update" posts to (<see cref="PostButton.Confirms"/>: the press is the confirmation); null for none.</summary>
+    public string? Confirms { get; init; }
+
+    /// <summary>A link key in the place of "Update" for a row that has none to start ("Open"); null writes none.</summary>
+    public LinkButton? Open { get; init; }
+
+    /// <summary>The row's "⋮" at the end (decision 956: repair, remove); it is hidden while the row runs; null writes none.</summary>
+    public Menu? More { get; init; }
+
     /// <summary>Where the key "Skip" (or, with <see cref="Undo"/>, "Show it again") posts to (a path of this server); null writes no such key.</summary>
     public string? SkipAddress { get => _skip; init => _skip = Posted(value, nameof(SkipAddress)); }
 
@@ -104,6 +127,9 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
 
     /// <summary>The row of an update the person skipped: no key "Update", and the skip form says "Show it again". It does not count in the head of its list. Its line is <see cref="Note"/>, else the versions.</summary>
     public bool Undo { get; init; }
+
+    /// <summary>A row of a list of apps: the end has always two places of one width, the one key (Update, else <see cref="Open"/>) and the "⋮" (which stays while the row runs, so the page leaves out of it what cannot be done then). On a narrow list both are round keys.</summary>
+    public bool TwoPlaces { get; init; }
 
     /// <summary>What is new in this version: the small key behind the name, which opens them on the spot; null (or no lines) writes no key.</summary>
     public UpdateNotes? Notes { get; init; }
@@ -118,13 +144,15 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         h.Use("c/RowKeys.css");
         h.Use("c/UpdateBadge.css");
         var running = State == UpdateRowState.Running;
-        var live = running || State == UpdateRowState.Failed;
+        var live = running || State == UpdateRowState.Failed && Key is null;
         h.Open(Tag.Li); h.Class("ur-row"u8); if (running) h.Class("is-run"u8); else if (State == UpdateRowState.Failed) h.Class("is-fail"u8); else if (State == UpdateRowState.Done) h.Class("is-ok"u8);
         if (Undo) h.Class("is-skip"u8);
         var putBack = State == UpdateRowState.Failed && PutBack;
         var retry = putBack && !Undo && _action is not null;
         if (retry) h.Class("is-retry"u8);
+        if (Key is not null) h.Class("is-own"u8);
         if (NowShort is not null) h.Class("has-short"u8);
+        if (TwoPlaces) h.Class("ur-two"u8);
         if (Id is not null) h.Set(DataId, Id);
         h.Set(DataState, State.ToString().ToLowerInvariant());
         h.Open(Tag.Div); h.Class("row"u8);
@@ -135,7 +163,9 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         var notes = Notes is { Any: true } ? Notes : null;
         var noteId = notes is null ? null : "nt-" + string.Concat(_detail.Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-')).Trim('-');
         h.Open(Tag.Span); h.Class("ur-nl"u8);
-        h.Open(Tag.A); h.Class("rn"u8); h.Class("ur-name"u8); h.Set(Attr.Href, _detail); h.Text(name); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("rn"u8); h.Class("ur-name"u8); h.Set(Attr.Href, _detail);
+        if (Key?.Question is { } asks && asks == _detail) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }      // the name leads where the key leads: the same dialog over the page
+        h.Text(name); h.Close(Tag.A);
         notes?.WriteKey(ref h, noteId!, _detail);
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rm"u8); h.Class("ur-sub"u8); if (live) h.Flag(Attr.Hidden);
@@ -170,15 +200,24 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         // the end: two keys that always have their room (a row that runs or is done only hides them, so nothing moves), with the percent and the state standing in the room of the first
         h.Open(Tag.Span); h.Class("row-end"u8);
         h.Open(Tag.Span); h.Class("ur-slot"u8);
-        if (!Undo && _action is not null)
+        if (!Undo && Key is { } own && (own.Question ?? _action) is not null)
         {
             h.Open(Tag.Span); h.Class("ur-one"u8);
-            new PostButton(_action, retry ? "updaterow.retry" : "updaterow.go") { Kind = ButtonKind.Outline, IconName = "upload", Fields = ActionFields, PhoneRound = true }.Write(ref h);
+            if (own.Question is { } question) new LinkButton(Posted(question, nameof(Key))!, own.TextKey, ButtonKind.Outline) { IconName = own.IconName, Mini = true, Dialog = true }.Write(ref h);
+            else new PostButton(_action!, own.TextKey) { Kind = ButtonKind.Outline, IconName = own.IconName, Fields = ActionFields }.Write(ref h);
             h.Close(Tag.Span);
         }
+        else if (!Undo && Key is null && _action is not null)
+        {
+            h.Open(Tag.Span); h.Class("ur-one"u8);
+            new PostButton(_action, retry ? "updaterow.retry" : "updaterow.go") { Kind = ButtonKind.Outline, Mini = true, IconName = Ic.Refresh, Fields = ActionFields, PhoneRound = true, Confirms = Confirms }.Write(ref h);
+            h.Close(Tag.Span);
+        }
+        else if (Open is not null) { h.Open(Tag.Span); h.Class("ur-one"u8); Open.Write(ref h); h.Close(Tag.Span); }
         h.Open(Tag.Span); h.Class("ur-pct"u8); if (!running) h.Flag(Attr.Hidden); h.Text(PartWords.PercentText[Math.Clamp(Percent, 0, 100)]); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("ur-state"u8);
-        if (State == UpdateRowState.Done) Badge.Tagged(ref h, "ok", Ic.CheckCircle, "updaterow.state_done", true);
+        if (NoBadge || Key is not null) { }
+        else if (State == UpdateRowState.Done) Badge.Tagged(ref h, "ok", Ic.CheckCircle, "updaterow.state_done", true);
         else if (putBack) { if (!retry) Badge.Tagged(ref h, "gone", "refund", "updatehistory.put_back", true); }
         else if (State == UpdateRowState.Failed) Badge.Tagged(ref h, "gone", Ic.Alert, "updaterow.state_failed", true);
         h.Close(Tag.Span);
@@ -186,9 +225,10 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (_skip is not null)
         {
             h.Open(Tag.Span); h.Class(Undo ? "ur-undo" : "ur-skip");
-            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, IconName = Undo ? "refund" : Ic.SkipNext, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title", ShortKey = Undo ? "updaterow.undo_short" : null }.Write(ref h);
+            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, Mini = true, IconName = Undo ? "refund" : Ic.X, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title", ShortKey = Undo ? "updaterow.undo_short" : null }.Write(ref h);
             h.Close(Tag.Span);
         }
+        if (More is not null) { h.Open(Tag.Span); h.Class("ur-more"u8); More.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         h.Close(Tag.Div);
         notes?.WritePopover(ref h, noteId!);
@@ -255,7 +295,7 @@ public sealed class UpdateList(IReadOnlyList<UpdateRow> rows) : IComponent
             else if (rows.Count == 0 || rows.Any(r => !r.Undo))      // the group of the skipped ones has no count
             {
                 h.Open(Base.Ui.Tag.Span); h.Class("ur-gn"u8);
-                var waiting = rows.Count(r => r.State != UpdateRowState.Done && !r.Undo);     // a row that is up to date is no update any more, a skipped one does not count
+                var waiting = rows.Count(r => r.State != UpdateRowState.Done && !r.Undo && r.Key is null);     // a row that is up to date is no update any more, a skipped one does not count, nor one that waits for something else (Key)
                 if (waiting == 0) h.T("updaterow.state_done"); else if (waiting == 1) h.T("updatelist.count_one"); else h.T("updatelist.count", ("n", waiting));
                 h.Close(Base.Ui.Tag.Span);
             }

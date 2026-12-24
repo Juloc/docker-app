@@ -111,7 +111,8 @@ class BHome extends HTMLElement {
     const rows = this.#rows;
     return {
       cols: COLS, rows, pages: MAX_PAGES, stride: COLS, cw: colw, ch: pitch, tile, gap,
-      at: (p, grab) => { const g = Math.max(0, Math.round((p.x - grab.x - r.left + fav.scrollLeft) / colw)); return { page: Math.floor(g / COLS), col: g % COLS, row: Math.round((p.y - grab.y - r.top - top) / pitch) }; },
+      // the page that shows takes the item: let go past the last column it must not land on the next page, which is not on the screen
+      at: (p, grab) => ({ page: Math.max(0, Math.round(fav.scrollLeft / (fav.clientWidth || 1))), col: Math.max(0, Math.min(COLS - 1, Math.round((p.x - grab.x - r.left) / colw))), row: Math.round((p.y - grab.y - r.top - top) / pitch) }),
       rect: (page, col, row, w, h) => ({ left: r.left - fav.scrollLeft + (page * COLS + col) * colw, top: r.top + top + row * pitch, width: w * colw, height: h * pitch - gap }),
       sync: (list) => this.#pages(Math.max(1, ...list.map((i) => i.page + 1))),
     };

@@ -122,6 +122,12 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
     /// (the owner's rule of 22 December 2026 for rows with actions). The menu still opens on a right click, a long press or the menu key at every width. Give both <c>Actions</c> and this menu the same actions.
     /// </summary>
     public bool PhoneOnly { get; init; }
+
+    /// <summary>The words that describe a row ("unread starred"), a space between: an entry made with <see cref="MenuItem.Only"/> or <see cref="MenuItem.Not"/> stands only where they say so. Null: every row has every entry.</summary>
+    public Func<TRow, string>? Flags { get; init; }
+
+    /// <summary>With entries that are icons in the row (<see cref="MenuItem.Icon"/>): the pixels the widest free column must keep beside them; where it would get less, the row keeps its "⋯" alone. Script decides it, so without script there are no icons (the row's page has the actions).</summary>
+    public int KeepColumn { get; init; } = 300;
 }
 
 /// <summary>
@@ -146,7 +152,7 @@ public enum ColumnFrom { Always, M, L, Xl }
 public enum ColumnPriority { None, Medium, Low }
 
 /// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Small"/> 5.5rem for one or two marks (icons), <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
-public enum ColumnWidth { Auto, Narrow, Medium, Small }
+public enum ColumnWidth { Auto, Narrow, Medium, Small, Wide }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
@@ -177,7 +183,7 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// <summary>Opt-in, with <see cref="State"/> or any last column of a phone row: it stands at the right end of the second line instead of after the other facts with a dot (a state badge at the right, as the lists of rows show it). Wide, nothing changes.</summary>
     public bool PhoneEnd { get; init; }
 
-    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column.</summary>
+    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column. <see cref="ColumnWidth.Wide"/> is <c>Medium</c> (12rem) on a narrow table and 18rem on a wide one (from 90rem of table).</summary>
     public ColumnWidth Width { get; init; }
 
     /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
@@ -320,8 +326,10 @@ public sealed record TableActive<TRow>(string LabelKey, Func<TRow, bool> IsOn, F
 /// <b>row detail</b> (<see cref="Detail"/>: a row folds open to a body that is already in the page, by a check box in the fold button, no script) and the <b>switch column</b> (<see cref="Active"/>) with the greyed "off" row (<see cref="Off"/>).
 /// Rows are still written straight into the buffer: the lambdas are <c>static</c>, so a row costs no object.
 /// </summary>
-public sealed class Table<TRow> : IComponent
+public sealed class Table<TRow> : IComponent, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => Head is IMarksFrame head ? head.Marks : PageMarks.None;
+
     private readonly IReadOnlyList<TRow> _rows;
     private readonly IReadOnlyList<TableGroup<TRow>>? _groups;
     private readonly Column<TRow>[] columns;
@@ -477,6 +485,7 @@ public sealed class Table<TRow> : IComponent
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null && _under is null) h.Use("c/SidePanel.js");
         if (Explorer && Pinned) h.Use("c/TablePinned.css");
+        if (Explorer && columns.Any(c => c.Width == ColumnWidth.Wide)) h.Use("c/TableWide.css");
         if (columns.Any(static c => c.PhoneEnd)) h.Use("c/TableEnd.css");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
@@ -531,7 +540,7 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
-            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8);
+            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8); else if (col.Width == ColumnWidth.Wide) h.Class("c-w-w"u8);
             if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
@@ -545,7 +554,7 @@ public sealed class Table<TRow> : IComponent
                 // a plain link: the list again, in the order of this column (the other way when it is the column in order now)
                 if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); }
                 h.Open(Tag.A); h.Class("t-sort"u8); h.Set(Attr.Href, SortHref(sort, sortKey, current && !sort.Descending ? "desc" : "asc"));
-                h.T(col.HeaderKey); Icon.Write(ref h, Ic.Down);
+                h.T(col.HeaderKey); Icon.WriteSmall(ref h, Ic.Down);
                 h.Close(Tag.A); if (Explorer) h.Close(Tag.Span);
             }
             else { h.Set(Attr.Scope, "col"); if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); } h.T(col.HeaderKey); if (Explorer) h.Close(Tag.Span); }
@@ -600,6 +609,7 @@ public sealed class Table<TRow> : IComponent
         {
             // one menu for every row: the script copies it into each row and fills in the id (Table.js); a template is inert, so nothing of it is shown or focused until then
             h.Open(Tag.Template); h.Class("t-menu"u8);
+            if (Explorer && rowMenu.Items.Any(i => i.InRow)) { h.Use("c/TableIcons.css"); h.Set(DataKeep, rowMenu.KeepColumn.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
             new Menu("table.row_menu", rowMenu.Items) { KeyClasses = "tbl" }.Write(ref h);
             h.Close(Tag.Template);
         }
@@ -640,7 +650,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataF = Attr.Data("f"), DataKeep = Attr.Data("keep"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -725,7 +735,7 @@ public sealed class Table<TRow> : IComponent
         h.Open(Tag.Input); h.Class("t-fold-in"u8); h.Set(Attr.Type, "checkbox");
         if (labelKey is not null) h.AttrT(Attr.AriaLabel, labelKey); else h.Set(Attr.AriaLabel, label ?? "");
         if (open) h.Flag(Attr.Checked);
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Label);
     }
 
@@ -789,7 +799,7 @@ public sealed class Table<TRow> : IComponent
         h.Set(AriaExpanded, open ? "true" : "false");
         if (open) h.Set(AriaControls, UnderId + id);
         h.AttrT(Attr.AriaLabel, "table.details"); h.AttrT(Attr.Title, "table.details");
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.A);
     }
 
@@ -812,6 +822,7 @@ public sealed class Table<TRow> : IComponent
         if (panelOf is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
         else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
         else if (Live is { } liveOf) h.Set(DataId, liveOf.Id(row));
+        if (RowMenu?.Flags is { } flags && flags(row) is { Length: > 0 } words) h.Set(DataF, words);
         if (Selection is { } choose)
         {
             h.Open(Tag.Td); h.Class("c-sel"u8);
@@ -965,25 +976,25 @@ public static class RowAction
     {
         if (kind != RowKind.Main || IsTick(kind, icon)) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
         else h.AttrT(Attr.Title, labelKey);                    // on a phone the main action is its icon (the text is for a screen reader there): a long press tells what it is
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         if (kind == RowKind.Main && !IsTick(kind, icon)) { h.Open(Tag.Span); h.Class("btn-text"u8); h.T(labelKey); h.Close(Tag.Span); }
     }
 
     /// <summary>The empty place of an action that a row lacks: as wide and as high as one small icon button, so the other icons of the row keep their places and nothing shifts. Hidden on a phone, where the quiet buttons are hidden too. A group head writes it for the actions of the rows that come before its own.</summary>
     public static void Gap(ref Html h) { h.Open(Tag.Span); h.Class("t-gap"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
 
-    /// <summary>A button that leads to another page (a way to the row's edit page); <paramref name="newTab"/> opens it in a new tab.</summary>
-    public static void Link(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false)
+    /// <summary>A button that leads to another page (a way to the row's edit page); <paramref name="newTab"/> opens it in a new tab, <paramref name="dialog"/> says that the page is a dialog page (a <see cref="DialogCard"/>): with script it opens over the list, as <see cref="LinkButton.Dialog"/> does.</summary>
+    public static void Link(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false, bool dialog = false)
     {
-        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, id, end); if (newTab) h.NewTab();
+        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, id, end); if (newTab) h.NewTab(); if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         Inside(ref h, kind, labelKey, icon);
         h.Close(Tag.A);
     }
 
     /// <summary>A button that leads to another page, for a row with a short text key (<see cref="Html.IsRowKey"/>) instead of an id.</summary>
-    public static void Link(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false)
+    public static void Link(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false, bool dialog = false)
     {
-        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, key, end); if (newTab) h.NewTab();
+        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, key, end); if (newTab) h.NewTab(); if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         Inside(ref h, kind, labelKey, icon);
         h.Close(Tag.A);
     }

@@ -754,9 +754,8 @@ a.ws-day:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .ws-num { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--text); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ws-day.today .ws-num { box-shadow: var(--focus-in); }
 .ws-day.on .ws-num { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-.ws-dots { display: flex; justify-content: center; gap: 3px; height: 6px; }
-.ws-dots > i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-ink); }
-.ws-dots > .icon { width: 12px; height: 12px; margin-block: -3px; color: var(--ok); stroke-width: 3; }
+.ws-dots { display: flex; justify-content: center; height: 14px; font: 700 12px/14px var(--font); color: var(--accent-ink); }
+.ws-dots > .icon { width: 14px; height: 14px; color: var(--ok); stroke-width: 3; }
 /* the year: a square for each week, five shades */
 .ygrid { display: flex; flex-wrap: wrap; gap: 4px; }
 .ygrid > i { width: 20px; height: 20px; border-radius: var(--r-xs); background: var(--surface-2); }
@@ -795,10 +794,10 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .term-bar { display: flex; align-items: center; gap: 12px; padding: var(--s2) 14px; background: var(--screen-bar); }
 .term-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .term-state { display: inline-flex; align-items: center; gap: 7px; flex: none; font-size: 12px; font-weight: 600; }
-.term-state > i { width: 9px; height: 9px; border-radius: 50%; background: var(--screen-wait); }
-.term.ok .term-state > i { background: var(--screen-ok); }
-.term.fail .term-state > i { background: var(--screen-fail); }
-.term.wait .term-state > i { animation: pulse 1.2s ease-in-out infinite; }
+.term-state > .icon { display: none; flex: none; width: 14px; height: 14px; }     /* the symbol of the state the frame has, never a dot */
+.term.wait .term-state > .ts-wait { display: block; color: var(--screen-wait); animation: spin 1.2s linear infinite; }
+.term.ok .term-state > .ts-ok { display: block; color: var(--screen-ok); }
+.term.fail .term-state > .ts-fail { display: block; color: var(--screen-fail); }
 .term-screen { position: relative; margin: 0; padding: 12px 14px; min-height: 160px; overflow: auto; font: 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .term-screen:focus-visible { outline: none; box-shadow: var(--focus-in); }
 .term-cursor { display: inline-block; width: 0.6em; height: 1.1em; vertical-align: text-bottom; background: var(--screen-ink); }
@@ -808,15 +807,14 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .desk-screen > img, .desk-screen > canvas { width: 100%; height: 100%; object-fit: contain; }
 .desk-note { margin: 0; color: var(--screen-dim); font-size: 14px; font-weight: 600; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .term.wait .term-state > i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .term.wait .term-state > .ts-wait { animation: none; } }
 /* the list of countries: a row each with a flag, the name and the code */
 .clist { position: relative; display: grid; max-height: 340px; overflow: auto; padding: 6px; border-radius: calc(18px * var(--r-k)); background: var(--surface-1); }
 .crow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: var(--hl-r); cursor: pointer; transition: background 0.2s; }
 .crow:hover { background: var(--accent-soft); }
 .crow:has(input:checked) { background: var(--accent-soft); }
 .crow:has(input:focus-visible) { box-shadow: var(--focus-soft); }
-.crow > input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-.c-flag { flex: none; width: 28px; font-size: 22px; line-height: 1; text-align: center; }
+.c-flag { display: inline-flex; flex: none; width: 28px; justify-content: center; }
 .c-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .c-code { flex: none; color: var(--text-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 /* a row with a menu of actions at its end stays one line */

@@ -60,7 +60,7 @@ public sealed class SearchResults(string query, IReadOnlyList<SearchGroup> group
                 h.Open(Tag.A); h.Class("row"u8); h.Set(Attr.Href, hit.Href);
                 if (!RequestChecks.IsLocalPath(hit.Href)) h.NewTab();
                 if (hit.Image is { } image) new AppIcon(image, hit.Title, hit.Symbol).Write(ref h);
-                else { h.Open(Tag.Span); h.Class("dot"u8); if (hit.Icon is { } icon) Icon.Write(ref h, icon); h.Close(Tag.Span); }
+                else { h.Open(Tag.Span); h.Class("dot"u8); if (hit.Icon is { } icon) Icon.WriteSmall(ref h, icon); h.Close(Tag.Span); }
                 h.Open(Tag.Div); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); if (hit.TitleKey is { } key) h.T(key); else h.Text(hit.Title); h.Close(Tag.Span);
                 if (hit.Sub is { } sub) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(sub); h.Close(Tag.Span); }

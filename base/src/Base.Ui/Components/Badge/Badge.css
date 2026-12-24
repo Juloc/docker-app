@@ -38,12 +38,9 @@
   .t-explorer .badge { min-height: 21px; padding: 0 8px; font-size: 0.71rem; }
 }
 .t-explorer td.c-col .badge { vertical-align: middle; }
-/* ---- tags: one family with a coloured dot in front; they never move. wait (the colour), ok, danger, gone (amber), no (quiet), fail ---- */
-.badge { -webkit-user-select: none; user-select: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 0; padding: 0 var(--s2) 0 9px; border: 0; border-radius: var(--r-btn); --tone: var(--accent); --own: var(--tag-fill); background-color: var(--own); background-image: none; color: var(--tag-ink); font: 600 11.5px/1.45 var(--font); letter-spacing: 0.01em; white-space: nowrap; box-shadow: var(--raised-tag); }
-.badge::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.badge.wait::before, .badge.danger::before { box-shadow: var(--dot-glow); }
+/* ---- tags: one family, a state says itself by its symbol and its word (never a dot); they never move. wait (the colour), ok, danger, gone (amber), no (quiet), fail ---- */
+.badge { -webkit-user-select: none; user-select: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 0; padding: 0 var(--s2); border: 0; border-radius: var(--r-btn); --tone: var(--accent); --own: var(--tag-fill); background-color: var(--own); background-image: none; color: var(--tag-ink); font: 600 11.5px/1.45 var(--font); letter-spacing: 0.01em; white-space: nowrap; box-shadow: var(--raised-tag); }
 .badge.no { --tone: var(--text-3); }
-.badge:has(.icon)::before, .t-sub-m .badge::before, .badge.cat-soft::before { display: none; }
 /* a state tag is strong, with a slight shadow in its own colour (the owner, 9 Dec: "the colours must be stronger, maybe a minimally coloured shadow"; decision 437) */
 .badge.ok { --tone: var(--ok); }
 .badge.danger, .badge.fail { --tone: var(--danger); }

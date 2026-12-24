@@ -2,7 +2,7 @@
    page's action pill (without one it stands at the edge). A phone: the whole screen, shrink at the left and the actions in the head; the bar stands over the pill of the places. Nothing moves on a page load. */
 b-window.cw { display: contents; }
 b-window.cw .cw-state, b-window.cw .cw-close { display: none; }
-.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(540px, calc(100vw - var(--s5) * 2)); height: min(620px, calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
+.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(max(540px, 28vw), calc(100vw - var(--s5) * 2)); height: min(max(620px, 60dvh), calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
 .cw[data-state="full"] .cw-win { left: calc(var(--side-w) + var(--s5)); top: var(--s5); width: auto; height: auto; }
 body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: var(--s5); }
 .cw[data-state="small"] .cw-win, .cw:not([data-state="small"]) .cw-bar, .cw[data-state="full"] .cw-tofull, .cw:not([data-state="full"]) .cw-toopen, .cw-phone, .cw-more { display: none; }
@@ -28,6 +28,8 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
   body:has(:is(.actions-dock:not(.sel-only), .action-bar:not(.sel-only, .unchanged, .in-head-wide), .action-bar.selecting, .float-bar:not(.action-bar), .selection-bar)) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--s5) + var(--pill-h) + var(--s2)); }
   body:has(.side-panel:not(.held)) .cw:not(.cw-inline) :is(.cw-bar, .cw-win) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
   body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h) * 2 + var(--s2)); }
+  /* an open fold of the form (Cc and Bcc) gets its room from the window, not from the text: it grows upward, at most to the window's margins (decision 980) */
+  .cw[data-state="open"]:not(.cw-inline) .cw-win:has(.cw-body details[open]) { height: min(calc(max(620px, 60dvh) + 200px), calc(100dvh - var(--s5) * 2)); }
 }
 @media (max-width: 899px) {
   .cw:not(.cw-inline) .cw-win, body:has(.shell) .cw[data-state="full"]:not(.cw-inline) .cw-win { inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }

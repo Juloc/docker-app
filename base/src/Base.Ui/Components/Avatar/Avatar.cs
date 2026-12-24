@@ -36,7 +36,7 @@ public sealed class Avatar(string name = "") : IComponent
         {
             h.Open(Tag.Img); h.Set(Attr.Src, Image); h.Set(Attr.Alt, ""); h.Set(Loading, "lazy"); h.Set(Decoding, "async");
         }
-        else if (IconName is not null) Icon.Write(ref h, IconName);
+        else if (IconName is not null) Icon.WriteSmall(ref h, IconName);
         else
         {
             var text = name.AsSpan().Trim();

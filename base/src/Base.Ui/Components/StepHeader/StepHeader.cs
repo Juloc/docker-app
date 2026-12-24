@@ -8,7 +8,6 @@ namespace Base.Ui;
 /// </summary>
 public sealed class StepHeader(int n, int of, IComponent? label = null) : IComponent
 {
-    private static readonly string[] Width = PartWords.Steps("meter-w");
 
     /// <summary>A head whose label is a text key.</summary>
     public StepHeader(int n, int of, string labelKey) : this(n, of, new T(labelKey)) { }
@@ -22,8 +21,9 @@ public sealed class StepHeader(int n, int of, IComponent? label = null) : ICompo
         h.Open(Tag.B); h.T("steps.label", ("n", shown), ("of", of)); h.Close(Tag.B);
         if (label is not null) { h.Open(Tag.Span); h.Class("step-name"u8); label.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
-        h.Open(Tag.Span); h.Class("meter"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "steps.label", ("n", shown), ("of", of));
-        h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[PartWords.Percent(shown, of)]); h.Close(Tag.I);
+        var formB = PartForms.Of(PartForm.App, h.Forms.Meter) == PartForm.B;
+        h.Open(Tag.Span); h.Class("meter"u8); if (formB) h.Class("f-b"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "steps.label", ("n", shown), ("of", of));
+        Meter.Fill(ref h, PartWords.Percent(shown, of), formB);
         h.Close(Tag.Span);
         h.Close(Tag.Div);
     }

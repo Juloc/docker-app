@@ -156,7 +156,7 @@ public sealed class DocView : IComponent
         h.Open(Tag.Div); h.Class("dv-ffoot"u8);
         if (_outline.Length > 0)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Href, BottomSheet.Opener(_id + "-outline")); Icon.Write(ref h, Ic.List); h.T("docview.outline"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Href, BottomSheet.Opener(_id + "-outline")); Icon.WriteSmall(ref h, Ic.List); h.T("docview.outline"); h.Close(Tag.A);
         }
         PageControls(ref h);
         h.Close(Tag.Div);
@@ -213,7 +213,7 @@ public sealed class DocView : IComponent
     private void PageMarks(ref Html h, int page)
     {
         var (width, height) = (_pages[page - 1].Width, _pages[page - 1].Height);
-        h.Open(Tag.Svg); h.Class("dv-marks"u8); h.Set(Attr.Viewbox, "0 0 " + width + " " + height); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("dv-marks"u8); h.Set(Attr.Viewbox, "0 0 " + width + " " + height); h.Set(Attr.AriaHidden, "true");
         foreach (var m in _marks)
         {
             if (m.Page != page) continue;
@@ -255,7 +255,7 @@ public sealed class DocView : IComponent
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, true, false); if (small) h.Class("sm"u8); h.Class("dv-js"u8);
         h.Set(Attr.Type, "button"); h.Set(DataAct, act); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        Icon.Write(ref h, icon);
+        if (small) Icon.WriteSmall(ref h, icon); else Icon.Write(ref h, icon);
         h.Close(Tag.Button);
     }
 
@@ -263,7 +263,7 @@ public sealed class DocView : IComponent
     {
         h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Quiet, true, false); if (small) h.Class("sm"u8);
         h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        Icon.Write(ref h, icon);
+        if (small) Icon.WriteSmall(ref h, icon); else Icon.Write(ref h, icon);
         h.Close(Tag.A);
     }
 }

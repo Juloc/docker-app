@@ -107,7 +107,7 @@
   .media-hero.has-image:not(.compact):dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover), var(--scrim-cover) 50%, transparent), linear-gradient(to left, var(--scrim-cover), transparent 75%); }
 }
 
-/* a banner with a window (MediaHero.Shot and Tone): the ground runs from the category colour into a dark shade of it (the cover scrim laid over it twice), the white words read on it in both schemes; wide, the picture is a window at the right, cut at the right and bottom edge; on a phone it stands under the words, cut at the bottom edge */
+/* a banner with a window (MediaHero.Shot and Tone): the ground runs from the category colour into a dark shade of it (the cover scrim laid over it twice), the white words read on it in both schemes; wide, the picture is a window at the right, inside the banner with a margin; on a phone it stands under the words, cut at the bottom edge */
 .media-hero.has-shot { --hs-dir: to right; background: linear-gradient(var(--hs-dir), color-mix(in oklab, var(--scrim-cover) 75%, transparent), var(--scrim-cover)), linear-gradient(var(--hs-dir), transparent, color-mix(in oklab, var(--scrim-cover) 50%, transparent)), var(--hs-tone); }
 .media-hero.has-shot:dir(rtl) { --hs-dir: to left; }
 .media-hero.tone-0 { --hs-tone: var(--cat-0); } .media-hero.tone-1 { --hs-tone: var(--cat-1); } .media-hero.tone-2 { --hs-tone: var(--cat-2); } .media-hero.tone-3 { --hs-tone: var(--cat-3); }
@@ -118,7 +118,8 @@
 .card.media-hero.has-shot.has-shot { align-items: flex-start; padding-block-end: calc(clamp(120px, 40vw, 190px) + var(--s4)); }
 .card.media-hero.has-shot.has-shot::before { content: none; }     /* the window stands beside or under the words: nothing to darken */
 @media (min-width: 600px) {
-  .media-hero.has-shot > .media-bg { inset: 10% 0 0; inset-inline-start: 50%; height: auto; border-radius: 0; border-start-start-radius: var(--r-xl); }
+  .media-hero.has-shot > .media-bg { inset: var(--s4); inset-inline-start: 50%; height: auto; border-radius: var(--r-l); }
+  .card.media-hero.has-menu.has-shot:not(.has-mark) > .media-bg { border-radius: var(--r-l); }     /* the window stands whole inside the banner, its own round corners */
   .card.media-hero.has-shot.has-shot { align-items: center; padding-block-end: var(--s7); }
   .card.media-hero.has-shot.has-shot > .stack { max-width: 46%; }     /* stronger than the details head with a poster (max-width: none) */
 }
@@ -137,6 +138,15 @@
 .media-preview > .media-pic { border-radius: var(--r-l); }
 .media-preview > .media-pic::after { border-radius: var(--r-l); }
 
+/* a mark (MediaHero.Mark): the picture whole on the same ground, never stretched or cut; on a phone under the words, wide at the right */
+.media-hero.has-shot.has-mark > .media-bg { inset: auto var(--s4) var(--s4); height: 120px; display: flex; justify-content: flex-end; overflow: visible; border-radius: 0; box-shadow: none; }
+.media-hero.has-shot.has-mark > .media-bg > img { width: 120px; height: 120px; object-fit: contain; object-position: center; }
+.card.media-hero.has-shot.has-mark.has-shot { padding-block-end: calc(120px + var(--s5)); }
+@media (min-width: 600px) {
+  .media-hero.has-shot.has-mark > .media-bg { inset: 0 var(--s7) 0 auto; height: auto; align-items: center; }
+  .media-hero.has-shot.has-mark > .media-bg > img { width: 160px; height: 160px; }
+  .card.media-hero.has-shot.has-mark.has-shot { padding-block-end: var(--s7); }
+}
 /* the carousel: the slides in a scroller that snaps; padding keeps the plates' shadows inside it; the links under it work without script; no smooth scroll in the CSS (a plain link jumps; HeroCarousel.js is smooth only unless the person prefers less motion) */
 .hero-carousel { display: grid; gap: 0; position: relative; }
 .hero-slides { position: relative; display: flex; gap: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0; scrollbar-width: none; }
@@ -402,8 +412,8 @@ b-back { display: contents; }
 .media-tag { display: inline-flex; align-items: center; gap: var(--s1); height: calc(var(--s5) - var(--s1)); padding-inline: var(--s2); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-line); backdrop-filter: blur(10px); font: 500 var(--text-xs)/1 var(--font); white-space: nowrap; text-decoration: none; }
 a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transparent); }
 .media-tag .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
-.media-dot { flex: none; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); border-radius: 50%; background: var(--text-3); }
-.media-dot.ok { background: var(--ok); } .media-dot.accent { background: var(--accent); } .media-dot.warn { background: var(--warn); } .media-dot.info { background: var(--info); }
+.media-dot { display: inline-flex; flex: none; color: var(--text-3); font-style: normal; }
+.media-dot.ok { color: var(--ok); } .media-dot.accent { color: var(--accent); } .media-dot.warn { color: var(--warn); } .media-dot.info { color: var(--info); }
 .media-hero-progress { display: grid; gap: var(--s1); max-width: 35rem; }
 .media-hero-progress > p { margin: 0; font-size: var(--text-s); }
 .media-hero-progress > p > b { font-weight: 650; }
@@ -517,3 +527,8 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
   .media-item-prog .meter-row { flex-basis: 35%; }     /* a short bar, so "S1 · F1 · noch 11 Min." fits beside it */
   .media-item-acts { flex-direction: column; gap: var(--s1); }
 }
+/* the banner's "⋮" (decision 956): a glass key at the top right, its menu over the banner's edge */
+.media-hero-more { position: absolute; z-index: 3; top: var(--s2); inset-inline-end: var(--s2); }
+.card.media-hero.has-menu { overflow: visible; }
+.card.media-hero.has-menu > .media-bg { overflow: hidden; border-radius: inherit; }
+.card.media-hero.has-menu::before { border-radius: inherit; }

@@ -2,7 +2,7 @@ namespace Base.Ui;
 
 /// <summary>
 /// The sizes of a widget tile (SHELL-04, decisions 402 and 900). A tile has any number of cells W x H of the free grid, from 1x1 up to the whole area; the three words are presets: <see cref="Small"/> (<c>1x1</c>) is 2x2 cells, <see cref="Wide"/> (<c>2x1</c>) is 4x2 and
-/// <see cref="Large"/> (<c>2x2</c>) is 4x4 (<see cref="Cells"/>). The words stay what an app declares and the desk stores; the frame of a tile asks for its true cells (<c>?size=4x2</c>), and <see cref="OfCells"/> says which of the three a widget draws for them.
+/// <see cref="Large"/> (<c>2x2</c>) is 4x4 (<see cref="Cells"/>). The words stay what an app declares and the desk stores; the frame of a tile asks for the word and its true cells (<c>?size=2x1&amp;cells=4x2</c>, <see cref="Query"/>), and <see cref="Asked"/> says which of the three a widget draws for them.
 /// </summary>
 public static class WidgetSize
 {
@@ -28,12 +28,19 @@ public static class WidgetSize
     /// <summary>The preset a tile of these cells is drawn for: up to four cells small, at most two rows medium, else large.</summary>
     public static string OfCells(int w, int h) => w * h <= 4 ? Small : h <= 2 ? Wide : Large;
 
+    /// <summary>What a frame of these cells asks for: the word every app of any version understands, then the cells (decision 968).</summary>
+    public static string Query(int w, int h) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"?size={OfCells(w, h)}&cells={w}x{h}");
+
+    /// <summary>The preset asked for: by the cells when they are named, else by the word as it always was, else by cells in <c>size</c> (a host of 2.0.1-dev.78 or dev.79); null for anything else.</summary>
+    public static string? Asked(string? size, string? cells) =>
+        ParseCells(cells) is { } c ? OfCells(c.W, c.H) : Parse(size) ?? (ParseCells(size) is { } s ? OfCells(s.W, s.H) : null);
+
     /// <summary>The words of the cells, as the person reads them: <c>4 × 2</c>.</summary>
     public static string Say(int w, int h) => w + " × " + h;
 }
 
 /// <summary>
-/// A widget of an app (SHELL-04, decision 402): a <see cref="Part"/> that draws one tile's content for the size it is asked for (<c>?size=WxH</c> in cells, decision 900; the preset words still work). The app designs the content freely, a number, a list, a chart, from the parts of the kit;
+/// A widget of an app (SHELL-04, decision 402): a <see cref="Part"/> that draws one tile's content for the size it is asked for (<c>?size=2x1&amp;cells=4x2</c>, decisions 900 and 968; <see cref="WidgetSize.Asked"/>). The app designs the content freely, a number, a list, a chart, from the parts of the kit;
 /// what it writes fills exactly the tile (a box of the size's fixed height), so nothing jumps. The address of the part is the one a desk puts in a frame: its page has no shell (no menu, no pill), a transparent background and may be framed by its own
 /// origin and by the connected hub (the app must be <c>Embeddable</c> for the hub), nobody else. A person who opens the address in a tab sees the same bare tile. The widget is declared in <c>BaseAppOptions.Widgets</c> (its id, name, sizes and this address), which
 /// <c>/api/about</c> tells to a hub. A size the widget does not offer, or none, is its first one.
@@ -48,8 +55,7 @@ public abstract class Widget : Part
 
     public sealed override ValueTask Load(PageContext c)
     {
-        var query = c.Query("size");
-        var asked = WidgetSize.ParseCells(query) is { } cells ? WidgetSize.OfCells(cells.W, cells.H) : WidgetSize.Parse(query);
+        var asked = WidgetSize.Asked(c.Query("size"), c.Query("cells"));
         Size = asked is not null ? Sizes.Contains(asked) ? asked : Nearest(asked) : Sizes[0];
         return LoadData(c);
     }

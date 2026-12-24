@@ -85,7 +85,7 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
         h.Use("c/DeskFrame.css"); h.Use("c/Tray.css");
         h.Open(Tag.Span); h.Class(Compact ? "tray compact"u8 : "tray"u8);
         if (!Compact && data.Status is { } status) { h.Open(Tag.Span); h.Class("tray-status"u8); status.Write(ref h); h.Close(Tag.Span); }
-        if (data.Remote is { Length: > 0 } remote) { h.Open(Tag.Span); h.Class("tray-remote"u8); Icon.Write(ref h, Ic.Monitor); h.Open(Tag.Span); h.Text(remote); h.Close(Tag.Span); h.Close(Tag.Span); }
+        if (data.Remote is { Length: > 0 } remote) { h.Open(Tag.Span); h.Class("tray-remote"u8); Icon.WriteSmall(ref h, Ic.Monitor); h.Open(Tag.Span); h.Text(remote); h.Close(Tag.Span); h.Close(Tag.Span); }
         if (Compact) { AppIcons(ref h); WriteSystem(ref h); }
         if (!Compact && popover is not null) { h.Open(Tag.Button); h.Class("tray-key"u8); h.Class("d-clockkey"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, popover); h.AttrT(Attr.AriaLabel, "desk.clock"); }
         else { h.Open(Tag.Span); h.Class("tray-key"u8); }
@@ -121,7 +121,7 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
         h.AttrT(Attr.Data("battery-label"), "tray.battery", ("n", "{n}"));
         h.AttrT(Attr.Data("online-label"), "tray.online");
         h.AttrT(Attr.Data("offline-label"), "tray.offline");
-        h.Open(Tag.Span); h.Class("tray-net"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); Icon.Write(ref h, Ic.Wifi); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("tray-net"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); Icon.WriteSmall(ref h, Ic.Wifi); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("tray-batt"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); h.Open(Tag.I); h.Close(Tag.I); h.Close(Tag.Span);
         h.Close(Tag.Span);
     }

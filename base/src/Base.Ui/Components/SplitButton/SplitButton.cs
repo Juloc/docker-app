@@ -26,7 +26,7 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
         h.Open(Tag.Details); h.Class("split-wrap"u8);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: false, wide: false); h.Class("split-more"u8);
         h.AttrT(Attr.AriaLabel, "common.more_choices"); h.AttrT(Attr.Title, "common.more_choices");
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("split-pop"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "common.more_choices");
         for (var i = 0; i < more.Length; i++) Choice(ref h, more[i], more[i].Danger ? ButtonKind.Danger : Kind);
@@ -47,7 +47,7 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
             if (FormId is not null) h.Set(Attr.FormId, FormId);
             if (c.Name is not null) { h.Set(Attr.NameOf, c.Name); h.Set(Attr.Value, c.Value ?? ""); }
         }
-        if (c.IconName is not null) Icon.Write(ref h, c.IconName);
+        if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
         h.Open(Tag.Span); h.T(c.TextKey); h.Close(Tag.Span);
         h.Close(link ? Tag.A : Tag.Button);
     }

@@ -36,7 +36,7 @@ public sealed class LinePicture
             {
                 var ending = FileTile.EndingOf(_name);
                 h.Class(ColourOf(ending));
-                if (ending.Length > 0) { h.Open(Tag.B); h.Text(ending); h.Close(Tag.B); } else Icon.Write(ref h, "file");
+                if (ending.Length > 0) { h.Open(Tag.B); h.Text(ending); h.Close(Tag.B); } else Icon.WriteSmall(ref h, "file");
             }
         }
         h.Close(Tag.Span);
@@ -100,7 +100,7 @@ public sealed class FileLine(LinePicture picture, IComponent name, LineEnd? end 
             h.AttrT(Attr.Placeholder, field.LabelKey); h.AttrT(Attr.AriaLabel, field.LabelKey); h.Set(Attr.Value, field.Value);
         }
         h.Close(Tag.Div);
-        if (end?.Href is not null) Icon.Write(ref h, Ic.Right);
+        if (end?.Href is not null) Icon.WriteSmall(ref h, Ic.Right);
         else if (end is not null)
         {
             h.Open(Tag.Input); if (end.Type == "checkbox") h.Class("t-check"u8);

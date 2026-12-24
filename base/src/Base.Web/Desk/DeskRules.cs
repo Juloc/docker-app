@@ -14,9 +14,9 @@ namespace Base.Web.Desk;
 /// </summary>
 public static partial class DeskRules
 {
-    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged", Icons = "desk.icons", Known = "desk.known";
+    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged", Icons = "desk.icons", Known = "desk.known", Machines = "desk.machines";
 
-    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxKnown = 400, MaxPages = 20, MaxHref = 500, IconCols = 32, IconRows = 24;
+    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxKnown = 400, MaxPages = 20, MaxHref = 500, IconCols = 32, IconRows = 24, MaxMachines = 20, MaxMachinePath = 300, MaxMachineName = 80;
 
     public static readonly string[] DockSides = ["bottom", "left", "right"];
     public static readonly string[] WidgetSizes = WidgetSize.All;
@@ -30,7 +30,7 @@ public static partial class DeskRules
 
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The ten rules, all for a person.</summary>
+    /// <summary>The eleven rules, all for a person.</summary>
     public static IReadOnlyList<SettingRule> All { get; } =
     [
         SettingRule.OneOf(Dock, SettingScope.Person, DockSides),
@@ -43,6 +43,7 @@ public static partial class DeskRules
         SettingRule.Bool(Arranged, SettingScope.Person),
         new(Icons, SettingScope.Person, NormalizeIcons),
         new(Known, SettingScope.Person, v => IdList(v, MaxKnown)),
+        new(Machines, SettingScope.Person, NormalizeMachines),
     ];
 
     private static string Write(Action<Utf8JsonWriter> write)
@@ -72,6 +73,26 @@ public static partial class DeskRules
 
     private static string? IdList(JsonElement v, int max) =>
         Ids(v, max) is { } ids ? Write(w => { w.WriteStartArray(); foreach (var id in ids) w.WriteStringValue(id); w.WriteEndArray(); }) : null;
+
+    /// <summary>The path of a pinned session inside its app: begins with one "/", no "//", backslash, space or control character (never an address of another server).</summary>
+    private static bool PathOk(string? path) =>
+        path is { Length: > 0 and <= MaxMachinePath } && path[0] == '/' && !path.Contains("//", StringComparison.Ordinal) && !path.Contains('\\') && !path.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
+
+    /// <summary>Whether the pinned machines are right (decision 969): at most <see cref="MaxMachines"/>, each with an app id, a path of its own (<see cref="PathOk"/>), a name, one of ten colours, a label of at most two visible characters and a kind; no machine twice.</summary>
+    internal static bool MachinesFit(IReadOnlyList<DeskMachine>? list) =>
+        list is { Count: <= MaxMachines }
+        && list.All(m => m is not null && IsId(m.App) && PathOk(m.Path) && m.Name is { Length: > 0 and <= MaxMachineName } && !m.Name.Any(char.IsControl) && m.Colour is >= 0 and <= 9
+            && m.Label is { Length: > 0 } && ServerMark.CleanLabel(m.Label) == m.Label && DeskMachine.Kinds.Contains(m.Kind))
+        && list.Select(m => (m.App, m.Path)).Distinct().Count() == list.Count;
+
+    private static string? NormalizeMachines(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxMachines) return null;
+        List<DeskMachine>? list;
+        try { list = v.Deserialize<List<DeskMachine>>(DeskServices.Json); }
+        catch (JsonException) { return null; }
+        return MachinesFit(list) ? JsonSerializer.Serialize(list, DeskServices.Json) : null;
+    }
 
     private static string? NormalizeFolders(JsonElement v)
     {
@@ -136,7 +157,8 @@ public static partial class DeskRules
             if (!e.TryGetProperty("href", out var h) || h.ValueKind != JsonValueKind.String || h.GetString() is not { } href || !HrefOk(href)) return null;
             if (Fraction(e, "x") is not { } x || Fraction(e, "y") is not { } y || Fraction(e, "w") is not { } w || Fraction(e, "h") is not { } hh) return null;
             if (!e.TryGetProperty("state", out var st) || st.ValueKind != JsonValueKind.String || st.GetString() is not { } state || !WindowStates.Contains(state)) return null;
-            list.Add(new DeskWindow(app, href, x, y, w, hh, state));
+            var was = state == "min" && e.TryGetProperty("was", out var before) && before.ValueKind == JsonValueKind.String && before.GetString() is { } b && b is not ("min" or "normal") && WindowStates.Contains(b) ? b : null;
+            list.Add(new DeskWindow(app, href, x, y, w, hh, state) { Was = was });
         }
         return list;
     }
@@ -166,7 +188,7 @@ public static partial class DeskRules
             foreach (var win in windows)
             {
                 w.WriteStartObject(); w.WriteString("app", win.App); w.WriteString("href", win.Href);
-                w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State);
+                w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State); if (win.Was is { } was) w.WriteString("was", was);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

@@ -5,7 +5,7 @@ public sealed class Lead(string icon, string? tone = null) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
     }
 }
 
@@ -56,6 +56,18 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     /// </summary>
     public IComponent? Mid { get; init; }
 
+    /// <summary>
+    /// A small chart or a <see cref="Meter"/> in a place of its own: beside the text where the row is at least 520 px wide, on a line under it on a narrower one; the end (the amount left) stays at the right at every width.
+    /// Unlike <see cref="Mid"/> it is shown at every width. null (the default): none, the markup is as before.
+    /// </summary>
+    public IComponent? Slot { get; init; }
+
+    /// <summary>The row folds open and shows these under it: the browser's own <c>details</c>, so it works without script; a button or a menu at the end of the row does not toggle it. A folding row has no <see cref="Href"/>. null (the default): none.</summary>
+    public IReadOnlyList<IComponent>? Fold { get; init; }
+
+    /// <summary>The folding row starts open.</summary>
+    public bool Open { get; init; }
+
     /// <summary>The same row from the parts the stopgap of docker-app took: an icon name (null for none), the tone of its tile, the address of the whole row, the tint.</summary>
     public static ListRow Of(string? icon, string tone, IComponent title, IComponent? sub, string? href, bool danger, IEnumerable<IComponent>? extra = null, IEnumerable<IComponent>? tags = null) =>
         new(icon is null ? null : new Lead(icon, tone), title, sub, tags is null ? [] : [.. tags]) { Href = href, Danger = danger, Extra = extra is null ? null : [.. extra] };
@@ -69,8 +81,12 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
 
     public void Write(ref Html h)
     {
+        if (Fold is not null && Href is not null) throw new InvalidOperationException("A row that folds open is no link (Fold or Href).");
         h.Open(Tag.Li); if (Id is not null) h.Set(Attr.Id, Id); if (Mid is not null) { h.Use("c/RowMid.css"); h.Class("has-mid"u8); }
-        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
+        if (Slot is not null) { h.Use("c/RowSlot.css"); h.Class("has-slot"u8); }
+        if (Fold is not null) { h.Use("c/RowFold.css"); h.Class("has-fold"u8); h.Open(Tag.Details); if (Open) h.Flag(Attr.Open); h.Open(Tag.Summary); }
+        else h.Open(Href is null ? Tag.Div : Tag.A);
+        h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
         // the link is named by the title alone (the same at every width), not by the whole row: the lead, the columns that show on a wide screen, the tags (the id is unique per row and per address, so a part written apart does not clash)
         string? titleId = null;
         if (Href is not null) { var seq = ++h.RowSeq; titleId = "rn" + Fnv(Href).ToString("x") + "-" + seq; h.Set(Attr.AriaLabelledBy, titleId); }
@@ -81,9 +97,32 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
         if (Extra is not null) foreach (var e in Extra) e.Write(ref h);
         h.Close(Tag.Div);
         if (Mid is not null) { h.Open(Tag.Div); h.Class("row-mid"u8); Mid.Write(ref h); h.Close(Tag.Div); }
+        if (Slot is not null) { h.Open(Tag.Div); h.Class("row-slot"u8); Slot.Write(ref h); h.Close(Tag.Div); }
         foreach (var e in end) e.Write(ref h);
-        h.Close(Href is null ? Tag.Div : Tag.A);
+        if (Fold is not null)
+        {
+            Icon.Write(ref h, Ic.Down, "row-chev");
+            h.Close(Tag.Summary);
+            h.Open(Tag.Div); h.Class("row-fold"u8);
+            foreach (var e in Fold) e.Write(ref h);
+            h.Close(Tag.Div);
+            h.Close(Tag.Details);
+        }
+        else h.Close(Href is null ? Tag.Div : Tag.A);
         h.Close(Tag.Li);
+    }
+}
+
+/// <summary>The amount at the end of a row, at the right: the value strong, a quiet line under it.</summary>
+public sealed class RowAmount(IComponent value, IComponent? sub = null) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/RowSlot.css");
+        h.Open(Tag.Span); h.Class("row-amount"u8);
+        h.Open(Tag.B); value.Write(ref h); h.Close(Tag.B);
+        if (sub is not null) { h.Open(Tag.Span); sub.Write(ref h); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
     }
 }
 
@@ -115,9 +154,12 @@ public sealed class RowList : IComponent
 
     public ListVariant? Variant { get; init; }
 
+    /// <summary>The id an endless pager finds the list by (<see cref="Pager.Endless"/>).</summary>
+    internal string? Id { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
+        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); if (Id is not null) h.Set(Attr.Id, Id);
         foreach (var r in _rows) r.Write(ref h);
         h.Close(Tag.Ul);
     }
@@ -144,7 +186,7 @@ public sealed class AddRow(string href, string textKey, string icon = Ic.Plus) :
     {
         h.Open(Tag.Li);
         h.Open(Tag.A); h.Class("addrow"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
         h.T(textKey);
         h.Close(Tag.A);
         h.Close(Tag.Li);
@@ -157,12 +199,12 @@ public sealed class DeleteRow(string href, string titleKey, string? subKey = nul
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("card"u8); h.Class("delrow"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, Ic.Trash); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, Ic.Trash); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("g"u8);
         h.Open(Tag.Span); h.Class("rn"u8); h.T(titleKey); h.Close(Tag.Span);
         if (subKey is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.T(subKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Right, "chev");
+        Icon.WriteSmall(ref h, Ic.Right, "chev");
         h.Close(Tag.A);
     }
 }

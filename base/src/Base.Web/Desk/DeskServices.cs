@@ -117,7 +117,7 @@ internal static class DeskServices
         var dock = DeskState.DefaultDock;
         if (stored.TryGetValue(DeskRules.Dock, out var d))
             try { if (JsonSerializer.Deserialize<string>(d, Json) is { } side && DeskRules.DockSides.Contains(side)) dock = side; } catch (JsonException) { }
-        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons(), stored.ContainsKey(DeskRules.Known) ? List<string>(DeskRules.Known) : null);
+        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons(), stored.ContainsKey(DeskRules.Known) ? List<string>(DeskRules.Known) : null, List<DeskMachine>(DeskRules.Machines));
     }
 }
 
@@ -138,11 +138,12 @@ public sealed class ReadDesk(SettingRules rules) : Service<None, DeskState>
 /// <c>folders</c> (all folders at once, <see cref="Folders"/>: the script's drag and drop), <c>order</c> (the favourites in the order of <see cref="Apps"/>; no app is added by it), <c>pins</c> (the taskbar's keys: the pinned apps are exactly <see cref="Apps"/>, in that order; the script sends it when the person sorts the keys, pins at a place or unpins),
 /// <c>home</c> (the phone's home screen, decision 469: <see cref="Value"/> is the app, <see cref="Name"/> where it goes, see <see cref="HomeArrange"/>, at <see cref="At"/> of the list the person saw, <see cref="Apps"/> the favourites and <see cref="Pins"/> the dock as shown),
 /// <c>icons</c> (the free grid of THIS device, wall or home screen, <see cref="Icons"/>: all at once; an app, a widget (with <c>widget</c>) or a folder (<c>folder-N</c>), each with its cells, size and page, inside the grid, none twice and none on the cells of another, decisions 737 and 900),
+/// <c>machines</c> (the pinned machines of the taskbar, <see cref="Machines"/>: all at once, at most 20, each of an app the person has, decision 969),
 /// <c>windows</c> (the whole layout of THIS device, <see cref="Windows"/>; the device is the one whose mark the request's cookie carries, never a field of the input) and <c>sources</c> (the switched-on sources, <see cref="Apps"/>). There is no person in it: it is always the caller's own desk.
 /// </summary>
-public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null, IReadOnlyList<DeskIcon>? Icons = null)
+public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null, IReadOnlyList<DeskIcon>? Icons = null, IReadOnlyList<DeskMachine>? Machines = null)
 {
-    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "pins", "home", "dock", "windows", "icons", "widget", "sources"];
+    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "pins", "home", "dock", "windows", "icons", "widget", "sources", "machines"];
 
     /// <summary>The change a form without script posts: the fields <c>kind</c>, <c>value</c>, <c>name</c>, <c>widget</c>, <c>size</c>, <c>apps</c> (one or more), <c>was</c> (the name a folder had) and <c>on</c> (<c>0</c> takes away; anything else adds); a folder form with <c>delete=1</c> sends no apps, so its folder is gone. The windows and all the folders at once are the script's.</summary>
     public static DeskChange FromForm(FormData form) =>
@@ -175,6 +176,7 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
                 if (string.IsNullOrWhiteSpace(i.Name)) v.Fail("name", Validator.Required);
                 v.OptionalText("was", i.Was, DeskRules.MaxFolderName);
                 break;
+            case "machines": if (!DeskRules.MachinesFit(i.Machines)) v.Fail("machines", Validator.NotValid); break;
             case "icons":
                 if (!DeskRules.IconsFit(i.Icons)) v.Fail("icons", Validator.NotValid);
                 break;
@@ -212,6 +214,13 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             v.Fail("icons", Validator.NotValid);                         // an app the host does not know has no place on the wall
             return v.Error!;
         }
+        // a machine is pinned only for a tile the person has: a host that names no apps cannot say which those are, so nothing is pinned there
+        if (i.Kind == "machines" && i.Machines!.Any(m => options.Desk?.Apps?.Invoke(c.Caller).Any(a => a.Id == m.App) != true))
+        {
+            var v = new Validator();
+            v.Fail("machines", Validator.NotValid);
+            return v.Error!;
+        }
         await Settle(c);
         if (i.Kind == "home") return await Home(c);
         if (i.Kind is "folder" or "folders") return await Folders(c);
@@ -221,6 +230,7 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             "favourite" => (DeskRules.Favourites, Toggle([.. (await Current(c, DeskRules.Favourites)).Favourites], i.Value!, i.On)),
             "dock" => (DeskRules.Dock, i.Value!),
             "sources" => (DeskRules.Sources, i.Apps ?? []),
+            "machines" => (DeskRules.Machines, i.Machines!),
             "windows" => (DeskRules.Windows, DeskRules.WithLayout(await Raw(c, DeskRules.Windows), c.Client.Device!, i.Windows ?? [])),
             "icons" => (DeskRules.Icons, DeskRules.WithIcons(await Raw(c, DeskRules.Icons), c.Client.Device!, i.Icons!)),
             "pins" => (DeskRules.Pinned, i.Apps!.Distinct().ToList()),

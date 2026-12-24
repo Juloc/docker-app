@@ -1,13 +1,35 @@
-/* SortableList: the rows of a list the person puts in order. The grip and the drag are for script (b-sortable adds .armed); the up and down buttons work without it. */
-.sortable .sort-row > .row { flex-wrap: nowrap; align-items: center; gap: var(--s2); }
-.sortable .row-end { flex: none; }
-.sortable .sort-grip { display: none; flex: none; align-items: center; justify-content: center; width: var(--touch); height: var(--touch); margin-left: calc(var(--s2) * -1); color: var(--text-2); border-radius: var(--r-row); cursor: grab; touch-action: none; }
-b-sortable.armed .sort-grip { display: flex; }
-.sortable .sort-grip:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
-.sortable .sort-grip .icon { width: 20px; height: 20px; }
-.sortable .sort-n { flex: none; min-width: 1.5em; font: 600 var(--text-xs)/1 var(--font); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* SortableList: the rows of a list the person puts in order, two forms (decision 984): A every row a raised card, the grip in front; B one set-in surface, numbered rows, the grip at the end, only the held row a coloured key. The grip and the drag are for script
+   (b-sortable); the up and down buttons are the way without it. */
+.list.sortable { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.sortable > .sort-row { position: relative; z-index: 1; border-radius: 22px; background: var(--surface); box-shadow: var(--plate); -webkit-user-select: none; user-select: none; }
+.sortable > .sort-row > .row:not(#_) { flex-wrap: nowrap; align-items: center; gap: var(--s3); min-height: 64px; margin: 0; padding: 8px 12px; background: none; }
 .sortable .sort-row > .row > .g { flex: 1 1 auto; min-width: 0; }
+.sortable .row-end { flex: none; }
+.sortable .sort-grip { display: none; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--text-2); cursor: grab; touch-action: none; }
+.sortable .sort-grip:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.sortable .sort-grip .icon { width: 22px; height: 22px; }
+.sortable .sort-n { flex: none; display: grid; place-items: center; width: 30px; height: 30px; font: 700 var(--text-s)/1 var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .sortable .sort-up .icon { transform: rotate(180deg); }
-.sortable .sort-row.dragging > .row { background: var(--surface-3); border-radius: var(--r-row); cursor: grabbing; }
-.sortable .sort-row.dragging .sort-grip { cursor: grabbing; }
-@media (max-width: 599px) { .sortable .sort-n { display: none; } }
+@media (scripting: enabled) {
+  .sortable .sort-grip { display: grid; }
+  .sortable .row-end { display: none; }
+}
+@media (scripting: enabled) and (pointer: fine) { .sortable > .sort-row { cursor: grab; } }
+/* without script the two buttons take the room of the grip: on a phone the numbers give way, so the names are not squeezed */
+@media (scripting: none) and (max-width: 599px) { .sortable .sort-n { display: none; } .sortable > .sort-row > .row:not(#_) { gap: var(--s2); } }
+.f-b > .list.sortable { gap: 4px; padding: 8px; border-radius: 28px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.f-b > .sortable > .sort-row { background: none; box-shadow: none; }
+.f-b > .sortable > .sort-row > .row:not(#_) { padding-inline: 8px; }
+.f-b > .sortable .sort-grip { background: none; box-shadow: none; }
+/* while a row is held: the others slide, the held one floats, the slot says where it lands */
+.sortable.busy > .sort-row { transition: transform .16s ease-out; }
+.sortable.busy > .sort-row.held { transition: none; z-index: 3; cursor: grabbing; }
+.sortable > .sort-row.held { box-shadow: var(--plate-float); }
+.sortable > .sort-row.held .sort-grip { --own: var(--accent); background: var(--own); color: var(--on-accent); cursor: grabbing; }
+.f-b > .sortable > .sort-row.held { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised), var(--plate-float); }
+.f-b > .sortable > .sort-row.held .sort-grip { background: none; box-shadow: none; color: inherit; }
+.f-b > .sortable > .sort-row.held :is(.rn, .rm, .sort-n) { color: inherit; }
+.sortable > .sort-slot { position: absolute; left: 0; right: 0; display: grid; place-items: center; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); transition: top .16s ease-out; }
+.f-b > .sortable > .sort-slot { left: 8px; right: 8px; background: var(--accent-soft); box-shadow: none; color: var(--on-accent-soft); font: 700 var(--text-xs)/1 var(--font); }
+@container (max-width: 359px) { .sortable > .sort-row > .row:not(#_) { gap: var(--s2); } }
+@media (prefers-reduced-motion: reduce) { .sortable.busy > .sort-row, .sortable > .sort-slot { transition: none; } }

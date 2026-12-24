@@ -92,7 +92,7 @@ public sealed class PersonMenuNav(IReadOnlyList<MenuFold> folds, string? path) :
         Icon.Write(ref h, f.Icon);
         Name(ref h, f.TextKey, f.Text);
         f.Badge.Write(ref h);
-        Icon.Write(ref h, Ic.Down, "ng-chev");
+        Icon.WriteSmall(ref h, Ic.Down, "ng-chev");
         h.Close(open ? Tag.Button : Tag.A);
         h.Open(Tag.Div); h.Class("ng-list"u8); h.Set(Attr.Id, list); h.Set(Attr.Role, "group"); if (f.TextKey is not null) h.AttrT(Attr.AriaLabel, f.TextKey); else h.Set(Attr.AriaLabel, f.Text ?? "");
         foreach (var e in f.Entries)
@@ -127,7 +127,7 @@ public sealed class PersonMenuList(IReadOnlyList<MenuFold> folds, string? open =
     {
         h.Open(Tag.Details); h.Class(inner ? "pm-in"u8 : "pm-card"u8); if (open) h.Flag(Attr.Open);
         h.Open(Tag.Summary); h.Class("pm-row"u8);
-        Icon.Write(ref h, f.Icon); PersonMenuNav.Name(ref h, f.TextKey, f.Text); f.Badge.Write(ref h); Icon.Write(ref h, Ic.Down, "ng-chev");
+        Icon.Write(ref h, f.Icon); PersonMenuNav.Name(ref h, f.TextKey, f.Text); f.Badge.Write(ref h); Icon.WriteSmall(ref h, Ic.Down, "ng-chev");
         h.Close(Tag.Summary);
         foreach (var e in f.Entries)
         {

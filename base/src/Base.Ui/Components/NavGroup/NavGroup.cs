@@ -46,9 +46,9 @@ public sealed class NavGroupView(Place head, IReadOnlyList<Place> places, Place?
         h.Open(open ? Tag.Button : Tag.A); h.Class("nav-item"u8); h.Class("ng-head"u8);
         if (open) h.Set(Attr.Type, "button"); else h.Set(Attr.Href, places.Count > 0 ? places[0].Path : head.Path);
         h.Set(Expanded, open ? "true" : "false"); h.Set(Controls, list);
-        Icon.Write(ref h, head.Icon);
+        Icon.WriteSmall(ref h, head.Icon);
         h.Open(Tag.Span); h.T(head.TextKey); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down, "ng-chev");
+        Icon.WriteSmall(ref h, Ic.Down, "ng-chev");
         h.Close(open ? Tag.Button : Tag.A);
         h.Open(Tag.Div); h.Class("ng-list"u8); h.Set(Attr.Id, list); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, head.TextKey);
         foreach (var p in places)

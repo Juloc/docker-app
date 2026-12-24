@@ -66,7 +66,7 @@ public sealed class MarkedField(string name, string labelKey, FormState? state =
         {
             var key = "form.error." + error;
             if (!h.Texts.Has(key)) key = "form.error.invalid";
-            h.Open(Tag.P); h.Class("field-error"u8); h.Set(Attr.Id, Id + "-error"); Icon.Write(ref h, Ic.Alert);
+            h.Open(Tag.P); h.Class("field-error"u8); h.Set(Attr.Id, Id + "-error"); Icon.WriteSmall(ref h, Ic.Alert);
             h.Open(Tag.Span); h.T(key); h.Close(Tag.Span);
             h.Close(Tag.P);
         }

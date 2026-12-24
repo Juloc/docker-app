@@ -1,99 +1,138 @@
-// <b-sortable>: what the sortable list of the base does with script (CODE-06). Without it the list is a plain form: every row posts its key in the order it stands, and the buttons "up" and "down" are
-// submit buttons the page answers. With it:
-//  1. a row is dragged by its grip (pointer: mouse, touch, pen) and put where it is let go; the arrow keys on the grip move it too;
-//  2. the buttons move the row in place (no post, no scroll lost), keeping the focus on the button that was pressed;
-//  3. the numbers and the end buttons are renewed, and a status line says where the row went (data-moved, with {n}).
-// The order the form posts is always the order of the rows in the page, so saving needs no more than the normal submit.
+// <b-sortable>: the drag of a list the person puts in order (CODE-06). Without this script the up and down buttons of every row post the move; with it a grip stands in their place. A finger drags by the grip, a mouse by the whole row, the arrow keys on the grip
+// move the row, Escape lets go without a move. The order travels as the hidden fields of the rows, in the order they stand, with the page's own form.
+
+const SLIDE = { duration: 180, easing: 'ease-out' };
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 class BSortable extends HTMLElement {
   #drag = null;
-  #onClick = (e) => {
+  #events = null;
+
+  connectedCallback() {
+    this.#events = new AbortController();
+    const on = { signal: this.#events.signal };
+    this.addEventListener('click', (e) => this.#click(e), on);
+    this.addEventListener('keydown', (e) => this.#key(e), on);
+    this.addEventListener('pointerdown', (e) => this.#down(e), on);
+    this.addEventListener('pointermove', (e) => this.#move(e), on);
+    this.addEventListener('pointerup', (e) => { if (this.#drag && e.pointerId === this.#drag.id) { this.#drag.y = e.clientY; if (this.#drag.on) this.#paint(); this.#end(true); } }, on);
+    this.addEventListener('pointercancel', () => this.#end(false), on);
+    this.addEventListener('lostpointercapture', (e) => { if (e.target === this) this.#end(false); }, on);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#end(false); }, on);
+  }
+
+  disconnectedCallback() {
+    this.#end(false);
+    this.#events?.abort();
+  }
+
+  #rows() { return [...this.querySelectorAll('.sort-row')]; }
+
+  #click(e) {
     const button = e.target.closest('button[name][value]');
-    if (!button || !this.contains(button) || button.disabled) return;
+    if (!button || button.disabled) return;
     const [, move] = /:(up|down)$/.exec(button.value) ?? [];
     if (!move) return;
     e.preventDefault();
     const row = button.closest('.sort-row');
     this.#step(row, move === 'up' ? -1 : 1);
-    (row.querySelector(`button[value$=":${move}"]:not(:disabled)`) ?? row.querySelector('.sort-grip'))?.focus();
-  };
-  #onKey = (e) => {
+    row.querySelector(`button[value$=":${move}"]:not(:disabled)`)?.focus();
+  }
+
+  #key(e) {
     const grip = e.target.closest?.('.sort-grip');
     if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
     this.#step(grip.closest('.sort-row'), e.key === 'ArrowUp' ? -1 : 1);
     grip.focus();
-  };
-  #onDown = (e) => {
-    const grip = e.target.closest?.('.sort-grip');
-    if (!grip || e.button) return;
-    const row = grip.closest('.sort-row');
-    this.#drag = { row, id: e.pointerId };
-    grip.setPointerCapture(e.pointerId);
-    row.classList.add('dragging');
-    e.preventDefault();
-  };
-  #onMove = (e) => {
-    if (!this.#drag || e.pointerId !== this.#drag.id) return;
-    const { row } = this.#drag;
-    const rows = [...this.querySelectorAll('.sort-row')].filter((r) => r !== row);
-    const before = rows.find((r) => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
-    if (before) { if (row.nextElementSibling !== before) before.before(row); }
-    else if (rows.length && row !== row.parentElement.lastElementChild) row.parentElement.append(row);
-    this.#renew(row, false);
-  };
-  #onUp = (e) => {
-    if (!this.#drag || e.pointerId !== this.#drag.id) return;
-    const { row } = this.#drag;
-    this.#drag = null;
-    row.classList.remove('dragging');
-    this.#renew(row, true);
-  };
-
-  connectedCallback() {
-    this.classList.add('armed');
-    this.addEventListener('click', this.#onClick);
-    this.addEventListener('keydown', this.#onKey);
-    this.addEventListener('pointerdown', this.#onDown);
-    this.addEventListener('pointermove', this.#onMove);
-    this.addEventListener('pointerup', this.#onUp);
-    this.addEventListener('pointercancel', this.#onUp);
-    for (const grip of this.querySelectorAll('.sort-grip')) {
-      grip.setAttribute('tabindex', '0');
-      grip.setAttribute('role', 'button');
-      grip.setAttribute('aria-roledescription', 'sortable');
-    }
-    this.#renew(null, false);
   }
 
-  disconnectedCallback() {
-    this.removeEventListener('click', this.#onClick);
-    this.removeEventListener('keydown', this.#onKey);
-    this.removeEventListener('pointerdown', this.#onDown);
-    this.removeEventListener('pointermove', this.#onMove);
-    this.removeEventListener('pointerup', this.#onUp);
-    this.removeEventListener('pointercancel', this.#onUp);
-  }
-
+  // one place up or down; the rows slide from where they were to where they are (not for a person who asked for no motion)
   #step(row, by) {
     const other = by < 0 ? row.previousElementSibling : row.nextElementSibling;
     if (!other) return;
+    const before = new Map(this.#rows().map((r) => [r, r.getBoundingClientRect().top]));
     if (by < 0) other.before(row); else other.after(row);
-    this.#renew(row, true);
+    if (!still()) for (const r of this.#rows()) { const d = before.get(r) - r.getBoundingClientRect().top; if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], SLIDE); }
+    this.#renew(row);
   }
 
-  // the numbers, the ends and, after a move, the words for a screen reader
-  #renew(row, say) {
-    const rows = [...this.querySelectorAll('.sort-row')];
+  #down(e) {
+    const row = e.target.closest?.('.sort-row');
+    const grip = e.target.closest?.('.sort-grip');
+    if (!row || this.#drag || e.button || (!grip && (e.pointerType !== 'mouse' || e.target.closest('.switch, button, a, input')))) return;
+    e.preventDefault();
+    this.#drag = { row, id: e.pointerId, y: e.clientY, start: e.clientY + scrollY, on: false };
+    this.setPointerCapture(e.pointerId);
+    if (grip) this.#lift();
+  }
+
+  #move(e) {
+    const d = this.#drag;
+    if (!d || e.pointerId !== d.id) return;
+    d.y = e.clientY;
+    if (d.on) this.#paint(); else if (Math.abs(e.clientY + scrollY - d.start) > 4) this.#lift();
+  }
+
+  #lift() {
+    const d = this.#drag, list = this.querySelector('.sortable'), rows = this.#rows();
+    const tops = rows.map((r) => r.offsetTop), heights = rows.map((r) => r.offsetHeight);
+    Object.assign(d, { on: true, list, rows, tops, heights, at: rows.indexOf(d.row), to: rows.indexOf(d.row), gap: rows.length > 1 ? tops[1] - tops[0] - heights[0] : 0 });
+    d.slot = Object.assign(document.createElement('li'), { className: 'sort-slot' });
+    d.slot.setAttribute('aria-hidden', 'true');
+    d.slot.style.height = heights[d.at] + 'px';
+    list.append(d.slot);
+    d.row.classList.add('held');
+    list.classList.add('busy');
+    const scroll = () => {
+      if (this.#drag !== d) return;
+      if (d.y < 70) scrollBy(0, -8); else if (d.y > innerHeight - 70) scrollBy(0, 8);
+      this.#paint();
+      d.frame = requestAnimationFrame(scroll);
+    };
+    scroll();
+  }
+
+  #paint() {
+    const d = this.#drag, { rows, tops, heights, at, row, gap } = d, h = heights[at];
+    const end = tops[rows.length - 1] + heights[rows.length - 1] - h;
+    const top = Math.max(tops[0] - 10, Math.min(end + 10, tops[at] + d.y + scrollY - d.start));
+    const to = rows.filter((r, i) => i !== at && tops[i] + heights[i] / 2 < top + h / 2).length;
+    d.to = to;
+    row.style.transform = `translateY(${top - tops[at]}px) rotate(${this.classList.contains('f-b') ? 1.2 : -1.2}deg)`;
+    rows.forEach((r, i) => { if (i !== at) r.style.transform = i > at && i <= to ? `translateY(${-h - gap}px)` : i < at && i >= to ? `translateY(${h + gap}px)` : ''; });
+    d.slot.style.top = (to > at ? tops[to] + heights[to] - h : tops[to]) + 'px';
+    if (this.dataset.drop) d.slot.textContent = this.dataset.drop.replace('{n}', String(to + 1));
+  }
+
+  #end(drop) {
+    const d = this.#drag;
+    if (!d) return;
+    this.#drag = null;
+    if (!d.on) return;
+    cancelAnimationFrame(d.frame);
+    const from = d.row.getBoundingClientRect().top;
+    d.list.classList.remove('busy');
+    d.slot.remove();
+    for (const r of d.rows) r.style.transform = '';
+    d.row.classList.remove('held');
+    if (drop && d.to !== d.at) { const rest = d.rows.filter((r) => r !== d.row); d.list.insertBefore(d.row, rest[d.to] ?? null); this.#renew(d.row); }
+    const delta = from - d.row.getBoundingClientRect().top;
+    if (delta && !still()) d.row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], SLIDE);
+  }
+
+  // the numbers, the ends and the words for a screen reader
+  #renew(moved) {
+    const rows = this.#rows();
     rows.forEach((r, i) => {
-      r.querySelector('.sort-n').textContent = String(i + 1);
+      const n = r.querySelector('.sort-n');
+      if (n) n.textContent = String(i + 1);
       const up = r.querySelector('button[value$=":up"]'), down = r.querySelector('button[value$=":down"]');
       if (up) up.disabled = i === 0;
       if (down) down.disabled = i === rows.length - 1;
     });
-    if (say && row) {
-      const status = this.querySelector('[role="status"]');
-      if (status) status.textContent = (this.dataset.moved || '').replace('{n}', String(rows.indexOf(row) + 1));
-    }
+    const status = this.querySelector('[role="status"]');
+    if (status) status.textContent = (this.dataset.moved || '').replace('{n}', String(rows.indexOf(moved) + 1));
   }
 }
 

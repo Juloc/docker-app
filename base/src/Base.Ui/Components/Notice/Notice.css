@@ -9,14 +9,14 @@
 .notice.accent { --tone: var(--accent); color: var(--on-accent-soft); }
 .notice.accent > .icon { --own: var(--accent); background: var(--own); color: var(--on-accent-mark); box-shadow: var(--raised); }
 .notice.tertiary { background: var(--tertiary-soft); color: var(--on-tertiary-soft); }
-.notice > .icon { box-sizing: content-box; flex: none; width: 1rem; height: 1rem; margin-top: -2px; padding: 0.375rem; border-radius: var(--r-s); --own: var(--tile-info); background: var(--own); color: var(--on-tile); box-shadow: var(--raised-small); }     /* the symbol of a banner is a state tile, in the colour of its state, never the accent's edge */
+.notice > .icon { box-sizing: content-box; flex: none; width: 1rem; height: 1rem; padding: 0.375rem; border-radius: var(--r-s); --own: var(--tile-info); background: var(--own); color: var(--on-tile); box-shadow: var(--raised-small); }     /* the symbol of a banner is a state tile, in the colour of its state, never the accent's edge */
 .notice.ok { --tone: var(--ok); color: var(--on-ok-soft); }
 .notice.ok > .icon { --own: var(--tile-ok); background: var(--own); box-shadow: var(--raised-small); }
 .notice.warn { --tone: var(--warn); color: var(--on-warn-soft); }
 .notice.warn > .icon { --own: var(--tile-warn); background: var(--own); box-shadow: var(--raised-small); }
 .notice.danger { --tone: var(--danger); color: var(--on-danger-soft); }
 .notice.danger > .icon { --own: var(--tile-bad); background: var(--own); box-shadow: var(--raised-small); }
-.notice-text { flex: 1 1 auto; min-width: 0; }
+.notice-text { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 1.75rem; padding-block: calc((1.75rem - 1lh) / 2); }     /* one line stands level with the symbol (28 px) */
 /* buttons inside a notice (a step the notice asks for): room above them, and they start at the notice's own edge, under the icon, not at the text (the icon is 1.25em wide and the gap is --s3), so a phone keeps its room (1.0.2, found by caddy) */
 .notice-text > .cluster { margin-top: var(--s3); margin-left: calc(-1.25em - var(--s3)); }
 .card .notice { font-size: var(--text-xs); }

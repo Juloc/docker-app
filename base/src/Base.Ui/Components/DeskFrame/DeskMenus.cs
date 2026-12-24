@@ -20,7 +20,7 @@ internal static class DeskMenus
             MenuItem.Link("desk.open", app.Href, Ic.External),
             MenuItem.Separator(),
             Change(Words(pinned, "desk.unpin", "desk.pin"), action, Ic.Grid, "pin", app.Id, !pinned),
-            Change(Words(favourite, "desk.unfavourite", "desk.favourite"), action, Ic.Star, "favourite", app.Id, !favourite));
+            Change(Words(favourite, "desk.unfavourite", "desk.favourite"), action, favourite ? Ic.Star : Ic.StarLine, "favourite", app.Id, !favourite));
     }
 
     /// <summary>

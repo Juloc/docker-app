@@ -221,7 +221,7 @@ public static class LiveChannel
         var options = sp.GetService<LiveOptions>() ?? new LiveOptions();
         var app = sp.GetRequiredService<AppId>();
         streams.Add(path);
-        endpoints.MapGet(path, async (HttpContext ctx) =>
+        endpoints.MapGroup("").WithMetadata(Base.Ui.BaseEndpoint.Mark).MapGet(path, async (HttpContext ctx) =>
         {
             Base.Service.SecurityHeaders.Apply(ctx);
             var request = ctx.Request;

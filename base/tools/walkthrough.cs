@@ -138,6 +138,7 @@ View? current = null;
 var scriptOn = true;
 var inflight = new ConcurrentDictionary<string, bool>();
 var openStreams = new ConcurrentDictionary<string, string>();          // the event streams of the tab that are open now (request id -> address), for the one-stream-per-tab behaviour
+var refused = new ConcurrentQueue<string>();                            // every answer of 400 or more, for a behaviour that says none may come
 long lastActivity = Stopwatch.GetTimestamp();
 var failParts = false;        // while true, a request the Fetch domain has paused is failed (the trial of a deferred part that cannot load)
 // WALK_NODESK=1 (the start app with --desk-demo, tools/check.sh and the night): an app that shows its own places as windows (DeskOptions.OwnPlaces, decision 503) leads every
@@ -202,6 +203,8 @@ try
                 // the page that is asked for may answer with the status it is expected to (the error card of an unknown address is a 404 by design)
                 if ((int?)p["response"]?["status"] is >= 400 and var status && !((string?)p["type"] == "Document" && current is not null && status == current.Expect))
                     current?.Requests.Add(Short($"{status} {Rel((string?)p["response"]?["url"] ?? "")}"));
+                // for a behaviour that says no request may be refused
+                if ((int?)p["response"]?["status"] is >= 400 and var code) refused.Enqueue(Short($"{code} {Rel((string?)p["response"]?["url"] ?? "")}"));
                 break;
             case "Fetch.requestPaused":
                 if (keepPages && (string?)p["resourceType"] == "Document" && (string?)p["frameId"] == target && (string?)p["request"]?["method"] == "GET"
@@ -1256,6 +1259,8 @@ var skippedBehaviours = new List<string>();
             await Until("document.querySelector('.codes span') !== null");
             await DoorFields(expect, "the new recovery codes", password: false, code: false, codes: true);
         });
+        // the next three walk the base's own people pages; an app with people pages of its own leads /people there (JulOS), and its flows walk them
+        if (await Eval("fetch('/people').then(r => new URL(r.url).pathname)") is { } people && people != "/people") { skippedBehaviours.Add($"Skipped: the invitation, the Really card and Done over the people page (this app shows its own people pages at {people})."); return; }
         await Behave("an invitation: the password has an eye, then a code input and recovery codes with a download that holds them all", async expect =>
         {
             await Open(address + "/people/new");
@@ -1597,7 +1602,9 @@ var skippedBehaviours = new List<string>();
                       const tabs = [...row.querySelectorAll('a.tab')];
                       const cur = row.querySelector('[aria-current="page"]');
                       const r = row.getBoundingClientRect(), c = cur.getBoundingClientRect();
-                      const out = [...document.querySelectorAll('body *')].filter(e => !e.closest('.tabs-scroll, [popover], dialog:not([open]), [hidden], template') && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className);
+                      // what stands in a row that scrolls sideways is reached by swiping it, not outside the screen (the pill's row, a page's chips)
+                      const inScroller = e => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.getBoundingClientRect().right <= innerWidth + 1) return true; return false; };
+                      const out = [...document.querySelectorAll('body *')].filter(e => !e.closest('[popover], dialog:not([open]), [hidden], template') && !inScroller(e) && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className);
                       return { count: tabs.length, scrolls: row.scrollWidth > row.clientWidth, current: cur === tabs[tabs.length - 1], inView: c.left >= r.left - 0.5 && c.right <= r.right + 0.5, page: document.documentElement.scrollWidth, view: innerWidth, row: row.scrollLeft, pill: document.querySelector('.pill').getBoundingClientRect().right, out };
                     })()
                     """);
@@ -1629,8 +1636,9 @@ var skippedBehaviours = new List<string>();
             await Shot("pill-current-phone");
         });
 
-        // the phone bar uses its whole width with 2 to 8 places (decision 818): the places are written into the row before Dock.js runs (names of different length), at 320 and 375 px. When the least widths fit, the slots
-        // fill the inner width exactly (no empty ends); no name is cut or touches its neighbour; the key (slot minus 8 px) keeps 10 px at each side of its name; the last place can be scrolled fully into view; and the row scrolls only when they do not fit.
+        // the phone bar uses its whole width with 2 to 8 places (decision 818): the places are written into the row before Dock.js runs (names of different length), at 320 to 412 px. When the least widths fit, the slots
+        // fill the inner width exactly (no empty ends), no name is cut, the last place can be scrolled fully into view, and the row scrolls only when they do not fit. With 2 to 5 places all of them fit (decision 976: the room
+        // around a name gets smaller, to 1 px of the slot, Dock.js slotWidths) and no name touches its neighbour; with 6 to 8 every name keeps its room: the key (slot minus 8 px) 10 px at each side of the current name, 8 px between names.
         foreach (var width in new[] { 320, 360, 375, 412 })
         {
             await SetView(width, 812);
@@ -1685,8 +1693,9 @@ var skippedBehaviours = new List<string>();
                         if (fits && (bool)r["scrolls"]!) bad.Add($"{n} places fit but the row scrolls");
                         if (!fits && !(bool)r["scrolls"]!) bad.Add($"{n} places do not fit and the row does not scroll");
                         if ((int)r["cut"]! > 0) bad.Add($"{n} places: a name is cut ({r["slots"]})");
-                        if (!(bool)r["keyHolds"]!) bad.Add($"{n} places: the key of the current place has less than 10 px at each side of its name");
-                        if ((double)r["gap"]! < 8) bad.Add($"{n} places: two names are {r["gap"]} px apart");
+                        if (n <= 5 && (!fits || (bool)r["scrolls"]!)) bad.Add($"{n} places do not all stand in the row ({r["slots"]} of {r["inner"]} px)");
+                        if (n > 5 && !(bool)r["keyHolds"]!) bad.Add($"{n} places: the key of the current place has less than 10 px at each side of its name");
+                        if ((double)r["gap"]! < (n <= 5 ? 1 : 8)) bad.Add($"{n} places: two names are {r["gap"]} px apart");
                         if (!(bool)r["reach"]!) bad.Add($"{n} places: the last place cannot be scrolled fully into view");
                     }
                 }
@@ -1949,7 +1958,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                 await cdp.Send("Page.navigateToHistoryEntry", new JsonObject { ["entryId"] = (int)history["entries"]![at - 1]!["id"]! });
                 await Task.Delay(400);
             }
-            await Click(".launcher .l-fav a[data-frame]", 0);
+            const string calendarTile = ".launcher .l-fav a[data-frame][data-app=calendar]", mailTile = ".launcher .l-fav a[data-frame][data-app=mail]";      // two apps the demo does not have open
+            await Click(calendarTile);
             expect(await Until($"{desk}.classList.contains('sw-app')"), "a tap on an app did not open it full screen");
             await Shot("desk-phone-app");
             await Back();
@@ -1958,9 +1968,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("location.pathname") == "/base/catalog/desk", "Back left the page");
             await Back();
             expect(await Eval("location.pathname") == "/base/catalog/desk", "Back on the home screen left the page");
-            await Click(".launcher .l-fav a[data-frame]", 0);
+            await Click(calendarTile);
             await Click("[data-switch='home']");
-            await Click(".launcher .l-fav a[data-frame]", 1);
+            await Click(mailTile);
             await Click("[data-switch='home']");
             await Click("button[popovertarget='l-recents']");
             expect(await Until($"{desk}.classList.contains('sw-cards')"), "the recents button did not open the apps");
@@ -2012,7 +2022,10 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Until($"document.querySelector('{win}').classList.contains('st-tl')"), "the window did not snap to the top left quarter");
             await Task.Delay(400);
             var q = await Q($"(() => {{ const r = document.querySelector('{win}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()");
-            expect(Math.Abs((double)q![2]! - ww / 2) < 3 && Math.Abs((double)q[3]! - wh / 2) < 3, $"the quarter is not half the width and height of the work area ({q})");
+            // the work area grows when the taskbar joins the lower edge under a snapped window (decision 961): it is measured again
+            var snapped = double.Parse(await Eval("document.querySelector('.d-work').getBoundingClientRect().height"), System.Globalization.CultureInfo.InvariantCulture);
+            expect(snapped > wh, $"the work area did not grow under the lower taskbar ({snapped} against {wh})");
+            expect(Math.Abs((double)q![2]! - ww / 2) < 3 && Math.Abs((double)q[3]! - snapped / 2) < 3, $"the quarter is not half the width and height of the work area ({q}, work area {ww} x {snapped})");
             await Shot("desk-snap-quarter");
             // the picker: the pointer rests on the maximise button, the layouts show, a click on the right third snaps the window there
             var (mx, my) = await Center($"{win} .d-wc[data-act=max]");
@@ -2050,135 +2063,206 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await BehaveOwn("an icon on the desktop wall is dragged to a free cell and keeps it after a reload", async expect =>
         {
             await Open(address + "/base/catalog/desk?save=1");
-            const string icon = ".d-icons a.tl[data-app=notes]";
-            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of notes");
-            // a real drag: the mouse presses the icon and moves, the browser starts its drag (the page's dragstart runs) and hands the drag data to us, which we drop over the cell in column 1, row 7
+            const string icon = ".d-icons a.tl[data-app=mail]";
+            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of mail");
+            // the demo's two windows cover most of the wall: they are made small, so the free cells are there
+            foreach (var app in new[] { "todo", "files" }) await Click($".d-work > .d-win[data-app={app}] .d-wc[data-act=min]");
+            // the mouse presses the icon, carries it (Drag.js) over the cell in column 1, row 7 and lets go
             var g = await Q("(() => { const r = document.querySelector('.d-icons').getBoundingClientRect(); return [r.left, r.top]; })()");
             var (ix, iy) = await Center(icon);
             double tx = (double)g![0]! + 96 + 46, ty = (double)g[1]! + 7 * 96 + 46;
             expect(await Eval($"(() => {{ const at = document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)}); return !at || at.closest('.d-win, .d-icons .tl') ? 'covered' : 'free'; }})()") == "free", "the cell the icon is dropped on is covered");
-            JsonNode? dragData = null;
-            void Intercepted(string method, JsonNode p) { if (method == "Input.dragIntercepted") dragData = p["data"]?.DeepClone(); }
-            cdp.Event += Intercepted;
-            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = true });
+            refused.Clear();
             await Mouse("mouseMoved", ix, iy);
             await Mouse("mousePressed", ix, iy);
-            for (var i = 1; i <= 10 && dragData is null; i++) { await Mouse("mouseMoved", ix + (tx - ix) * i / 10, iy + (ty - iy) * i / 10); await Task.Delay(40); }
-            for (var i = 0; i < 20 && dragData is null; i++) await Task.Delay(50);
-            expect(dragData is not null, "the browser did not start a drag of the icon");
-            if (dragData is not null)
-            {
-                foreach (var type in new[] { "dragEnter", "dragOver", "dragOver" })
-                    await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = type, ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
-                expect(await Eval("document.querySelector('.d-cell') !== null") == "true", "no cell is marked while the icon is over a free cell");
-                await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = "drop", ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
-            }
+            for (var i = 1; i <= 10; i++) { await Mouse("mouseMoved", ix + (tx - ix) * i / 10, iy + (ty - iy) * i / 10); await Task.Delay(40); }
+            expect(await Until("document.querySelector('.d-cell') !== null"), "no cell is marked while the icon is over a free cell");
             await Mouse("mouseReleased", tx, ty);
-            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = false });
-            cdp.Event -= Intercepted;
             expect(await Eval("location.pathname + location.search") == "/base/catalog/desk?save=1", "the drop left the page (the browser followed the icon's link)");
-            expect(await Until($"document.querySelector('{icon}').classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon did not take the cell it was dropped on");
-            await Task.Delay(800);
-            var at1 = await Q($"(() => {{ const g = document.querySelector('.d-icons').getBoundingClientRect(), r = document.querySelector('{icon}').getBoundingClientRect(); return [Math.round((r.left - g.left) / 96), Math.round((r.top - g.top) / 96)]; }})()");
-            expect((int)at1![0]! == 1 && (int)at1[1]! == 7, $"the icon is not in the cell the classes name ({at1})");
+            // what a person sees: the icon's place on the screen, after the server answered (a refused drop reloads the page and the icon jumps back)
+            await Task.Delay(1200);
+            expect(refused.IsEmpty, "a request was refused: " + string.Join(", ", refused));
+            var (ax, ay) = await Center(icon);
+            expect(Math.Abs(ax - tx) <= 48 && Math.Abs(ay - ty) <= 48, $"the icon is not where it was dropped (dropped at {tx:0},{ty:0}, it is at {ax:0},{ay:0})");
             await Shot("desk-icon-cell");
             await Open(address + "/base/catalog/desk?save=1");
-            expect(await Until($"document.querySelector('{icon}')?.classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon is not in its cell after a reload");
+            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of mail after a reload");
+            await Task.Delay(500);
+            var (bx, by) = await Center(icon);
+            expect(Math.Abs(bx - ax) <= 2 && Math.Abs(by - ay) <= 2, $"the icon did not stay over a reload (it was at {ax:0},{ay:0}, now at {bx:0},{by:0})");
+            expect(refused.IsEmpty, "a request was refused: " + string.Join(", ", refused));
         });
 
-        // the windows of the desk with real mouse and key events (plan UI layer, step 1: what a style dump cannot see). The two example apps of the demo are shown as frames (?live=1); their addresses
-        // (example.com, which does not exist) are answered with a small page of their own by the Fetch handler above, so each frame is a real frame.
+        await BehaveOwn("an icon a finger lets go at the right edge of a phone's home screen stays on the page that shows, and after a reload", async expect =>
+        {
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true, ["maxTouchPoints"] = 5 });
+            await SetView(375, 812);
+            await Open(address + "/base/catalog/desk?save=1");
+            const string tile = ".launcher .l-fav a.tl[data-app=mail]";
+            expect(await Until($"document.querySelector('{tile}') !== null && document.querySelector('.launcher .l-fav.l-paged') !== null"), "the home screen has no icon of mail");
+            refused.Clear();
+            async Task Touch1(string type, double x, double y) =>
+                await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = type, ["touchPoints"] = type == "touchEnd" ? new JsonArray() : new JsonArray(new JsonObject { ["x"] = x, ["y"] = y }) });
+            var (ix, iy) = await Center(tile);
+            await Touch1("touchStart", ix, iy);
+            await Task.Delay(800);
+            await Touch1("touchMove", 300, iy + 90);
+            await Touch1("touchMove", 368, iy + 90);        // and lets go before the edge turns the page
+            await Touch1("touchEnd", 368, iy + 90);
+            await Task.Delay(1500);
+            var (ax, ay) = await Center(tile);
+            expect(ax is > 280 and < 375, $"the icon left the screen (dropped at x 368, it is at {ax:0},{ay:0})");
+            await Open(address + "/base/catalog/desk?save=1");
+            await Until($"document.querySelector('.launcher .l-fav.l-paged') !== null");
+            await Task.Delay(500);
+            var (bx, by) = await Center(tile);
+            expect(Math.Abs(bx - ax) <= 8 && Math.Abs(by - ay) <= 8, $"the icon did not stay over a reload (it was at {ax:0},{ay:0}, now at {bx:0},{by:0})");
+            expect(refused.IsEmpty, "a request was refused: " + string.Join(", ", refused));
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false, ["maxTouchPoints"] = 1 });
+            await SetView(1440, 900);
+        });
+
+        // the windows of the desk with real mouse, finger and key events (plan UI layer, step 1: what a style dump cannot see). The demo opens Files and To-Do side by side; with ?live=1 Files shows its
+        // program in a frame, and the calendar is opened from its key in the taskbar as the second window with a frame, over the other two. The frames' addresses (example.com, which does not exist) are
+        // answered with a small page of their own by the Fetch handler above, so each frame is a real frame. Each behaviour runs with the mouse on a wide screen and with a finger on a tablet.
+        var finger = false;
+        async Task Finger(bool on)
+        {
+            finger = on;
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = on, ["maxTouchPoints"] = on ? 5 : 1 });
+            await SetView(on ? 1024 : 1440, on ? 768 : 900);
+        }
+        async Task Touched(string type, double x, double y) =>
+            await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = type, ["touchPoints"] = type == "touchEnd" ? new JsonArray() : new JsonArray(new JsonObject { ["x"] = x, ["y"] = y }) });
+        // the press of a drag (a finger has to rest first: a long press takes the window), its moves and its release
+        async Task Down(double x, double y)
+        {
+            if (finger) { await Touched("touchStart", x, y); await Task.Delay(700); return; }
+            await Mouse("mouseMoved", x, y);
+            await Mouse("mousePressed", x, y);
+        }
+        async Task Slide(double x, double y) { if (finger) await Touched("touchMove", x, y); else await Mouse("mouseMoved", x, y); }
+        async Task Up(double x, double y) { if (finger) await Touched("touchEnd", x, y); else await Mouse("mouseReleased", x, y); }
+        // a click, or a short tap
+        async Task ClickAt(double x, double y)
+        {
+            if (finger) { await Touched("touchStart", x, y); await Task.Delay(60); await Touched("touchEnd", x, y); await Task.Delay(400); return; }
+            await Mouse("mouseMoved", x, y); await Mouse("mousePressed", x, y); await Mouse("mouseReleased", x, y); await Task.Delay(150);
+        }
+        async Task Hit(string selector) { var (x, y) = await Center(selector); await ClickAt(x, y); }
+        // one behaviour, twice: with the mouse (wide) and with a finger (tablet)
+        async Task BehaveBoth(string name, Func<Action<bool, string>, Task> steps)
+        {
+            await BehaveOwn(name + " (wide)", steps);
+            await BehaveOwn(name + " (tablet, touch)", async expect =>
+            {
+                await Finger(true);
+                try { await steps(expect); }
+                finally { await Finger(false); }
+            });
+        }
         async Task DeskLive()
         {
             await FetchOn("https://*.example.com/*");
             await Open(address + "/base/catalog/desk?live=1");
-            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win iframe').length === 2 && document.querySelectorAll('.d-work > .d-win').length === 3", 5000)) throw new InvalidOperationException("the live desk does not show its two frames");
+            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win iframe').length === 1 && document.querySelectorAll('.d-work > .d-win').length === 2", 5000)) throw new InvalidOperationException("the live desk does not show its two windows, one with a frame");
+            await Task.Delay(800);
+            var start = await DeskWins();
+            if (!IsFront(start, "todo")) throw new InvalidOperationException("the demo desk does not start with the todo window in front (active: " + Active(start) + ")");
+            await Hit(".d-keys a.d-dk[data-app=calendar]");
+            if (!await Until("document.querySelectorAll('.d-work > .d-win iframe').length === 2 && document.querySelectorAll('.d-work > .d-win').length === 3", 5000)) throw new InvalidOperationException("the calendar did not open in a window with a frame from its key in the taskbar");
             await Task.Delay(800);
             await Eval("document.activeElement?.blur?.(); 0");
         }
-        async Task<JsonNode?> DeskWins() => await Q("[...document.querySelectorAll('.d-work > .d-win')].map((w) => { const r = w.getBoundingClientRect(); return { app: w.dataset.app, focus: w.classList.contains('focus'), z: parseInt(w.style.zIndex, 10) || 0, left: r.left, top: r.top }; })");
-        // a point inside the element where it is what the pointer would hit (not covered by another window); null when there is none
+        async Task<JsonNode?> DeskWins() => await Q("[...document.querySelectorAll('.d-work > .d-win')].map((w) => { const r = w.getBoundingClientRect(); return { app: w.dataset.app, focus: w.classList.contains('focus'), z: parseInt(w.style.zIndex, 10) || 0, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })");
+        // a point inside the element where it is what the pointer would hit (not covered by another window, not a button or link of it); null when there is none
         async Task<(double X, double Y)?> FreePoint(string selector, string rows = "0.5, 0.3, 0.7, 0.85, 0.15")
         {
-            var r = await Q($"(() => {{ const el = document.querySelector({JsonSerializer.Serialize(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); for (const fy of [{rows}]) for (let fx = 0.05; fx < 1; fx += 0.05) {{ const x = b.left + b.width * fx, y = b.top + b.height * fy; const t = document.elementFromPoint(x, y); if (t && el.contains(t)) return [x, y]; }} return null; }})()");
+            var r = await Q($"(() => {{ const el = document.querySelector({JsonSerializer.Serialize(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); for (const fy of [{rows}]) for (let fx = 0.05; fx < 1; fx += 0.05) {{ const x = b.left + b.width * fx, y = b.top + b.height * fy; const t = document.elementFromPoint(x, y); if (t && el.contains(t) && !t.closest('button, a, summary, input')) return [x, y]; }} return null; }})()");
             return r is null ? null : ((double)r[0]!, (double)r[1]!);
         }
-        async Task ClickAt(double x, double y) { await Mouse("mouseMoved", x, y); await Mouse("mousePressed", x, y); await Mouse("mouseReleased", x, y); await Task.Delay(150); }
+        async Task<(double X, double Y)> TitleOf(string app) => await FreePoint($".d-work > .d-win[data-app={app}] .d-wbar") ?? throw new InvalidOperationException($"the title bar of the {app} window is covered everywhere");
+        async Task<string> Rects() => await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))");
         string Active(JsonNode? wins) => string.Join(", ", wins!.AsArray().Where(w => (bool)w!["focus"]!).Select(w => (string)w!["app"]!)) is { Length: > 0 } a ? a : "none";
         // the window that is active and has the highest z-index, as the only one
         bool IsFront(JsonNode? wins, string app) => wins!.AsArray().Count(w => (bool)w!["focus"]!) == 1 && (bool)wins.AsArray().First(w => (string)w!["app"]! == app)!["focus"]! && wins.AsArray().All(w => (int)w!["z"]! <= (int)wins.AsArray().First(x => (string)x!["app"]! == app)!["z"]!);
+        bool Overlap(JsonNode? wins, string one, string two)
+        {
+            JsonNode p = wins!.AsArray().First(w => (string)w!["app"]! == one)!, q = wins.AsArray().First(w => (string)w!["app"]! == two)!;
+            return (double)p["left"]! < (double)q["right"]! && (double)q["left"]! < (double)p["right"]! && (double)p["top"]! < (double)q["bottom"]! && (double)q["top"]! < (double)p["bottom"]!;
+        }
 
-        await BehaveOwn("a window dragged by its title bar across another window's embedded app keeps following the pointer and ends where the mouse is released, within 4 px (wide)", async expect =>
+        await BehaveBoth("a window dragged by its title bar across another window's embedded app keeps following the pointer and ends where it is released, within 4 px", async expect =>
         {
             await DeskLive();
             var before = await DeskWins();
-            var (gx, gy) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
-            var todo0 = before!.AsArray().First(w => (string)w!["app"]! == "todo")!;
-            // the pointer jumps onto the frame of the notes window, at a place that no other window covers
-            var spot = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody", "0.3, 0.15");       // high up, so the window dragged there stays inside the work area; the body of a window behind is its frame under a shield (the first press brings the window forward)
-            expect(spot is not null, "no part of the notes frame is uncovered by the other windows: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            expect(Overlap(before, "calendar", "files"), "the calendar window does not lie over the files window: " + await Rects());
+            var (gx, gy) = await TitleOf("calendar");
+            var moved0 = before!.AsArray().First(w => (string)w!["app"]! == "calendar")!;
+            // the pointer jumps onto the frame of the files window, at a place that no other window covers
+            var spot = await FreePoint(".d-work > .d-win[data-app=files] .d-wbody", "0.3, 0.15, 0.5");       // high up, so the window dragged there stays inside the work area; the body of a window behind is its frame under a shield (the first press brings the window forward)
+            expect(spot is not null, "no part of the files frame is uncovered by the other windows: " + await Rects());
             if (spot is null) return;
             var (tx, ty) = spot.Value;
-            expect(await Eval($"!!document.querySelector('.d-work > .d-win[data-app=notes] iframe') && document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)})?.closest('.d-win.live[data-app=notes]') !== null") == "true", "the point over the notes window is not on its embedded app");
-            await Mouse("mouseMoved", gx, gy);
-            await Mouse("mousePressed", gx, gy);
-            await Mouse("mouseMoved", gx - 6, gy + 6);                 // over the slop: the drag starts
-            await Mouse("mouseMoved", tx, ty);                         // one jump onto the frame: nothing of the window is under the pointer yet
+            expect(await Eval($"document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)})?.closest('.d-win.live[data-app=files]') !== null") == "true", "the point over the files window is not on its embedded app");
+            await Down(gx, gy);
+            await Slide(gx - 12, gy + 12);                 // over the slop: the drag starts
+            await Slide(tx, ty);                           // one jump onto the frame: nothing of the window is under the pointer yet
             await Task.Delay(200);
-            double Off(JsonNode? w, string k, double from) => (double)w!.AsArray().First(x => (string)x!["app"]! == "todo")![k]! - from;
+            double Off(JsonNode? w, string k, double from) => (double)w!.AsArray().First(x => (string)x!["app"]! == "calendar")![k]! - from;
             var mid = await DeskWins();
-            expect(Math.Abs(Off(mid, "left", (double)todo0["left"]!) - (tx - gx)) <= 4 && Math.Abs(Off(mid, "top", (double)todo0["top"]!) - (ty - gy)) <= 4,
-                $"the window did not follow the pointer onto the frame (moved {Off(mid, "left", (double)todo0["left"]!):0}, {Off(mid, "top", (double)todo0["top"]!):0} px for a pointer that moved {tx - gx:0}, {ty - gy:0})");
+            expect(Math.Abs(Off(mid, "left", (double)moved0["left"]!) - (tx - gx)) <= 4 && Math.Abs(Off(mid, "top", (double)moved0["top"]!) - (ty - gy)) <= 4,
+                $"the window did not follow the pointer onto the frame (moved {Off(mid, "left", (double)moved0["left"]!):0}, {Off(mid, "top", (double)moved0["top"]!):0} px for a pointer that moved {tx - gx:0}, {ty - gy:0})");
             // on along the frame, then released there
             double fx = tx, fy = ty;
-            for (var i = 1; i <= 4; i++) { fx = tx + i * 6; fy = ty + i * 8; await Mouse("mouseMoved", fx, fy); await Task.Delay(40); }
-            await Mouse("mouseReleased", fx, fy);
+            for (var i = 1; i <= 4; i++) { fx = tx + i * 6; fy = ty + i * 8; await Slide(fx, fy); await Task.Delay(40); }
+            await Up(fx, fy);
             await Task.Delay(500);
             var end = await DeskWins();
-            expect(Math.Abs(Off(end, "left", (double)todo0["left"]!) - (fx - gx)) <= 4 && Math.Abs(Off(end, "top", (double)todo0["top"]!) - (fy - gy)) <= 4,
-                $"the window does not end where the mouse was released (moved {Off(end, "left", (double)todo0["left"]!):0}, {Off(end, "top", (double)todo0["top"]!):0} px for a pointer that moved {fx - gx:0}, {fy - gy:0})");
-            expect(await Eval("document.querySelector('b-desk').classList.contains('dragging') || document.querySelector('.d-win.moving') !== null") == "false", "the desk is still in a drag after the mouse was released");
-            await Shot("desk-drag-over-frame");
+            expect(Math.Abs(Off(end, "left", (double)moved0["left"]!) - (fx - gx)) <= 4 && Math.Abs(Off(end, "top", (double)moved0["top"]!) - (fy - gy)) <= 4,
+                $"the window does not end where it was released (moved {Off(end, "left", (double)moved0["left"]!):0}, {Off(end, "top", (double)moved0["top"]!):0} px for a pointer that moved {fx - gx:0}, {fy - gy:0})");
+            expect(await Eval("document.querySelector('b-desk').classList.contains('dragging') || document.querySelector('.d-win.moving') !== null") == "false", "the desk is still in a drag after the release");
+            await Shot("desk-drag-over-frame" + (finger ? "-touch" : ""));
             await FetchOff();
         });
 
-        await BehaveOwn("a click into a window makes it the active one and brings it to the front: its title bar, its own content (wide)", async expect =>
+        await BehaveBoth("a click into a window makes it the active one and brings it to the front: its title bar, its own content", async expect =>
         {
             await DeskLive();
             var w = await DeskWins();
-            expect(IsFront(w, "todo"), "the demo desk does not start with the todo window in front (active: " + Active(w) + ")");
-            // the title bar of the window at the back
-            var (bx, by) = await Center(".d-work > .d-win[data-app=calendar] .d-wbar b");
+            expect(IsFront(w, "calendar"), "the window opened from the taskbar is not in front (active: " + Active(w) + ")");
+            // the title bar of a window at the back
+            var (bx, by) = await TitleOf("files");
             await ClickAt(bx, by);
             w = await DeskWins();
-            expect(IsFront(w, "calendar"), "a click on the title bar of the calendar did not make it the active window in front (active: " + Active(w) + ")");
-            // the content of a window whose body is text (todo), at a place that the window in front does not cover
+            expect(IsFront(w, "files"), "a click on the title bar of the files window did not make it the active window in front (active: " + Active(w) + ")");
+            // the content of a window whose body is text (todo), at a place that no window in front covers
             var text = await FreePoint(".d-work > .d-win[data-app=todo] .d-wbody");
-            expect(text is not null, "no part of the todo window's content is uncovered");
+            expect(text is not null, "no part of the todo window's content is uncovered: " + await Rects());
             if (text is { } t) { await ClickAt(t.X, t.Y); w = await DeskWins(); expect(IsFront(w, "todo"), "a click into the content of the todo window did not make it the active window in front (active: " + Active(w) + ")"); }
             await FetchOff();
         });
 
-        await BehaveOwn("a click into an embedded app's frame makes its window the active one and brings it to the front (wide)", async expect =>
+        await BehaveBoth("a click into an embedded app's frame makes its window the active one and brings it to the front", async expect =>
         {
             await DeskLive();
-            var inFrame = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody");
-            expect(inFrame is not null, "no part of the notes frame is uncovered: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            var inFrame = await FreePoint(".d-work > .d-win[data-app=files] .d-wbody");
+            expect(inFrame is not null, "no part of the files frame is uncovered: " + await Rects());
             if (inFrame is { } f)
             {
                 var w = await DeskWins();
-                expect(!IsFront(w, "notes"), "the notes window is in front before the click");
+                expect(!IsFront(w, "files") && Overlap(w, "calendar", "files"), "the files window is in front before the click, or no window lies over it");
                 await ClickAt(f.X, f.Y);
                 w = await DeskWins();
-                expect(IsFront(w, "notes"), "a click into the frame of the notes window did not make it the active window in front (active: " + Active(w) + ")");
+                expect(IsFront(w, "files"), "a click into the frame of the files window did not make it the active window in front (active: " + Active(w) + ")");
             }
             await FetchOff();
         });
 
-        await BehaveOwn("with a window active, Tab keeps the keyboard focus inside that window (wide)", async expect =>
+        await BehaveBoth("with a window active, Tab keeps the keyboard focus inside that window", async expect =>
         {
             await DeskLive();
-            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            var (bx, by) = await TitleOf("todo");
             await ClickAt(bx, by);
             var where = new List<string>();
             var left = -1;
@@ -2193,15 +2277,14 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             await FetchOff();
         });
 
-        await BehaveOwn("closing the active window gives the focus to the window below (wide)", async expect =>
+        await BehaveBoth("closing the active window gives the focus to the window below", async expect =>
         {
             await DeskLive();
-            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            var (bx, by) = await TitleOf("todo");
             await ClickAt(bx, by);
             var w = await DeskWins();
             var below = w!.AsArray().Where(x => (string)x!["app"]! != "todo").OrderByDescending(x => (int)x!["z"]!).Select(x => (string)x!["app"]!).First();
-            var (cx, cy) = await Center(".d-work > .d-win[data-app=todo] .d-wc[data-act=close]");
-            await ClickAt(cx, cy);
+            await Hit(".d-work > .d-win[data-app=todo] .d-wc[data-act=close]");
             await Task.Delay(300);
             w = await DeskWins();
             var faults = new List<string>();
@@ -2211,6 +2294,100 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             if (key != "inside") faults.Add($"the keyboard focus is not in the window below ({key})");
             expect(faults.Count == 0, string.Join("; ", faults));
             await FetchOff();
+        });
+
+        // ---- the taskbar that joins the lower edge (decision 961, DeskFlush.css) ----
+        const string todoWin = ".d-work > .d-win[data-app=todo]";
+        async Task<JsonNode> TaskBar() => (await Q("(() => { const d = document.querySelector('.d-desk > .d-dock'), r = d.getBoundingClientRect(); return { left: r.left, right: document.documentElement.clientWidth - r.right, bottom: innerHeight - r.bottom, top: r.top, height: r.height, radius: getComputedStyle(d).borderTopLeftRadius, pictures: [...d.querySelectorAll('.ico')].map((i) => { const b = i.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); }).join(' ') }; })()"))!;
+        // the bar and the window move there: wait out their glide
+        async Task Flush(Action<bool, string> expect, JsonNode floating, string when)
+        {
+            await Task.Delay(700);
+            var bar = await TaskBar();
+            expect(Math.Abs((double)bar["left"]!) < 0.6 && Math.Abs((double)bar["right"]!) < 0.6 && Math.Abs((double)bar["bottom"]!) < 0.6, $"{when}: the bar does not join the lower edge ({bar.ToJsonString()})");
+            expect((string)bar["radius"]! == "0px", $"{when}: the bar is not square (radius {bar["radius"]})");
+            expect((double)bar["height"]! < (double)floating["height"]! - 1, $"{when}: the bar is not lower than before ({bar["height"]} against {floating["height"]})");
+            expect((string)bar["pictures"]! == (string)floating["pictures"]!, $"{when}: the pictures in the bar changed their size ({bar["pictures"]} against {floating["pictures"]})");
+            var gap = double.Parse(await Eval($"document.querySelector('{todoWin}').getBoundingClientRect().bottom"), System.Globalization.CultureInfo.InvariantCulture) - (double)bar["top"]!;
+            expect(Math.Abs(gap) <= 1, $"{when}: the window's lower edge does not touch the bar ({gap:0.0} px)");
+        }
+        async Task Floats(Action<bool, string> expect, JsonNode floating, string when)
+        {
+            await Task.Delay(700);
+            var bar = await TaskBar();
+            expect(new[] { "left", "right", "bottom", "height" }.All(k => Math.Abs((double)bar[k]! - (double)floating[k]!) < 0.6) && (string)bar["radius"]! == (string)floating["radius"]!, $"{when}: the bar does not float again as before ({bar.ToJsonString()} against {floating.ToJsonString()})");
+            expect((string)bar["pictures"]! == (string)floating["pictures"]!, $"{when}: the pictures in the bar changed their size ({bar["pictures"]} against {floating["pictures"]})");
+        }
+        async Task<JsonNode> FloatingDesk(Action<bool, string> expect)
+        {
+            await Open(address + "/base/catalog/desk");
+            if (!await Until($"customElements.get('b-desk') !== undefined && document.querySelector('{todoWin}') !== null", 5000)) throw new InvalidOperationException("the desk has no window of the todo app");
+            await Task.Delay(800);
+            var bar = await TaskBar();
+            expect((double)bar["left"]! > 1 && (double)bar["right"]! > 1 && (double)bar["bottom"]! > 1 && (string)bar["radius"]! != "0px" && ((string)bar["pictures"]!).Length > 0, $"the bar does not float on the desk as it starts ({bar.ToJsonString()})");
+            return bar;
+        }
+        // the title bar is dragged to the left edge of the work area, half way down
+        async Task SnapLeft(Action<bool, string> expect)
+        {
+            var work = await Q("(() => { const r = document.querySelector('.d-work').getBoundingClientRect(); return [r.left, r.top, r.height]; })()");
+            var (bx, by) = await Center($"{todoWin} .d-wbar b");
+            double x = (double)work![0]! + 4, y = (double)work[1]! + (double)work[2]! / 2;
+            await Down(bx, by);
+            for (var i = 1; i <= 8; i++) { await Slide(bx + (x - bx) * i / 8, by + (y - by) * i / 8); await Task.Delay(30); }
+            await Up(x, y);
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-left')"), "the window did not snap to the left half");
+        }
+
+        await BehaveOwn("the taskbar joins the lower edge while a window is large or snapped, and floats again when the window is made small, minimised or closed (wide)", async expect =>
+        {
+            var floating = await FloatingDesk(expect);
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Flush(expect, floating, "maximised by the button");
+            await Shot("desk-bar-flush-max");
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "made small again");
+            var (bx, by) = await Center($"{todoWin} .d-wbar b");
+            await Mouse("mouseMoved", bx, by);
+            foreach (var clicks in new[] { 1, 2 })
+                foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                    await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = bx, ["y"] = by, ["button"] = "left", ["buttons"] = type == "mousePressed" ? 1 : 0, ["clickCount"] = clicks });
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-max')"), "a double click on the title bar did not maximise the window");
+            await Flush(expect, floating, "maximised by a double click on the title bar");
+            await Hit($"{todoWin} .d-wc[data-act=min]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "minimised");
+            // pressed in the taskbar, the window comes back as it went: large
+            await Hit(".d-keys a.d-dk[data-app=todo]");
+            await Mouse("mouseMoved", 5, 5);
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-max')"), "the window that was minimised while large did not come back large from its key in the taskbar");
+            await Flush(expect, floating, "back from the taskbar");
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "made small after it came back");
+            await SnapLeft(expect);
+            await Flush(expect, floating, "snapped to the left edge");
+            await Shot("desk-bar-flush-left");
+            await Hit($"{todoWin} .d-wc[data-act=close]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "closed");
+        });
+
+        await BehaveOwn("a finger drags a window to the left edge: it snaps, the taskbar joins the lower edge, and floats again when the window is closed (tablet, touch)", async expect =>
+        {
+            await Finger(true);
+            try
+            {
+                var floating = await FloatingDesk(expect);
+                await SnapLeft(expect);
+                await Flush(expect, floating, "snapped by a finger");
+                await Shot("desk-bar-flush-touch");
+                await Hit($"{todoWin} .d-wc[data-act=close]");
+                await Floats(expect, floating, "closed");
+            }
+            finally { await Finger(false); }
         });
 
         await Behave("the title of a flush card is seen above the card, not clipped by it (21 Dec: a card with a table lost its title and its link)", async expect =>
@@ -2398,11 +2575,432 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         {
             await OpenCatalogWith("#c-day-list");
             var before = int.Parse(await Eval("document.querySelectorAll('#c-day-list section.day').length"));
-            await Eval("document.querySelector('#c-day-list .day-earlier a').scrollIntoView()");
+            await Eval("document.querySelector('#c-day-list .day-earlier').scrollIntoView()");
             expect(await Until("document.querySelectorAll('#c-day-list section.day').length > " + before, 6000), "no earlier days came in place");
             expect(await Eval("location.pathname") == "/base/catalog", "loading in place left the page");
-            expect(await Eval("document.querySelector('#c-day-list .day-earlier') === null") == "true", "the link stayed although the part had no further page");
+            expect(await Eval("document.querySelector('#c-day-list .day-earlier a') === null") == "true", "the link stayed although the part had no further page");
             expect(await Eval("document.querySelectorAll('#c-day-list section.day').length") == (before + 4).ToString(), "the part did not bring its four days");
+        });
+
+        const string LongRows = "document.querySelectorAll('#long-area > li').length";
+        const string LongBox = "document.querySelector('#c-long-list-in-an-area .list-area')";
+        await Behave("long list, endless: rows come by scrolling in an area, the page stays, no link is seen, and the row at the end keeps its height (wide)", async expect =>
+        {
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog?only=long-list-in-an-area");
+            await Task.Delay(600);
+            expect(await Eval(LongRows) == "25", "rows were loaded before the end of the area came near");
+            expect(await Eval("getComputedStyle(document.querySelector('#c-long-list-in-an-area a.pager-go')).display") == "none", "the link 'Load more' is seen");
+            var height = await Eval("Math.round(" + LongBox + ".querySelector('.pager').getBoundingClientRect().height)");
+            var at = await Eval("String(scrollY)");
+            await Eval(LongBox + ".scrollTop = " + LongBox + ".scrollHeight");
+            expect(await Until(LongRows + " >= 50", 6000), "scrolling the area brought no rows");
+            expect(await Eval("String(scrollY)") == at, "loading in the area scrolled the page");
+            expect(await Eval("Math.round(" + LongBox + ".querySelector('.pager').getBoundingClientRect().height)") == height, "the row at the end changed its height");
+            for (var i = 0; i < 14 && await Eval(LongRows) != "240"; i++) { await Eval(LongBox + ".scrollTop = " + LongBox + ".scrollHeight"); await Task.Delay(250); }
+            expect(await Eval(LongRows) == "240", "not every row came");
+            expect(await Eval("document.querySelectorAll('#long-area > li[id]').length === new Set([...document.querySelectorAll('#long-area > li[id]')].map((e) => e.id)).size") == "true", "a row came twice");
+            expect(await Eval("document.querySelector('#c-long-list-in-an-area b-pager').dataset.state === 'end' && document.querySelector('#c-long-list-in-an-area b-pager .pager') === null") == "true", "the line at the end stayed after the last rows");
+            await Shot("endless-area");
+        });
+
+        await Behave("long list, endless: an area never swallows the page's scrolling: at its end the wheel and a finger go on with the page, and on a phone the list is in the page", async expect =>
+        {
+            const string Box = "document.querySelector('#c-long-list-in-an-area .list-area')";
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog?only=long-list-in-an-area");
+            for (var i = 0; i < 16 && await Eval(LongRows) != "240"; i++) { await Eval(Box + ".scrollTop = " + Box + ".scrollHeight"); await Task.Delay(250); }
+            foreach (var finger in new[] { false, true })
+            {
+                await Eval("window.scrollTo(0, 0); " + Box + ".scrollIntoView({ block: 'start' }); " + Box + ".scrollTop = " + Box + ".scrollHeight");
+                await Task.Delay(300);
+                var was = double.Parse(await Eval("String(scrollY)"), System.Globalization.CultureInfo.InvariantCulture);
+                var x = int.Parse(await Eval("String(Math.round(" + Box + ".getBoundingClientRect().x + 100))"));
+                var y = int.Parse(await Eval("String(Math.round(" + Box + ".getBoundingClientRect().y + 200))"));
+                if (finger)
+                {
+                    await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true });
+                    // a drag of real touch points: a synthesized scroll gesture does not scroll in headless Chromium at all
+                    JsonObject Touch(string type, int at) => new() { ["type"] = type, ["touchPoints"] = type == "touchEnd" ? new JsonArray() : new JsonArray { new JsonObject { ["x"] = x, ["y"] = at } } };
+                    await cdp.Send("Input.dispatchTouchEvent", Touch("touchStart", y + 100));
+                    for (var at = y + 90; at >= y - 150; at -= 10) { await cdp.Send("Input.dispatchTouchEvent", Touch("touchMove", at)); await Task.Delay(16); }
+                    await cdp.Send("Input.dispatchTouchEvent", Touch("touchEnd", y));
+                    await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false });
+                }
+                else await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseWheel", ["x"] = x, ["y"] = y, ["deltaX"] = 0, ["deltaY"] = 300 });
+                await Task.Delay(700);
+                var now = double.Parse(await Eval("String(scrollY)"), System.Globalization.CultureInfo.InvariantCulture);
+                expect(now > was + 50, $"{(finger ? "a finger" : "the wheel")} at the end of the area did not scroll the page on (from {was:0} to {now:0})");
+            }
+            await SetView(375, 812);
+            await Open(address + "/base/catalog?only=long-list-in-an-area");
+            expect(await Eval("getComputedStyle(" + Box + ").overflowY") == "visible", "on a phone the list is still in a box");
+            var first = int.Parse(await Eval("String(" + LongRows + ")"));
+            // the page goes on under the list, so its end moves away with every load: scroll to the list's end again, as a person does
+            for (var i = 0; i < 12 && int.Parse(await Eval("String(" + LongRows + ")")) < first * 3; i++) { await Eval(Box + ".scrollIntoView({ block: 'end' })"); await Task.Delay(300); }
+            var got = int.Parse(await Eval("String(" + LongRows + ")"));
+            expect(got >= first * 3, $"on a phone scrolling the page brought no rows ({first} before, {got} after)");
+        });
+
+        await Behave("long list, endless: a load that fails says so with 'Try again' in the same row, and trying again brings the rows (wide)", async expect =>
+        {
+            await SetView(1440, 900);
+            await cdp.Send("Network.enable");
+            await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray { "*/base/catalog/long/rows*" } });
+            try
+            {
+                await Open(address + "/base/catalog?only=long-list-in-an-area");
+                await Eval(LongBox + ".scrollTop = " + LongBox + ".scrollHeight");
+                expect(await Until("document.querySelector('#c-long-list-in-an-area b-pager').dataset.state === 'failed'", 8000), "a failed load was not noticed");
+                expect(await Eval("getComputedStyle(document.querySelector('#c-long-list-in-an-area .pager-fail')).display") != "none", "'could not load' is not seen");
+                expect(await Eval(LongRows) == "25", "rows came although the load failed");
+                await Eval(LongBox + ".scrollTop = " + LongBox + ".scrollHeight");
+                await Shot("endless-failed");
+            }
+            finally { await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray() }); }
+            await Click("#c-long-list-in-an-area a.pager-retry");
+            expect(await Until(LongRows + " >= 50", 6000), "'Try again' brought no rows");
+        });
+
+        await Behave("long list, endless: a ListPage goes on by scrolling the page, from the next whole pages (375 and wide)", async expect =>
+        {
+            const string Rows = "document.querySelectorAll('#list-rows > li').length";
+            foreach (var (width, height) in new[] { (375, 812), (1440, 900) })
+            {
+                await SetView(width, height);
+                await Open(address + "/base/catalog/long-list");
+                await Task.Delay(500);
+                expect(await Eval(Rows) == "25", $"{width}: rows were loaded before the end came near");
+                await Eval("window.scrollTo(0, document.documentElement.scrollHeight)");
+                expect(await Until(Rows + " >= 50", 6000), $"{width}: scrolling the page brought no rows");
+                await Eval("window.scrollTo(0, document.documentElement.scrollHeight)");
+                expect(await Until(Rows + " >= 75", 6000), $"{width}: the next page after that did not come");
+                expect(await Eval("location.pathname + location.search") == "/base/catalog/long-list", $"{width}: the address changed");
+                await Shot($"endless-page-{width}");
+            }
+        });
+
+        await Behave("long list, endless: the side of a SplitView goes on by scrolling its own side (wide)", async expect =>
+        {
+            const string Rows = "document.querySelectorAll('.split-list > li').length";
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog/long-split");
+            await Task.Delay(500);
+            var before = int.Parse(await Eval(Rows));
+            for (var i = 0; i < 3; i++) { await Eval("document.querySelector('.split-side .split-scroll').scrollTop = 100000"); await Task.Delay(400); }
+            expect(int.Parse(await Eval(Rows)) >= before + 50, "scrolling the side brought no rows");
+            expect(await Eval("scrollY") == "0", "the page scrolled");
+            expect(await Eval("new Set([...document.querySelectorAll('.split-list > li')].map((e) => e.querySelector('[id]')?.id || e.id)).size === " + Rows) == "true", "a row came twice");
+            await Shot("endless-split");
+        });
+
+        // tables and day lists go on as lists do (decision 879). The rows are made for the case and taken away again
+        async Task Sql(string statement)
+        {
+            var command = Environment.GetEnvironmentVariable("WALK_SQL");
+            if (string.IsNullOrEmpty(command)) throw new InvalidOperationException("WALK_SQL is not set");
+            using var psql = Process.Start(new ProcessStartInfo(Bash()) { ArgumentList = { "-c", command }, RedirectStandardInput = true, RedirectStandardOutput = true })!;
+            await psql.StandardInput.WriteAsync(statement);
+            psql.StandardInput.Close();
+            await psql.StandardOutput.ReadToEndAsync();
+            await psql.WaitForExitAsync();
+            if (psql.ExitCode != 0) throw new InvalidOperationException("the database did not take: " + statement);
+        }
+        static double Num(string text) => double.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : double.NaN;
+        const string TableRows = "document.querySelectorAll('tbody tr.t-row').length";
+        const string ToEnd = "window.scrollTo(0, document.documentElement.scrollHeight)";
+        async Task ScrollFor(string count, int want)
+        {
+            for (var i = 0; i < 14 && int.Parse(await Eval("String(" + count + ")")) < want; i++) { await Eval(ToEnd); await Task.Delay(350); }
+        }
+
+        await BehaveOwn("long list, tables: the start app's list goes on by itself, an added row ticks and has its menu, the foot counts, and from an entry of page 3 the way back finds the row (1440 and 375)", async expect =>
+        {
+            await Sql("insert into sk_items (id, user_id, title, note, done, created_at) select ('00000000-0000-7000-8000-ffff' || lpad(n::text, 8, '0'))::uuid, u.id, 'Long ' || n, '', false, now() from generate_series(1, 130) n, (select id from users order by created_at limit 1) u");
+            try
+            {
+                foreach (var (width, height) in new[] { (1440, 900), (375, 812) })
+                {
+                    await SetView(width, height);
+                    await Open(address + "/");
+                    await Task.Delay(500);
+                    var all = int.Parse(await Eval("document.querySelector('b-pager').dataset.total"));
+                    expect(await Eval(TableRows) == "50", $"{width}: rows were loaded before the end came near");
+                    expect(await Eval("getComputedStyle(document.querySelector('a.pager-go')).display") == "none", $"{width}: a link 'Next' is seen");
+                    await ScrollFor(TableRows, all);
+                    expect(await Eval(TableRows) == all.ToString(), $"{width}: not every row came by scrolling");
+                    expect(await Eval("document.querySelectorAll('tbody').length + document.querySelectorAll('thead').length") == "2", $"{width}: a second head or body");
+                    expect(await Eval("new Set([...document.querySelectorAll('tbody tr.t-row')].map((r) => r.dataset.id)).size === " + TableRows) == "true", $"{width}: a row came twice");
+                    expect(await Eval("document.querySelector('.table-foot [data-shown]').textContent.startsWith('" + all + " ')") == "true", $"{width}: the foot does not count the added rows");
+                    expect(await Eval("[...document.querySelectorAll('tbody tr.t-row')].every((r) => r.querySelector('.t-more b-menu, td.c-act b-menu'))") == "true", $"{width}: an added row has no menu");
+                    await Eval("document.querySelectorAll('tbody tr.t-row')[110].querySelector('input.t-check').click()");
+                    expect(await Eval("document.querySelectorAll('tbody tr.t-row')[110].classList.contains('selected')") == "true", $"{width}: an added row cannot be ticked");
+                    expect(await Eval("document.querySelector('thead th.c-sel input').indeterminate") == "true", $"{width}: 'select all' does not see the added row");
+                    await Eval("document.querySelector('thead th.c-sel input').click()");
+                    expect(await Eval("document.querySelectorAll('tbody input.t-check:checked').length === " + TableRows) == "true", $"{width}: 'select all' did not tick every loaded row");
+                    await Eval("document.querySelector('thead th.c-sel input').click()");
+                    if (width >= 900)
+                    {
+                        await Eval("(() => { const r = document.querySelectorAll('tbody tr.t-row')[110]; r.scrollIntoView({ block: 'center' }); r.querySelector('td.c-act summary').click(); return 1; })()");
+                        await Task.Delay(300);
+                        expect(await Eval("document.querySelectorAll('tbody tr.t-row')[110].querySelector('td.c-act details').open") == "true", $"{width}: the menu of an added row did not open");
+                        await Shot("endless-items-menu");
+                        await Eval("document.querySelectorAll('tbody tr.t-row')[110].querySelector('td.c-act details').open = false");
+                    }
+                    // an entry of the third page, and back to its row
+                    await Eval("document.querySelectorAll('tbody tr.t-row')[110].scrollIntoView({ block: 'center' })");
+                    await Task.Delay(500);
+                    var id = await Eval("document.querySelectorAll('tbody tr.t-row')[110].dataset.id");
+                    var top = "String(document.querySelector('tbody tr.t-row[data-id=\"" + id + "\"]')?.getBoundingClientRect().top ?? 'none')";
+                    var was = Num(await Eval(top));
+                    expect(await Eval("location.search") == "?page=3", $"{width}: the address did not follow to page 3");
+                    await Eval("document.querySelector('tbody tr.t-row[data-id=\"" + id + "\"] td.c-title a').click()");
+                    expect(await Until("location.pathname.startsWith('/items/') && document.readyState === 'complete'", 6000), $"{width}: the entry did not open");
+                    await Task.Delay(400);
+                    await Eval("history.back()");
+                    // a list with page numbers begins again at the page its first row in place was on, so the page of the address is loaded first
+                    expect(await Until("location.pathname === '/' && document.readyState === 'complete' && document.querySelector('b-pager')?.dataset.lo === '1' && !document.documentElement.classList.contains('b-returning') && " + top + " !== 'none'", 10000), $"{width}: the list did not come back with the row");
+                    await Task.Delay(1000);
+                    var now = Num(await Eval(top));
+                    expect(Math.Abs(now - was) <= 2, $"{width}: the row stood at {was:0} px and stands at {now:0} px");
+                    await Shot($"endless-items-{width}");
+                    await Eval("sessionStorage.clear()");
+                }
+            }
+            finally { await Sql("delete from sk_items where title like 'Long %'"); }
+        });
+
+        await BehaveOwn("long list, tables: a load that fails says so in the foot with 'Try again', and trying again brings the rows (wide)", async expect =>
+        {
+            await Sql("insert into sk_items (id, user_id, title, note, done, created_at) select ('00000000-0000-7000-8000-ffff' || lpad(n::text, 8, '0'))::uuid, u.id, 'Long ' || n, '', false, now() from generate_series(1, 60) n, (select id from users order by created_at limit 1) u");
+            await SetView(1440, 900);
+            await cdp.Send("Network.enable");
+            try
+            {
+                await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray { "*page=2*" } });
+                await Open(address + "/");
+                await Eval(ToEnd);
+                expect(await Until("document.querySelector('b-pager').dataset.state === 'failed'", 8000), "a failed load was not noticed");
+                expect(await Eval("getComputedStyle(document.querySelector('.table-foot .pager-fail')).display") != "none", "'could not load' is not seen");
+                await Eval(ToEnd);
+                await Shot("endless-items-failed");
+                await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray() });
+                await Click(".table-foot a.pager-retry");
+                expect(await Until(TableRows + " > 50", 6000), "'Try again' brought no rows");
+            }
+            finally
+            {
+                await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray() });
+                await Sql("delete from sk_items where title like 'Long %'");
+            }
+        });
+
+        await BehaveOwn("long list, tables: the people, a table with the pager after it, go on by themselves (375 and wide)", async expect =>
+        {
+            await Sql("insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) select ('00000000-0000-7000-8000-ffff' || lpad(n::text, 8, '0'))::uuid, 'long' || lpad(n::text, 3, '0'), '', '', true, array['member'], 'active' from generate_series(1, 120) n");
+            try
+            {
+                foreach (var (width, height) in new[] { (375, 812), (1440, 900) })
+                {
+                    await SetView(width, height);
+                    await Open(address + "/people");
+                    await Task.Delay(500);
+                    await ScrollFor(TableRows, 120);
+                    expect(int.Parse(await Eval("String(" + TableRows + ")")) >= 120, $"{width}: the people did not go on");
+                    expect(await Eval("document.querySelectorAll('.table-panel').length") == "1", $"{width}: a second table");
+                }
+            }
+            finally { await Sql("delete from users where name like 'long%'"); }
+        });
+
+        await Behave("long list, tables: a table with groups goes on without beginning a group twice, added rows tick, fold, stand under their heads and have their menu, a hidden column stays hidden (375 and wide)", async expect =>
+        {
+            foreach (var (width, height) in new[] { (1440, 900), (375, 812) })
+            {
+                await SetView(width, height);
+                await Open(address + "/base/catalog/long-groups");
+                await Eval("localStorage.setItem('b-table-cols:catalog-groups', '{\"1\":true}')");
+                await Open(address + "/base/catalog/long-groups");
+                await Task.Delay(500);
+                await ScrollFor(TableRows, 120);
+                expect(await Eval(TableRows) == "120", $"{width}: not every row came");
+                // the rows stand under their heads, as wide as these, from the first to the last (a phone's rows are cards without a head)
+                expect(width < 640 || await Eval("(() => { const heads = [...document.querySelectorAll('thead th')]; return ['1', '100'].every((at) => [...document.querySelectorAll('tbody tr.t-row')][at].getClientRects().length > 0 && heads.every((th, i) => { const td = [...document.querySelectorAll('tbody tr.t-row')][at].children[i]; return !th.offsetWidth || !td?.offsetWidth || Math.abs(td.getBoundingClientRect().left - th.getBoundingClientRect().left) < 1; })); })()") == "true", $"{width}: an added row does not stand under the heads");
+                expect(await Eval("[...document.querySelectorAll('tbody.t-grp .t-gname')].map((e) => e.textContent).join()") == "Group 1,Group 2,Group 3", $"{width}: a group was begun twice");
+                expect(await Eval("[...document.querySelectorAll('tbody.t-grp')].map((g) => g.querySelectorAll('tr.t-row').length).join()") == "40,40,40", $"{width}: a row stands in the wrong group");
+                expect(await Eval("document.querySelectorAll('tbody tr.t-detail').length") == "120", $"{width}: the details of the rows did not come with them");
+                expect(await Eval("[...document.querySelectorAll('tbody tr.t-row > td.c-col')].every((td) => td.classList.contains('t-hid'))") == "true", $"{width}: an added row shows the hidden column");
+                expect(await Eval("new Set([...document.querySelectorAll('tbody td.c-gname')].map((td) => td.colSpan)).size") == "1", $"{width}: the group heads span differently");
+                expect(await Eval("document.querySelector('.table-foot [data-shown]').textContent.startsWith('120 ')") == "true", $"{width}: the foot does not count");
+                expect(await Eval("[...document.querySelectorAll('tbody tr.t-row')].every((r) => r.querySelector('td.c-act b-menu'))") == "true", $"{width}: an added row has no menu");
+                await Eval("document.querySelectorAll('tbody tr.t-row')[100].querySelector('input.t-check').click()");
+                expect(await Eval("document.querySelectorAll('tbody tr.t-row')[100].classList.contains('selected')") == "true", $"{width}: an added row cannot be ticked");
+                await Eval("document.querySelectorAll('tbody tr.t-row')[100].querySelector('input.t-fold-in').click()");
+                expect(await Eval("document.querySelectorAll('tbody tr.t-row')[100].nextElementSibling.getBoundingClientRect().height > 0") == "true", $"{width}: an added row does not fold open");
+                await Eval("document.querySelectorAll('tbody tr.t-row')[100].scrollIntoView({ block: 'center' })");
+                await Task.Delay(300);
+                await Shot($"endless-groups-{width}");
+                await Eval("localStorage.clear(); sessionStorage.clear()");
+            }
+        });
+
+        foreach (var soft in new[] { false, true })
+            await Behave($"long list, back to the same row of a table, {(soft ? "over a soft page change" : "with a plain load")} (wide and 375)", async expect =>
+            {
+                const string Row = "[...document.querySelectorAll('tbody tr.t-row')].find((r) => r.querySelector('td.c-title .t-text')?.textContent.trim() === 'Row 90')";
+                const string Top = "String(" + Row + "?.getBoundingClientRect().top ?? 'none')";
+                foreach (var (width, height) in new[] { (1440, 900), (375, 812) })
+                {
+                    await SetView(width, height);
+                    await Open(address + "/base/catalog/long-groups" + (soft ? "?bar=1" : ""));
+                    await Task.Delay(500);
+                    await ScrollFor(TableRows, 100);
+                    await Eval(Row + ".scrollIntoView({ block: 'center' })");
+                    await Task.Delay(300);
+                    var was = Num(await Eval(Top));
+                    if (soft) await Eval("window.__same = 1; document.querySelector('[data-keep]').setAttribute('data-keep-on', '')");
+                    await Eval(Row + ".querySelector('td.c-title a').click()");
+                    expect(await Until("location.pathname === '/base/catalog/long-entry' && document.readyState === 'complete'", 6000), $"{width}: the entry did not open");
+                    await Task.Delay(500);
+                    await Eval("history.back()");
+                    expect(await Until("location.pathname === '/base/catalog/long-groups' && document.readyState === 'complete' && " + Top + " !== 'none'", 8000), $"{width}: the table did not come back with row 90");
+                    await Task.Delay(1000);
+                    var now = Num(await Eval(Top));
+                    expect(await Eval(TableRows) != "0" && !double.IsNaN(was), $"{width}: row 90 was not there to leave from ({await Eval(TableRows)} rows)");
+                    expect(Math.Abs(now - was) <= 2, $"{width}: row 90 stood at {was:0} px and stands at {now:0} px");
+                    expect(await Eval("document.documentElement.classList.contains('b-returning')") == "false", $"{width}: the table stayed unseen");
+                    await Eval("sessionStorage.clear()");
+                }
+            });
+
+        await Behave("long list, a day list without a part goes on from the whole next page, a day split between two pages stays one (375 and wide)", async expect =>
+        {
+            const string Rows = "document.querySelectorAll('.day-days li.day-item').length";
+            foreach (var (width, height) in new[] { (375, 812), (1440, 900) })
+            {
+                await SetView(width, height);
+                await Open(address + "/base/catalog/long-days");
+                await Task.Delay(500);
+                expect(await Eval("getComputedStyle(document.querySelector('.day-earlier a.pager-go')).display") == "none", $"{width}: 'Earlier' is seen");
+                await ScrollFor(Rows, 100);
+                expect(await Eval(Rows) == "100", $"{width}: not every row came");
+                expect(await Eval("new Set([...document.querySelectorAll('.day-days > section.day')].map((d) => d.dataset.day)).size + ',' + document.querySelectorAll('.day-days > section.day').length") == "15,15", $"{width}: a day was begun twice");
+                expect(await Eval("document.querySelectorAll('b-days').length") == "1", $"{width}: a second list");
+                await Shot($"endless-days-{width}");
+            }
+        });
+
+        const string PagedRows = "document.querySelectorAll('#list-rows > li').length";
+        const string FirstOfPage = "[...document.querySelectorAll('#list-rows > li')].find((li) => li.textContent.trim() === 'Entry 201')";
+        await Behave("long list, page numbers: a jump to page 5 opens ?page=5, scrolling up brings the rows before and the first row keeps its place, the address follows (wide)", async expect =>
+        {
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog/paged?q=keep");
+            await Task.Delay(500);
+            expect(await Eval("document.querySelector('.actions-dock a.pg-key .pg-text').textContent") == "Page 1 of 28", "the key in the bar does not say page 1 of 28");
+            await Click(".actions-dock a.pg-key");
+            expect(await Eval("document.querySelector('.pg-pop').matches(':popover-open')") == "true", "the key did not open the window");
+            expect(await Eval("document.querySelector('.pg-pop .pg-range').textContent") == "1–50 of 1,384", "the range of rows is wrong");
+            await Shot("page-window-1440");
+            await Eval("(() => { const i = document.querySelector('.pg-pop input[type=number]'); i.value = '5'; i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()");
+            expect(await Until("location.search === '?q=keep&page=5' && document.querySelector('.actions-dock .pg-text')?.textContent === 'Page 5 of 28' && document.readyState === 'complete'", 6000), "the jump did not open page 5 with the search kept");
+            expect(await Eval("document.querySelector('#list-rows > li').textContent.trim()") == "Entry 201", "page 5 does not begin with entry 201");
+            await Task.Delay(500);
+            var top = double.Parse(await Eval("String(" + FirstOfPage + ".getBoundingClientRect().top)"), System.Globalization.CultureInfo.InvariantCulture);
+            await Eval("window.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))");
+            expect(await Until(PagedRows + " >= 100", 6000), "scrolling up brought no rows before");
+            await Task.Delay(300);
+            var now = double.Parse(await Eval("String(" + FirstOfPage + ".getBoundingClientRect().top)"), System.Globalization.CultureInfo.InvariantCulture);
+            expect(Math.Abs(now - top) <= 2, $"the first row moved from {top:0} to {now:0} px");
+            await Eval("window.scrollBy(0, -600)");
+            expect(await Until("location.search === '?q=keep&page=4'", 4000), "the address did not follow the page in view");
+            expect(await Eval("document.querySelector('.actions-dock .pg-text').textContent") == "Page 4 of 28", "the key did not follow the page in view");
+        });
+
+        await Behave("long list, page numbers: on a phone the line in the dots opens a sheet, and the rows per page are kept and read by the server (375)", async expect =>
+        {
+            await SetView(375, 812);
+            await Open(address + "/base/catalog/paged");
+            const string Dots = "(() => { for (const item of document.querySelectorAll('a.menu-item.pg-key')) { const pop = item.closest('[popover]'); const key = [...document.querySelectorAll('[popovertarget=\"' + pop?.id + '\"]')].find((b) => b.getClientRects().length); if (key) { key.click(); return pop.id; } } return ''; })()";
+            var menu = await Eval(Dots);
+            expect(menu != "", "no visible dots hold the line 'Page 1 of 28'");
+            await Click("#" + menu + " a.menu-item.pg-key");
+            expect(await Until("document.querySelector('b-sheet#pg-catalog-paged .sheet-title')?.textContent === 'Page 1 of 28' && document.querySelector('b-sheet#pg-catalog-paged .qa-card').getBoundingClientRect().height > 100", 4000), "the sheet did not open with 'Page 1 of 28'");
+            await Task.Delay(500);
+            await Shot("page-sheet-375");
+            await Eval("document.querySelector('b-sheet#pg-catalog-paged input[value=\"25\"]').click()");
+            expect(await Until("document.readyState === 'complete' && " + PagedRows + " === 25 && document.querySelector('.pg-text')?.textContent === 'Page 1 of 56'", 6000), "25 rows per page were not kept");
+            await Open(address + "/base/catalog/paged");
+            expect(await Eval(PagedRows) == "25", "the server did not read the size");
+            await Eval("document.cookie = document.cookie.split('; ').find((c) => c.includes('rows-catalog-paged')).split('=')[0] + '=50; Path=/'");
+        });
+
+        // back to the same row: the row the person left from stands where it stood, after rows were added in place
+        const string RowTop = "String([...document.querySelectorAll('#list-rows > li')].find((li) => li.textContent.trim() === 'Entry 60')?.getBoundingClientRect().top ?? 'none')";
+        foreach (var soft in new[] { false, true })
+            await Behave($"long list, back to the same row after loading more, {(soft ? "over a soft page change" : "with a plain load")}: the browser's Back and the page's own back link (wide and 375)", async expect =>
+            {
+                foreach (var (width, height) in new[] { (1440, 900), (375, 812) })
+                    foreach (var own in new[] { false, true })
+                    {
+                        await SetView(width, height);
+                        await Open(address + "/base/catalog/long-list" + (soft ? "?bar=1" : ""));
+                        for (var i = 0; i < 3; i++) { await Eval("window.scrollTo(0, document.documentElement.scrollHeight)"); await Task.Delay(400); }
+                        await Eval("[...document.querySelectorAll('#list-rows > li')].find((li) => li.textContent.trim() === 'Entry 60').scrollIntoView({ block: 'center' })");
+                        await Task.Delay(300);
+                        var was = double.Parse(await Eval(RowTop), System.Globalization.CultureInfo.InvariantCulture);
+                        if (soft) await Eval("window.__same = 1; document.querySelector('[data-keep]').setAttribute('data-keep-on', '')");
+                        await Eval("[...document.querySelectorAll('#list-rows a')].find((a) => a.textContent.trim().startsWith('Entry 60')).click()");
+                        expect(await Until("location.pathname === '/base/catalog/long-entry' && document.readyState === 'complete'", 6000), $"{width}: the entry did not open");
+                        await Task.Delay(500);
+                        if (own) await Eval("[...document.querySelectorAll('a[href^=\"/base/catalog/long-list\"]')].find((a) => a.getClientRects().length).click()");
+                        else await Eval("history.back()");
+                        expect(await Until("location.pathname === '/base/catalog/long-list' && " + RowTop + " !== 'none'", 8000), $"{width}: the list did not come back with entry 60 ({(own ? "back link" : "Back")})");
+                        await Task.Delay(1000);
+                        var now = double.Parse(await Eval(RowTop), System.Globalization.CultureInfo.InvariantCulture);
+                        expect(Math.Abs(now - was) <= 2, $"{width}: entry 60 stood at {was:0} px and stands at {now:0} px ({(own ? "back link" : "Back")})");
+                        expect(await Eval("String(!!document.querySelector('.b-returning'))") == "false", $"{width}: the list stayed unseen");
+                        if (soft) expect(await Eval("String(window.__same)") == "1", $"{width}: the page was loaded anew, not changed softly");
+                    }
+            });
+
+        await Behave("long list, back to the same row in a list beside its entry: the area stands where it stood (wide)", async expect =>
+        {
+            const string Entry = "[...document.querySelectorAll('.split-list > li')].find((li) => li.querySelector('.split-who')?.textContent === 'Entry 60')";
+            const string Top = "String(" + Entry + "?.getBoundingClientRect().top ?? 'none')";
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog/long-split");
+            for (var i = 0; i < 3; i++) { await Eval("document.querySelector('.split-side .split-scroll').scrollTop = 100000"); await Task.Delay(400); }
+            await Eval(Entry + ".scrollIntoView({ block: 'center' })");
+            await Task.Delay(300);
+            var was = double.Parse(await Eval(Top), System.Globalization.CultureInfo.InvariantCulture);
+            await Eval(Entry + ".querySelector('a').click()");
+            expect(await Until("location.search === '?entry=60' && " + Top + " !== 'none' && document.readyState === 'complete'", 8000), "the list beside the entry did not bring entry 60 again");
+            await Task.Delay(1000);
+            var now = double.Parse(await Eval(Top), System.Globalization.CultureInfo.InvariantCulture);
+            expect(Math.Abs(now - was) <= 2, $"entry 60 stood at {was:0} px and stands at {now:0} px");
+            await Shot("split-back");
+        });
+
+        await Behave("long list, the lists and the page card fit their window at 375, 1440 and 2560 px, light and dark", async expect =>
+        {
+            foreach (var (width, height) in new[] { (375, 812), (1440, 900), (2560, 1440) })
+                foreach (var dark in new[] { false, true })
+                {
+                    var at = width + (dark ? "-dark" : "-light");
+                    await SetView(width, height, dark);
+                    foreach (var (name, path) in new[] { ("list", "/base/catalog/long-list"), ("paged", "/base/catalog/paged?page=3"), ("area", "/base/catalog?only=long-list-in-an-area"), ("split", "/base/catalog/long-split") })
+                    {
+                        await Open(address + path);
+                        await Task.Delay(500);
+                        expect(await Eval("document.documentElement.scrollWidth <= innerWidth") == "true", $"{name} {at}: wider than the window");
+                        await Shot($"long-{name}-{at}");
+                    }
+                    await Open(address + "/base/catalog/paged?page=3#pg-catalog-paged");
+                    if (width >= 900) { await Open(address + "/base/catalog/paged?page=3"); await Click(".actions-dock a.pg-key"); }
+                    await Task.Delay(700);
+                    await Shot($"long-card-{at}");
+                }
         });
 
         await Behave("category picker: typing narrows the tree, no match says so (wide)", async expect =>

@@ -6,7 +6,7 @@ public sealed class ArrowLink(string href, IComponent text) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("arrow-link"u8); h.Set(Attr.Href, href);
-        text.Write(ref h); Icon.Write(ref h, Ic.Right);
+        text.Write(ref h); Icon.WriteSmall(ref h, Ic.Right);
         h.Close(Tag.A);
     }
 }

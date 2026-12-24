@@ -19,8 +19,8 @@ public sealed class UpdateHero(UpdateHeroState state, int count) : IComponent
     /// <summary>The picture (the family's 3D image of the Rechner app, a path of this server, <c>IsOwnImagePath</c>); null draws the symbol of <see cref="Symbol"/> in a tile.</summary>
     public string? ImageHref { get => _image; init => _image = value is null || RequestChecks.IsOwnImagePath(value) ? value : throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(ImageHref)); }
 
-    /// <summary>The symbol of the tile when there is no picture; default the upload arrow.</summary>
-    public string Symbol { get; init; } = "upload";
+    /// <summary>The symbol of the tile when there is no picture; default the update sign.</summary>
+    public string Symbol { get; init; } = Ic.Refresh;
 
     /// <summary>The one line of why, as words of the app (encoded); null writes an empty line of the same height.</summary>
     public string? Why { get; init; }
@@ -44,10 +44,10 @@ public sealed class UpdateHero(UpdateHeroState state, int count) : IComponent
         }
         else
         {
-            h.Open(Tag.Span); h.Class("ur-hero-sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : "upload"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ur-hero-sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : Ic.Refresh); h.Close(Tag.Span);
         }
         h.Open(Tag.Span); h.Class("ur-hero-n"u8); h.Set(Attr.AriaHidden, "true");
-        if (state == UpdateHeroState.Done) Icon.Write(ref h, Ic.Check); else h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (state == UpdateHeroState.Done) Icon.WriteSmall(ref h, Ic.Check); else h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Close(Tag.Span);
         h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("ur-hero-text"u8);

@@ -19,6 +19,9 @@ export class FrameSessions {
   /** session <id> of window <win> ended: its key */
   end(win, id) { const key = this.key(win, id); this.#byKey.delete(key); return key; }
 
+  /** the keys of the sessions window <win> told and still has */
+  keys(win) { return [...this.#byKey].filter(([, s]) => s.win === win).map(([key]) => key); }
+
   /** whether <key> is a session that window <win> told and still has */
   owns(win, key) { return this.#byKey.get(key)?.win === win; }
 

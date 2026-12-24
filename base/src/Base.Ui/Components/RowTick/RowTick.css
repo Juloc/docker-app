@@ -3,7 +3,7 @@
    and draws its check when the row is done. One look at every width (a slot of the row on a wide screen, 44 px for a finger in a narrow table). */
 .row-tick { position: relative; display: grid; place-items: center; flex: none; width: var(--t-slot, 28px); height: var(--t-slot, 28px); padding: 0; margin: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-ink); box-shadow: none; font: inherit; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-appearance: none; appearance: none; }
 .row-tick::before { content: ""; grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; background: var(--set-in-fill-deep); box-shadow: var(--shadow-field); transition: background var(--dur-m) var(--ease), box-shadow var(--dur-m) var(--ease); }
-.row-tick .icon { grid-area: 1 / 1; width: 15px; height: 15px; stroke-width: 2.4; stroke-dasharray: 24; stroke-dashoffset: 24; color: var(--on-accent-mark); transition: stroke-dashoffset 0.22s var(--ease-soft); }
+.row-tick .icon { grid-area: 1 / 1; width: 15px; height: 15px; stroke-width: 2.4; stroke-dasharray: 32; stroke-dashoffset: 32; color: var(--on-accent-mark); transition: stroke-dashoffset 0.22s var(--ease-soft); }
 .row-tick:hover .icon { stroke-dashoffset: 0; color: var(--accent-ink); opacity: 0.6; }
 .row-tick.done::before { --own: var(--accent); background: var(--own); box-shadow: var(--raised); }
 .row-tick.done .icon, .row-tick.done:hover .icon { stroke-dashoffset: 0; color: var(--on-accent-mark); opacity: 1; }

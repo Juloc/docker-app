@@ -8,6 +8,14 @@ namespace Base.Web.Catalogue;
 /// </summary>
 internal static partial class CatalogueExamples
 {
+    [Example("Messages", "Install question", "Asks once whether the app shall be installed as a window of its own (decision 970). In a page it is hidden until the browser offers the installation (Chrome and Edge on a computer), and floats at the lower right; the answer is remembered on the device. The desk shows it with DeskFrame.AskInstall; Still shows the card in place, as here.", typeof(InstallAsk))]
+    private static IComponent KitInstallExample()
+    {
+        // show
+        return new InstallAsk("Notes") { Still = true };
+        // end
+    }
+
     [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). The toast waits while a pointer or a key is on it and goes after about 8 seconds. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
     private static IComponent KitToastExample()
     {

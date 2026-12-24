@@ -10,7 +10,7 @@ namespace Base.Web.Files;
 /// script, no stylesheet file and no font or picture from outside (pictures from https only when the person asked, <paramref name="allowOutsideImages"/>); <c>nosniff</c>, no referrer, never cached. There is no sanitiser: the sandbox
 /// and the policy are the safety, and they are written on EVERY answer of this class, whatever the HTML holds (a <c>&lt;script&gt;</c>, a form, an <c>iframe</c>, an <c>onerror</c> are inert, not removed; only meta and link tags go).
 /// <para>
-/// The HTML is changed in three places only: every <c>&lt;meta&gt;</c> and <c>&lt;link&gt;</c> tag is taken out (a refresh, a referrer policy of the mail and a DNS prefetch work without a click and no policy stops them); a <c>&lt;base target="_blank"&gt;</c> and <c>&lt;meta name="referrer" content="no-referrer"&gt;</c> stand first (so every link opens a new tab and sends no referrer), and a small
+/// The HTML is changed in three places only: every <c>&lt;meta&gt;</c> and <c>&lt;link&gt;</c> tag is taken out (a refresh, a referrer policy of the mail and a DNS prefetch work without a click and no policy stops them); a <c>&lt;base target="_blank"&gt;</c> and <c>&lt;meta name="referrer" content="no-referrer"&gt;</c> stand first (so every link opens a new tab and sends no referrer) with a small stylesheet behind them (<see cref="Look"/>: wrapping, no broken-picture mark), and a small
 /// stylesheet at the end shows the real target of a link at the foot of the frame while it is hovered or focused. In the page the HTML is shown by <see cref="LockedFrame"/>.
 /// </para>
 /// The endpoint that calls this decides WHO may read the HTML (a page's <c>Load</c> with <c>c.File(LockedHtml.Answer(html, images))</c> has the session and the permission checked first, SEC-03) and whether pictures are allowed
@@ -28,6 +28,13 @@ public static partial class LockedHtml
 
     /// <summary>What goes first: links open in a new tab, and none sends the page that holds the mail as its referrer.</summary>
     internal const string Head = "<base target=\"_blank\"><meta name=\"referrer\" content=\"no-referrer\">";
+
+    /// <summary>
+    /// The base's look of the mail, after <see cref="Head"/> and before the mail, so the mail's own rules come later: long words and addresses wrap instead of running out of the frame (a link also in a table cell), and a picture
+    /// the policy blocks is not seen, so no broken-picture mark stands in its place (its room stays). Only a look: what is loaded is the policy's alone (<see cref="Policy"/>).
+    /// </summary>
+    internal static string Look(bool allowOutsideImages) => "<style>body{overflow-wrap:break-word}a{overflow-wrap:anywhere}pre{white-space:pre-wrap}"
+        + (allowOutsideImages ? "img[src^=\"http:\" i],img[src^=\"cid:\" i]" : "img:not([src^=\"data:\" i])") + "{opacity:0!important}</style>";
 
     /// <summary>What goes last: the real address of a link, at the foot of the frame, while it is hovered or has the focus (the browser's own status line is not there in a frame).</summary>
     internal const string Tail = "<style>a[href]:is(:hover,:focus-visible)::after{content:attr(href);position:fixed;inset:auto 0 0 0;z-index:2147483647;padding:.25em .6em;background:#f3f3f3;color:#111;border-top:1px solid #ccc;"
@@ -53,11 +60,11 @@ public static partial class LockedHtml
     /// The HTML as it is sent: <see cref="Head"/> after a doctype at the very start (else first of all; the parser then makes the document and its head around it and the mail's own <c>&lt;head&gt;</c> joins it), <see cref="Tail"/> at the end.
     /// Every <c>&lt;meta&gt;</c> and <c>&lt;link&gt;</c> of the mail is taken out first (<see cref="WithoutMetaAndLink"/>); nothing else is looked for, so a comment or a script that mimics a <c>&lt;head&gt;</c> cannot move the base elsewhere.
     /// </summary>
-    public static string Prepare(string? html)
+    public static string Prepare(string? html, bool allowOutsideImages = false)
     {
         html = WithoutMetaAndLink(html ?? "");
         var at = Doctype().Match(html) is { Success: true } d ? d.Length : 0;
-        return string.Concat(html.AsSpan(0, at), Head, html.AsSpan(at), Tail);
+        return string.Concat(html.AsSpan(0, at), Head, Look(allowOutsideImages), html.AsSpan(at)) + Tail;
     }
 
     /// <summary>
@@ -134,7 +141,7 @@ public static partial class LockedHtml
     public static async Task WriteAsync(HttpContext ctx, string? html, bool allowOutsideImages)
     {
         WriteHeaders(ctx, allowOutsideImages);
-        var bytes = Encoding.UTF8.GetBytes(Prepare(html));
+        var bytes = Encoding.UTF8.GetBytes(Prepare(html, allowOutsideImages));
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentLength = bytes.Length;
         if (HttpMethods.IsHead(ctx.Request.Method)) return;

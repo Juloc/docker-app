@@ -187,7 +187,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new PostButton(Here, "catalog.postbutton.resume") { IconName = Ic.Refresh, Kind = ButtonKind.Tonal, Fields = [("id", "42"), ("next", "/base/catalog")] },
+            new PostButton(Here, "catalog.postbutton.resume") { IconName = Ic.Refresh, Fields = [("id", "42"), ("next", "/base/catalog")] },
             new PostButton(Here, "catalog.postbutton.take_back") { Name = "do", Value = "take-back" },
             new PostButton(Here, "catalog.postbutton.forget") { Kind = ButtonKind.QuietDanger, IconName = Ic.Trash, ConfirmHref = "/base/catalog" }).Class("cluster");
         // end

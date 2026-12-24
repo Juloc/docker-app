@@ -35,7 +35,7 @@ public sealed class ItemBar : IComponent
         else if (Name is { } name)
         {
             h.Open(Tag.Span); h.Class("ib-name"u8);
-            if (NameIcon is not null) Icon.Write(ref h, NameIcon);
+            if (NameIcon is not null) Icon.WriteSmall(ref h, NameIcon);
             Put(ref h, name);
             h.Close(Tag.Span);
         }
@@ -47,7 +47,7 @@ public sealed class ItemBar : IComponent
             h.Close(Tag.Span);
         }
         h.Open(Tag.Span); h.Class("ib-grow"u8); h.Close(Tag.Span);
-        if (Live) { h.Open(Tag.Span); h.Class("ib-live"u8); h.Open(Tag.I); h.Close(Tag.I); h.T("bar.live"); h.Close(Tag.Span); }
+        if (Live) { h.Open(Tag.Span); h.Class("ib-live"u8); Icon.WriteSmall(ref h, Ic.Activity); h.T("bar.live"); h.Close(Tag.Span); }
         if (Buttons.Length > 0)
         {
             h.Open(Tag.Span); h.Class("ib-ic"u8);
@@ -55,7 +55,7 @@ public sealed class ItemBar : IComponent
             {
                 h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8);
                 h.Set(Attr.Href, b.Href); h.AttrT(Attr.AriaLabel, b.LabelKey); h.AttrT(Attr.Title, b.LabelKey);
-                Icon.Write(ref h, b.Icon);
+                Icon.WriteSmall(ref h, b.Icon);
                 h.Close(Tag.A);
             }
             h.Close(Tag.Span);

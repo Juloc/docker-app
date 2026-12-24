@@ -23,8 +23,8 @@ public sealed class UpdateHead(string name, string to) : IComponent
     /// <summary>The family picture (a path of this server, <c>IsOwnImagePath</c>); null draws the symbol of <see cref="Symbol"/> in a tile.</summary>
     public string? ImageHref { get => _image; init => _image = value is null || RequestChecks.IsOwnImagePath(value) ? value : throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(ImageHref)); }
 
-    /// <summary>The symbol of the tile when there is no picture; default the upload arrow.</summary>
-    public string Symbol { get; init; } = "upload";
+    /// <summary>The symbol of the tile when there is no picture; default the update sign.</summary>
+    public string Symbol { get; init; } = Ic.Refresh;
 
     /// <summary>Tags: this update closes a security hole; this update restarts what it updates.</summary>
     public bool Security { get; init; }
@@ -51,7 +51,7 @@ public sealed class UpdateHead(string name, string to) : IComponent
         }
         else
         {
-            h.Open(Tag.Span); h.Class("ud-sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : "upload"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ud-sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : Ic.Refresh); h.Close(Tag.Span);
         }
         h.Open(Tag.Div); h.Class("ud-hl"u8);
         h.Open(Tag.Div); h.Class("ud-name"u8); h.Text(name); h.Close(Tag.Div);

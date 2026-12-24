@@ -44,9 +44,9 @@ internal sealed class PageActions
     }
 
     /// <summary>A button or link that is not destructive and not marked <c>InMenu</c> (a rare action): the dock shows it as a key of its own.</summary>
-    private static bool IsInline(IComponent a) => a is LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
+    private static bool IsInline(IComponent a) => a is PageKey or DaySelectButton { IconName: not null } or LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
 
-    private static bool IsKey(IComponent a) => IsInline(a) && a is LinkButton { IconName: not null } or Button { IconName: not null };
+    private static bool IsKey(IComponent a) => IsInline(a) && a is LinkButton { IconName: not null } or Button { IconName: not null } or DaySelectButton;
 
     /// <summary>The main action and the head's own key may leave the bar for the "⋮" (an icon is what a key is).</summary>
     private bool MainMoves => _main is LinkButton { IconName: not null } or Button { IconName: not null };
@@ -95,6 +95,8 @@ internal sealed class PageActions
         {
             case LinkButton l: l.WriteSlot(ref h, false, l.IconName is null ? cls + " no-icon" : cls, true); break;
             case Button b: b.WriteSlot(ref h, false, b.IconName is null ? cls + " no-icon" : cls, true); break;
+            case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, cls, true); break;
+            case PageKey k: k.WriteKey(ref h, cls); break;
             default: a.Write(ref h); break;
         }
     }
@@ -105,6 +107,7 @@ internal sealed class PageActions
         {
             case LinkButton l when l.IconName is not null: l.WriteSlot(ref h, true, cls); break;
             case Button b when b.IconName is not null: b.WriteSlot(ref h, true, cls); break;
+            case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, true, cls); break;
             default: a.Write(ref h); break;
         }
     }
@@ -147,13 +150,19 @@ internal sealed class PageActions
         h.Close(Tag.Div);
     }
 
+    /// <summary>Whether the bars hold an action of their own (else the dock is only the selection bar).</summary>
+    public bool HasActions => _main is not null || _head is not null || _change.Count > 0 || _rest.Count > 0;
+
+    /// <summary>Whether the selection bar written after the page holds buttons of its own.</summary>
+    public bool HasBulk => _selection is { SelectionForm: not null, SelectionActions.Count: > 0 };
+
     /// <summary>
     /// The dock of a wide screen (<c>BaseAppOptions.ActionsDock</c>): ONE floating bar at the bottom with the page's main action and "⋮" (<see cref="WriteButtons"/>), which the selection pill of the page's ActionBar replaces while rows are chosen
     /// (the script marks the bar <c>selecting</c>). Without actions of its own it is only the selection bar. Drawn from 900 px; a phone keeps the top bar.
     /// </summary>
     public void WriteDock(ref Html h, string menuId)
     {
-        var acts = _main is not null || _head is not null || _change.Count > 0 || _rest.Count > 0;
+        var acts = HasActions;
         h.Use("c/ActionPill.js");      // fits the dock: names beside the icons, or icons only when the names do not fit
         h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (!acts) h.Class("sel-only"u8);
         h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
@@ -178,6 +187,8 @@ internal sealed class PageActions
                 case LinkButton l: l.WriteSlot(ref h, false, twin, menu: true); break;
                 case Button b: b.WriteSlot(ref h, false, twin, menu: true); break;
                 case PostButton p: p.WriteAsMenuItem(ref h); break;
+                case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, twin, menu: true); break;
+                case PageKey k: k.WriteMenu(ref h); break;
                 default: a.Write(ref h); break;
             }
         }

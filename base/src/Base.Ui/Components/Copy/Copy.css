@@ -1,14 +1,14 @@
-
-
-
-/* ---------- Copy.css ---------- */
-/* A text with a copy button (Copy.cs). The text is one press from selected; the button exists only with script, where its room is held from the first paint. Only tokens. */
-b-copy { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-b-copy > .copy-text { flex: 1 1 auto; min-width: 0; user-select: all; -webkit-user-select: all; }
+/* A text with a copy button (Copy.cs), two forms (decision 984): A a round set-in field with a round key in it; B the text in a set-in box and under it a key with its word at full width. The text is one press from selected; the button exists only with script,
+   where its room is held from the first paint. Only tokens. */
+b-copy { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 56px; box-sizing: border-box; padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+b-copy > code.copy-text { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: 500 var(--text-s)/1.45 var(--font-mono); word-break: break-all; user-select: all; -webkit-user-select: all; }
 b-copy > .copy-btn { flex: none; }
 b-copy > .copy-btn[hidden] { display: none; }
+@media (scripting: none) { b-copy { padding-right: 20px; } }
 @media (scripting: enabled) {
   b-copy > .copy-btn[hidden] { display: inline-flex !important; visibility: hidden; }          /* the room is held until the element is upgraded; must beat the kit's global [hidden] { display: none !important } */
   b-copy.ready > .copy-btn[hidden] { visibility: visible; }
 }
-b-copy.copied > .copy-btn { color: var(--ok-ink, var(--accent-ink)); }
+b-copy.f-b { flex-direction: column; align-items: stretch; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+b-copy.f-b > code.copy-text { padding: 14px 18px; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); text-align: center; }
+b-copy.f-b + b-copy.f-b { margin-top: var(--s2); }

@@ -41,7 +41,7 @@ img, svg { display: block; max-width: 100%; }
 
 /* ---------- icons ---------- */
 .icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.icon .d { fill: currentColor; stroke: none; }
+.icon .d { fill: currentColor; fill-rule: evenodd; stroke: none; }
 .icon.duo .f { fill: color-mix(in oklab, currentColor 16%, transparent); }
 .icon.filled .f { fill: currentColor; }                 /* the pack "filled" (0.5.1, KIT-01): the lines inside an area are cut out by a mask in icons.js */
 .icon.brand { fill: currentColor; stroke: none; }        /* a brand logo is a filled shape in one colour */
@@ -93,7 +93,7 @@ img, svg { display: block; max-width: 100%; }
 .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); flex: 0 1 auto; }
 /* one icon button as the action (the pen of a detail page) never leaves the title: it stays at the end of the head, level with the first line, and a long title wraps beside it */
 .page-head:has(> .page-actions > .btn.icon-only:only-child) { flex-wrap: nowrap; align-items: flex-start; }
-.page-head:has(> .page-actions > .btn.icon-only:only-child) > .page-actions { flex-wrap: nowrap; margin-top: -6px; margin-right: calc(var(--s2) * -1); }
+.page-head:has(> .page-actions > .btn.icon-only:only-child) > .page-actions { flex-wrap: nowrap; margin-top: -6px; }
 .page-back { display: none; margin-left: calc(var(--s3) * -1); }
 .shell-main { flex: 1 1 auto; padding: var(--s1) var(--s3) calc(var(--pill-h) + var(--s3) + var(--s5) + env(safe-area-inset-bottom)); outline: none; }     /* the room for the pill is taken from its height */
 /* while a bar floats above the pill the page leaves room for it */
@@ -271,7 +271,6 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 @media (scripting: none) { b-speak { display: none; } }     /* the server writes the button as it stays, so nothing moves after the first paint; without script it would do nothing */
-.speak.speaking { color: var(--accent-ink); }
 .speak-hint { font-size: var(--text-s); }
 
 /* ---------- form ---------- */
@@ -387,11 +386,11 @@ html:has(.quick-sheet:target) { overflow: hidden; }
   .qa-card .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
   .qa-card .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
 }
-.add-bar { display: flex; align-items: center; gap: var(--s3); height: var(--control-h); padding: 0 var(--s4); border-radius: var(--r-l); background: var(--surface-2); color: var(--text-2); font-size: var(--text-s); text-decoration: none; }
+.add-bar { display: flex; align-items: center; gap: var(--s3); height: 48px; padding: 0 var(--s4) 0 var(--s2); border-radius: var(--r-btn); --own: var(--btn-fill); background: var(--own); color: var(--text); box-shadow: var(--raised); font-size: var(--text-s); font-weight: 600; text-decoration: none; }
 .add-bar .plus { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent-mark); display: grid; place-items: center; }
 @media (max-width: 899px) {
   .add-bar { position: fixed; z-index: 15; left: var(--s3); right: var(--s3); bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); }
-  body:has(.add-bar) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + var(--control-h) + var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + 48px + var(--s3) + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- menu ---------- */
@@ -462,6 +461,7 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .auth-line { margin-top: 6px; color: var(--text-2); font-size: var(--text-s); }
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-aside { display: flex; justify-content: flex-end; margin-block: -8px; }
+.auth-aside:has(> .btn, > .way-b) { flex-direction: column; justify-content: stretch; margin-block: 0; }       /* the second way (QuietLink, decision 984) is as wide as the main button */
 .auth-or { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: var(--text-xs); }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; border-top: 1px solid var(--hair); }
 .auth-target { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-m); color: var(--on-accent-soft); background: var(--tile); }
@@ -606,7 +606,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 
 /* the tick of a row (Lavender crisp): a 26 px circle with a crisp ring, 44 px to press; done is a soft tint with the accent ring and a glow, and the tick is drawn in (the icon's stroke is dashed and the dash runs in) */
 .tick-button { flex: none; display: grid; place-items: center; width: var(--touch); height: var(--touch); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-ink); cursor: pointer; }
-.tick-button .icon { grid-area: 1 / 1; width: 18px; height: 18px; stroke-width: 2.2; color: var(--accent-ink); stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 0.22s var(--ease-soft); }
+.tick-button .icon { grid-area: 1 / 1; width: 18px; height: 18px; stroke-width: 2.2; color: var(--accent-ink); stroke-dasharray: 32; stroke-dashoffset: 32; transition: stroke-dashoffset 0.22s var(--ease-soft); }
 @media (hover: hover) { .tick-button:not(.done):hover .icon { stroke-dashoffset: 0; opacity: 0.35; } }
 .tick-button.done .icon, .tick-button.done:hover .icon { stroke-dashoffset: 0; opacity: 1; transition-delay: 0.05s; }
 .tick-button:disabled { cursor: progress; }
@@ -614,12 +614,6 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .tick-button:focus-visible::before { box-shadow: var(--tick-focus); outline: 1.5px solid var(--accent); outline-offset: 2px; }
 
 /* ring with a number */
-.dial { --ring-c: var(--accent-ink); display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(var(--ring-c) calc(var(--ring-p) * 1%), var(--track) 0); }
-.dial::after { content: ""; grid-area: 1 / 1; width: 34px; height: 34px; border-radius: 50%; background: var(--surface); }
-.dial-text { grid-area: 1 / 1; z-index: 1; font: 700 11px/1 var(--font); font-variant-numeric: tabular-nums; }
-.dial.ok { --ring-c: var(--ok); }
-.dial.warn { --ring-c: var(--warn); }
-.dial.danger { --ring-c: var(--danger); }
 
 /* folding card */
 .fold-head { display: flex; align-items: center; gap: var(--s2); padding-right: var(--s3); }
@@ -652,6 +646,8 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .timeline-item.warn .timeline-node { background: var(--warn-soft); color: var(--on-warn-soft); }
 .timeline-item.danger .timeline-node { background: var(--danger-soft); color: var(--on-danger-soft); }
 .timeline-node .icon { width: 18px; height: 18px; }
+.timeline-node.pic { background: transparent; }
+.timeline-node.pic > img { width: 36px; height: 36px; display: block; object-fit: contain; border-radius: 10px; }
 .timeline-card { flex: 1 1 auto; min-width: 0; padding: 14px 16px; border-radius: calc(18px * var(--r-k)); background: var(--surface); box-shadow: var(--shadow-card); }
 .timeline-top { display: flex; align-items: center; gap: var(--s2); }
 .timeline-top b { flex: 1 1 auto; min-width: 0; font-weight: 700; }
@@ -662,17 +658,17 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 /* live feed */
 .feed-head { display: flex; align-items: center; gap: var(--s2); padding: 14px 12px 8px var(--s4); }
 .feed-title { flex: 1 1 auto; font: 700 var(--text-m)/1.2 var(--font); }
-.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); }
+.live-dot { display: inline-flex; color: var(--accent-ink); }
 .feed.paused .live-dot { opacity: 0.35; }
 .feed-waiting { font: 700 var(--text-xs)/1 var(--font); color: var(--on-accent-soft); }
 .feed-waiting:not(:empty) { padding: 4px 8px; border-radius: calc(8px * var(--r-k)); background: var(--accent-soft); }
 .feed-list { list-style: none; margin: 0; padding: 0; }
-.feed-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 9px var(--s4); border-top: 1px solid var(--hair); }
-.feed-dot { grid-row: span 2; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); }
-.feed-dot.ok { background: var(--ok); }
-.feed-dot.muted { background: color-mix(in oklab, var(--text) 30%, var(--surface)); }
-.feed-dot.warn { background: var(--warn); }
-.feed-dot.danger { background: var(--danger); }
+.feed-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 9px var(--s4); border-top: 1px solid var(--hair); }
+.feed-dot { grid-row: span 2; display: inline-flex; justify-content: center; color: var(--accent-ink); }
+.feed-dot.ok { color: var(--ok); }
+.feed-dot.muted { color: var(--text-3); }
+.feed-dot.warn { color: var(--warn); }
+.feed-dot.danger { color: var(--danger); }
 .feed-title-line { font-size: var(--text-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-time, .feed-meta { font-size: var(--text-xs); color: var(--text-2); }
 .feed-time, .feed-meta { text-align: right; font-variant-numeric: tabular-nums; }
@@ -702,8 +698,8 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .ch-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .ch-axis span.first { transform: none; }
 .ch-axis span.last { transform: translateX(-100%); }
-.ch-cursor { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in oklab, var(--text) 35%, transparent); pointer-events: none; }
-.ch-tip { position: absolute; z-index: 5; top: 6px; min-width: 160px; padding: var(--s2) 12px; border-radius: calc(12px * var(--r-k)); background: var(--text); color: var(--bg); font-size: var(--text-xs); line-height: 1.5; pointer-events: none; box-shadow: var(--shadow-float); transition: none; }
+.ch-cursor { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in oklab, var(--text) 35%, transparent); pointer-events: none; z-index: 5; }
+.ch-tip { position: absolute; z-index: 6; top: 6px; min-width: 160px; padding: var(--s2) 12px; border-radius: calc(12px * var(--r-k)); background: var(--text); color: var(--bg); font-size: var(--text-xs); line-height: 1.5; pointer-events: none; box-shadow: var(--shadow-float); transition: none; }
 .ch-tip b { display: block; font-size: var(--text-s); }
 .ch-tip-row { display: flex; align-items: center; gap: 6px; }
 .ch-tip-row span:last-child { margin-left: auto; padding-left: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -879,7 +875,6 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 @media (forced-colors: active) {
   .panel, .number-box, .timeline-card { border: 1px solid CanvasText; }
   .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"] { outline: 2px solid Highlight; }
-  .ch-layer { stroke: Canvas; }
 }
 
 /* ---------- dayList (0.4.5, decision 95): a white card per day, its band sticks flush under the top bar (--day-top) and gets a hairline while it rides along ---------- */
@@ -926,8 +921,8 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 }
 
 /* ---------- categories (0.4.4, decision 87): class="cat-0" ... "cat-9" names the colour (--cat), the parts below use it ---------- */
-.cat-0 { --cat: var(--cat-0); } .cat-1 { --cat: var(--cat-1); } .cat-2 { --cat: var(--cat-2); } .cat-3 { --cat: var(--cat-3); } .cat-4 { --cat: var(--cat-4); }
-.cat-5 { --cat: var(--cat-5); } .cat-6 { --cat: var(--cat-6); } .cat-7 { --cat: var(--cat-7); } .cat-8 { --cat: var(--cat-8); } .cat-9 { --cat: var(--cat-9); }
+.cat-0 { --cat: var(--cat-0); --mc: var(--mark-0); } .cat-1 { --cat: var(--cat-1); --mc: var(--mark-1); } .cat-2 { --cat: var(--cat-2); --mc: var(--mark-2); } .cat-3 { --cat: var(--cat-3); --mc: var(--mark-3); } .cat-4 { --cat: var(--cat-4); --mc: var(--mark-4); }
+.cat-5 { --cat: var(--cat-5); --mc: var(--mark-5); } .cat-6 { --cat: var(--cat-6); --mc: var(--mark-6); } .cat-7 { --cat: var(--cat-7); --mc: var(--mark-7); } .cat-8 { --cat: var(--cat-8); --mc: var(--mark-8); } .cat-9 { --cat: var(--cat-9); --mc: var(--mark-9); }
 /* a dot before a name */
 .cat-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cat, var(--text-2)); vertical-align: middle; }
 /* the soft surface of a category and its text: a chip, a badge, an icon square (.cat-mark). The text is the colour mixed with the text colour, so it reads in both schemes */
@@ -1013,15 +1008,9 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 .drop-size { flex: none; font-size: var(--text-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 
 /* ---------- spark (0.4.8, from caddy): a small line of values in a cell or a card; colour from the accent, a category or a state ---------- */
-.spark { display: block; width: 100%; height: 32px; overflow: visible; --sp-c: var(--accent-ink); }
-.spark .sp-line { fill: none; stroke: var(--sp-c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.spark .sp-area { fill: color-mix(in oklab, var(--sp-c) 16%, transparent); stroke: none; }
-.spark[class*="cat-"] { --sp-c: var(--cat); }
-.spark.ok { --sp-c: var(--ok); } .spark.warn { --sp-c: var(--warn); } .spark.danger { --sp-c: var(--danger); }
 
 
 @media (forced-colors: active) {
-  .spark .sp-line { stroke: CanvasText; }
   .flow-step .step-in { border: 1px solid CanvasText; }
   .drop { border-color: CanvasText; }
 }
@@ -1099,6 +1088,3 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 /* the tree: 0.x gave a row its --depth and --level with a style attribute; here the level is in data-level, and a row inside a group stands one step deeper */
 
 .table.rich tr.t-row { --depth: 0; --level: 0; }
-/* a chart's layers grow from the floor */
-.ch-layer { stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: 50% 100%; --ch-c: var(--accent); fill-opacity: 0.5; stroke: var(--ch-c); }
-.ch-layer { fill: var(--ch-c); }

@@ -44,7 +44,7 @@
 .ur-slot { display: grid; align-items: center; justify-items: end; }
 .ur-slot > * { grid-area: 1 / 1; }
 .ur-one, .ur-skip, .ur-undo { display: inline-flex; }
-.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail:not(.is-retry) .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
+.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail:not(.is-retry, .is-own) .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
 .ur-state:empty { display: none; }
 .ur-pct { text-align: right; font: 650 var(--text-s)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
 /* phone: no well, only the raised rows are 3D */
@@ -101,3 +101,18 @@
 .ur-sp-80 { --sp: 80%; }
 .ur-sp-90 { --sp: 90%; }
 .ur-sp-100 { --sp: 100%; }
+/* a row with a "⋮" (decision 956): its open menu lies over the next rows; a running row keeps the room */
+.ur-more { display: inline-flex; }
+.ur-row.is-run .ur-more { visibility: hidden; }
+.ur-list > li > .row:has(.ur-more) { overflow: visible; }
+.ur-row:has(details[open]) { z-index: 5; }
+/* a list of apps (UpdateRow.TwoPlaces): two places of one width in every row, the key and the "⋮" */
+.ur-row.ur-two .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-row.ur-two .ur-pct { align-self: center; text-align: center; }
+.ur-row.ur-two .ur-one { display: flex; }
+.ur-row.ur-two .ur-one > form, .ur-row.ur-two .ur-one .btn { width: 100%; justify-content: center; }
+.ur-row.ur-two.is-run .ur-more { visibility: visible; }
+.ur-row.ur-two .ur-state { display: none; }
+@container ur-list (max-width: 559px) {
+  .ur-row.ur-two .ur-slot { width: var(--touch); }
+}

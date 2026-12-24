@@ -5,7 +5,7 @@
 // it in cells, any W x H up to the whole area, with the true cells in the box ("4 × 2"). Every change is sent to POST /api/desk (header X-Base, this origin): the layout of all items (kind "icons") or a removal (kind "widget"). "Done", Escape or a press
 // beside the widgets ends the editing. Made with createElement only (SEC-05).
 import { dragGesture } from './Drag.js';
-import { place, clamp } from './DeskGrid.js';
+import { place, clamp, sizeQuery } from './DeskGrid.js';
 import { gridEls, wallArea, arrange, show, keep, saveGrid, showBox, moveOnGrid } from './GridMove.js';
 
 const HOLD = 360;             // ms a finger holds a widget before it lifts (as an icon, Home.js)
@@ -123,7 +123,7 @@ class BWidgets extends HTMLElement {
     const now = list.find((i) => i.el === tile);
     const m = this.#meta(tile);
     const frame = tile.querySelector('.wg-frame');
-    if (frame && m.src && now && (now.w !== was.w || now.h !== was.h)) frame.src = `${m.src}?size=${now.w}x${now.h}`;
+    if (frame && m.src && now && (now.w !== was.w || now.h !== was.h)) frame.src = m.src + sizeQuery(now.w, now.h);
     this.#save(list);
   }
 

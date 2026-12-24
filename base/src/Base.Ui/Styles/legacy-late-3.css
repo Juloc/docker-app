@@ -15,7 +15,7 @@ b-pillsel.pill-sel[hidden] { display: none; }
   b-pillsel.pill-sel[hidden] { display: flex !important; }     /* must beat the kit's global [hidden] { display: none !important } */
   b-pillsel.pill-sel .pill-sel-count, b-pillsel.pill-sel .pill-sel-clear { display: none; }
 }
-@media (scripting: none) and (min-width: 900px) { :root:has(:is(.sel-only, .actions-dock) b-pillsel .btn:not(.pill-sel-clear)) .bulk-actions { display: none; } }
+@media (scripting: none) and (min-width: 900px) { html:root .shell.docked-bulk .bulk-actions { display: none; } }
 .pill-sel-count { padding-inline: var(--s3); font: 600 var(--text-s)/1.3 var(--font); white-space: nowrap; }
 .pill-sel-n { margin-right: 0.35em; }
 @media (min-width: 900px) {

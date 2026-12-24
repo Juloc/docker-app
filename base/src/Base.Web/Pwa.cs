@@ -280,7 +280,7 @@ internal static class Pwa
               <main class="auth">
                 <div class="auth-card">
                   <div class="state" role="status">
-                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
+                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{glyph}}</svg></span>
                     <h1 class="auth-title">Keine Verbindung <span class="muted">/ No connection</span></h1>
                     <p class="auth-line">Die App braucht eine Verbindung zum Server. Sobald sie wieder da ist, geht es hier weiter.</p>
                     <p class="auth-line">The app needs a connection to its server. As soon as it is back, it goes on here.</p>
@@ -306,7 +306,7 @@ internal static class Pwa
         var scale = 512 * fraction / 24;
         var at = (512 - 24 * scale) / 2;
         var f = (double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><style>.d{{fill:{Hex(fg)};stroke:none}}</style>"
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><style>.d{{fill:{Hex(fg)};fill-rule:evenodd;stroke:none}}</style>"
              + (maskable ? $"<rect width=\"512\" height=\"512\" fill=\"{Hex(bg)}\"/>" : $"<rect width=\"512\" height=\"512\" rx=\"112\" fill=\"{Hex(bg)}\"/>")
              + $"<g transform=\"translate({f(at)} {f(at)}) scale({f(scale)})\" fill=\"none\" stroke=\"{Hex(fg)}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">{glyph}</g></svg>";
     }
@@ -322,23 +322,28 @@ internal static class Raster
         var fraction = kind == Kind.Maskable ? 0.40 : 0.52;
         var scale = size * fraction / 24;
         var at = (size - 24 * scale) / 2;
-        var strokeR = scale;                                                       // half of a stroke of 2 units
+        var cover = new double[size * size];
         var dist = new float[size * size];
-        Array.Fill(dist, float.MaxValue);
-        var fill = new float[size * size];                                         // coverage of filled dots
-
-        foreach (var shape in Shapes(glyph))
+        foreach (var shape in Shapes(glyph))                                       // in the order of the drawing: a shape lies over what came before
         {
-            var pts = shape.Points.Select(p => (X: at + p.X * scale, Y: at + p.Y * scale)).ToList();
+            (double X, double Y) Map((double X, double Y) p) => (at + p.X * scale, at + p.Y * scale);
             if (shape.Dot is { } dot)
             {
                 var (cx, cy, r) = (at + dot.X * scale, at + dot.Y * scale, dot.R * scale);
                 for (var y = Math.Max(0, (int)(cy - r - 2)); y <= Math.Min(size - 1, (int)(cy + r + 2)); y++)
                     for (var x = Math.Max(0, (int)(cx - r - 2)); x <= Math.Min(size - 1, (int)(cx + r + 2)); x++)
-                        fill[y * size + x] = Math.Max(fill[y * size + x], (float)Math.Clamp(r + 0.5 - Math.Sqrt((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy)), 0, 1));
-                continue;
+                        Paint(cover, y * size + x, shape.Opacity * Math.Clamp(r + 0.5 - Math.Sqrt((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy)), 0, 1));
             }
-            for (var i = 0; i + 1 < pts.Count; i++) Segment(dist, size, pts[i], pts[i + 1], strokeR);
+            else if (shape.Rings is { } rings)
+                Fill(cover, size, [.. rings.Select(ring => ring.Select(Map).ToList())], shape.Opacity);
+            else
+            {
+                var r = shape.Width / 2 * scale;
+                var pts = shape.Points.Select(Map).ToList();
+                Array.Fill(dist, float.MaxValue);
+                for (var i = 0; i + 1 < pts.Count; i++) Segment(dist, size, pts[i], pts[i + 1], r);
+                for (var i = 0; i < dist.Length; i++) Paint(cover, i, shape.Opacity * Math.Clamp(r + 0.5 - dist[i], 0, 1));
+            }
         }
 
         var radius = kind == Kind.Any ? size * 112 / 512.0 : 0;                    // only the plain icon has rounded corners; a mask or the phone rounds the others
@@ -348,14 +353,43 @@ internal static class Raster
             raw[y * (size * 4 + 1)] = 0;
             for (var x = 0; x < size; x++)
             {
-                var cover = Math.Max(Math.Clamp(strokeR + 0.5 - dist[y * size + x], 0, 1), fill[y * size + x]);
+                var c = cover[y * size + x];
                 var alpha = radius == 0 ? 1.0 : Inside(x + 0.5, y + 0.5, size, radius);
                 var o = y * (size * 4 + 1) + 1 + x * 4;
-                raw[o] = Q(bg.R + (fg.R - bg.R) * cover); raw[o + 1] = Q(bg.G + (fg.G - bg.G) * cover); raw[o + 2] = Q(bg.B + (fg.B - bg.B) * cover);
+                raw[o] = Q(bg.R + (fg.R - bg.R) * c); raw[o + 1] = Q(bg.G + (fg.G - bg.G) * c); raw[o + 2] = Q(bg.B + (fg.B - bg.B) * c);
                 raw[o + 3] = Q(alpha);
             }
         }
         return Encode(size, raw);
+    }
+
+    private static void Paint(double[] cover, int i, double a) => cover[i] += (1 - cover[i]) * a;
+
+    // A filled area, even-odd over all its rings: four lines per pixel row, each cut exactly, so the edges are smooth.
+    private static void Fill(double[] cover, int size, List<List<(double X, double Y)>> rings, double opacity)
+    {
+        var row = new double[size];
+        var cuts = new List<double>();
+        for (var y = 0; y < size; y++)
+        {
+            Array.Clear(row);
+            for (var k = 0; k < 4; k++)
+            {
+                var sy = y + (k + 0.5) / 4;
+                cuts.Clear();
+                foreach (var ring in rings)
+                    for (var i = 0; i < ring.Count; i++)
+                    {
+                        var (a, b) = (ring[i], ring[(i + 1) % ring.Count]);
+                        if ((a.Y <= sy) != (b.Y <= sy)) cuts.Add(a.X + (sy - a.Y) / (b.Y - a.Y) * (b.X - a.X));
+                    }
+                cuts.Sort();
+                for (var i = 0; i + 1 < cuts.Count; i += 2)
+                    for (var x = Math.Max(0, (int)cuts[i]); x < size && x < cuts[i + 1]; x++)
+                        row[x] += Math.Max(0, Math.Min(x + 1, cuts[i + 1]) - Math.Max(x, cuts[i])) / 4;
+            }
+            for (var x = 0; x < size; x++) Paint(cover, y * size + x, opacity * Math.Min(row[x], 1));
+        }
     }
 
     private static byte Q(double v) => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255);
@@ -387,7 +421,13 @@ internal static class Raster
 
     // ---------- shapes of a glyph ----------
 
-    public sealed record Shape(List<(double X, double Y)> Points, (double X, double Y, double R)? Dot = null);
+    public sealed record Shape(List<(double X, double Y)> Points, (double X, double Y, double R)? Dot = null)
+    {
+        /// <summary>A filled area: its rings; null for a line.</summary>
+        public List<List<(double X, double Y)>>? Rings { get; init; }
+        public double Width { get; init; } = 2;
+        public double Opacity { get; init; } = 1;
+    }
 
     private static readonly Regex Element = new(@"<(?<tag>path|circle|ellipse|rect)\b(?<attrs>[^>]*?)/?>", RegexOptions.Compiled);
     private static readonly Regex Attribute = new(@"(?<k>[a-z-]+)=""(?<v>[^""]*)""", RegexOptions.Compiled);
@@ -399,10 +439,13 @@ internal static class Raster
             var a = Attribute.Matches(m.Groups["attrs"].Value).ToDictionary(x => x.Groups["k"].Value, x => x.Groups["v"].Value);
             double N(string k, double d = 0) => a.TryGetValue(k, out var v) ? double.Parse(v, CultureInfo.InvariantCulture) : d;
             var dot = a.TryGetValue("class", out var cls) && cls.Contains('d');
+            var (width, opacity) = (N("stroke-width", 2), N("opacity", 1));
             switch (m.Groups["tag"].Value)
             {
                 case "path":
-                    foreach (var sub in Flatten(a.GetValueOrDefault("d", ""))) yield return new Shape(sub);
+                    var rings = Flatten(a.GetValueOrDefault("d", ""));
+                    if (dot) yield return new Shape([]) { Rings = rings, Opacity = opacity };
+                    else foreach (var sub in rings) yield return new Shape(sub) { Width = width, Opacity = opacity };
                     break;
                 case "circle" when dot:
                     yield return new Shape([], (N("cx"), N("cy"), N("r")));
@@ -433,7 +476,7 @@ internal static class Raster
         return pts;
     }
 
-    /// <summary>An SVG path as polylines. Handles M L H V C S A Z in both cases (all that the icon file uses).</summary>
+    /// <summary>An SVG path as polylines. Handles M L H V C S Q A Z in both cases (all that the icon file uses).</summary>
     public static List<List<(double X, double Y)>> Flatten(string d)
     {
         var result = new List<List<(double X, double Y)>>();
@@ -504,6 +547,19 @@ internal static class Raster
                             cur!.Add((u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3));
                         }
                         cpx = x2; cpy = y2; x = x3; y = y3;
+                        break;
+                    }
+                case 'Q':
+                    {
+                        if (!Number(out var qx) || !Number(out var qy) || !Number(out var qex) || !Number(out var qey)) return result;
+                        if (rel) { qx += x; qy += y; qex += x; qey += y; }
+                        Begin();
+                        for (var s = 1; s <= 16; s++)
+                        {
+                            var t = s / 16.0; var u = 1 - t;
+                            cur!.Add((u * u * x + 2 * u * t * qx + t * t * qex, u * u * y + 2 * u * t * qy + t * t * qey));
+                        }
+                        x = qex; y = qey;
                         break;
                     }
                 case 'A':

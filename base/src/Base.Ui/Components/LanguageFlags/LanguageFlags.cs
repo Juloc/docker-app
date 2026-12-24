@@ -66,7 +66,7 @@ public sealed class LanguageFlags(params LanguageFlag[] items) : IComponent
             h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, how, ("language", name));
             if (CountryOf(code, Region) is { } country) new Flag(country) { Width = Width, Label = "" }.Write(ref h);
             else { h.Open(Tag.Span); h.Class("flag-code"u8); h.Text(code.ToUpperInvariant()); h.Close(Tag.Span); }
-            if (!item.Audio) Icon.Write(ref h, Ic.Subtitles, "lang-cc");
+            if (!item.Audio) Icon.WriteSmall(ref h, Ic.Subtitles, "lang-cc");
             h.Close(Tag.Span);
         }
         h.Close(Tag.Span);

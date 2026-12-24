@@ -41,7 +41,7 @@ public sealed class LiveLog(string labelKey, IReadOnlyList<LogLine> lines) : ICo
             h.AttrT(DataDebug, "log.level.debug"); h.AttrT(DataInfo, "log.level.info"); h.AttrT(DataWarn, "log.level.warn"); h.AttrT(DataError, "log.level.error"); h.Set(DataZone, h.Context.Zone.Id);
         }
         h.Open(Tag.Div); h.Class("log-bar"u8);
-        if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
+        if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Activity); h.Close(Tag.Span); }
         if (TitleKey is not null) { h.Open(Tag.H3); h.Class("log-title"u8); h.T(TitleKey); h.Close(Tag.H3); }
         else { h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span); }
         if (live)
