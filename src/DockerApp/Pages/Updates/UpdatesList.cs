@@ -22,6 +22,26 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         return now switch { "copy" => (0, "copy"), "check" => (4, "check"), "back" => (3, "back"), "update" => (2, "update"), _ => (0, "queued") };
     }
 
+    /// <summary>The version of an image reference, its tag and nothing else: never the registry, the repository or a fingerprint. Null for a reference without a tag. A held stack names it as <c>service: reference</c>.</summary>
+    public static string? Version(string? reference)
+    {
+        if (string.IsNullOrEmpty(reference)) return null;
+        var at = reference.LastIndexOf(": ", StringComparison.Ordinal);
+        return ImageRef.Parse(at < 0 ? reference : reference[(at + 2)..])?.Tag;
+    }
+
+    /// <summary>Why a stack that runs another image than stored is kept back, as a text and what it names.</summary>
+    public static (string Key, (string, string)[] Values) RunsOther(string? stored, string? runs) => (Version(stored), Version(runs)) switch
+    {
+        (_, null) => ("upd.why.runs_other_unknown", []),
+        (null, { } now) => ("upd.why.runs_only", [("runs", now)]),
+        ({ } was, { } now) when was == now => ("upd.why.runs_same", [("tag", now)]),
+        ({ } was, { } now) => ("upd.why.runs_other", [("stored", was), ("runs", now)]),
+    };
+
+    /// <summary>The tag of a tag that moved: the check names it with a piece of a fingerprint (<c>18 64c8b0d31e4a</c>), a row names the tag alone.</summary>
+    public static string MovedTag(string from) => from.Split(' ')[0];
+
     public void Write(ref Html h)
     {
         var rows = new List<Base.Ui.UpdateRow>();
@@ -62,6 +82,8 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         return text;
     }
 
+    private static string Why(ref Html h, (string Key, (string, string)[] Values) why) => Word(ref h, why.Key, why.Values);
+
     private Base.Ui.UpdateRow Row(ref Html h, string stack, IReadOnlyList<UpdateRow> found)
     {
         var path = "/stacks/" + Uri.EscapeDataString(stack);
@@ -69,6 +91,8 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         var hand = found.FirstOrDefault(r => UpdatesBodies.NeedsHand(r) || r.State == "manual");
         var offered = found.Where(UpdatesBodies.May).ToList();
         var shown = hand ?? offered.FirstOrDefault() ?? found.FirstOrDefault();
+        // the row that says what runs, when there is one; else what the held stack says of it
+        var other = found.FirstOrDefault(r => r.State == "runs_other" && !r.Candidate.IsUpdate) ?? hand;
         var services = found.Select(r => r.Candidate.Service).Distinct(StringComparer.Ordinal).ToList();
         var name = services.Count == 1 && services[0] != stack ? stack + " · " + services[0] : stack;
         var running = view.Running is not null && item is { State: StepState.Wait or StepState.Run };
@@ -103,13 +127,13 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         {
             (from, brief) = hand.State switch
             {
-                "runs_other" => (Word(ref h, "upd.why.runs_other", ("what", hand.Candidate.IsUpdate ? hand.Candidate.Runs ?? "" : hand.Candidate.To)), Word(ref h, "upd.state.runs_other")),
+                "runs_other" => (Why(ref h, RunsOther(other!.Candidate.Image, other.Candidate.Runs)), Word(ref h, "upd.state.runs_other")),
                 "side_file_missing" => (Word(ref h, "upd.why.side_file_missing", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
                 "runs_unlike_stored" => (Word(ref h, "upd.why.runs_unlike_stored", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.runs_unlike_stored")),
                 _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
             };
             to = null;
-            if (canWrite) key = new UpdateRowKey("upd.open_file", "file", path + "/edit");
+            key = new UpdateRowKey("upd.open_file", "file", canWrite ? path + "/edit" : null);      // without a question and an action no key is drawn, and the head still does not count the row
         }
         else if (failed is not null)
         {
@@ -139,6 +163,8 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         else if (shown is { State: "core" }) to += " · " + Word(ref h, "upd.short_core");
         else if (shown is { Candidate.Major: true }) to += " · " + Word(ref h, "upd.short_major");
 
+        if (hand is null && state == UpdateRowState.Ready && failed is null && shown is { Candidate.Change: "moved" })
+            (from, to) = (Word(ref h, "upd.moved", ("tag", MovedTag(shown.Candidate.From))), null);
         if (services.Count > 1 && hand is null && state == UpdateRowState.Ready && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
         var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
         return new Base.Ui.UpdateRow(name, detail)

@@ -39,7 +39,7 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
         var needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct);
         var found = scanner.Current;
         // (decision 219) only what still fits the stored versions is counted
-        int? updates = !found.Made ? null : found.Candidates.Count == 0 ? 0 : UpdateRules.Fitting(found.Candidates, await stacks.CurrentComposesAsync(c.Sql, c.Ct)).Count;
+        int? updates = !found.Made ? null : found.Candidates.Count == 0 ? 0 : UpdateRules.Offered(UpdateRules.Fitting(found.Candidates, await stacks.CurrentComposesAsync(c.Sql, c.Ct)), found.Stopped);
         var brief = BriefingBuild.Make(view, load.Current, needs, updates, OverviewBodies.NotAdopted(built.Stacks));
         return built with { Needs = needs, Brief = brief };
     }

@@ -87,6 +87,9 @@ public static partial class UpdateRules
         return minorA != minorB ? "minor" : "patch";
     }
 
+    /// <summary>How many updates are on offer, as the rows count them: one for each stack, and a stack that is kept back never counts.</summary>
+    public static int Offered(IEnumerable<UpdateCandidate> fitting, Func<string, bool> keptBack) => fitting.Where(c => c.IsUpdate && !keptBack(c.Stack)).Select(c => c.Stack).Distinct(StringComparer.Ordinal).Count();
+
     // ---- the window
 
     /// <summary>
