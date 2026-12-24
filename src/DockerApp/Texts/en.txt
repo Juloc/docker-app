@@ -562,6 +562,7 @@ ver.need_release = Show new versions only after a release
 ver.need_release_hint = For your own apps. What runs stays.
 ver.ai_release = AI chats may release new versions
 ver.ai_release_hint = They then appear in the list. Nothing is installed by that.
+ver.window = Change the update window
 history.action.stack.update = Stack updated
 history.action.stack.rollback = Stack taken back
 history.action.volume.delete = Volume deleted

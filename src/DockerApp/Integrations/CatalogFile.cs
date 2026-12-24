@@ -98,7 +98,7 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 
     /// <summary>The apps whose image (the main one or a further one) is of this repository.</summary>
     private List<CatalogInstall> AppsOf(ImageRef image) =>
-        [.. Installs.Where(i => new[] { i.Image }.Concat(i.Images.Values).Any(n => ImageRef.Parse(n) is { } of && of.Registry == image.Registry && of.Repository == image.Repository))];
+        [.. Installs.Where(i => Versions.Any(v => v.AppId == i.AppId) && new[] { i.Image }.Concat(i.Images.Values).Any(n => ImageRef.Parse(n) is { } of && of.Registry == image.Registry && of.Repository == image.Repository))];
 
     /// <summary>
     /// The version of the catalog an image reference names, of these apps: by its fingerprint (of the main or a further image), else by its tag. Null: the catalog does not know it.

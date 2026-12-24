@@ -122,11 +122,12 @@ public sealed record VersionSwitchesInput(bool NeedRelease = false, bool AiRelea
 
 /// <summary>The two switches for their page.</summary>
 [NoTool("it only feeds the settings page")]
-public sealed class ReadVersionSwitches(VersionMarks marks) : Service<None, VersionSwitches>
+public sealed class ReadVersionSwitches : Service<None, VersionSwitches>
 {
     public override ServiceInfo Info => new(Op.Read, BasePermissions.Settings);
 
-    protected override async ValueTask<Result<VersionSwitches>> Run(Call<None> c) => await marks.SwitchesAsync(c.Ct);
+    protected override async ValueTask<Result<VersionSwitches>> Run(Call<None> c) =>
+        VersionSwitches.Read((await c.Sql.QueryAsync("select key, value::text from instance_settings where key like 'versions.%'", r => (Key: r.GetString(0), Value: r.GetString(1)), c.Ct)).ToDictionary(x => x.Key, x => x.Value));
 }
 
 /// <summary>

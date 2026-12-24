@@ -107,7 +107,7 @@ public partial class UpdateStaleTests
         Assert.True(held.Ok, held.Error?.Code);
         Assert.Empty(rig.Scanner.Current.Candidates);                                                 // no new check was made
         Assert.Empty((await ReadUpdatesAsync(rig)).GetProperty("rows").EnumerateArray());
-        Assert.Equal("two 1.1.0", await rig.ScalarAsync("select stack || ' ' || target from history where action = 'version.hold'"));
+        Assert.StartsWith("two 1.1.0 · it did not start on the test machine · Test Admin", await rig.ScalarAsync("select stack || ' ' || target from history where action = 'version.hold'"));
         await NobodyStartsItAsync(rig, "two");
         Assert.Equal("not_found", (await MarkAsync<HoldAppVersion>(rig, admin.Token, "two", "9.9.9")).Error?.Code);
         Assert.True((await MarkAsync<ReleaseAppVersion>(rig, admin.Token, "two", "1.1.0")).Ok);

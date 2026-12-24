@@ -34,6 +34,6 @@ public sealed class UpdatesSettingsPage(ReadVersionSwitches read, SaveVersionSwi
             new FormSwitch("need", "ver.need_release", Form, _now.NeedRelease, "ver.need_release_hint"),
             new ShownWhen(Form, "need", ["1"], new FormSwitch("ai", "ver.ai_release", Form, _now.AiRelease, "ver.ai_release_hint")),
             new Button("common.save") { IconName = Ic.Check })));
-        page.Add(new LinkButton("/updates?edit=window", "upd.change", ButtonKind.Tonal));
+        page.Add(new LinkButton("/updates?edit=window", "ver.window", ButtonKind.Tonal));
     }
 }

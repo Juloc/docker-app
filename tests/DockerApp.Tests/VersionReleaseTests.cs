@@ -128,7 +128,7 @@ public class VersionReleaseTests
             var ran = await new Migrator(db, [DockerAppHost.Migrations], schema: schema).RunAsync(ct);
             Assert.Contains("app/032_version_marks", ran);
             Assert.Equal("demo", await db.ScalarAsync<string>("select name from stacks", ct));
-            await db.ExecAsync("insert into app_version_marks (app, version, mark, who_kind, who_id) values ('demo', '1.0.0', 'held', 'person', 'x')", ct);
+            await db.ExecAsync("insert into app_version_marks (app, version, mark, reason, who_kind, who_id) values ('demo', '1.0.0', 'held', 'why not', 'person', 'x')", ct);
         }
         finally { await using var drop = db.CreateCommand("drop schema " + schema + " cascade"); await drop.ExecuteNonQueryAsync(CancellationToken.None); }
     }

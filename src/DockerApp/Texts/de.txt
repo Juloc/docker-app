@@ -562,6 +562,7 @@ ver.need_release = Neue Versionen erst nach Freigabe zeigen
 ver.need_release_hint = Gilt für deine eigenen Apps. Was läuft, bleibt.
 ver.ai_release = KI-Chats dürfen neue Versionen freigeben
 ver.ai_release_hint = Sie erscheinen dann in der Liste. Installiert wird dadurch nichts.
+ver.window = Update-Fenster ändern
 history.action.stack.update = Stack aktualisiert
 history.action.stack.rollback = Stack zurückgenommen
 history.action.volume.delete = Volume gelöscht
