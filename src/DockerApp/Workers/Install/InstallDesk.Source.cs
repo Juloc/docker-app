@@ -283,6 +283,16 @@ public sealed partial class InstallDesk
             job.Host = job.Request.Host ?? row.Address;
             await EndAsync(job, "entry", stored.Source);
 
+            // (decision 226) what a person or a tool changed is known before anything is asked or written: the recipe as it would be with the sign-in client the app has
+            var origin = await HubOriginAsync(stop);
+            (string Compose, string Env) Recipe(OidcValues? client)
+            {
+                var (text, names) = StoreEntryRules.Env(fields, null, kept, job.Host, origin ?? (client is null ? null : StoreEntryRules.OriginOf(client.Authority)), client);
+                return (hasUi ? StoreEntryRules.Compose(stored.Compose, fields.UiService!, names) ?? throw new InstallFailure("entry_unfit") : stored.Compose, text);
+            }
+            var first = Recipe(fields.WantsOidc ? StoreEntryRules.KeptOidc(kept) : null);
+            await KeepOwnAsync(job, row, running, new FileSet(first.Compose, first.Env), stop, say: false);
+
             var oidc = StoreEntryRules.KeptOidc(kept);
             if (fields.WantsOidc && oidc is null)
             {
@@ -292,15 +302,15 @@ public sealed partial class InstallDesk
             }
             else Skip(job, "oidc");
             if (!fields.WantsOidc) oidc = null;
-            var hubOrigin = await HubOriginAsync(stop) ?? (oidc is null ? null : StoreEntryRules.OriginOf(oidc.Authority));
-            var (env, uiNames) = StoreEntryRules.Env(fields, null, kept, job.Host, hubOrigin, oidc);
-            var composeText = hasUi ? StoreEntryRules.Compose(stored.Compose, fields.UiService!, uiNames) ?? throw new InstallFailure("entry_unfit") : stored.Compose;
+            var final = Recipe(oidc);
+            var (merged, own) = await KeepOwnAsync(job, row, running, new FileSet(final.Compose, final.Env), stop);
+            var (composeText, env) = (merged.Compose, merged.Env);
 
             await BeginAsync(job, "stack");
             var saved = await deploy.SaveAsync(actor, job.Client, app, composeText, env, "reinstall from " + stored.Source, row.CurrentVersion, false, "app.reinstall", stop, wait: true, again: true);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             undo.OidcMade = false;                                                                          // the version that holds the client is saved: the client stays
-            await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await EndAsync(job, "stack", StackDetail(saved.Value.Version, own));
             await BeginAsync(job, "start");
             if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
             await EndAsync(job, "start", "");

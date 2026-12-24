@@ -227,6 +227,44 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task A_reinstall_keeps_an_added_setting_and_refuses_an_own_port_before_anything_is_written()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short));
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        var request = new InstallRequest(App, null, null, null, false, null, null, true);
+        // what a person changes is a new version of their own
+        async Task EditAsync(Func<string, string> change)
+        {
+            var stacks = rig.Kit.App.Services.GetRequiredService<StackStore>();
+            await using var tx = await SqlTx.BeginAsync(rig.Db, default);
+            var row = (await stacks.FindAsync(tx, App, default))!;
+            var now = (await stacks.VersionAsync(tx, row.Id, row.CurrentVersion!.Value, default))!;
+            var next = await stacks.AddVersionAsync(tx, row.Id, new NewVersion(change(now.Compose), now.Env, "mine", "person", "test"), default);
+            await stacks.SetCurrentAsync(tx, row.Id, next, default);
+            await tx.CommitAsync(default);
+        }
+        await EditAsync(c => c.Replace("environment:\n", "environment:\n      - TZ=Europe/Berlin\n"));
+        var (again, refused) = await rig.Desk.StartAsync(rig.Person, null, request, true, default);
+        Assert.Null(refused);
+        var view = await rig.DoneAsync(again!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Contains("web TZ", view.Steps.Single(s => s.Key == "stack").Detail);
+        Assert.Contains("TZ=Europe/Berlin", await rig.ScalarAsync("select v.compose from stack_versions v join stacks s on s.id = v.stack_id where v.version = s.current_version"));
+        // and an own port: nothing is written
+        await EditAsync(c => c.Replace("    environment:\n", "    ports:\n      - \"9000:9000\"\n    environment:\n"));
+        var versions = await rig.ScalarAsync("select count(*)::text from stack_versions");
+        var (third, none) = await rig.Desk.StartAsync(rig.Person, null, request, true, default);
+        Assert.Null(none);
+        var stopped = await rig.DoneAsync(third!);
+        Assert.Equal("own_changes", stopped.Outcome);
+        Assert.Contains("own:web: ports", stopped.Warnings);
+        Assert.Equal(versions, await rig.ScalarAsync("select count(*)::text from stack_versions"));
+    }
+
+    [Fact]
     public async Task A_family_app_is_installed_with_its_database_its_version_one_its_history_and_its_address()
     {
         await using var rig = await StartAsync(Catalog(), caddy: true);

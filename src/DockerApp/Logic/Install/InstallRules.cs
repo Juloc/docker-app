@@ -23,7 +23,7 @@ public static partial class InstallRules
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
     public static readonly string[] KnownCodes =
     [
-        "exists", "data_left", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
+        "exists", "data_left", "no_version", "own_changes", "not_newer", "database_major", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "no_baseline", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",

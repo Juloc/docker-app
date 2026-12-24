@@ -466,6 +466,63 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         return InstallRules.LinkFolder(mount.Target, mount.Subpath, InstallRules.BaseDataPath(value, workingDir)) ?? throw new InstallFailure("link_no_place");
     }
 
+    private async Task<StackVersion?> RunningVersionAsync(StackRow row, CancellationToken ct)
+    {
+        if (row.CurrentVersion is not { } current) return null;
+        await using var tx = await SqlTx.BeginAsync(db, ct);
+        return await stacks.VersionAsync(tx, row.Id, current, ct);
+    }
+
+    /// <summary>
+    /// The new files with what is the person's own in them (decision 226, <see cref="OwnChanges"/>): the environment entries go in and are named; any other change of the running files ends the job with <c>own_changes</c>, before anything is written, and the
+    /// job's warnings say what and where. Names only, never a value.
+    /// </summary>
+    private async Task<(FileSet Files, List<KeptEntry> Kept)> KeepOwnAsync(Job job, StackRow row, StackVersion running, FileSet recipe, CancellationToken ct, bool say = true)
+    {
+        StackVersion? basis;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) basis = await stacks.InstalledAsync(tx, row.Id, row.Name, ct);
+        var mine = new FileSet(running.Compose, running.Env);
+        var compared = OwnChanges.Compare(row.Name, basis is null ? null : new FileSet(basis.Compose, basis.Env), mine, recipe);
+        IReadOnlyList<string> own = [.. compared.Own, .. await ChangedBesideAsync(row, running, ct)];
+        var merged = own.Count == 0 ? OwnChanges.Carry(recipe, mine, compared.Kept) : null;
+        if (merged is null)
+        {
+            if (own.Count == 0) own = [.. compared.Kept.Select(k => k.Words)];          // the recipe's file cannot take them
+            lock (job.Gate) job.Warnings.AddRange(own.Take(20).Select(o => "own:" + o));
+            await BeginAsync(job, "stack");
+            throw new InstallFailure("own_changes");
+        }
+        if (say) lock (job.Gate) job.Warnings.AddRange(compared.Kept.Where(k => k.OverRecipe).Take(20).Select(k => "own_value_kept:" + k.Words));
+        return (merged, [.. compared.Kept]);
+    }
+
+    /// <summary>
+    /// What a file on disk that no version holds changed against the running version: it was written beside the app (a script), and where the drift check could not take it over, writing the recipe would lose it without a word (decision 226).
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ChangedBesideAsync(StackRow row, StackVersion running, CancellationToken ct)
+    {
+        var folder = files.FolderOf(row.Name);
+        var (composePath, envPath) = (Path.Combine(folder, "compose.yml"), Path.Combine(folder, ".env"));
+        FileSet disk;
+        try
+        {
+            if (!File.Exists(composePath)) return [];
+            disk = new FileSet(await File.ReadAllTextAsync(composePath, ct), File.Exists(envPath) ? await File.ReadAllTextAsync(envPath, ct) : "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ["the file on disk (it cannot be read)"]; }
+        await using (var sql = new SqlScope(db))
+            if ((await stacks.WithVersionsAsync(sql, row.Name, ct)).Versions.Any(v => v.Compose == disk.Compose && v.Env == disk.Env)) return [];
+        var now = new FileSet(running.Compose, running.Env);
+        var compared = OwnChanges.Compare(row.Name, now, disk, now);
+        return [.. compared.Own.Concat(compared.Kept.Select(k => k.Words)).Select(w => w + " (in the file on disk)")];
+    }
+
+    private static string StackDetail(int version, IReadOnlyList<KeptEntry> kept)
+    {
+        var detail = "v" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return kept.Count == 0 ? detail : detail + " · " + string.Join(", ", kept.Select(k => k.Words));
+    }
+
     private async Task NoteProxyTrustedAsync(Actor actor, string app) =>
         await jobHistory.EndAsync(await jobHistory.BeginAsync(actor, "stack.proxy_trusted", app, InstallRules.ProxyTrustedName), "ok");
 
@@ -500,6 +557,24 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var given = entry.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues)))).ToList();   // an exception is given for the images of the file (decision 180)
             var missing = given.Where(x => !granted.Contains(x)).ToList();
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
+
+            // the new file, and what a person or a tool changed in the running one (decision 226): known before anything is written. A reinstall of the catalog keeps the running settings as they are
+            var running = await RunningVersionAsync(row, stop);
+            var before = running?.Compose;                                  // a value the running file has for the proxy setting stays
+            var made = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues, before is null ? null : InstallRules.ProxyTrustedOf(before, entry.Service));
+            var kept = new List<KeptEntry>();
+            if (running is not null)
+            {
+                var (merged, changed) = await KeepOwnAsync(job, row, running, new FileSet(made, running.Env), stop);
+                (made, kept) = (merged.Compose, changed);
+            }
+            string? newEnv = null;                                  // null keeps the env of the running version
+            if (running is not null && entry.Database && InstallRules.LacksPoolSize(running.Env))
+            {
+                // the pool follows the role's real limit (a person may have changed it), the default's when the role cannot be read
+                var real = shared.Source is { } source ? await DatabaseAdmin.ConnectionLimitAsync(source, app, stop) : null;
+                newEnv = InstallRules.WithPoolSize(running.Env, DbLimits.PoolFor(real));
+            }
             if (missing.Count > 0 && !job.AllowExceptions && !await WaitAsync(job, Open(job, new InstallQuestion("exceptions", null, null, missing)), stop)) throw new InstallFailure("not_confirmed");
 
             await BeginAsync(job, "stack");
@@ -515,28 +590,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 await stacks.SetSharedDbAsync(tx, row.Id, entry.Database, CancellationToken.None);                 // a reinstall sets it for a stack that was installed before decision 153
                 await tx.CommitAsync(CancellationToken.None);
             }
-            string? newEnv = null;                                  // null keeps the env of the running version
-            if (entry.Database && row.CurrentVersion is { } running)
-            {
-                await using var look = await SqlTx.BeginAsync(db, CancellationToken.None);
-                if (await stacks.VersionAsync(look, row.Id, running, CancellationToken.None) is { } now && InstallRules.LacksPoolSize(now.Env))
-                {
-                    // the pool follows the role's real limit (a person may have changed it), the default's when the role cannot be read
-                    var real = shared.Source is { } source ? await DatabaseAdmin.ConnectionLimitAsync(source, app, stop) : null;
-                    newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.PoolFor(real));
-                }
-            }
-            // a value the running file has for the proxy setting stays
-            string? before = null;
-            if (row.CurrentVersion is { } current)
-            {
-                await using var look = await SqlTx.BeginAsync(db, stop);
-                before = (await stacks.VersionAsync(look, row.Id, current, stop))?.Compose;
-            }
-            var made = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues, before is null ? null : InstallRules.ProxyTrustedOf(before, entry.Service));
             var saved = await deploy.SaveAsync(actor, job.Client, app, made, newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, "app.reinstall", stop, wait: true, again: true);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
-            await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await EndAsync(job, "stack", StackDetail(saved.Value.Version, kept));
             await BeginAsync(job, "start");
             if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
             await EndAsync(job, "start", "");
