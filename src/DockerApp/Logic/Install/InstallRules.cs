@@ -220,7 +220,7 @@ public static partial class InstallRules
         if (host is null || !IsHost(host)) return "needs_host";
         if (!PlainOrigin(link.Hub)) return "hub";
         if (link.Hub == OriginOf(host)) return "hub";
-        if (link.Inner is not null && !InnerOk(link.Inner, link.Hub, OriginOf(host))) return "hub_inner";
+        if (link.HubInner is not null && !InnerOk(link.HubInner, link.Hub, OriginOf(host))) return "hub_inner";
         var code = link.Code;
         return code is { Length: >= 20 and <= 200 } && code.StartsWith(LinkPrefix, StringComparison.Ordinal) && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? null : "code";
     }
@@ -285,9 +285,9 @@ public static partial class InstallRules
         lines.Where(l => l.StartsWith(name + "=", StringComparison.Ordinal)).Select(l => l[(name.Length + 1)..]).LastOrDefault();
 
     /// <summary>The text of <c>install.json</c>: <c>{hub, origin, code}</c>, and <c>hubInner</c> only when it was given.</summary>
-    public static string LinkText(HubLink link, string host) => link.Inner is null
+    public static string LinkText(HubLink link, string host) => link.HubInner is null
         ? System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code })
-        : System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code, hubInner = link.Inner });
+        : System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code, hubInner = link.HubInner });
 
     /// <summary>
     /// What a failed install takes back, in the order it does (the last made goes first): the containers if the roll-out started, the database if this job made it and it holds no table (the rest of the plan decides that by looking, see

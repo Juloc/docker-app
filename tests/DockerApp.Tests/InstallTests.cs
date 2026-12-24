@@ -525,6 +525,27 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_inner_address_the_store_sends_as_the_contract_writes_it_reaches_the_app()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short));
+        Runs(rig, App, ImageRef);
+        rig.Engine.SetImageConfig(ImageRef, ["PATH=/usr/bin", "BASE_DATA=/data"], "/app");
+        var key = Base.Accounts.ConnectRules.NewKey();
+        await rig.Db.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values ($1, 'https://hub.example.com', 'Store', 'https://hub.example.com/back', array['install'], $2, now())", default, Guid.NewGuid(), Base.Accounts.ConnectRules.Hash(key));
+        var host = App + ".home.example.com";
+        // the literal body of docs/INSTALL-CONTRACT.md
+        var body = "{\"app\":\"" + App + "\",\"host\":\"" + host + "\",\"hubLink\":{\"hub\":\"https://hub.example.com\",\"code\":\"" + HubCode + "\",\"hubInner\":\"http://hub:8080\"}}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/install/v1/installs") { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        var response = await rig.Kit.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        var answer = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, response.StatusCode + " " + answer);
+        using var doc = JsonDocument.Parse(answer);
+        await rig.DoneAsync(doc.RootElement.GetProperty("id").GetString()!);
+        Assert.Contains("\"hubInner\":\"http://hub:8080\"", rig.Engine.Files[App + "_data/install.json"].Text);
+    }
+
+    [Fact]
     public async Task A_bad_inner_address_is_invalid_link_and_nothing_is_made()
     {
         await using var rig = await StartAsync(Catalog());
