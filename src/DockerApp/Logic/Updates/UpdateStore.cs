@@ -39,6 +39,11 @@ public sealed class UpdateStore
     public async ValueTask UnskipAsync(SqlTx tx, string stack, CancellationToken ct) =>
         await tx.ExecAsync("delete from update_skips where stack = $1", ct, stack);
 
+    /// <summary>The apps an icon is stored for, of the catalog or of a source of apps, in one read (decision 259).</summary>
+    public async ValueTask<List<string>> IconsAsync(SqlScope sql, CancellationToken ct) => await sql.QueryAsync(
+        "select app from app_catalog_assets where kind = 'icon' union select e.app_id from app_source_assets a join app_source_entries e on e.source_id = a.source_id and e.path = a.path where a.kind = 'icon' and e.app_id is not null",
+        r => r.GetString(0), ct);
+
     /// <summary>The newest updates that were done, newest first: when, which stack, from which words, how it ended and who did it.</summary>
     public async ValueTask<List<UpdateDone>> DoneAsync(SqlScope sql, int count, CancellationToken ct) =>
         await sql.QueryAsync("select at, coalesce(stack, ''), target, result, who_kind from history where action = $1 order by id desc limit $2",

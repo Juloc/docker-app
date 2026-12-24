@@ -53,7 +53,7 @@ public class UpdateSkipTests
         var (answer, error) = await rig.Kit.App.Services.GetRequiredService<UpdatePlanner>().RunAsync(Person, null, ["demo"], false, Ct);
         Assert.Null(error);
         Assert.Equal("skipped", Assert.Single(answer!.Apps).Result);
-        Assert.Empty(rig.Compose.ComposeCommands().Where(c => c is "pull" or "up"));
+        Assert.DoesNotContain(rig.Compose.ComposeCommands(), c => c is "pull" or "up");
 
         Assert.True(await rig.Desk.SkipAsync(Person, "demo", true, Ct));
         Assert.Single(rig.Scanner.Current.Candidates);

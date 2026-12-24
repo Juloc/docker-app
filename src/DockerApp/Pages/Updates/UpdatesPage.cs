@@ -144,7 +144,7 @@ public sealed class UpdateAllPage(ReadUpdates read, StartUpdates start) : Page
 }
 
 /// <summary>The list as it is now, for the region of the page: while a run goes, its stream says when to ask again.</summary>
-[Part("/parts/updates/list", "docker.read")]
+[Part("/parts/updates/list", "docker.read"), Budget(Trips = 6)]        // the marks, what was done, the files, the stored icons
 public sealed class UpdateListPart(ReadUpdates read) : Part
 {
     public const string Address = "/parts/updates/list";

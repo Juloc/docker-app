@@ -16,7 +16,7 @@ namespace DockerApp.Updates;
 /// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry. The check may be older than the stored versions, so a row whose image is no longer the stored one is left out (decision 219; one more read, when the check found anything).
 /// </summary>
 [Tool(Main = true)]
-public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time, CatalogFile catalog, DockerApp.Install.SourceStore sources, CatalogPictures pictures) : Service<None, UpdatesView>
+public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time, CatalogFile catalog) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
@@ -35,8 +35,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
         // the pictures: the family's own of the base, else the icon the catalog or a source of apps stored for this app (served to a signed-in person by StoreImageDoors)
-        var stored = (await pictures.ListAsync(c.Sql, c.Ct)).Where(p => p.Kind == DockerApp.Install.SourceImages.Icon).Select(p => p.App)
-            .Concat((await sources.ListedAsync(c.Sql, c.Ct)).Where(f => f.HasIcon).Select(f => f.AppId)).ToHashSet(StringComparer.Ordinal);
+        var stored = (await store.IconsAsync(c.Sql, c.Ct)).ToHashSet(StringComparer.Ordinal);
         var images = rows.Select(r => r.Candidate.Stack).Concat(done.Select(d => d.Stack)).Concat(scan.Skipped.Select(s => s.Stack)).Distinct(StringComparer.Ordinal)
             .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
             .Where(x => x.Path is not null).ToDictionary(x => x.Name, x => x.Path!, StringComparer.Ordinal);

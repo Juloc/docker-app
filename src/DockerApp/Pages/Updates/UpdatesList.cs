@@ -229,7 +229,11 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
             (from, to) = (Word(ref h, ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, ("when", at)), null);
         }
         else if (shown is { State: "core" }) to += " · " + Word(ref h, view.JulosInUse && view.JulosKnown ? "upd.short_core_julos" : "upd.short_core");
-        else if (shown is { Candidate.Major: true }) to += " · " + Word(ref h, "upd.short_major");
+        else if (shown is { Candidate.Major: true })
+        {
+            brief = Word(ref h, "upd.short_major");          // a phone has no room for the versions and the word
+            to += " · " + brief;
+        }
 
         if (hand is null && state == UpdateRowState.Ready && failed is null && shown is { Candidate.Change: "moved" })
             (from, to) = (Word(ref h, "upd.moved", ("tag", MovedTag(shown.Candidate.From))), null);
