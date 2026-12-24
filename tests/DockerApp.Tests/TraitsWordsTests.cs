@@ -103,7 +103,7 @@ public class TraitsWordsTests
     public void Every_word_of_the_running_side_is_known_to_the_file_side()
     {
         var covered = Same.Select(s => s.Word).Concat(NoKey.Keys).ToHashSet(StringComparer.Ordinal);
-        Assert.Empty(Traits.Words.Where(w => !covered.Contains(w)).Order(StringComparer.Ordinal));
+        Assert.Empty(Traits.AllWords.Where(w => !covered.Contains(w)).Order(StringComparer.Ordinal));
     }
 
     [Fact]

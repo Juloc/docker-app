@@ -81,7 +81,7 @@ public static partial class Traits
     };
 
     /// <summary>Every word an inspect of a container can come to. A test holds each against the same setting in a Compose file (decision 249).</summary>
-    public static IReadOnlySet<string> Words => new HashSet<string>(Plain.Values.Concat(["restart", "logging", "memswap_limit", "devices", "gpus", "tmpfs", "ulimits", "command", "entrypoint", "healthcheck", "hostname", "volume_options"]), StringComparer.Ordinal);
+    public static IReadOnlySet<string> AllWords => new HashSet<string>(Plain.Values.Concat(["restart", "logging", "memswap_limit", "devices", "gpus", "tmpfs", "ulimits", "command", "entrypoint", "healthcheck", "hostname", "volume_options"]), StringComparer.Ordinal);
 
     // how a mount is opened and relabelled, and macOS's caching: none of it is a setting a Linux container keeps beside its read-only mark
     private static readonly HashSet<string> NoOption = ["rw", "ro", "z", "Z", "cached", "delegated", "consistent", "rprivate"];
