@@ -129,8 +129,11 @@ public sealed class DriftRealDockerTests : IAsyncLifetime
 
     private async Task RollOutAsync()
     {
-        var done = await Get<DeployDesk>().UpdateAsync(new Actor("person", "Test Owner", null), null, Stack, null, true, Ct, wait: true);
-        Assert.True(done.Ok && done.Value!.DeployError is null, done.Error?.Code ?? done.Value?.DeployError);
+        var desk = Get<DeployDesk>();
+        var done = await desk.UpdateAsync(new Actor("person", "Test Owner", null), null, Stack, null, true, Ct, wait: true);
+        Assert.True(done.Ok, done.Error?.Code);
+        var state = desk.Status(done.Value!.Job).Value!;
+        Assert.True(state.State == "ok", state.State + " " + state.Code + " " + string.Join(" / ", state.Log));
     }
 
     [Fact(Skip = Why, SkipUnless = nameof(Asked))]
