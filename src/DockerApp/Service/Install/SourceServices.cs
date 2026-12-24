@@ -11,7 +11,7 @@ namespace DockerApp.Install;
 [Tool(Main = true)]
 public sealed class ListAppSources(SourceStore store) : Service<None, SourceList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<SourceList>> Run(Call<None> c) => await store.ListAsync(c.Sql, c.Ct);
 }
@@ -22,7 +22,7 @@ public sealed class ListAppSources(SourceStore store) : Service<None, SourceList
 [Tool(Main = true)]
 public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceRow>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // asks an address outside and lists its programs (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };      // asks an address outside and lists its programs (decision 209)
 
     protected override async ValueTask<Result<SourceRow>> Run(Call<SourceInput> c) => await desk.AddAsync(Actor.Of(c.Caller), c.In, c.Ct);
 }
@@ -31,7 +31,7 @@ public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceR
 [Tool(Main = true)]
 public sealed class FetchAppSource(SourceDesk desk) : Service<SourceKey, SourceFetched>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override async ValueTask<Result<SourceFetched>> Run(Call<SourceKey> c) => await desk.FetchAsync(c.In.Id, c.Ct);
 }
@@ -40,7 +40,7 @@ public sealed class FetchAppSource(SourceDesk desk) : Service<SourceKey, SourceF
 [Tool(Main = true)]
 public sealed class RemoveAppSource(SourceDesk desk) : Service<SourceKey, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<SourceKey> c) => await desk.RemoveAsync(Actor.Of(c.Caller), c.In.Id, true, c.Ct);
 }

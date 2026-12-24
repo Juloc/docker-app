@@ -27,7 +27,7 @@ public sealed record BackupSetView(string Set, string Kind, DateTimeOffset At, l
 [Tool(Main = true)]
 public sealed class ReadBackupSet(BackupStore store, RestoreDesk desk, JobRuns runs) : Service<ReadSetInput, BackupSetView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ReadSetInput input) =>
         input.Set is not null && BackupRules.ParseSet(input.Set) is null ? Error.Invalid("set", "That is not the name of a set.") : null;
@@ -68,7 +68,7 @@ public sealed record RestoreInput(string Set, string Stack);
 public sealed class RestoreFromBackup(RestoreDesk desk, HubPeople hub) : Service<RestoreInput, RestoreStarted>
 {
     // replaces the data of the app with an older state; today's state is kept as a point for 7 days
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };
 
     protected override Error? Validate(RestoreInput input) =>
         BackupRules.ParseSet(input.Set) is null ? Error.Invalid("set", "That is not the name of a set.") : input.Stack == "all" ? null : Checks.Stack(input.Stack);
@@ -118,7 +118,7 @@ internal static class Removed
 public sealed class RemoveNasBackupTarget(NasTargets nas) : Service<None, NasRemoved>
 {
     // the row and its sealed password are deleted; the sets on the NAS stay, so nothing of the backups is lost
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<NasRemoved>> Run(Call<None> c) => await Removed.Of(nas, c.Ct);
 }

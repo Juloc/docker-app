@@ -163,6 +163,13 @@ public class TerminalTests
             return (result.GetProperty("isError").GetBoolean(), result.GetProperty("content")[0].GetProperty("text").GetString()!);
         }
 
+        /// <summary>The AI typing: terminal_send always asks at the door (it goes out, decision 234), so a test of what a terminal does calls the service as the token's AI would.</summary>
+        public async Task<(bool Error, string Text)> SendAsync(string id, string data)
+        {
+            var result = await AiCall.RunAsync<DockerApp.Terminal.TerminalSend, TerminalSendIn, None>(Kit, Session, new TerminalSendIn(id, data));
+            return (!result.Ok, result.Ok ? "" : result.Error!.Code);
+        }
+
         public async Task FreeAsync(params string[] tools)
         {
             foreach (var tool in tools)
@@ -300,17 +307,17 @@ public class TerminalTests
 
         // the AI types and reads: plain text, no escape sequences, from an offset, with a wait
         var read = await ReadToolAsync(w, id, 0, "demo$");
-        Assert.False((await w.ToolAsync("terminal_send", new { id, data = "colors\r" })).Error);
+        Assert.False((await w.SendAsync(id, "colors\r")).Error);
         var colours = await ReadToolAsync(w, id, read.Next, "red and green");
         Assert.DoesNotContain('\u001b', colours.Text);
-        Assert.Equal((false, true), (await w.ToolAsync("terminal_send", new { id, data = new string('x', TerminalRules.MaxInput + 1) })) is (var tooLong, var why) ? (false, why.Contains("terminal_too_long")) : (true, false));
+        Assert.Equal((false, true), (await w.SendAsync(id, new string('x', TerminalRules.MaxInput + 1))) is (var tooLong, var why) ? (false, why.Contains("terminal_too_long")) : (true, false));
 
         // the person in the browser reads it too (read only) and cannot type into it; a person's terminal is not found by the AI
         Assert.Equal(HttpStatusCode.OK, (await w.BrowserAsync(HttpMethod.Get, $"/api/terminal/{id}/output?from=0")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "rm -rf /\r" })).Status);
         var mine = await w.OpenAsync("demo-db-1");
         Assert.True((await w.ToolAsync("terminal_read", new { id = mine })).Error);
-        Assert.True((await w.ToolAsync("terminal_send", new { id = mine, data = "x" })).Error);
+        Assert.True((await w.SendAsync(mine, "x")).Error);
         Assert.True((await w.ToolAsync("close_terminal", new { id = mine })).Error);
         Assert.DoesNotContain("rm -rf", w.Engine.ExecInput());
 
@@ -376,7 +383,8 @@ public class TerminalTests
 
         // the token of this world is the client "laptop": it has its own terminal and not the other's
         Assert.False((await w.ToolAsync("terminal_read", new { id = mine })).Error);
-        foreach (var (tool, args) in new (string, object)[] { ("terminal_read", new { id = other }), ("terminal_send", new { id = other, data = "x" }), ("close_terminal", new { id = other }) })
+        Assert.Equal((true, "not_found"), await w.SendAsync(other, "x"));
+        foreach (var (tool, args) in new (string, object)[] { ("terminal_read", new { id = other }), ("close_terminal", new { id = other }) })
         {
             var (error, text) = await w.ToolAsync(tool, args);
             Assert.True(error, tool);
@@ -393,7 +401,7 @@ public class TerminalTests
         var id = await w.OpenAsAiAsync("demo-web-1");
         await w.FreeAsync("terminal_send");
         await ReadToolAsync(w, id, 0, "demo$");
-        Assert.False((await w.ToolAsync("terminal_send", new { id, data = "API_TOKEN=abcdef123456\r" })).Error);
+        Assert.False((await w.SendAsync(id, "API_TOKEN=abcdef123456\r")).Error);
         var seen = "";
         var masked = 0;
         long from = 0;

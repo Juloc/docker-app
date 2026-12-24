@@ -12,7 +12,7 @@ namespace DockerApp.Machine;
 [Tool]
 public sealed class ReadLoad(LoadSnapshot snapshot) : Service<None, LoadView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override ValueTask<Result<LoadView>> Run(Call<None> c)
     {
@@ -64,7 +64,7 @@ public sealed record MergedLogsToolInput(IReadOnlyList<string> Names);
 [Tool]
 public sealed class ReadMergedLogs(LogFeed feed, MachineSnapshot machine, StackStore stacks) : Service<MergedLogsToolInput, LogLines>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(MergedLogsToolInput input) =>
         input.Names is { Count: >= 2 and <= LogMerge.MaxContainers } && input.Names.All(EngineNames.IsPlain) ? null : Error.Invalid("invalid", "That is not a list of 2 to " + LogMerge.MaxContainers + " containers.");

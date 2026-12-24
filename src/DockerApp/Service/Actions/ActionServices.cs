@@ -51,7 +51,7 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
 [Tool]
 public sealed class ReadAction(ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Service<ActionId, ActionView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
 

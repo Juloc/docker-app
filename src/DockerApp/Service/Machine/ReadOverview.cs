@@ -51,7 +51,7 @@ public sealed record StackName(string Name, bool WithNeeds = false);
 [Tool(Main = true)]
 public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, TimeProvider time, CatalogFile catalog) : Service<StackName, StackDetail>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(StackName input) => EngineNames.IsPlain(input.Name) ? null : Error.NotFound();
 

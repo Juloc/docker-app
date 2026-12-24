@@ -41,7 +41,7 @@ internal static class VersionBuild
 [Tool(Main = true)]
 public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk, DockerApp.Copies.PointStore points) : Service<StackName, VersionList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(StackName input) => Checks.Stack(input.Name);
 
     protected override async ValueTask<Result<VersionList>> Run(Call<StackName> c)
@@ -121,7 +121,7 @@ public sealed class TakeRunningForEdit(DeployDesk desk) : Service<StackName, Run
 public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackTextInput, EditPreview>
 {
     // it changes nothing that stays (a scratch copy for the Compose check, then gone): a read; the right stays docker.write because the text can show a file's settings (masked for an AI)
-    public override ServiceInfo Info => new(Op.Read, "docker.write");
+    public override ServiceInfo Info => new(Op.Read, "docker.write") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c)
     {
@@ -154,7 +154,7 @@ public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStor
 [Tool(Main = true)]
 public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackSaveInput, SaveResult>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // runs a text nobody reviewed (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Danger = Danger.Dangerous };      // runs a text nobody reviewed (decision 209)
 
     // the notes the app writes itself ("rollback:N", "env:...") are shown in words: a free note may not look like one
     protected override Error? Validate(StackSaveInput input) =>
@@ -190,7 +190,7 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
 [Tool(Main = true)]
 public sealed class RestoreStackVersion(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<RestoreInput, SaveResult>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Undo = typeof(UndoStackChange) };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c)
     {

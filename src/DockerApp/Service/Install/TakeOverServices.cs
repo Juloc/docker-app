@@ -14,7 +14,7 @@ namespace DockerApp.Install;
 [Tool]
 public sealed class ReadTakeInPlan(InstallDesk desk) : Service<AppName, TakeInPlan>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
@@ -48,7 +48,7 @@ public sealed class TakeIntoStore(InstallDesk desk) : Service<TakeInInput, Insta
 [Tool(Main = true)]
 public sealed class TakeOverStack(InstallDesk desk, DeployDesk deploy) : Service<TakeOverStackInput, InstallStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };
 
     protected override Error? Validate(TakeOverStackInput input) => InstallChecks.App(input.Stack) ?? InstallChecks.Host(input.Host);
 

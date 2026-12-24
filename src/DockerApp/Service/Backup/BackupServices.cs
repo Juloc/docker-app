@@ -19,7 +19,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
     public const int Shown = 10;
 
     // Docker's folder is looked at (free room) but nothing is changed, so it is a read: as an Execute it asked for approval on every call
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<BackupView>> Run(Call<None> c)
     {
@@ -53,7 +53,7 @@ public sealed record BackupStarted(string Set, long? Job);
 [Tool(Main = true)]
 public sealed class RunMachineBackup(BackupDesk desk, HubPeople hub) : Service<None, BackupStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Routine };
 
     protected override async ValueTask<Result<BackupStarted>> Run(Call<None> c)
     {
@@ -93,7 +93,7 @@ public static class NasConfirm
 [Tool(Main = true)]
 public sealed class AddNasBackupTarget(NasTargets nas, HubPeople hub) : Service<None, NasTargetAdded>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Routine };
 
     protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
     {
@@ -130,7 +130,7 @@ public sealed class RunBackupTestByPerson(BackupTestDesk tests, HubPeople hub) :
 [Tool]
 public sealed class RunBackupTest(BackupTestDesk tests, HubPeople hub) : Service<None, TestRow>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
         BackupTestAnswer.Of(await tests.TryRunAsync(await NasConfirm.ApprovedAsync(c.Caller, hub, c.Ct), c.Ct));

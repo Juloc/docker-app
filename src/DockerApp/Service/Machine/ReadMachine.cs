@@ -10,7 +10,7 @@ namespace DockerApp.Machine;
 [Tool(Main = true)]
 public sealed class ReadMachine(MachineSnapshot snapshot) : Service<None, MachineView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override ValueTask<Result<MachineView>> Run(Call<None> c) => ValueTask.FromResult<Result<MachineView>>(snapshot.Current);
 }

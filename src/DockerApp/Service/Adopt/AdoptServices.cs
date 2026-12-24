@@ -26,7 +26,7 @@ internal static class AdoptBuild
 [Tool(Main = true)]
 public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, MachineSnapshot machine) : Service<None, AdoptList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<AdoptList>> Run(Call<None> c)
     {
@@ -121,7 +121,7 @@ public sealed record AdoptToolInput(string Name, string? Note = null);
 [Tool]
 public sealed class AdoptStack(AdoptDesk desk) : Service<AdoptToolInput, Adopted>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = true, ForeignText = true };
 
     protected override Error? Validate(AdoptToolInput input)
     {

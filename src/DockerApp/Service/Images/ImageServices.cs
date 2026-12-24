@@ -16,7 +16,7 @@ namespace DockerApp.Images;
 [Tool(Main = true)]
 public sealed class PullImage(ActionRunner runner) : Service<ImageIdInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(ImageIdInput input) => input.Check();
 
@@ -34,7 +34,7 @@ public sealed class PullImage(ActionRunner runner) : Service<ImageIdInput, Actio
 [Tool(Main = true)]
 public sealed class RemoveImage(ActionRunner runner) : Service<ImageIdInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(ImageIdInput input) => input.Check();
 

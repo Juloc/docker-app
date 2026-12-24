@@ -20,7 +20,7 @@ namespace DockerApp.Install;
 public sealed class ReviewForeign(DeployDesk deploy, HubAi ai, NpgsqlDataSource db, StackStore stacks) : Service<ForeignInput, ForeignReview>
 {
     public const int MaxAnswer = 2000;
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true };
 
     protected override Error? Validate(ForeignInput input) => ForeignChecks.Input(input);
 
@@ -50,7 +50,7 @@ public sealed record ForeignPreview(string Name, IReadOnlyList<Finding> Refusals
 [Tool]
 public sealed class PreviewStartForeign(DeployDesk deploy, NpgsqlDataSource db, StackStore stacks) : Service<ForeignInput, ForeignPreview>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ForeignInput input) => ForeignChecks.Input(input);
 
@@ -91,7 +91,7 @@ public sealed class StartForeignByPerson(InstallDesk desk) : Service<ForeignInpu
 [Tool]
 public sealed class StartForeign(InstallDesk desk) : Service<ForeignInput, InstallStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewStartForeign) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous, Preview = typeof(PreviewStartForeign) };
 
     protected override Error? Validate(ForeignInput input) => ForeignChecks.Input(input);
 

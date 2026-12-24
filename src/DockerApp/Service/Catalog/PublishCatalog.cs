@@ -16,7 +16,7 @@ public sealed record PublishCatalogInput(bool? DryRun = null);
 [Tool]
 public sealed class PublishCatalog(CatalogPublisher publisher, HistoryLog history, NpgsqlDataSource db, ILogger<PublishCatalog> log) : Service<PublishCatalogInput, PublishAnswer>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override async ValueTask<Result<PublishAnswer>> Run(Call<PublishCatalogInput> c)
     {

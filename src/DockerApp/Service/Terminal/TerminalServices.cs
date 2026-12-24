@@ -62,7 +62,7 @@ public sealed record TerminalSizeIn(string Id, int Rows, int Cols);
 [ServiceEndpoint("POST", "/api/terminal/open")]
 public sealed class OpenTerminal(TerminalHub hub, SettingsStore settings) : Service<TerminalTarget, TerminalOpened>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(TerminalTarget input) => EngineNames.IsPlain(input.Name) ? null : Error.NotFound();
 
@@ -79,7 +79,7 @@ public sealed class OpenTerminal(TerminalHub hub, SettingsStore settings) : Serv
 [ServiceEndpoint("POST", "/api/terminal/{id}/input", MaxBody = 40 * 1024)]
 public sealed class TerminalSend(TerminalHub hub) : Service<TerminalSendIn, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(TerminalSendIn input) => TerminalAnswers.CheckId(input.Id) ?? (input.Data is null ? Error.Invalid("invalid", "Nothing to send.") : null);
 
@@ -97,7 +97,7 @@ public sealed class TerminalRead(TerminalHub hub, StackStore stacks) : Service<T
 {
     public const int TextMax = 32 * 1024;
 
-    public override ServiceInfo Info => new(Op.Read, "docker.write");
+    public override ServiceInfo Info => new(Op.Read, "docker.write") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(TerminalReadIn input) =>
         TerminalAnswers.CheckId(input.Id) ?? (input.From < 0 || input.Wait is < 0 or > 10 || input.Format is not ("text" or "raw") ? Error.Invalid("invalid", "That offset, wait or format is not valid.") : null);
@@ -134,7 +134,7 @@ public sealed class ResizeTerminal(TerminalHub hub) : Service<TerminalSizeIn, No
 [ServiceEndpoint("POST", "/api/terminal/{id}/close")]
 public sealed class CloseTerminal(TerminalHub hub) : Service<TerminalRef, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(TerminalRef input) => TerminalAnswers.CheckId(input.Id);
 
