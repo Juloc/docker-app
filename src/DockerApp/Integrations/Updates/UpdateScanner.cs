@@ -41,6 +41,9 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     /// <summary>The last check as it was made, with what a mark withholds since (decision 253): for the start of an update, which says so.</summary>
     public UpdateScan Unfiltered => _scan;
 
+    /// <summary>The last check for a person's click: with what a mark withholds, so that it says so, but never what was skipped (decision 257).</summary>
+    public UpdateScan Clickable => UpdateRules.Without(_scan, _skips);
+
     private volatile IReadOnlyList<UpdateFailure> _failures = [];
 
     /// <summary>The marks of failed updates, kept in memory so that a page needs no read of them (the table is the truth: every check and every mark and clear writes this again).</summary>

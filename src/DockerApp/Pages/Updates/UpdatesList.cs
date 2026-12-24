@@ -10,7 +10,7 @@ namespace DockerApp.Updates;
 /// The updates as base's <see cref="UpdateList"/> of <see cref="UpdateRow"/>s (decision 245): one row for each stack, because a run updates all services of a stack together. A row says where its update is (ready, running, done, failed) from the
 /// candidates of the last check and the run that goes on; a stack that no update is offered for says why in its second line and has the key to its file.
 /// </summary>
-public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
+public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet) : IComponent
 {
     /// <summary>The failures after which the old version runs again, so a row may say "put back".</summary>
     public static bool PutBack(string code) => code is "rolled_back" or "not_running" or "tool_failed" or "no_address_range";
@@ -94,16 +94,21 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         foreach (var item in view.Run?.Items ?? [])
             if (byStack.All(s => s.Key != item.Stack)) rows.Add(Row(ref h, item.Stack, []));
 
+        // how the machine updates by itself, and for who may set it the way there; it stands before the first check too
+        var auto = view.Window.On ? "upd.auto_on" : "upd.auto_off";
         if (view.CheckedAt is not { } checkedAt)
+        {
+            if (canSet) new QuietLink("/settings/updates", auto).Write(ref h);
             new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);
+        }
         else
         {
             var waiting = rows.Count(r => r.State != UpdateRowState.Done && r.Key is null);
             var putBack = rows.Count(r => r.State == UpdateRowState.Failed && r.PutBack);
             var kept = rows.Count(r => r.Key is not null);
             new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = Word(ref h, "upd.checked_at", ("when", Time(checkedAt))) }.Write(ref h);
-            // the design's line at the right of the facts: how the machine updates by itself, and the way to set it (the base's facts have no place for a link yet)
-            new QuietLink("/settings/updates", view.Window.On ? "upd.auto_on" : "upd.auto_off").Write(ref h);
+            // the design's line at the right of the facts (the base's facts have no place for a link yet)
+            if (canSet) new QuietLink("/settings/updates", auto).Write(ref h);
             new UpdateList(rows) { Title = Word(ref h, "upd.list_title"), Subtitle = "Docker", Current = rows.Count == 0 }.Write(ref h);
             Skipped(ref h);
             new UpdateNote(Word(ref h, "upd.copy_note")).Write(ref h);

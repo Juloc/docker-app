@@ -19,12 +19,13 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
     /// <summary>The fields of the update window: on or off, which days, from which hour and for how many hours (in the installation's time zone), and how often the registries are asked. The rule of each setting is the check; a wrong value stands at its field.</summary>
     private const string CheckForm = "upd-check";
     private UpdatesView _view = UpdatesView.NotRead;
-    private bool _canWrite;
+    private bool _canWrite, _canSet;
     private bool _justChecked;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _canSet = c.Allows(BasePermissions.Settings);
         _justChecked = c.Query("checked") == "1";
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -47,7 +48,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
-        page.Add(UpdateListPart.Region(_view, _canWrite));
+        page.Add(UpdateListPart.Region(_view, _canWrite, _canSet));
         // "Fetch the newest" asks the registries now (a form that posts to this page)
         // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)
         if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
@@ -149,22 +150,23 @@ public sealed class UpdateListPart(ReadUpdates read) : Part
 {
     public const string Address = "/parts/updates/list";
     private UpdatesView _view = UpdatesView.NotRead;
-    private bool _canWrite;
+    private bool _canWrite, _canSet;
 
-    public static IComponent Region(UpdatesView view, bool canWrite) =>
-        new LiveRegion(LiveNames.RegionUpdate, Address, view.Running is { } going ? LiveNames.UpdateStream(going.Id) : null, Body(view, canWrite));
+    public static IComponent Region(UpdatesView view, bool canWrite, bool canSet) =>
+        new LiveRegion(LiveNames.RegionUpdate, Address, view.Running is { } going ? LiveNames.UpdateStream(going.Id) : null, Body(view, canWrite, canSet));
 
-    private static IComponent Body(UpdatesView view, bool canWrite) => new El(Tag.Div, new UpdatesList(view, canWrite)).Class("stack");
+    private static IComponent Body(UpdatesView view, bool canWrite, bool canSet) => new El(Tag.Div, new UpdatesList(view, canWrite, canSet)).Class("stack");
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _canSet = c.Allows(BasePermissions.Settings);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
 
-    public override IComponent Define() => Body(_view, _canWrite);
+    public override IComponent Define() => Body(_view, _canWrite, _canSet);
 }
 
 /// <summary>"Skip" and "Show it again" of a row (decision 257): a small post, back to the list. A get leads there too.</summary>
