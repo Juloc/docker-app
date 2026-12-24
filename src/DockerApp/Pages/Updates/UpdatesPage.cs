@@ -83,8 +83,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
         // the design's two keys: "Update all" is the main one and the check the quiet one beside it; with nothing to take together the check is the only key
         var all = _canWrite ? UpdatesList.ForAll(_view).Count : 0;
-        var fetch = new Button("upd.fetch", all >= 2 ? ButtonKind.Tonal : ButtonKind.Primary) { FormId = CheckForm, IconName = "refresh" };
-        IComponent[] keys = all >= 2 ? [new LinkButton("/updates/all", "upd.all", ButtonKind.Primary) { IconName = "upload", Dialog = true, Words = [("n", N(all))] }, fetch] : [fetch];
+        var fetch = new Button("upd.fetch", all >= 2 ? ButtonKind.Tonal : ButtonKind.Primary) { FormId = CheckForm, IconName = Ic.Search };
+        IComponent[] keys = all >= 2 ? [new LinkButton("/updates/all", "upd.all", ButtonKind.Primary) { IconName = Ic.Refresh, Dialog = true, Words = [("n", N(all))] }, fetch] : [fetch];
         if (_canWrite) page.Add(new ActionBar(null, null, keys) { Pill = true, InHeadWide = true });
         if (_canWrite) page.Add(new Form("/updates") { Id = CheckForm, Layout = "" });
     }
@@ -170,7 +170,7 @@ public sealed class UpdateAllPage(ReadUpdates read, StartUpdates start) : Page
     }
 
     public override void Define(PageBody page) => page.Title("upd.all.title").AddDialog(new ConfirmDialog("upd.all.title",
-        [new Muted(new TWith("upd.all.text", "n", _stacks.Count.ToString(CultureInfo.InvariantCulture)))], "upd.all.confirm", "/updates/all", "/updates", danger: false, icon: "upload", problem: Form.Problem));
+        [new Muted(new TWith("upd.all.text", "n", _stacks.Count.ToString(CultureInfo.InvariantCulture)))], "upd.all.confirm", "/updates/all", "/updates", danger: false, icon: Ic.Refresh, problem: Form.Problem));
 }
 
 /// <summary>The list as it is now, for the region of the page: while a run goes, its stream says when to ask again.</summary>
