@@ -45,6 +45,19 @@ public class UpdateRowTests
     }
 
     [Fact]
+    public void Update_all_takes_the_rows_with_an_update_key_and_no_new_major()
+    {
+        static UpdateRow Of(string stack, string state, string? code = null, bool major = false) =>
+            new(new(stack, "family", "web", "registry.example.com/a:1", "registry.example.com/a@sha256:0", "1", "2", "catalog", major ? "major" : "minor", null, null, null, major, true, false, true), state, code, null);
+        var view = UpdatesView.NotRead with
+        {
+            Rows = [Of("fotos", "ready"), Of("rezepte", "held"), Of("kopie", "failed", "copy_failed"), Of("zurueck", "failed", "rolled_back"), Of("neu", "major", major: true), Of("garten", "runs_unlike_stored"), Of("warten", "waiting")],
+        };
+        Assert.Equal(["fotos", "rezepte", "kopie"], UpdatesList.ForAll(view));
+        Assert.Empty(UpdatesList.ForAll(view with { Running = new("0", false) }));
+    }
+
+    [Fact]
     public void Put_back_is_said_only_where_the_old_version_runs_again()
     {
         Assert.True(UpdatesList.PutBack("rolled_back"));

@@ -15,7 +15,7 @@ namespace DockerApp.Updates;
 /// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry. The check may be older than the stored versions, so a row whose image is no longer the stored one is left out (decision 219; one more read, when the check found anything).
 /// </summary>
 [Tool(Main = true)]
-public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
+public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time, CatalogFile catalog) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
@@ -36,7 +36,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var running = runner.Running;
         var last = runner.Latest;
         if (last is { Finished: { } ended } && now - ended > TimeSpan.FromMinutes(1)) last = null;      // its keys have said how it ended
-        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window)) { Run = last };
+        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window)) { Run = last, Symbols = catalog.Read().Installs.Where(i => i.Symbol is not null).ToDictionary(i => i.AppId, i => i.Symbol!, StringComparer.Ordinal) };
     }
 
     public static UpdateRow Row(UpdateCandidate c, IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, CoreRequests core)

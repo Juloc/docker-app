@@ -2510,3 +2510,7 @@ upd.why.runs_only = Runs {runs}.
 upd.why.runs_same = Runs another build of {tag}.
 upd.why.runs_other_unknown = Runs another version.
 upd.moved = {tag} · new build
+upd.all = Update all ({n})
+upd.all.title = Update all
+upd.all.text = {n} updates. The apps are away for a moment.
+upd.all.confirm = Update all

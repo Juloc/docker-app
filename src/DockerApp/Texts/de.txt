@@ -2510,3 +2510,7 @@ upd.why.runs_only = Läuft {runs}.
 upd.why.runs_same = Läuft {tag} in einem anderen Stand.
 upd.why.runs_other_unknown = Läuft eine andere Version.
 upd.moved = {tag} · neuer Stand
+upd.all = Alle aktualisieren ({n})
+upd.all.title = Alle aktualisieren
+upd.all.text = {n} Updates. Die Apps sind dabei kurz weg.
+upd.all.confirm = Alle aktualisieren

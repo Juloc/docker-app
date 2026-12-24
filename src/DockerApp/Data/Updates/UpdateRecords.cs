@@ -71,6 +71,10 @@ public sealed record UpdatesView(DateTimeOffset? CheckedAt, IReadOnlyList<Update
     /// <summary>The run that goes, or one that ended within the last minute: the rows' keys say where it is.</summary>
     public UpdateRunView? Run { get; init; }
 
+    /// <summary>The catalog's sign of an app, by the name of its stack.</summary>
+    public IReadOnlyDictionary<string, string> Symbols { get; init; } = new Dictionary<string, string>();
+
+
     public static readonly UpdatesView NotRead = new(null, [], [], [], WindowSettings.Off, null, TimeZoneInfo.Utc, false, true, null);
 }
 

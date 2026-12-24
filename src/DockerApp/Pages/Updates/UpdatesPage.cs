@@ -81,7 +81,11 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         // "Fetch the newest" asks the registries now (a form that posts to this page)
         // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)
         if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
-        if (_canWrite) page.Add(new ActionBar(null, null, new Button("upd.fetch", ButtonKind.Primary) { FormId = CheckForm, IconName = "refresh" }) { Pill = true, InHeadWide = true });
+        // the design's two keys: "Update all" is the main one and the check the quiet one beside it; with nothing to take together the check is the only key
+        var all = _canWrite ? UpdatesList.ForAll(_view).Count : 0;
+        var fetch = new Button("upd.fetch", all >= 2 ? ButtonKind.Tonal : ButtonKind.Primary) { FormId = CheckForm, IconName = "refresh" };
+        IComponent[] keys = all >= 2 ? [new LinkButton("/updates/all", "upd.all", ButtonKind.Primary) { IconName = "upload", Dialog = true, Words = [("n", N(all))] }, fetch] : [fetch];
+        if (_canWrite) page.Add(new ActionBar(null, null, keys) { Pill = true, InHeadWide = true });
         if (_canWrite) page.Add(new Form("/updates") { Id = CheckForm, Layout = "" });
     }
 }
@@ -141,6 +145,32 @@ public sealed class UpdateRunPart(ReadUpdateRun read) : Part
     }
 
     public override IComponent Define() => UpdatesBodies.Run(_run);
+}
+
+/// <summary>The one question before "Update all" (decision 245): how many, and that the apps are away for a moment. The yes starts the run the rows' keys start, for the stacks of <see cref="UpdatesList.ForAll"/>.</summary>
+[Page("/updates/all", "docker.write", MaxBody = 4096)]
+public sealed class UpdateAllPage(ReadUpdates read, StartUpdates start) : Page
+{
+    private IReadOnlyList<string> _stacks = [];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _stacks = [.. UpdatesList.ForAll(result.Value).Take(50)];
+        if (_stacks.Count == 0 && c.Request.Method == "GET") c.Redirect("/updates");
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        await Load(c);
+        if (_stacks.Count == 0) return PageResult.Redirect("/updates");
+        var result = await c.Run(start, new UpdateNow([.. _stacks]));
+        return result.Ok ? PageResult.Redirect("/updates") : PageResult.Again(result.Error!);
+    }
+
+    public override void Define(PageBody page) => page.Title("upd.all.title").AddDialog(new ConfirmDialog("upd.all.title",
+        [new Muted(new TWith("upd.all.text", "n", _stacks.Count.ToString(CultureInfo.InvariantCulture)))], "upd.all.confirm", "/updates/all", "/updates", danger: false, icon: "upload", problem: Form.Problem));
 }
 
 /// <summary>The list as it is now, for the region of the page: while a run goes, its stream says when to ask again.</summary>

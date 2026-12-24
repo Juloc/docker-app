@@ -44,6 +44,8 @@ FAILED = {"stromzaehler": "rolled_back"}
 STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None,
           "medienregal": None, "einkaufszettel": None, "hoerbuecher": None}
 RIGHT = {"gartenplan": ["NET_ADMIN"]}
+SIGNS = {"fotos": "image", "rezepte": "chef-hat", "hausarchiv": "archive", "stromzaehler": "bolt", "buchhaltung": "receipt", "gartenplan": "sun", "wetterstation": "thermometer", "medienregal": "film",
+         "einkaufszettel": "cart", "hoerbuecher": "headphones"}
 BESIDE = {"wetterstation": "zugang.env"}
 SELF = 11          # the number of the app's own container
 
@@ -205,7 +207,12 @@ def catalog():
                 if stack == "rezepte":
                     newer["notes"] = "Die Suche findet Zutaten. Zwei Fehler behoben."
                 versions.append(newer)
-            apps.append({"id": app(stack, index), "versions": versions})
+            entry = {"id": app(stack, index), "versions": versions}
+            if index == 0 and stack in SIGNS:
+                service = STACKS[stack][0][0]
+                entry["install"] = {"label": stack, "image": "%s/%s/%s" % (HOST, stack, service), "compose": "services:\n  %s:\n    image: {{image}}\n" % service, "service": service, "port": 8080,
+                                    "reach": "home", "symbol": SIGNS[stack]}
+            apps.append(entry)
     return {"apps": apps}
 
 

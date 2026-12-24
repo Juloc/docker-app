@@ -42,6 +42,22 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
     /// <summary>The tag of a tag that moved: the check names it with a piece of a fingerprint (<c>18 64c8b0d31e4a</c>), a row names the tag alone.</summary>
     public static string MovedTag(string from) => from.Split(' ')[0];
 
+    /// <summary>
+    /// The stacks "Update all" takes: those whose row has the key "Update" and offers no new major version. A failed one that was put back is left to its own key, and while a run goes nothing is taken.
+    /// </summary>
+    public static IReadOnlyList<string> ForAll(UpdatesView view)
+    {
+        if (view.Running is not null) return [];
+        return [.. view.Rows.GroupBy(r => r.Candidate.Stack, StringComparer.Ordinal).Where(stack =>
+        {
+            if (stack.Any(r => UpdatesBodies.NeedsHand(r) || r.State == "manual")) return false;
+            var offered = stack.Where(UpdatesBodies.May).ToList();
+            if (offered.Count == 0 || offered.Any(r => r.Candidate.Major)) return false;
+            if (stack.Any(r => r.State == "failed" && PutBack(r.Code ?? ""))) return false;
+            return view.Run?.Items.Any(i => i.Stack == stack.Key && i.State is StepState.Done or StepState.Failed) != true;
+        }).Select(stack => stack.Key)];
+    }
+
     public void Write(ref Html h)
     {
         var rows = new List<Base.Ui.UpdateRow>();
@@ -69,9 +85,12 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
     /// <summary>What was updated or put back lately (base's "Recently"); a failure that changed nothing stands on its row, not here.</summary>
     private void History(ref Html h)
     {
-        var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Select(d => new UpdatePast(d.Stack, null, Time(d.At), d.Result != "ok") { Symbol = "box" }).ToList();
+        var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Select(d => new UpdatePast(d.Stack, null, Time(d.At), d.Result != "ok") { Symbol = Sign(d.Stack) }).ToList();
         new UpdateHistory(past).Write(ref h);
     }
+
+    /// <summary>The sign of a row's tile: the one the catalog names for the app, else the box.</summary>
+    private string Sign(string stack) => view.Symbols.GetValueOrDefault(stack) ?? "package";
 
     private string Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, view.Zone).ToString("dd.MM. · HH:mm", CultureInfo.InvariantCulture);
 
@@ -94,7 +113,6 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         // the row that says what runs, when there is one; else what the held stack says of it
         var other = found.FirstOrDefault(r => r.State == "runs_other" && !r.Candidate.IsUpdate) ?? hand;
         var services = found.Select(r => r.Candidate.Service).Distinct(StringComparer.Ordinal).ToList();
-        var name = services.Count == 1 && services[0] != stack ? stack + " · " + services[0] : stack;
         var running = view.Running is not null && item is { State: StepState.Wait or StepState.Run };
         var detail = running ? "/updates/runs/" + view.Running!.Id : hand is not null ? path + "/edit" : path;
 
@@ -167,11 +185,11 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
             (from, to) = (Word(ref h, "upd.moved", ("tag", MovedTag(shown.Candidate.From))), null);
         if (services.Count > 1 && hand is null && state == UpdateRowState.Ready && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
         var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
-        return new Base.Ui.UpdateRow(name, detail)
+        return new Base.Ui.UpdateRow(stack, detail)
         {
-            Id = stack, State = state, From = from, To = to, Symbol = "box", NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
+            Id = stack, State = state, From = from, To = to, Symbol = Sign(stack), NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
             ActionAddress = start ? "/updates/run" : null, ActionFields = [("t", stack)],
-            Notes = notes is null ? null : new UpdateNotes(name, [new UpdateNoteLine(UpdateNoteKind.Plain, notes.Length > 300 ? notes[..300] : notes, null)]),
+            Notes = notes is null ? null : new UpdateNotes(stack, [new UpdateNoteLine(UpdateNoteKind.Plain, notes.Length > 300 ? notes[..300] : notes, null)]),
         };
     }
 }
