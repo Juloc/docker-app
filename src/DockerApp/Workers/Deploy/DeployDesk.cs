@@ -314,9 +314,8 @@ public sealed partial class DeployDesk(
     /// What a renewal with this file would be refused with before anything is stopped (decision 252), or null: the check and the walls of the save and the roll-out, asked without writing anything. <paramref name="given"/> are the exceptions the renewal
     /// grants first.
     /// </summary>
-    public async Task<string?> RenewRefusalAsync(string stack, string composeText, string env, IReadOnlyList<StackException> given, CancellationToken ct)
+    public async Task<string?> RenewRefusalAsync(string stack, DriftResult drifted, string composeText, string env, IReadOnlyList<StackException> given, CancellationToken ct)
     {
-        var drifted = await drift.CheckAsync(new Actor("docker", "check", null), stack, ct, DriftLook.Check);
         var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct, more: given);
         if (error is not null) return error.Code;
         if (!check!.Ok) return "unsafe_compose";

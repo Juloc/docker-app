@@ -19,7 +19,7 @@ namespace DockerApp.Tests;
 public sealed class RenewRealDockerTests : IAsyncLifetime
 {
     private const string Mine = "dockerapp.roundtrip", Self = "dockerapp-renew-self", Socket = "/var/run/docker.sock", Image = "docker.io/library/alpine";
-    private const string Good = "rnok", Changed = "rnblocked", Bad = "rnsick";
+    private const string Good = "rnok", Changed = "rnblocked", Bad = "rnsick", Extra = "rnextra";
     private const string Why = "Runs only on GitHub's throw-away runner, in the step that asks for it.";
 
     private AppKit? _kit;
@@ -55,7 +55,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (!Asked) return;
-        foreach (var stack in new[] { Good, Changed, Bad }) await RunAsync("docker", "compose", "-p", stack, "down", "-v", "--timeout", "2");
+        foreach (var stack in new[] { Good, Changed, Bad, Extra }) await RunAsync("docker", "compose", "-p", stack, "down", "-v", "--timeout", "2");
         await RunAsync("docker", "rm", "-f", "-v", Self);
         if (_kit is not null) await _kit.DisposeAsync();
     }
@@ -115,6 +115,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         {
             App(Good, "services:\n" + Web("true", false) + "\n" + database + "volumes:\n  rows:\n"),
             App(Changed, "services:\n" + Web("true", false) + "\n"),
+            App(Extra, "services:\n" + Web("true", false) + "\n"),
             // healthy only on the old release: the new one never gets healthy
             App(Bad, "services:\n" + Web("grep -q '^3\\\\.16' /etc/alpine-release", true) + "\nvolumes:\n  data:\n"),
         };
@@ -146,11 +147,11 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
     [Fact(Skip = Why, SkipUnless = nameof(Asked))]
     public async Task Several_apps_are_renewed_one_after_another_and_none_loses_anything()
     {
-        var old = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.20"), [Changed] = await FingerprintAsync("3.18"), [Bad] = await FingerprintAsync("3.16") };
-        var next = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.21"), [Changed] = await FingerprintAsync("3.19"), [Bad] = await FingerprintAsync("3.17") };
+        var old = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.20"), [Changed] = await FingerprintAsync("3.18"), [Bad] = await FingerprintAsync("3.16"), [Extra] = await FingerprintAsync("3.14") };
+        var next = new Dictionary<string, string> { [Good] = await FingerprintAsync("3.21"), [Changed] = await FingerprintAsync("3.19"), [Bad] = await FingerprintAsync("3.17"), [Extra] = await FingerprintAsync("3.15") };
         await DockerAsync("pull", "-q", "postgres:17");
         Catalog(old);
-        foreach (var app in new[] { Good, Changed, Bad })
+        foreach (var app in new[] { Good, Changed, Bad, Extra })
         {
             var made = await InstallAsync(app, false);
             Assert.True(made.Outcome!.StartsWith("ok", StringComparison.Ordinal), app + ": " + Told(made));
@@ -165,6 +166,13 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         Assert.True(own.Ok && own.Value!.DeployError is null, own.Error?.Code ?? own.Value?.DeployError);
         var kept = await IdsAsync(Changed);
 
+        // started beside the app with one port no file of the app's says, the image the same
+        var folder = Path.Combine(_data, "stacks", Extra);
+        var beside = Path.Combine(_data, "beside.yml");
+        await System.IO.File.WriteAllTextAsync(beside, "services:\n  web:\n    ports:\n      - 127.0.0.1:18093:80\n", Ct);
+        await DockerAsync("compose", "-p", Extra, "-f", Path.Combine(folder, "compose.yml"), "-f", beside, "up", "-d");
+        var extra = await IdsAsync(Extra);
+
         Catalog(old, next);
         await Get<InstallDesk>().LookRenewalsAsync(Ct);
         using (var list = JsonDocument.Parse(await (await DoorAsync(HttpMethod.Get, "/api/install/v1/apps")).Content.ReadAsStringAsync(Ct)))
@@ -175,6 +183,7 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
             Assert.True(apps[Changed].TryGetProperty("renewCheckedAt", out _));
             Assert.False(apps[Good].TryGetProperty("renewBlocked", out var good), good.ToString());
             Assert.False(apps[Bad].TryGetProperty("renewBlocked", out var bad), bad.ToString());
+            Assert.Equal("runs_unlike_stored", apps[Extra].GetProperty("renewBlocked").GetString());
         }
 
         var first = await InstallAsync(Good, true);
@@ -184,6 +193,11 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         var third = await InstallAsync(Bad, true);
         Assert.True(third.Outcome == "not_running" && third.Warnings.Contains("put_back"), Told(third));
 
+        // another version would drop the port without anybody looking: refused with the list's own word, nothing stopped
+        var fourth = await InstallAsync(Extra, true);
+        Assert.True(fourth.Outcome == "runs_unlike_stored" && fourth.Warnings.Contains("runs:web ports"), Told(fourth));
+        Assert.Equal(extra, await IdsAsync(Extra));
+
         Assert.EndsWith(next[Good], await ImageOfAsync(Good), StringComparison.Ordinal);
         Assert.Equal("3", (await DockerAsync("exec", Good + "-db-1", "psql", "-h", "127.0.0.1", "-U", "postgres", "-Atc", "select count(*) from keep")).Trim());
         Assert.Equal(kept, await IdsAsync(Changed));
@@ -191,5 +205,13 @@ public sealed class RenewRealDockerTests : IAsyncLifetime
         Assert.Equal("mine", (await DockerAsync("exec", Bad + "-web-1", "cat", "/data/keep")).Trim());
         for (var i = 0; i < 60 && (await DockerAsync("inspect", "--format", "{{.State.Health.Status}}", Bad + "-web-1")).Trim() != "healthy"; i++) await Task.Delay(500, Ct);
         Assert.Equal("healthy", (await DockerAsync("inspect", "--format", "{{.State.Health.Status}}", Bad + "-web-1")).Trim());
+
+        // the same version is a repair: it goes on and names what the containers had more
+        Catalog(old);
+        await Get<InstallDesk>().LookRenewalsAsync(Ct);
+        using (var list = JsonDocument.Parse(await (await DoorAsync(HttpMethod.Get, "/api/install/v1/apps")).Content.ReadAsStringAsync(Ct)))
+            Assert.False(list.RootElement.GetProperty("apps").EnumerateArray().Single(a => a.GetProperty("id").GetString() == Extra).TryGetProperty("renewBlocked", out var still), still.ToString());
+        var repair = await InstallAsync(Extra, true);
+        Assert.True(repair.Outcome!.StartsWith("ok", StringComparison.Ordinal) && repair.Warnings.Contains("runs:web ports"), Told(repair));
     }
 }

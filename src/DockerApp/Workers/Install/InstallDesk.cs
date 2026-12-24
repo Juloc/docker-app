@@ -154,7 +154,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// A reinstall or a take-over that would take a version older than the one that runs is refused with <c>not_newer</c>, before anything is written (decision 227); the same version is a repair and goes on. What runs is asked of Docker now, after the drift
     /// check has taken over what was brought up beside the app.
     /// </summary>
-    private async Task RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
+    private async Task<string?> RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
     {
         var all = await docker.ContainersAsync(ct);
         if (!all.Ok) throw new InstallFailure("unreachable");
@@ -162,7 +162,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         string? stored = null;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
             if (await stacks.FindAsync(tx, app, ct) is { CurrentVersion: { } current } row && await stacks.VersionAsync(tx, row.Id, current, ct) is { } now) stored = DockerApp.Apps.DoorReadState.MainImage(app, now.Compose).Image;
-        if (RunningApp.Of(data, app, entry, images, stored).Version is { } running && RunningApp.Older(version, running)) throw new InstallFailure("not_newer");
+        var runs = RunningApp.Of(data, app, entry, images, stored).Version;
+        if (runs is not null && RunningApp.Older(version, runs)) throw new InstallFailure("not_newer");
+        return runs;
     }
 
     /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
@@ -593,8 +595,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
             var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
-            await drift.CheckAsync(actor, app, stop);                // one truth (decision 185): the reinstall starts from what runs
-            await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
+            var drifted = await drift.CheckAsync(actor, app, stop);  // one truth (decision 185): the reinstall starts from what runs
+            var runs = await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
             StackRow row;
             IReadOnlyList<StackException> granted;
             await using (var tx = await SqlTx.BeginAsync(db, stop))
@@ -605,6 +607,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var given = entry.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues)))).ToList();   // an exception is given for the images of the file (decision 180)
             var missing = given.Where(x => !granted.Contains(x)).ToList();
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
+            await JudgeRunsAsync(job, drifted, runs == chosen.Version);
 
             // the new file, and what a person or a tool changed in the running one (decision 226): known before anything is written. A reinstall of the catalog keeps the running settings as they are
             var running = await RunningVersionAsync(row, stop);

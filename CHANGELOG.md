@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- The store may renew several apps one after another: it sees beforehand which one would be refused and why, and a new version that does not start is put back to the one that ran (decision 252).
+- The store may renew several apps one after another: it sees beforehand which one would be refused and why, and a new version that does not start is put back to the one that ran. A newer version is not installed over something the running app has and no file says (decision 252).
 - A setting the compose file does state (a mount with `rslave`, `deploy`'s restart rule, a `$` in a value, and more) is no longer mistaken for one it does not (decision 249).
 - A stopped app is shown as stopped, not as unhealthy (decision 250).
 - When one service of a stack cannot be updated, no service of it is offered; the update page lists these under "Not possible right now" with the reason (decision 251).

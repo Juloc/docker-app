@@ -438,7 +438,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
             var key = current.Version + "|" + string.Join(",", mine.OrderBy(m => m.FullId, StringComparer.Ordinal).Select(m => m.FullId + (m.Running ? "+" : "-") + string.Join(";", m.Fingerprints) + m.Image)) + "|" + (disk.Compose + "\0" + disk.Env).GetHashCode(StringComparison.Ordinal);
             if (look != DriftLook.Act && _seen.TryGetValue(stack, out var seen) && seen.Key == key && (look == DriftLook.Check || seen.Result.Code is "none" or "behind")) return seen.Result;
             var result = await LookAsync(actor, row, current, mine, look, ct);
-            if (result.Code is "none" or "behind" or "unreadable" or "planned") _seen[stack] = (key, result); else _seen.TryRemove(stack, out _);
+            if (result.Code is "none" or "behind" or "unreadable" or "planned" && !result.Blind) _seen[stack] = (key, result); else _seen.TryRemove(stack, out _);
             return result;
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException or IOException)
