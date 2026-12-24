@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The store may renew several apps one after another: it sees beforehand which one would be refused and why, and a new version that does not start is put back to the one that ran. A newer version is not installed over something the running app has and no file says (decision 252).
+- A setting the compose file does state (a mount with `rslave`, `deploy`'s restart rule, a `$` in a value, and more) is no longer mistaken for one it does not (decision 249).
+- A stopped app is shown as stopped, not as unhealthy (decision 250).
+- When one service of a stack cannot be updated, no service of it is offered; the update page lists these under "Not possible right now" with the reason (decision 251).
 - A state looks the same everywhere in the lists (decision 243).
 - A start container that did its work and ended is shown as "finished": the app is no longer "partly stopped" because of it, and it is left out of the running and total counts (decision 247).
 - An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).

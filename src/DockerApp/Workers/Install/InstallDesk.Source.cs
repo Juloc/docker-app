@@ -272,7 +272,7 @@ public sealed partial class InstallDesk
             var hasUi = fields.UiService is not null && fields.UiPort is not null;
             StackRow row;
             StackVersion running;
-            await drift.CheckAsync(actor, app, stop);                        // (decision 213) as the catalog's reinstall does
+            var drifted = await drift.CheckAsync(actor, app, stop);          // (decision 213) as the catalog's reinstall does
             await using (var tx = await SqlTx.BeginAsync(db, stop))
             {
                 row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
@@ -291,6 +291,7 @@ public sealed partial class InstallDesk
                 return (hasUi ? StoreEntryRules.Compose(stored.Compose, fields.UiService!, names) ?? throw new InstallFailure("entry_unfit") : stored.Compose, text);
             }
             var first = Recipe(fields.WantsOidc ? StoreEntryRules.KeptOidc(kept) : null);
+            await JudgeRunsAsync(job, drifted, await SameImagesAsync(app, first.Compose, stop));
             await KeepOwnAsync(job, row, running, new FileSet(first.Compose, first.Env), stop, say: false);
 
             var oidc = StoreEntryRules.KeptOidc(kept);
@@ -312,7 +313,7 @@ public sealed partial class InstallDesk
             undo.OidcMade = false;                                                                          // the version that holds the client is saved: the client stays
             await EndAsync(job, "stack", StackDetail(saved.Value.Version, own));
             await BeginAsync(job, "start");
-            if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
+            if (saved.Value.DeployError is { } failure) { await PutBackAsync(job, row, saved.Value.Version, failure, stop); throw new InstallFailure(failure); }
             await EndAsync(job, "start", "");
 
             if (hasUi) await AddressStepAsync(job, Synthetic(app, stored, fields), stop); else Skip(job, "address");

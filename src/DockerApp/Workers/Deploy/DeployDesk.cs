@@ -277,7 +277,7 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result.</summary>
-    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true, bool wayBack = false)
+    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true, bool wayBack = false, IReadOnlyList<StackException>? more = null)
     {
         var words = ComposeCheck.Source(composeText);
         using var scratch = files.Scratch(stack, composeText, env);
@@ -288,7 +288,7 @@ public sealed partial class DeployDesk(
         await using (var tx = await SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); netShared = await stacks.SharedDbAsync(tx, stack, ct); }
         try
         {
-            var context = ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null) with { WayBack = wayBack };
+            var context = ComposeContext.For(stack, Protected, more is null ? grants : [.. grants, .. more], own, netShared ? dbNetwork.Name : null) with { WayBack = wayBack };
             var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
             if (check is null) return (null, null, DockerSilent);
             var result = new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed);
@@ -309,6 +309,23 @@ public sealed partial class DeployDesk(
 
     /// <summary>The file a stored text needs beside it and that is missing (decision 246), by its name; null when nothing is.</summary>
     public async Task<string?> MissingSideFileAsync(string stack, string composeText, string env, CancellationToken ct) => (await side.MissingOfAsync(stack, composeText, env, ct))?.Name;
+
+    /// <summary>
+    /// What a renewal with this file would be refused with before anything is stopped (decision 252), or null: the check and the walls of the save and the roll-out, asked without writing anything. <paramref name="given"/> are the exceptions the renewal
+    /// grants first.
+    /// </summary>
+    public async Task<string?> RenewRefusalAsync(string stack, DriftResult drifted, string composeText, string env, IReadOnlyList<StackException> given, CancellationToken ct)
+    {
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct, more: given);
+        if (error is not null) return error.Code;
+        if (!check!.Ok) return "unsafe_compose";
+        if (drifted.Gaps?.Any(g => images!.TryGetValue(g.Service, out var next) && !DriftRules.SameImage(next, g.Runs)) == true) return "running_newer";
+        var running = await RunningAsync(stack, ct);
+        if (running.Error is not null) return null;
+        var (row, current) = await CurrentAsync(stack, ct);
+        if ((await LookAtDatabasesAsync(stack, images!, composeText, running.Rows, row, current, false, false, ct)).Moved is not null) return DatabaseMajor.Code;
+        return Health().ContainsKey(stack) && current is not null && await MissingSideFileAsync(stack, current.Compose, current.Env, ct) is not null ? "side_file_missing" : null;
+    }
 
     private static Error DockerSilent => Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
 

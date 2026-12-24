@@ -19,7 +19,7 @@ namespace DockerApp.Updates;
 /// A database is offered nothing of another major (decision 221, <see cref="DatabaseImage"/>).
 /// Before a kept stack that is not core is looked at, what runs is taken over (decision 219): the check compares from what runs, and where that cannot be read, the service gets no candidate but a row that says so.
 /// </summary>
-public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, DeployDesk deploy, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log)
+public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, DeployDesk deploy, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log, DockerApp.Install.InstallDesk installs)
 {
     public const int MaxRegistryCalls = 200;
     public static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10), CacheForced = TimeSpan.FromMinutes(2);
@@ -137,6 +137,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             }
             var scan = new UpdateScan(now, found, problems, images) { Others = others, Held = held };
             _scan = scan;
+            await installs.LookRenewalsAsync(ct);       // (decision 252) for the store's list
             return scan;
         }
         finally { _one.Release(); }

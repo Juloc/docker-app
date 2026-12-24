@@ -111,9 +111,9 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         {
             (from, brief) = hand.State switch
             {
-                "runs_other" => (Word(ref h, "upd.why.runs_other", ("stored", hand.Candidate.From), ("runs", hand.Candidate.To)), Word(ref h, "upd.state.runs_other")),
-                "side_file_missing" => (Word(ref h, "upd.why.side_file", ("file", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
-                "runs_unlike_stored" => (Word(ref h, "upd.why.unlike", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.runs_unlike_stored")),
+                "runs_other" => (Word(ref h, "upd.why.runs_other", ("what", hand.Candidate.IsUpdate ? hand.Candidate.Runs ?? "" : hand.Candidate.To)), Word(ref h, "upd.state.runs_other")),
+                "side_file_missing" => (Word(ref h, "upd.why.side_file_missing", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
+                "runs_unlike_stored" => (Word(ref h, "upd.why.runs_unlike_stored", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.runs_unlike_stored")),
                 _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
             };
             to = null;

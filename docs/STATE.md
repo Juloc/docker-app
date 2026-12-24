@@ -14,7 +14,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 21 Dec 2026
 
-- Live: 0.2.1-dev.53 (way back dev.52) since 24 Dec. 0.2.1-dev.54 is the next tag: a stack whose neighbour files are missing (246) or that runs something no file says (248) is never updated over, a start container that did its work is finished (247); no migration, base dev.70.
+- Live: 0.2.1-dev.54 (way back dev.53) since 24 Dec. 0.2.1-dev.55 is the next tag: both sides of the comparison say a setting the same way (249), health counts only while a container runs (250), a blocked service blocks its whole stack (251), apps can be renewed one after another and a renewal that does not start is put back (252); no migration, base dev.70.
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
 - `fix/backup-shared-volumes` (decision 207, on top of the branch below): a volume a database shares with other files is backed up without the database's folder and put back beside it. NOT tried for real: the put-back script has never run; try it on a throwaway volume before this is deployed.
 - `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.

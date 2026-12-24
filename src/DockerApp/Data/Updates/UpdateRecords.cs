@@ -38,8 +38,13 @@ public sealed record UpdateScan(DateTimeOffset At, IReadOnlyList<UpdateCandidate
     /// <summary>The stacks no update is rolled out for, by name (decisions 246, 248): their candidates show this instead of being ready.</summary>
     public IReadOnlyDictionary<string, UpdateHold> Held { get; init; } = new Dictionary<string, UpdateHold>();
 
-    /// <summary>Whether no update may be offered for a stack: it is held, or it runs another version than stored.</summary>
-    public bool Stopped(string stack) => Held.ContainsKey(stack) || Others.Any(r => r.State == "runs_other" && r.Candidate.Stack == stack);
+    /// <summary>Why no update may be offered for a stack: it is held, or a service of it runs another version than stored (then that service and what runs); null when it may.</summary>
+    public UpdateHold? Blocked(string stack) =>
+        Held.TryGetValue(stack, out var held) ? held
+        : Others.FirstOrDefault(r => r.State == "runs_other" && r.Candidate.Stack == stack) is { } other ? new UpdateHold("runs_other", other.Candidate.Service + ": " + other.Candidate.Runs)
+        : null;
+
+    public bool Stopped(string stack) => Blocked(stack) is not null;
 
     /// <summary>Rows that are no update (decision 219): never counted, never part of "Update all", never run by the window.</summary>
     public IReadOnlyList<UpdateRow> Others { get; init; } = [];

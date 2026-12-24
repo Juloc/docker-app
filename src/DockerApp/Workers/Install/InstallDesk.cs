@@ -143,16 +143,18 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             return (offered, running);
         }
         CatalogApp Entry(CatalogInstall i, CatalogApp app) { var (offered, running) = Versions(i); return app with { Version = offered, RunningVersion = running }; }
+        // the last look at what a renewal would be refused with (decision 252): nothing is asked here
+        CatalogApp Renewal(CatalogApp app) => app.Installed && _renewals.TryGetValue(app.Id, out var last) ? app with { RenewBlocked = last.Code, RenewCheckedAt = last.At } : app;
         return new CatalogList([.. data.Installs.Select(i => WithPage(Entry(i, new CatalogApp(i.AppId, i.Label, null, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)))).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)))).Concat(others).Select(Renewal).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>
     /// A reinstall or a take-over that would take a version older than the one that runs is refused with <c>not_newer</c>, before anything is written (decision 227); the same version is a repair and goes on. What runs is asked of Docker now, after the drift
     /// check has taken over what was brought up beside the app.
     /// </summary>
-    private async Task RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
+    private async Task<string?> RefuseOlderAsync(CatalogData data, CatalogInstall entry, string app, string version, CancellationToken ct)
     {
         var all = await docker.ContainersAsync(ct);
         if (!all.Ok) throw new InstallFailure("unreachable");
@@ -160,7 +162,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         string? stored = null;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
             if (await stacks.FindAsync(tx, app, ct) is { CurrentVersion: { } current } row && await stacks.VersionAsync(tx, row.Id, current, ct) is { } now) stored = DockerApp.Apps.DoorReadState.MainImage(app, now.Compose).Image;
-        if (RunningApp.Of(data, app, entry, images, stored).Version is { } running && RunningApp.Older(version, running)) throw new InstallFailure("not_newer");
+        var runs = RunningApp.Of(data, app, entry, images, stored).Version;
+        if (runs is not null && RunningApp.Older(version, runs)) throw new InstallFailure("not_newer");
+        return runs;
     }
 
     /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
@@ -517,21 +521,28 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// </summary>
     private async Task<(FileSet Files, List<KeptEntry> Kept)> KeepOwnAsync(Job job, StackRow row, StackVersion running, FileSet recipe, CancellationToken ct, bool say = true)
     {
-        StackVersion? basis;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) basis = await stacks.InstalledAsync(tx, row.Id, row.Name, ct);
-        var mine = new FileSet(running.Compose, running.Env);
-        var compared = OwnChanges.Compare(row.Name, basis is null ? null : new FileSet(basis.Compose, basis.Env), mine, recipe);
-        IReadOnlyList<string> own = [.. compared.Own, .. await ChangedBesideAsync(row, running, ct)];
-        var merged = own.Count == 0 ? OwnChanges.Carry(recipe, mine, compared.Kept) : null;
+        var (merged, compared, own) = await OwnOfAsync(row, running, recipe, ct);
         if (merged is null)
         {
-            if (own.Count == 0) own = [.. compared.Kept.Select(k => k.Words)];          // the recipe's file cannot take them
             lock (job.Gate) job.Warnings.AddRange(own.Take(20).Select(o => "own:" + o));
             await BeginAsync(job, "stack");
             throw new InstallFailure("own_changes");
         }
         if (say) lock (job.Gate) job.Warnings.AddRange(compared.Kept.Where(k => k.OverRecipe).Take(20).Select(k => "own_value_kept:" + k.Words));
         return (merged, [.. compared.Kept]);
+    }
+
+    /// <summary>The new files with the person's own settings carried into them, or, when the running files changed something else, no files and what that is (decision 226). Writes nothing.</summary>
+    private async Task<(FileSet? Merged, Compared Compared, IReadOnlyList<string> Own)> OwnOfAsync(StackRow row, StackVersion running, FileSet recipe, CancellationToken ct)
+    {
+        StackVersion? basis;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) basis = await stacks.InstalledAsync(tx, row.Id, row.Name, ct);
+        var mine = new FileSet(running.Compose, running.Env);
+        var compared = OwnChanges.Compare(row.Name, basis is null ? null : new FileSet(basis.Compose, basis.Env), mine, recipe);
+        IReadOnlyList<string> own = [.. compared.Own, .. await ChangedBesideAsync(row, running, ct)];
+        var merged = own.Count == 0 ? OwnChanges.Carry(recipe, mine, compared.Kept) : null;
+        if (merged is null && own.Count == 0) own = [.. compared.Kept.Select(k => k.Words)];          // the recipe's file cannot take them
+        return (merged, compared, own);
     }
 
     /// <summary>
@@ -584,8 +595,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
             var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
-            await drift.CheckAsync(actor, app, stop);                // one truth (decision 185): the reinstall starts from what runs
-            await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
+            var drifted = await drift.CheckAsync(actor, app, stop);  // one truth (decision 185): the reinstall starts from what runs
+            var runs = await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
             StackRow row;
             IReadOnlyList<StackException> granted;
             await using (var tx = await SqlTx.BeginAsync(db, stop))
@@ -596,6 +607,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var given = entry.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues)))).ToList();   // an exception is given for the images of the file (decision 180)
             var missing = given.Where(x => !granted.Contains(x)).ToList();
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
+            await JudgeRunsAsync(job, drifted, runs == chosen.Version);
 
             // the new file, and what a person or a tool changed in the running one (decision 226): known before anything is written. A reinstall of the catalog keeps the running settings as they are
             var running = await RunningVersionAsync(row, stop);
@@ -633,7 +645,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", StackDetail(saved.Value.Version, kept));
             await BeginAsync(job, "start");
-            if (saved.Value.DeployError is { } failure) throw new InstallFailure(failure);
+            if (saved.Value.DeployError is { } failure) { await PutBackAsync(job, row, saved.Value.Version, failure, stop); throw new InstallFailure(failure); }
             await EndAsync(job, "start", "");
             if (InstallRules.ProxyTrustedAdded(before, entry.Compose, made, entry.Service)) await NoteProxyTrustedAsync(actor, app);
 
@@ -661,6 +673,17 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await FailAsync(job, "failed", new Undo());
         }
         finally { await Closing(job, whole); }
+    }
+
+    /// <summary>
+    /// A renewal whose new version did not come up is put back to the version that ran, as an update is (decision 252): the version before is rolled out the way back (its data comes back where the roll-out took a copy). A stack with a health row is put
+    /// back by its guard.
+    /// </summary>
+    private async Task PutBackAsync(Job job, StackRow row, int saved, string failure, CancellationToken stop)
+    {
+        if (deploy.HasHealthRow(row.Name) || failure is not ("not_running" or "tool_failed") || row.CurrentVersion is not { } before || before == saved) return;
+        var back = await deploy.RestoreAsync(job.Actor, job.Client, row.Name, before, false, stop, wait: true, stepBack: true, wayBack: true);
+        lock (job.Gate) job.Warnings.Add(back.Ok && back.Value!.DeployError is null ? "put_back" : "put_back_failed");
     }
 
     /// <summary>
@@ -967,6 +990,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
             try { await machine.RefreshAsync(CancellationToken.None); }
             catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
+            if (job.Kind == "install" && _renewals.ContainsKey(job.App)) await LookRenewalAsync(job.App, CancellationToken.None);       // (decision 252) what stopped a renewal may be gone now
         }
         finally { Publish(job, outcome, ended); }                  // whatever the closing work did, the job does not stay running
     }
