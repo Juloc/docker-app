@@ -43,7 +43,6 @@ class BFilter extends HTMLElement {
       if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) now = items[items.length - 1];
       for (const item of items) { if (item === now) item.setAttribute('aria-current', 'true'); else item.removeAttribute('aria-current'); }
     };
-    nav.hidden = false;
     for (const item of items) {
       this.#on(item, 'click', () => {
         const to = target(item);
@@ -70,7 +69,6 @@ class BFilter extends HTMLElement {
       else if (notBox.checked) notBox.checked = false;
       else withBox.checked = true;
     });
-    this.dataset.tri = '';
   }
 }
 

@@ -18,7 +18,7 @@ namespace Base.Web.Door;
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock, SilentHubStart silent, OidcSignIn oidc, OidcAutoStart oidcStart) : Page
+internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock, SilentHubStart silent, OidcSignIn oidc, OidcAutoStart oidcStart, HubJoinCookies joinCookies) : Page
 {
     private string? _next;
     private string _hub = "";
@@ -49,10 +49,12 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
         // an outside OpenID Connect provider named in the environment (AUTH-19): its button stands beside the hub's; a flow that failed comes back with ?oidc_error=<code>
         if (oidc.On) _oidc = oidc.DisplayName;
         _oidcError = c.Query("oidc_error") is { } outsideCode && OidcSignIn.IsShown(outsideCode) ? outsideCode : null;
+        // a sign-in through the hub waits in this browser for the person's own sign-in (HubJoins): nothing goes away by itself, or it would never get there
+        var waits = joinCookies.Read(c.Request) is not null;
         // no hub linked and an outside provider: the page goes straight to it (the loop guard is the silent hub start's: a navigation only, once in two minutes, never after a failed flow or a sign-out here); ?local=1 shows the own form
-        if (_oidc.Length > 0 && _hub.Length == 0 && _hubError is null && _oidcError is null && c.Query("local") != "1" && await oidcStart.TryAsync(c.Request.HttpContext, _next) is { } outside) { c.Away(outside); return; }
+        if (!waits && _oidc.Length > 0 && _hub.Length == 0 && _hubError is null && _oidcError is null && c.Query("local") != "1" && await oidcStart.TryAsync(c.Request.HttpContext, _next) is { } outside) { c.Away(outside); return; }
         // a person who is signed in at the hub never sees this page (decision 758): the hub is asked silently (prompt=none) and the answer is the session, or the page again (no error text); once in two minutes, never after a failed flow
-        if (_hub.Length > 0 && _hubError is null && await silent.TryAsync(c.Request.HttpContext, _next) is { } away) { c.Away(away); return; }
+        if (!waits && _hub.Length > 0 && _hubError is null && await silent.TryAsync(c.Request.HttpContext, _next) is { } away) { c.Away(away); return; }
         // a person who has no account can ask for one where the mode of the installation lets a stranger (decision 401)
         if (options.Registration is not null && await c.Run(registration, default) is { Ok: true } state) _canRegister = state.Value.Open;
     }

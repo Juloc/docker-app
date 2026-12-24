@@ -43,23 +43,44 @@ public sealed class TickCell(string title, string href, string tickAction, strin
     /// <summary>The dense one-line row of a mouse on a wide table (the meta line is hidden there).</summary>
     public bool Compact { get; init; }
 
+    /// <summary>A row that cannot be ticked: this icon (an <see cref="Ic"/> name) stands in the place of the ring, in a circle of the ring's size and edge; no form, nothing to press. null (the default): the ring.</summary>
+    public string? Mark { get; init; }
+
+    /// <summary>The calm meta line (the rows of <see cref="GroupColumns"/>): the parts joined by a middle dot, no icons and no badges, one line that ends in dots, late words red, a time (<see cref="TickPartKind.Accent"/>) strong. false (the default): the parts as described above.</summary>
+    public bool Calm { get; init; }
+
+    /// <summary>The row's link opens as a dialog over the page (<c>data-dialog</c>, as <see cref="LinkButton.Dialog"/>) and stays a link to its own page without script.</summary>
+    public bool Dialog { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Span); h.Class("tick-cell"u8);
         if (Tone == TickTone.Danger) h.Class("tone-danger"u8); else if (Tone == TickTone.Accent) h.Class("tone-accent"u8);
         if (Done) h.Class("is-done"u8);
         if (Compact) h.Class("compact"u8);
+        if (Calm) h.Class("calm"u8);
+        if (Calm || Mark is not null) h.Use("c/TickCalm.css");
         if (!string.IsNullOrEmpty(AnchorId)) h.Set(Attr.Id, AnchorId);
-        TickButton.Write(ref h, Done ? "" : tickAction, Done, Done && DoneLabelKey is not null ? DoneLabelKey : tickLabelKey, Done ? DoneAction : null, [("title", title)], Fields, SwapParts, AnchorId);
+        if (Mark is { } mark) { h.Open(Tag.Span); h.Class("tick-mark"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, mark); h.Close(Tag.Span); }
+        else TickButton.Write(ref h, Done ? "" : tickAction, Done, Done && DoneLabelKey is not null ? DoneLabelKey : tickLabelKey, Done ? DoneAction : null, [("title", title)], Fields, SwapParts, AnchorId);
         h.Open(Tag.A); h.Class("tick-main"u8); h.Set(Attr.Href, href);
+        if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         h.Open(Tag.Span); h.Class("tick-title"u8); if (Done) h.Class("done"u8); h.Text(title); h.Close(Tag.Span);
         if (Meta.Length > 0)
         {
             h.Open(Tag.Span); h.Class("tick-sub"u8);
-            foreach (var p in Meta) Part(ref h, p);
+            foreach (var p in Meta) if (Calm) CalmPart(ref h, p); else Part(ref h, p);
             h.Close(Tag.Span);
         }
         h.Close(Tag.A);
+        h.Close(Tag.Span);
+    }
+
+    private static void CalmPart(ref Html h, TickPart p)
+    {
+        h.Open(Tag.Span);
+        if (p.Kind == TickPartKind.Late) h.Class("late-text"u8); else if (p.Kind == TickPartKind.Accent) h.Class("tm"u8);
+        h.Text(p.Text);
         h.Close(Tag.Span);
     }
 

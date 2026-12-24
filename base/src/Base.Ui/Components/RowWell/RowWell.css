@@ -8,6 +8,9 @@
 .panel-grid-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
 @container panel-grid (min-width: 640px) { .panel-grid-in { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container panel-grid (min-width: 1500px) { .panel-grid-in { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* PanelGrid.Two: a pair of tall columns */
+.panel-grid-in.pair { grid-template-columns: minmax(0, 1fr); align-items: start; }
+@container panel-grid (min-width: 1080px) { .panel-grid-in.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* fewer rows on a phone, and in a grid of two (a big screen shows all) */
 @media (max-width: 719px) {
   .rw-p2 > .ur-list > li:nth-child(n + 3) { display: none; }

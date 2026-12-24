@@ -1,0 +1,22 @@
+/* The look of the key of a job (JobKey.cs, decision 995): the usual key; running, a soft fill of the accent grows from the left inside it (--ring-p, the dial-p classes), an unknown share is a quiet turning ring. */
+.btn.jk-key, .btn.jk-link { position: relative; overflow: hidden; padding-inline: 26px; }
+.jk[data-state="waiting"] .btn.jk-key, .jk[data-state="done"] .btn.jk-key, .jk[data-state="back"] .btn.jk-key, .jk[data-state="running"] > .jk-form > .btn.jk-key, .jk[data-state="running"] > .btn.jk-key, .jk[data-state="starting"] .btn.jk-key { pointer-events: none; cursor: default; }
+.btn.jk-key[aria-disabled="true"] { opacity: 1; }   /* the kit's faded look is for locked alone */
+.jk[data-state="locked"] .btn.jk-key { opacity: 0.5; pointer-events: none; }
+.jk:is([data-state="waiting"], [data-state="back"]) .btn.jk-key { --btn-ink: var(--text-2); }
+.jk[data-state="failed"] .btn.jk-key { --btn-ink: var(--danger); }
+.btn.jk-key .jk-fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--ring-p, 0) * 1%); background: color-mix(in oklab, var(--accent) 22%, transparent); display: none; transition: width 0.4s linear; }
+.jk[data-state="running"] .btn.jk-key .jk-fill { display: block; }
+.btn.jk-key .jk-ring { position: absolute; inset-inline-start: 8px; inset-block-start: calc(50% - 7px); width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in oklab, var(--accent) 25%, transparent); border-block-start-color: var(--accent); animation: spin 0.9s linear infinite; display: none; }
+.jk[data-state="starting"] .btn.jk-key .jk-ring, .jk[data-state="running"] .btn.jk-key.jk-unknown .jk-ring { display: block; }
+/* a place of one width (JobKey.css): less room at the sides */
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .btn:is(.jk-key, .jk-link) { padding-inline: 8px; min-width: 0; }
+/* the round key: a place as small as a finger (a phone); the share is a ring round the sign, the percent stands in it */
+@container jk (max-width: 80px) {
+  .jk .btn:is(.jk-key, .jk-link) { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; border-radius: 50%; }
+  .jk .btn.jk-link .jk-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jk[data-state="running"] .btn.jk-key.jk-unknown .jk-running > .icon, .jk[data-state="starting"] .jk-starting > .icon { display: block; }
+  .jk .btn.jk-key .jk-fill { inset: 0; width: auto; background: conic-gradient(var(--accent) calc(var(--ring-p, 0) * 1%), color-mix(in oklab, var(--accent) 20%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 4px), black calc(100% - 3px)); }
+  .jk .btn.jk-key .jk-ring { inset: 1px; width: auto; height: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .btn.jk-key .jk-ring { animation: none; } .btn.jk-key .jk-fill { transition: none; } }

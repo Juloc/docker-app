@@ -79,12 +79,14 @@ public sealed class MonoText(IComponent content) : IComponent
 /// </summary>
 public sealed class AddressText(string address) : IComponent
 {
-    public void Write(ref Html h)
+    public void Write(ref Html h) => Broken(ref h, address, "./");
+
+    /// <summary>The text with a <c>wbr</c> after every run of the characters of <paramref name="ends"/> (not at its end): nothing is added to what a person copies.</summary>
+    internal static void Broken(ref Html h, ReadOnlySpan<char> rest, ReadOnlySpan<char> ends)
     {
-        ReadOnlySpan<char> rest = address;
-        while (rest.IndexOfAny('.', '/') is var at && at >= 0 && at < rest.Length - 1)
+        while (rest.IndexOfAny(ends) is var at && at >= 0 && at < rest.Length - 1)
         {
-            while (at + 1 < rest.Length && rest[at + 1] is ('.' or '/')) at++;      // "https://" is one end, not three
+            while (at + 1 < rest.Length && ends.Contains(rest[at + 1])) at++;      // "https://" is one end, not three
             if (at == rest.Length - 1) break;
             h.Text(rest[..(at + 1)]); h.Open(Tag.Wbr);
             rest = rest[(at + 1)..];

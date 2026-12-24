@@ -10,6 +10,7 @@ public readonly record struct SortItem(string Key, string? TextKey, bool Shown, 
 /// <see cref="Result"/> is what the page shows again after a move (not what it saved earlier): it draws the list from <c>Result.Order</c> and <c>Result.Shown</c>, so a pressed move and the switches the person had already set are kept.
 /// A hidden default button stands before the move buttons, so Enter in a field of the form sends the form (the page's save), never a move.
 /// With script (<c>SortableList.js</c>) the two buttons give way to a grip: a finger drags by the grip, a mouse by the whole row, the arrow keys on the grip move the row; the order stays in the form either way.
+/// After every move that changed the order the element dispatches a bubbling <c>sorted</c> event, <c>detail { key, before }</c>: the row's <c>data-key</c> and the one of the row that now follows it (null at the end); a page that saves at once listens for it.
 /// Two forms (decision 984, <see cref="PartForms.Sortable"/>): A (the default) every row a raised card with the grip in front, a hollow where the dragged one lands; B one set-in surface with numbered rows and the grip at the end, only the held row a coloured key.
 /// </summary>
 public sealed class SortableList(string orderName, string shownName, string moveName, string labelKey, params SortItem[] items) : IComponent

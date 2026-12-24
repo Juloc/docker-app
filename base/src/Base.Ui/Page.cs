@@ -508,6 +508,19 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The tabs beside the title (<see cref="HeadTabs"/>).</summary>
+    internal IComponent? TabsInHead { get; private set; }
+
+    /// <summary>
+    /// The page's tabs (a <see cref="Capsule"/>: what the list is grouped by) stand right beside the title on a computer; on a phone, where the bar shows the title, they are the first line of the page over its full width, each as wide as
+    /// the others. For a page of a place (with a way back they stand at the right of the head). Needs a page head (not with <see cref="HeadUnseen"/> or <see cref="WithoutHead"/>).
+    /// </summary>
+    public PageBody HeadTabs(Capsule tabs)
+    {
+        TabsInHead = tabs;
+        return this;
+    }
+
     /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (a grid of cards, two rows high where a card is <see cref="Card.Tall"/>, a whole row where it is <see cref="Card.Wide"/>: an overview; settings are <c>narrow stack</c>, one column of 720 px).</summary>
     public PageBody Layout(string classes)
     {

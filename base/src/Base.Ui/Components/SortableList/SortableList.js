@@ -1,5 +1,6 @@
 // <b-sortable>: the drag of a list the person puts in order (CODE-06). Without this script the up and down buttons of every row post the move; with it a grip stands in their place. A finger drags by the grip, a mouse by the whole row, the arrow keys on the grip
 // move the row, Escape lets go without a move. The order travels as the hidden fields of the rows, in the order they stand, with the page's own form.
+// After every move that changed the order the list says "sorted" (bubbling): detail.key now stands before the row with the key detail.before (null: at the end).
 
 const SLIDE = { duration: 180, easing: 'ease-out' };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,11 +51,17 @@ class BSortable extends HTMLElement {
   // one place up or down; the rows slide from where they were to where they are (not for a person who asked for no motion)
   #step(row, by) {
     const other = by < 0 ? row.previousElementSibling : row.nextElementSibling;
-    if (!other) return;
+    if (!other?.classList.contains('sort-row')) return;
     const before = new Map(this.#rows().map((r) => [r, r.getBoundingClientRect().top]));
     if (by < 0) other.before(row); else other.after(row);
     if (!still()) for (const r of this.#rows()) { const d = before.get(r) - r.getBoundingClientRect().top; if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], SLIDE); }
     this.#renew(row);
+    this.#tell(row);
+  }
+
+  #tell(row) {
+    const rows = this.#rows();
+    this.dispatchEvent(new CustomEvent('sorted', { bubbles: true, detail: { key: row.dataset.key, before: rows[rows.indexOf(row) + 1]?.dataset.key ?? null } }));
   }
 
   #down(e) {
@@ -116,7 +123,7 @@ class BSortable extends HTMLElement {
     d.slot.remove();
     for (const r of d.rows) r.style.transform = '';
     d.row.classList.remove('held');
-    if (drop && d.to !== d.at) { const rest = d.rows.filter((r) => r !== d.row); d.list.insertBefore(d.row, rest[d.to] ?? null); this.#renew(d.row); }
+    if (drop && d.to !== d.at) { const rest = d.rows.filter((r) => r !== d.row); d.list.insertBefore(d.row, rest[d.to] ?? null); this.#renew(d.row); this.#tell(d.row); }
     const delta = from - d.row.getBoundingClientRect().top;
     if (delta && !still()) d.row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], SLIDE);
   }

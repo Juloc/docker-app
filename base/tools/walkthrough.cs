@@ -12,10 +12,12 @@
 // file and one unknown address at 375, 820 and 1440 px, light and dark, once with script and once with script off (PAGE-01), and reads the server time and the counts of every page from its
 // answer headers (PERF-01, PERF-02). A line of the pages file may hold "{{select ...}}": the query runs in the throwaway database (WALK_SQL is the command that runs it) and its answer stands there.
 //
-// Step 5 of 1.0 (script only where a view is live): with script on, a page is at rest only when its deferred parts (<b-deferred>) have arrived, so the layout shift includes their arrival (limit 0.05) and
-// the pictures show them; with script off the plain link of each deferred part must be there; the addresses of the parts are measured like pages (100 ms); and a short list of behaviours that only a
+// Decision 878: after a page has loaded nothing on it changes by itself. Each light view of a phone and of a computer with script is first loaded with no script file at all (what stands at first paint) and then as ever; a visible element that appears or goes between the two (1.5 s after load, no
+// input) is a fault, one that only moves or resizes by more than 1 px is reported (C-10); live regions and running media are the named exceptions.
+// Step 5 of 1.0 (script only where a view is live): the pictures show the pages as they are at rest, and
+// (100 ms); and a short list of behaviours that only a
 // browser can show is driven for real (real mouse and key events): the click on a row, choosing rows and the bulk button, the dropdown with search (filter, arrows, Enter, Escape, type-ahead, the same room
-// before and after, the sheet on a phone), a deferred part that fails and is tried again, and the colour that shows at once. They are listed in the summary and a failed one is a fault.
+// before and after, the sheet on a phone), and the colour that shows at once. They are listed in the summary and a failed one is a fault.
 //
 // No package (CODE-02): the Chromium of the machine is driven over its DevTools protocol, a WebSocket of .NET. WALK_CHROME names the binary,
 // WALK_PAGES a file with more paths (one per line, "#/items/1"; "@start /path" names the page a signed-in person lands on when it is not "/", "@behaviours" asks for the behaviours of the start app's own pages), WALK_AFTER_SETUP a command that runs once the test account exists (seed data).
@@ -140,7 +142,6 @@ var inflight = new ConcurrentDictionary<string, bool>();
 var openStreams = new ConcurrentDictionary<string, string>();          // the event streams of the tab that are open now (request id -> address), for the one-stream-per-tab behaviour
 var refused = new ConcurrentQueue<string>();                            // every answer of 400 or more, for a behaviour that says none may come
 long lastActivity = Stopwatch.GetTimestamp();
-var failParts = false;        // while true, a request the Fetch domain has paused is failed (the trial of a deferred part that cannot load)
 // WALK_NODESK=1 (the start app with --desk-demo, tools/check.sh and the night): an app that shows its own places as windows (DeskOptions.OwnPlaces, decision 503) leads every
 // visit from the address bar to its desk, so a wide walk would see the desk with a window instead of the page, and a behaviour that opens a page would land on the desk. With
 // it, the walk's own top-level visits carry ?nodesk=1 on the way to the server only (Fetch: the page never sees it); the desk page and the windows' frames are left as they are.
@@ -223,9 +224,7 @@ try
                         ["body"] = Convert.ToBase64String(Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>" + paused.Host + "</title><body style=\"margin:0;font:14px sans-serif;background:#fff;color:#111;min-height:100vh\"><p style=\"padding:12px\">" + paused.Host + "</p><button id=a style=\"margin:12px\">One</button> <button id=b>Two</button>")) });
                     break;
                 }
-                _ = cdp.Send(failParts ? "Fetch.failRequest" : "Fetch.continueRequest", failParts
-                    ? new JsonObject { ["requestId"] = (string)p["requestId"]!, ["errorReason"] = "Failed" }
-                    : new JsonObject { ["requestId"] = (string)p["requestId"]! });
+                _ = cdp.Send("Fetch.continueRequest", new JsonObject { ["requestId"] = (string)p["requestId"]! });
                 break;
             case "Runtime.consoleAPICalled":
                 if ((string?)p["type"] == "error")
@@ -287,9 +286,8 @@ var skippedBehaviours = new List<string>();
         if (r.Script && r.Shift > ShiftLimit) Fault($"the layout jumped while loading (shift {r.Shift:0.000}, limit {ShiftLimit:0.00}; SHELL-02; what moved: {(r.ShiftInfo.Length > 700 ? r.ShiftInfo[..700] : r.ShiftInfo)})");
         if (!r.Script && !r.Failed && !r.HasContent) Fault("the page shows nothing without script (PAGE-01)");
         if (!r.Script && !r.Failed && !r.HasTitle) Fault("the page has no title and no heading without script (PAGE-01)");
-        if (r.Script && r.DeferredPending > 0) Fault($"{r.DeferredPending} deferred part(s) had not arrived when the page was at rest (PERF-01)");
-        if (r.Script && r.DeferredFailed > 0) Fault($"{r.DeferredFailed} deferred part(s) failed to load");
-        if (!r.Script && r.DeferredNoLink > 0) Fault($"{r.DeferredNoLink} deferred part(s) show no plain link without script (PAGE-01)");
+        if (r.Changed.Count > 0) Fault($"a part appeared or went after the load (decision 878), {r.Changed.Count} element(s): {string.Join("; ", r.Changed.Take(6))}");
+        if (r.Moved.Count > 0) Fault($"moved or resized after first paint: {string.Join("; ", r.Moved.Take(6))} ({r.Moved.Count} element(s); report only)");
         foreach (var form in r.FormsWithoutSubmit.Distinct()) Fault($"the form '{form}' has no way to be sent without script (PAGE-01)");
         if (r.FillCards > 1) Fault($"{r.FillCards} cards have the accent fill, at most one per page (decision 387)");
         foreach (var x in r.Sticking.Distinct()) Fault($"sticks out: {x} px (UI-06)");
@@ -400,17 +398,11 @@ var skippedBehaviours = new List<string>();
     {
         await loaded.Task.WaitAsync(TimeSpan.FromSeconds(30));
         // at rest: nothing is being fetched and nothing was for 200 ms (10 seconds at most); a page without script has nothing that comes later.
-        // Deferred parts are waited for below by their state, so the quiet time only has to cover what a script fetches right after the load
+        // the quiet time only has to cover what a script fetches right after the load
         // (it was 500 ms, decision 536: about half the time of the whole walkthrough went to fixed waits while the machine was idle)
         var quiet = TimeSpan.FromMilliseconds(scriptOn ? quietMs : 100);
         while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(10) && !(inflight.IsEmpty && Stopwatch.GetElapsedTime(Interlocked.Read(ref lastActivity)) > quiet))
             await Task.Delay(50);
-        // a page with deferred parts is at rest only when they have arrived or have failed (the module sets data-state): their arrival is part of what is measured and shown
-        if (scriptOn)
-        {
-            var waited = Stopwatch.GetTimestamp();
-            while (Stopwatch.GetElapsedTime(waited) < TimeSpan.FromSeconds(12) && await Eval("document.querySelectorAll('b-deferred:not([data-state=\"done\"]):not([data-state=\"failed\"])').length") != "0") await Task.Delay(50);
-        }
         var ms = (int)Stopwatch.GetElapsedTime(began, Interlocked.Read(ref lastActivity)).TotalMilliseconds;
         await Drawn();
         return ms;
@@ -438,6 +430,61 @@ var skippedBehaviours = new List<string>();
         await Rest(began, 500);
     }
 
+    // the visible elements of the page with their boxes in the document; live regions, what says it is live and running media are left out (they are meant to change), and what is filled into a place that is already drawn: the row menu into the
+    // "⋮" whose dots stand from the first paint (Table.css), the column grips that are not seen before the pointer is on them, and the rows an endless list added (Pager.js marks them) with its line
+    async Task<List<Box>> Boxes()
+    {
+        var json = await Eval("""
+            (() => {
+              const LIVE = '[aria-live],[role=status],[role=alert],[role=log],[role=timer],video,audio,canvas,b-region,b-feed,b-log,b-terminal,b-job,b-steptimeline,b-wake,b-clock,.d-clock,.skeleton,.t-grip,.t-more details.menu-wrap,td.c-act details.menu-wrap,[data-paged],b-pager';
+              const out = [];
+              for (const e of document.body.querySelectorAll('*')) {
+                const tag = e.tagName.toLowerCase();
+                if (tag !== 'svg' && e.closest('svg')) continue;
+                if (e.closest(LIVE) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+                const r = e.getBoundingClientRect();
+                if (r.width <= 1 || r.height <= 1) continue;
+                out.push([tag, tag + (e.classList.length ? '.' + [...e.classList].join('.') : ''), r.x + scrollX, r.y + scrollY, r.width, r.height]);
+              }
+              return JSON.stringify(out);
+            })()
+            """);
+        return [.. JsonNode.Parse(json)!.AsArray().Select(a => new Box((string)a![0]!, (string)a[1]!, (double)a[2]!, (double)a[3]!, (double)a[4]!, (double)a[5]!))];
+    }
+
+    async Task<List<Box>> FirstPaint(string url)
+    {
+        await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray("*.js", "*.js?*") });
+        try { await Open(url); return await Boxes(); }
+        finally { await cdp.Send("Network.setBlockedURLs", new JsonObject { ["urls"] = new JsonArray() }); }
+    }
+
+    // what differs 1.5 s after the load from the first paint: an element that only moved or changed its size is a shift (reported only, C-10); one with no counterpart appeared, went or was swapped (a fault, decision 878)
+    async Task ChangedSince(List<Box> first, View r)
+    {
+        await Task.Delay(1300);        // Open has waited for the quiet (about 200 ms): this is 1.5 s after the load
+        var left = (await Boxes()).ToList();
+        var gone = first.ToList();
+        static bool Near(double a, double b) => Math.Abs(a - b) <= 1;
+        void Pair(Func<Box, Box, bool> same, bool moved)
+        {
+            for (var i = 0; i < gone.Count; i++)
+            {
+                var a = gone[i];
+                var at = left.FindIndex(b => b.Tag == a.Tag && same(a, b));
+                if (at < 0) continue;
+                if (moved) r.Moved.Add($"{a} -> {left[at].X:0},{left[at].Y:0} {left[at].W:0}x{left[at].H:0}");
+                left.RemoveAt(at);
+                gone.RemoveAt(i--);
+            }
+        }
+        Pair((a, b) => Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.W, b.W) && Near(a.H, b.H), moved: false);
+        Pair((a, b) => a.Name == b.Name, moved: true);
+        Pair((a, b) => (Near(a.W, b.W) && Near(a.H, b.H)) || (Near(a.X, b.X) && Near(a.Y, b.Y)), moved: true);
+        r.Changed.AddRange(gone.Select(a => "gone " + a));
+        r.Changed.AddRange(left.Select(b => "appeared " + b));
+    }
+
     async Task Visit(string page, string path, (string Name, int Width, int Height, bool Dark, int Scale) view, bool script = true, int expect = 200)
     {
         var r = new View(page, view.Name, view.Width) { Script = script, Expect = expect };
@@ -453,8 +500,14 @@ var skippedBehaviours = new List<string>();
             // a narrow window, not the browser's phone mode: in that mode Chromium reports no layout shift at all (tried with a page that jumps on purpose)
             await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = view.Height, ["deviceScaleFactor"] = view.Scale, ["mobile"] = false });
             await cdp.Send("Emulation.setEmulatedMedia", new JsonObject { ["features"] = new JsonArray(new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = view.Dark ? "dark" : "light" }) });
+            // decision 878: first the page without any script file (what stands at first paint: the server's HTML and the stylesheets), then as ever; light views with script only (dark has the same boxes)
+            List<Box>? first = null;
+            // at two widths, the phone and the computer: asking it at all four made the walk a quarter of an hour longer and found the same
+            if (script && !view.Dark && view.Width is (375 or 1440)) first = await FirstPaint(address + path);
             current = r;
             r.LoadMs = await Open(address + path);
+            // a page that leads on by itself (the list of the settings on a wide screen) is another page now: nothing to compare
+            if (first is not null && (await Eval("location.pathname")) == path.Split('?', '#')[0]) await ChangedSince(first, r);
             var m = JsonNode.Parse(await Eval("""
                 (() => {
                   const w = window.innerWidth, d = document.documentElement;
@@ -628,12 +681,8 @@ var skippedBehaviours = new List<string>();
                   }
                   // UI-C1: rows of an explorer table are 32 to 36 px high on a wide window
                   const tall = w >= 1000 ? [...document.querySelectorAll('.t-explorer tr.t-row')].filter((tr) => tr.getBoundingClientRect().height > 0).filter((tr) => ![...tr.querySelectorAll('.c-title a, .c-title .t-text')].some((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9)).map((tr) => Math.round(tr.getBoundingClientRect().height)).filter((h) => h < 32 || h > 36) : [];
-                  const parts = [...document.querySelectorAll('b-deferred')];
-                  const deferred = { total: parts.length, srcs: parts.map((e) => e.dataset.src),
-                    pending: parts.filter((e) => e.dataset.state !== 'done' && e.dataset.state !== 'failed').length, failed: parts.filter((e) => e.dataset.state === 'failed').length,
-                    noLink: parts.filter((e) => { const a = e.querySelector('a.deferred-link'); if (!a) return true; const b = a.getBoundingClientRect(); return b.width === 0 || b.height === 0; }).length };
                   return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
-                    fills, outside, clipped, textBtn, wideBy, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
+                    fills, outside, clipped, textBtn, wideBy, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare });
                 })()
                 """))!;
             current = null;
@@ -654,11 +703,6 @@ var skippedBehaviours = new List<string>();
             r.HasTitle = (bool)m["title"]!;
             r.FormsWithoutSubmit.AddRange(m["unsent"]!.AsArray().Select(n => (string)n!));
             r.ButtonsWithoutIcon.AddRange(m["bare"]!.AsArray().Select(n => (string)n!));
-            r.Deferred = (int)m["deferred"]!["total"]!;
-            r.DeferredPending = (int)m["deferred"]!["pending"]!;
-            r.DeferredFailed = (int)m["deferred"]!["failed"]!;
-            r.DeferredNoLink = (int)m["deferred"]!["noLink"]!;
-            r.DeferredAddresses.AddRange(m["deferred"]!["srcs"]!.AsArray().Select(n => (string)n!));
             // the picture shows the whole page: the window grows to its height first, so what is fixed to the window (the bar, the pill) stands at the end;
             // a README picture shows the window as a person sees it
             if ((pictures.Count == 0 || fullPage) && takePicture)
@@ -962,8 +1006,8 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveUnderAsync(); await BehaveCalendarFormsAsync(); await BehaveDoorAsync(); }
-        if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveFieldsAsync(); await BehaveAppTouchAsync(); await BehaveUnderAsync(); await BehaveFilterChipAsync(); await BehaveCalendarFormsAsync(); await BehaveDoorAsync(); await BehaveJobKeyAsync(); }
+        if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a filter bar) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
         // every view of one page, with script and without, and what the server says of it
@@ -980,9 +1024,6 @@ var skippedBehaviours = new List<string>();
             if (measure)
             {
                 await Measure(page, path, expect);
-                // the parts the page loads after itself are asked for like pages, as the loader asks (the marker header), against their own 100 ms
-                foreach (var address in results.Where(r => r.Page == page).SelectMany(r => r.DeferredAddresses).Distinct().Where(measuredParts.Add))
-                    await Measure("part " + address, address, 200, part: true);
             }
         }
     }
@@ -1083,6 +1124,322 @@ var skippedBehaviours = new List<string>();
         if (r is null) return;
         expect((double)r["low"]! <= (double)r["top"]! + 0.5, $"{where}: the foot covers the end of the body (the lowest element ends at {(double)r["low"]!:0} px, the foot starts at {(double)r["top"]!:0} px)");
         expect((double)r["bottom"]! <= (double)r["vh"]! + 0.5, $"{where}: the foot reaches below the window");
+    }
+
+    // the key of a job (decision 995) on the catalogue's live sample (/base/catalog/jobs: made-up jobs that really run) and on its picture page of the states
+    async Task BehaveJobKeyAsync()
+    {
+        const string Page = "/base/catalog/jobs";
+        const string Watch = "window.__es = []; window.__f = []; (() => { const E = window.EventSource; if (E) window.EventSource = class extends E { constructor(u, o) { super(u, o); __es.push(String(u)); } }; const f = window.fetch; window.fetch = (u, o) => { const rec = { u: String(u), t: performance.now(), end: 0 }; __f.push(rec); return f(u, o).finally(() => { rec.end = performance.now(); }); }; })();";
+        const string Places = "JSON.stringify([...document.querySelectorAll('b-jobkey, b-jobkey .jk-key, .as-app, b-region, [data-swap=job-count]')].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x + scrollX), Math.round(b.y + scrollY), Math.round(b.width), Math.round(b.height)].join(' '); }))";
+        static string Key(string job) => $"document.querySelector('#cat-job-{job}')";
+        static string State(string job) => Key(job) + "?.dataset.state";
+        Task<string> Press(string job) => Eval($"(() => {{ const k = {Key(job)}, b = k.querySelector('.jk-key'); b.focus(); b.click(); return k.dataset.state; }})()");
+        async Task Fresh(int width)
+        {
+            await SetView(width, 900);
+            await Open(address + Page);
+            await Eval("fetch(location.pathname, { method: 'POST', body: new URLSearchParams(new FormData(document.querySelector('input[value=reset]').form)) }).then(() => true)");
+            await Task.Delay(1000);     // a job that ran ends its ticker
+            await Open(address + Page);
+        }
+        var watch = await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = Watch });
+        try
+        {
+            await Behave("job key: a press says starting at once, then the percent, then done with its link, with no navigation and nothing moving (375 and 1440)", async expect =>
+            {
+                foreach (var width in new[] { 375, 1440 })
+                {
+                    await Fresh(width);
+                    await Eval("window.__mark = 1");
+                    var before = await Eval(Places);
+                    expect(await Press("a") == "starting", $"{width}: the key did not say starting at the press");
+                    await Shot($"jobkey-{width}-starting");
+                    expect(await Until(Key("a") + ".querySelector('.jk-key').getAttribute('aria-valuenow') > 0", 8000), $"{width}: no percent came");
+                    await Shot($"jobkey-{width}-running");
+                    var moved = "";
+                    for (var i = 0; i < 40 && await Eval(State("a")) != "done"; i++)
+                    {
+                        if (await Eval(Places) is var now && now != before) moved = now;
+                        await Task.Delay(250);
+                    }
+                    expect(await Eval(State("a")) == "done", $"{width}: the job did not end as done");
+                    expect(await Eval($"!!{Key("a")}.querySelector('.jk-link[href]') && getComputedStyle({Key("a")}.querySelector('.jk-link')).visibility === 'visible'") == "true", $"{width}: no link where the key was");
+                    expect(await Until("document.querySelector('[data-swap=job-count]').textContent.includes('1')", 5000), $"{width}: the count of the page did not follow");
+                    await Shot($"jobkey-{width}-done");
+                    var after = await Eval(Places);
+                    expect(moved == "" && after == before, $"{width}: something moved: {before} then {(moved == "" ? after : moved)}");
+                    expect(await Eval("window.__mark === 1") == "true", $"{width}: the page was loaded again");
+                }
+            });
+            await Behave("job key: a fault stands under the key, try again starts it anew, nothing moves", async expect =>
+            {
+                foreach (var width in new[] { 375, 1440 })
+                {
+                    await Fresh(width);
+                    await Eval("window.__mark = 1");
+                    var before = await Eval(Places);
+                    await Press("c");
+                    expect(await Until(State("c") + " === 'failed'", 8000), $"{width}: the job did not fail");
+                    expect(await Eval($"{Key("c")}.querySelector('.jk-say').textContent.length > 0 && {Key("c")}.querySelector('.jk-say').getBoundingClientRect().height > 10") == "true", $"{width}: the sentence of the fault is not seen");
+                    expect(await Eval($"(() => {{ const s = {Key("c")}.querySelector('.jk-say').getBoundingClientRect(); return s.left >= 0 && s.right <= innerWidth; }})()") == "true", $"{width}: the sentence of the fault reaches out of the window");
+                    expect(await Eval(Places) == before, $"{width}: the fault moved something");
+                    await Shot($"jobkey-{width}-failed");
+                    await Press("c");
+                    expect(await Until(State("c") + " === 'done'", 12000), $"{width}: try again did not end as done: " + await Eval(State("c")));
+                    expect(await Eval("window.__mark === 1") == "true", $"{width}: the page was loaded again");
+                }
+            });
+            await Behave("job key: two at once over one connection, one request for one piece of news, and an unknown share shows its ring", async expect =>
+            {
+                await Fresh(1440);
+                await Press("a");
+                await Press("b");
+                expect(await Until(State("a") + " === 'running' && " + State("b") + " === 'running'", 4000), "the two did not run together");
+                await Task.Delay(1200);
+                expect(await Eval($"getComputedStyle({Key("b")}.querySelector('.jk-ring')).display !== 'none'") == "true", "no ring for an unknown share");
+                await Shot("jobkey-two-at-once");
+                expect(await Until(State("a") + " === 'done' && " + State("b") + " === 'done'", 12000), "the two did not both end");
+                expect(await Eval("__es.filter((u) => u.includes('catalog-jobs')).length") == "1", "connections: " + await Eval("JSON.stringify(__es)"));
+                var asks = (await Q("__f.filter((r) => r.u.includes('/jobs/part')).map((r) => [r.t, r.end])"))!.AsArray();
+                expect(asks.Count is > 0 and <= 14, $"{asks.Count} requests for two jobs of 5 s");
+                for (var i = 1; i < asks.Count; i++) expect((double)asks[i]![0]! >= (double)asks[i - 1]![1]!, "two requests to the source ran side by side");
+            });
+            await Behave("job key: a page opened while the job runs shows it at once and goes on", async expect =>
+            {
+                await Fresh(1440);
+                await Press("a");
+                expect(await Until(State("a") + " === 'running'", 4000), "the job did not start");
+                await Open(address + Page);
+                expect(await Eval(State("a")) == "running", "the new page does not show the running job: " + await Eval(State("a")));
+                expect(await Until(State("a") + " === 'done'", 9000), "the new page did not follow to the end");
+            });
+            await Behave("job key: inside a live region written anew every 2 seconds it keeps its node and focus, does not start over and is not asked twice", async expect =>
+            {
+                await Fresh(1440);
+                await Eval($"window.__node = {Key("region")}");
+                await Press("region");
+                await Eval("window.__seen = []; setInterval(() => { const k = document.querySelector('#cat-job-region'); __seen.push([k.dataset.state, Number(k.querySelector('.jk-key').getAttribute('aria-valuenow') || 0), k === __node, document.activeElement === k.querySelector('.jk-key'), document.querySelector('b-region p').textContent]); }, 100); true");
+                expect(await Until(State("region") + " === 'done'", 16000), "the key in the region did not get to done: " + await Eval(State("region")));
+                await Task.Delay(400);
+                var seen = (await Q("__seen"))!.AsArray();
+                expect(seen.All(x => (bool)x![2]!), "the key was replaced by another node");
+                expect(seen.Where(x => (string)x![0]! != "done").All(x => (bool)x![3]!), "the focus was lost");
+                expect(seen.Select(x => (string)x![4]!).Distinct().Count() >= 3, "the region was not written anew");
+                var states = string.Join(' ', seen.Select(x => (string)x![0]!).Aggregate(new List<string>(), (l, s) => { if (l.Count == 0 || l[^1] != s) l.Add(s); return l; }));
+                expect(states is "starting running done" or "running done", "the states went " + states);
+                var shares = seen.Where(x => (string)x![0]! == "running").Select(x => (int)x![1]!).ToList();
+                expect(shares.Zip(shares.Skip(1)).All(p => p.Second >= p.First), "the share went back: " + string.Join(' ', shares.Distinct()));
+                var asks = (await Q("__f.filter((r) => r.u.includes('/jobs/region')).map((r) => [r.t, r.end])"))!.AsArray();
+                expect(asks.Count <= 8, $"the region was asked {asks.Count} times");
+                await Shot("jobkey-region");
+            });
+            await Behave("job key: after yes in the confirm dialog the dialog closes, the page stays and the key goes on", async expect =>
+            {
+                foreach (var width in new[] { 375, 1440 })
+                {
+                    await Fresh(width);
+                    await Eval("window.__mark = 1");
+                    await Click("#cat-job-ask a.jk-key");
+                    expect(await Until("document.querySelector('dialog[open]')", 5000), $"{width}: no dialog opened");
+                    await Shot($"jobkey-{width}-ask");
+                    await Click("dialog[open] .sheet-foot button");
+                    expect(await Until("!document.querySelector('dialog[open]') && ['running', 'done'].includes(" + State("ask") + ")", 6000), $"{width}: the key did not go on: " + await Eval(State("ask")));
+                    expect(await Until(State("ask") + " === 'done'", 9000), $"{width}: the job did not end");
+                    expect(await Eval("window.__mark === 1") == "true", $"{width}: the page was loaded again");
+                }
+            });
+            await Behave("job key: a source that is away for 20 seconds shows no fault and the key goes on afterwards", async expect =>
+            {
+                await Fresh(1440);
+                await Eval("window.__mark = 1");
+                await Press("slow");
+                expect(await Until(Key("slow") + ".querySelector('.jk-key').getAttribute('aria-valuenow') > 0", 6000), "the slow job did not run");
+                await Eval("fetch(location.pathname, { method: 'POST', body: new URLSearchParams(new FormData(document.querySelector('input[value=gone]').form)) }).then(() => true)");
+                await Task.Delay(3000);
+                var held = await Eval(Key("slow") + ".querySelector('.jk-key').getAttribute('aria-valuenow')");
+                await Task.Delay(12000);
+                expect(await Eval(Key("slow") + ".querySelector('.jk-key').getAttribute('aria-valuenow')") == held && await Eval(State("slow")) == "running", "the last state did not stay");
+                expect(await Eval($"{Key("slow")}.classList.contains('jk-gone') || {Key("slow")}.querySelector('.jk-say').textContent.length > 0") == "false", "a fault or a word showed within 15 seconds");
+                await Shot("jobkey-source-away");
+                expect(await Until(State("slow") + " === 'done'", 35000), "the key did not come back: " + await Eval(State("slow")));
+                expect(await Eval("window.__mark === 1") == "true", "the page was loaded again");
+            });
+            await Behave("job key: without script the post leads back and the page shows the job", async expect =>
+            {
+                await Fresh(1440);
+                await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = true });
+                try
+                {
+                    await Open(address + Page);
+                    await Click("#cat-job-a .jk-key", navigates: true);
+                    expect(await Eval("location.pathname") == Page && await Eval(State("a")) == "running", "the post did not lead back to a running key: " + await Eval("location.pathname") + " " + await Eval(State("a")));
+                    await Shot("jobkey-without-script");
+                    expect(await Until(State("a") + " === 'done'", 12000), "the page did not refresh to the end");
+                }
+                finally { await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false }); }
+            });
+            await Behave("job key: pictures of every state, 375 and 1440, light and dark", async expect =>
+            {
+                foreach (var (width, dark) in new[] { (375, false), (375, true), (1440, false), (1440, true) })
+                {
+                    await SetView(width, 1300, dark);
+                    await Open(address + "/base/catalog?only=job-key");
+                    expect(await Eval("document.querySelectorAll('b-jobkey').length") == "19", "the states are not all there");
+                    expect(await Eval("document.documentElement.scrollWidth <= innerWidth") == "true", $"{width}: the page is wider than the window");
+                    await Eval("void document.querySelector('b-jobkey').scrollIntoView({ block: 'start' })");
+                    await Shot($"jobkey-states-{width}{(dark ? "-dark" : "")}");
+                }
+                await SetView(1440, 900);
+            });
+        }
+        finally { await cdp.Send("Page.removeScriptToEvaluateOnNewDocument", new JsonObject { ["identifier"] = (string)watch!["identifier"]! }); }
+    }
+
+    // an iPhone zooms into a field with text under 16 px: with a finger the words in every field are 16 px, and nothing gets higher or lower by it
+    async Task BehaveFieldsAsync()
+    {
+        await Behave("fields with a finger: the words are at least 16 px, and fields, search bars and keys keep their height (375 px)", async expect =>
+        {
+            const string Fields = "input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=submit], [type=button]), select, textarea, [contenteditable]:not([contenteditable=false])";
+            const string Sizes = "JSON.stringify([...document.querySelectorAll('" + Fields + ", .btn, .dd-button, .bd-button')].filter((e) => e.offsetHeight).map((e) => [(e.name || e.id || e.className || e.tagName).toString().slice(0, 40), e.offsetHeight, e.matches('" + Fields + "') ? parseFloat(getComputedStyle(e).fontSize) : 99]))";
+            var asked = 0;
+            foreach (var path in new[] { "/", "/items/new", "/settings/appearance", "/settings/installation", "/base/catalog?only=form-with-fields", "/base/catalog?only=toolbar", "/base/catalog?only=category-picker" })
+            {
+                await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false });
+                await SetView(375, 812);
+                await Open(address + path);
+                await Task.Delay(400);
+                var mouse = JsonNode.Parse(await Eval(Sizes))!.AsArray();
+                await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true, ["maxTouchPoints"] = 5 });
+                try
+                {
+                    await Open(address + path);
+                    await Task.Delay(400);
+                    expect(await Eval("matchMedia('(pointer: coarse)').matches") == "true", "the browser does not say it has a finger");
+                    var finger = JsonNode.Parse(await Eval(Sizes))!.AsArray();
+                    await Shot("fields-finger-" + path.Trim('/').Replace('/', '-').Replace("?only=", "-"));
+                    expect(mouse.Count == finger.Count, $"{path}: {mouse.Count} fields and keys with a mouse, {finger.Count} with a finger");
+                    for (var i = 0; i < Math.Min(mouse.Count, finger.Count); i++)
+                    {
+                        asked++;
+                        expect((double)finger[i]![2]! >= 16, $"{path}: {finger[i]![0]} has text of {finger[i]![2]} px");
+                        expect(Math.Abs((double)finger[i]![1]! - (double)mouse[i]![1]!) <= 1, $"{path}: {finger[i]![0]} is {finger[i]![1]} px high, {mouse[i]![1]} with a mouse");
+                    }
+                }
+                finally { await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false }); }
+            }
+            expect(asked > 20, $"only {asked} fields and keys were seen");
+        });
+    }
+
+    // BaseAppOptions.AppTouch (decision 996), only when the app under the walk has it (WALK_APP_ARGS=--app-touch for the start app): a finger's pinch and double tap do not zoom, a paragraph can be selected and a title cannot, scrolling and sorting work
+    async Task BehaveAppTouchAsync()
+    {
+        await SetView(375, 812);
+        await Open(address + "/settings");
+        if (await Eval("document.documentElement.classList.contains('app-touch')") != "true") return;
+        await Behave("app touch: no pinch and no double tap zoom, a paragraph can be selected and a title cannot, and scrolling and sorting work with a finger", async expect =>
+        {
+            await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = 375, ["height"] = 812, ["deviceScaleFactor"] = 2, ["mobile"] = true });
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true, ["maxTouchPoints"] = 5 });
+            try
+            {
+                await Open(address + "/base/catalog");
+                Task Fingers(string type, params (double X, double Y)[] points) => cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = type, ["touchPoints"] = new JsonArray([.. points.Select((p, i) => (JsonNode)new JsonObject { ["x"] = p.X, ["y"] = p.Y, ["id"] = i })]) });
+                async Task<double> Scale() => (double)(await Q("visualViewport.scale"))!;
+                // one finger dragging, as a person scrolls (synthesizeScrollGesture moves nothing in headless Chromium)
+                async Task Swipe(double x, double y, double dx, double dy)
+                {
+                    await Fingers("touchStart", (x, y));
+                    for (var i = 1; i <= 10; i++) { await Fingers("touchMove", (x + dx * i, y + dy * i)); await Task.Delay(16); }
+                    await Fingers("touchEnd"); await Task.Delay(400);
+                }
+                // headless Chromium has no long press that selects (only a phone's touch selection does): a triple click asks the same question of user-select
+                async Task Pick(string mark)
+                {
+                    var (x, y) = await Center(mark);
+                    await Task.Delay(300);
+                    await Eval("getSelection().removeAllRanges()");
+                    for (var n = 1; n <= 3; n++)
+                        foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = "left", ["clickCount"] = n });
+                    await Task.Delay(200);
+                }
+                await Fingers("touchStart", (160, 400), (215, 400));
+                for (var i = 1; i <= 10; i++) await Fingers("touchMove", (160 - i * 12, 400), (215 + i * 12, 400));
+                await Fingers("touchEnd"); await Task.Delay(400);
+                expect(await Scale() == 1, $"a pinch zoomed the page to {await Scale()}");
+                for (var tap = 0; tap < 2; tap++) { await Fingers("touchStart", (187, 300)); await Fingers("touchEnd"); await Task.Delay(60); }
+                await Task.Delay(500);
+                expect(await Scale() == 1, $"a double tap zoomed the page to {await Scale()}");
+                await Open(address + "/base/catalog");
+                await Eval("(() => { const seen = (e) => e.getClientRects().length && !e.closest('a, button, summary, label, nav') && e.textContent.trim().length > 20; document.querySelector('h1')?.setAttribute('data-walk', 'title'); [...document.querySelectorAll('main p')].find((e) => { if (!seen(e)) return false; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); })?.setAttribute('data-walk', 'text'); })()");
+                await Pick("[data-walk='title']");
+                expect(await Eval("String(getSelection()).trim()") == "", "a title can be selected");
+                await Pick("[data-walk='text']");
+                expect(await Eval("String(getSelection()).trim().length > 0") == "true", "a paragraph cannot be selected");
+                await Open(address + "/base/catalog?only=desktop-shell--dock--window--launcher");
+                expect((double)(await Q("document.documentElement.scrollHeight - innerHeight"))! > 200, "the page to scroll is not long enough");
+                await Swipe(187, 600, 0, -30);
+                await Task.Delay(400);
+                expect((double)(await Q("window.scrollY"))! > 100, "the page did not scroll with a finger");
+                await Shot("app-touch");
+                // a row that goes sideways still goes sideways under a finger
+                await Open(address + "/base/catalog?only=filter-chips-with-counts");
+                await Eval("(() => { const row = [...document.querySelectorAll('main *')].find((e) => e.scrollWidth > e.clientWidth + 40 && /auto|scroll/.test(getComputedStyle(e).overflowX)); row?.setAttribute('data-walk', 'row'); })()");
+                var (rx, ry) = await Center("[data-walk='row']");
+                await Task.Delay(300);
+                await Swipe(rx, ry, -15, 0);
+                await Task.Delay(400);
+                expect((double)(await Q("document.querySelector('[data-walk=row]').scrollLeft"))! > 20, "a sideways row did not scroll with a finger");
+                // sorting by the grip with a finger
+                await Open(address + "/base/catalog?only=sortable-list");
+                const string Order = "[...document.querySelectorAll('b-sortable-list .sort-grip, .sortable .sort-grip')].map((g) => g.closest('li, .row, tr')?.textContent.trim().replace(/\\s+/g, ' ')).join('|')";
+                var before = await Eval(Order);
+                var (gx, gy) = await Center(".sortable .sort-grip");
+                await Task.Delay(300);
+                // Center scrolls to what it asks for, so the second grip is measured where it stands, without another scroll
+                var ty = (double)(await Q("document.querySelectorAll('.sortable .sort-grip')[1].getBoundingClientRect().y + 22"))!;
+                await Fingers("touchStart", (gx, gy));
+                for (var i = 1; i <= 8; i++) await Fingers("touchMove", (gx, gy + (ty - gy + 20) * i / 8));
+                await Fingers("touchEnd"); await Task.Delay(500);
+                expect(await Eval(Order) != before, "a finger did not move a row of a sortable list by its grip");
+            }
+            finally
+            {
+                await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false });
+                await SetView(1440, 900);
+            }
+        });
+    }
+
+    // an active filter is a chip with an X in the table's bar; on a phone the X takes a finger on 44 px and nothing of the chip lies over it
+    async Task BehaveFilterChipAsync()
+    {
+        await BehaveOwn("a finger taps the X of an active filter chip in a table's bar, on 44 px around it, and the filter is gone (375 px)", async expect =>
+        {
+            const string X = ".t-explorer .table-bar .list-bar-chip .chip-x";
+            await SetView(375, 812);
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true, ["maxTouchPoints"] = 5 });
+            try
+            {
+                await Open(address + "/?state=open");
+                var (x, y) = await Center(X);
+                await Task.Delay(300);
+                (x, y) = await Center(X);
+                foreach (var (dx, dy) in new[] { (0, 0), (-21, 0), (21, 0), (0, -21), (0, 21) })
+                    expect(await Eval($"!!document.elementFromPoint({x + dx}, {y + dy})?.closest('.chip-x')") == "true", $"{dx}/{dy} px from the middle of the X something else takes the tap");
+                await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = "touchStart", ["touchPoints"] = new JsonArray(new JsonObject { ["x"] = x, ["y"] = y }) });
+                await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = "touchEnd", ["touchPoints"] = new JsonArray() });
+                expect(await Until("!location.search.includes('state=open') && !document.querySelector('.list-bar-chip')"), "the tap on the X did not take the filter away");
+            }
+            finally
+            {
+                await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = false });
+                await SetView(1440, 900);
+            }
+        });
     }
 
     // details folded open under a row (TablePanel.Under, decision 882), on the catalogue's example: with the pointer and the keys, at phone and wide width, light and dark, with a picture of each state
@@ -2454,29 +2811,6 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         });
 
         await SetView(1440, 900);
-        await BehaveOwn("a deferred part that fails keeps its room and shows the failure, and Try again brings it", async expect =>
-        {
-            failParts = true;
-            await FetchOn("*/items/counts*");
-            try
-            {
-                await Open(address + "/");
-                expect(await Eval("document.querySelector('b-deferred')?.dataset.state") == "failed", "the part did not end in the failed state when its request failed");
-                var box = await Q("(() => { const b = document.querySelector('.deferred-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.height, b.classList.contains('failed'), b.querySelector('[role=alert]')?.textContent.length ?? 0, b.querySelector('button')?.textContent.length ?? 0]; })()");
-                expect(box is not null && Math.Abs((double)box[0]! - 80) < 1.5, $"the failed box is not 80 px tall, the height of its skeleton ({box})");
-                expect(box is not null && (bool)box[1]! && (int)box[2]! > 0 && (int)box[3]! > 0, "the failed box shows no failure text or no button");
-                await Shot("deferred-failed");
-            }
-            finally
-            {
-                failParts = false;
-                await FetchOff();
-            }
-            await Click(".deferred-box button");
-            expect(await Until("document.querySelector('b-deferred')?.dataset.state === 'done'", 8000), "Try again did not bring the part");
-            expect(await Eval("document.querySelectorAll('b-deferred .trio > *').length") == "3", "the part that came after Try again has not three number boxes");
-        });
-
         // the card of the person's own colour is where the app has put it: on a settings page of its own, or on the base's page /settings/appearance. It is looked for among the pages this walk visited;
         // an app whose pages list holds none of them skips the behaviour, and the summary names that (it is no fault of the app)
         string? appearance = null;
@@ -2507,7 +2841,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await Behave("chart: the tip with every value follows the pointer and the keys, and goes away (wide)", async expect =>
         {
             await OpenCatalogWith("#c-chart-with-legend");
-            expect(await Eval("document.querySelector('#c-chart-with-legend .ch-svg .ch-layer') !== null") == "true", "the server drew no layer");
+            expect(await Eval("document.querySelector('#c-chart-with-legend .ch-layers .ch-layer') !== null") == "true", "the server drew no layer");
             await Eval("document.querySelector('#c-chart-with-legend').scrollIntoView()");
             await Eval("(() => { const p = document.querySelector('#c-chart-with-legend b-chart .ch-plot'), r = p.getBoundingClientRect(); p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 20, pointerType: 'mouse' })); return 1; })()");
             expect(await Eval("document.querySelector('#c-chart-with-legend .ch-tip') && !document.querySelector('#c-chart-with-legend .ch-tip').hidden") == "true", "the tip did not show on pointer move");
@@ -2540,11 +2874,12 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("document.querySelectorAll('#c-chart-with-legend table.ch-data td').length.toString()") == cells, "the table lost cells");
             expect(await Eval("Math.round(document.querySelector('#c-chart-with-legend .ch-plot').getBoundingClientRect().height).toString()") == plot, "the plot changed its height");
             // decision 534: the layers that stay are stacked again from 0: layer 2 now starts (first point) at the height of layers 0 and 2 together, layer 0 did not move
-            var top0 = "(l) => Number(l.getAttribute('d').match(/^M[\\d.\\-]+ ([\\d.\\-]+)/)[1])";
-            var want = await Eval("(() => { const v = (k) => document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"' + k + '\"]').dataset.v.split(',').map(Number)[0], top = Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top); return String(Math.round((100 - (v(0) + v(2)) / top * 100) * 100) / 100); })()");
+            // a layer is a plate: its face starts below the first point by the round shoulder (data-r of the chart)
+            var top0 = "(l) => Math.round((Number(l.querySelector('.ch-face').getAttribute('d').match(/^M[\\d.\\-]+ ([\\d.\\-]+)/)[1]) - Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.r)) * 100) / 100";
+            var want = await Eval("(() => { const v = (k) => document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"' + k + '\"] .ch-face').dataset.v.split(',').map(Number)[0], top = Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top); return String(Math.round((100 - (v(0) + v(2)) / top * 100) * 100) / 100); })()");
             var got = await Eval("String((" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"2\"]')))");
             expect(got == want, "after hiding key 1 the top of layer 2 at the first point is " + got + ", it should be " + want + " (the rest must sit on 0 with no gap)");
-            var keep = await Eval("String(Math.round((100 - Number(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"]').dataset.v.split(',')[0]) / Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top) * 100) * 100) / 100 == (" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"]')))");
+            var keep = await Eval("String(Math.round((100 - Number(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"] .ch-face').dataset.v.split(',')[0]) / Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top) * 100) * 100) / 100 == (" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"]')))");
             expect(keep == "true", "the layer under the hidden one moved");
             await Shot("chart-legend-off");
             // a second click shows the layer again; a key is a real button, so Enter and Space work as they do on any button
@@ -3012,6 +3347,15 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("document.querySelector('#c-category-picker .cp-nothing').hidden") == "false", "no match did not show its line");
         });
 
+        await Behave("a fetched part never brings what stands there for a browser without script: no refresh of a job panel runs in the page", async expect =>
+        {
+            await Open(address + "/base/catalog?only=job-panel");
+            var dom = await Eval("performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/dom.js')) ?? ''");
+            expect(dom.Length > 0, "the page loads no dom.js");
+            await Eval("import('" + dom + "').then((m) => { window.__left = m.fragment('<div><noscript><meta http-equiv=\"refresh\" content=\"1\"></noscript><p>x</p></div>').querySelectorAll('meta, noscript').length; })");
+            expect(await Until("window.__left !== undefined", 4000) && await Eval("String(window.__left)") == "0", "a refresh of a noscript is taken into the page");
+        });
+
         // the live region and the shared stream (the start app's list: its numbers are a region that follows /api/live/items). A page is asked once; a write of ANOTHER request (here a post by fetch, as a second tab would make it)
         // says "counts" on the stream, and the region shows the new state without a reload and without the page moving. Only one event stream is open for the address, though a feed is added to the page (stream.js shares it).
         await BehaveOwn("a desk with eight windows of the app's own pages keeps ONE event stream per address for the whole tab, and a further request answers within 2 s (wide)", async expect =>
@@ -3056,6 +3400,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             await Eval("(() => { const f = document.createElement('b-feed'); f.dataset.stream = '/api/live/items'; f.dataset.max = '5'; const l = document.createElement('ul'); l.className = 'feed-list'; f.append(l); document.querySelector('main').append(f); return 1; })()");
             await Task.Delay(300);
             expect(await Eval("window.__streams.filter((u) => u.includes('/api/live/items')).length") == "1", $"a feed and a region opened {await Eval("window.__streams.filter((u) => u.includes('/api/live/items')).length")} event streams for one address");
+            // what glows in the region (the class may go again with its animation, so each time it is put on is counted)
+            await Eval("window.__flash = 0; new MutationObserver((l) => { for (const r of l) if (r.target.classList.contains('flash')) window.__flash++; }).observe(document.querySelector('b-region[data-region=counts]'), { subtree: true, attributes: true, attributeFilter: ['class'] }); 1");
             await Eval("window.__same = 1; window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: 'layout-shift' }); 1");
             var status = await Eval("fetch('/items/new', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Base': '1' }, body: 'title=Seen+by+the+region&note=', redirect: 'manual' }).then((r) => r.status)");
             expect(status is "0" or "303" or "200", $"the write answered {status}");
@@ -3065,6 +3411,21 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             var shift = double.TryParse(await Eval("window.__shift"), System.Globalization.CultureInfo.InvariantCulture, out var sh) ? sh : 1;
             expect(shift <= ShiftLimit, $"the page moved by {shift:0.000} while the region changed (limit {ShiftLimit})");
             await Shot("live-region");
+            expect(await Eval("window.__flash > 0") == "true", "a region without readings did not glow where it changed");
+            // the same region as one of readings (decision 998): put in anew with the attribute; "hidden" is what the page says about itself
+            await Eval("(() => { window.__asks = 0; const real = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/items/counts')) window.__asks++; return real(u, o); }; window.__hidden = false; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden }); const r = document.querySelector('b-region[data-region=counts]'), parent = r.parentNode, after = r.nextSibling; r.remove(); r.dataset.readings = '1'; parent.insertBefore(r, after); return 1; })()");
+            await Task.Delay(1000);
+            await Eval("window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); window.__asks = 0; window.__flash = 0; 1");
+            var unseen = await Eval("fetch('/items/new', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Base': '1' }, body: 'title=Unseen+by+the+region&note=', redirect: 'manual' }).then((r) => r.status)");
+            expect(unseen is "0" or "303" or "200", $"the write answered {unseen}");
+            await Task.Delay(1500);
+            expect(await Eval("window.__asks") == "0", $"a hidden page asked {await Eval("window.__asks")} times for its readings");
+            await Eval("window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); 1");
+            expect(await Until($"parseInt(document.querySelector('b-region[data-region=counts] .trio b')?.textContent) === {before + 2}", 6000), $"the region did not show {before + 2} when the page was visible again");
+            await Task.Delay(800);
+            expect(await Eval("window.__asks") == "1", $"a page visible again asked {await Eval("window.__asks")} times, not once");
+            expect(await Eval("window.__flash") == "0", "a region of readings glowed");
+            await Eval("delete document.hidden; 1");
         });
 
         await Behave("file drop: a dropped file is listed with its size and can be removed; a file that does not fit is refused", async expect =>
@@ -3489,6 +3850,10 @@ sealed class View(string page, string name, int width)
     public bool HasContent { get; set; } = true;
     public bool HasTitle { get; set; } = true;
     public List<string> FormsWithoutSubmit { get; } = [];
+    /// <summary>Visible elements that appeared or went between first paint and 1.5 s after the load (decision 878).</summary>
+    public List<string> Changed { get; } = [];
+    /// <summary>Those that only moved or changed their size (reported only).</summary>
+    public List<string> Moved { get; } = [];
     public List<string> ButtonsWithoutIcon { get; } = [];
     /// <summary>How many cards have the accent fill (decision 387): more than one is a fault, the fill is for the one number that matters.</summary>
     public int FillCards { get; set; }
@@ -3503,14 +3868,14 @@ sealed class View(string page, string name, int width)
     /// <summary>A tag, chip or badge with under 3 px to the text or part next to it on its line (KIT-06).</summary>
     public List<string> Touching { get; } = [];
     public List<int> BadRows { get; } = [];
-    /// <summary>The deferred parts of the page (step 5): how many, how many had not arrived when the page was at rest, how many failed, how many have no plain link, and their addresses.</summary>
-    public int Deferred { get; set; }
-    public int DeferredPending { get; set; }
-    public int DeferredFailed { get; set; }
-    public int DeferredNoLink { get; set; }
-    public List<string> DeferredAddresses { get; } = [];
     public List<string> Console { get; } = [];
     public List<string> Requests { get; } = [];
+}
+
+/// <summary>One visible element: its tag, its tag with classes (for the message) and its box.</summary>
+sealed record Box(string Tag, string Name, double X, double Y, double W, double H)
+{
+    public override string ToString() => FormattableString.Invariant($"{Name} {X:0},{Y:0} {W:0}x{H:0}");
 }
 
 /// <summary>What the server said of a page in its answer headers: the median of its server time over the warm requests, and the counts of the last one, with the budgets the page declared.</summary>

@@ -77,7 +77,8 @@ public static class PageHost
     {
         Assembly[] all = [typeof(Page).Assembly, .. appAssemblies];
         services.AddSingleton(new TextCatalog(Texts.Load(languages, all)));
-        services.AddSingleton(new Assets(all, new Dictionary<string, byte[]> { [AccentPresets.SwatchFile] = AccentPresets.SwatchCss() }));
+        services.AddSingleton<InlineParts>();
+        services.AddSingleton(new Assets(all, new Dictionary<string, byte[]> { [AccentPresets.SwatchFile] = AccentPresets.SwatchCss(), [Flag.ZoneFile] = Flag.ZoneCss() }));
         services.AddSingleton(sp => new ErrorPages(sp.GetRequiredService<TextCatalog>(), sp.GetRequiredService<Assets>(), sp.GetService<ShellInfo>(), sp.GetService<AppId>()));
         services.AddResponseCompression(o =>
         {
@@ -109,6 +110,7 @@ public static class PageHost
         var app = sp.GetRequiredService<AppId>();
         var shell = sp.GetService<ShellInfo>();
         var errors = sp.GetRequiredService<ErrorPages>();
+        var inline = sp.GetRequiredService<InlineParts>();
         MapAccent(endpoints);
         assemblies = [.. assemblies.Distinct()];
         var pageTypes = assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)).ToList();
@@ -119,7 +121,7 @@ public static class PageHost
         foreach (var type in pageTypes)
         {
             var info = type.GetCustomAttribute<PageAttribute>() ?? throw new InvalidOperationException($"The page {type.Name} has no [Page(route, permission)].");
-            var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, setup: sp.GetService<IShellSetup>());
+            var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, setup: sp.GetService<IShellSetup>(), inline: inline);
             if (!info.PostOnly) endpoints.MapGet(info.Route, runner.GetAsync).ExcludeFromDescription();
             // a page takes a post only when it overrides Post: any other page answers 405 to it
             if (type.GetMethod(nameof(Page.Post))!.DeclaringType != typeof(Page)) endpoints.MapPost(info.Route, runner.PostAsync).ExcludeFromDescription();
@@ -130,7 +132,8 @@ public static class PageHost
             var part = type.GetCustomAttribute<PartAttribute>() ?? throw new InvalidOperationException($"The part {type.Name} has no [Part(route, permission)].");
             var make = ActivatorUtilities.CreateFactory(type, Type.EmptyTypes);
             var info = new PageAttribute(part.Route, part.Permission);
-            var runner = new PageRunner((sp, _) => new PartPage((Part)make(sp, null)), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, isPart: true, isWidget: type.IsAssignableTo(typeof(Widget)));
+            var runner = new PageRunner((sp, _) => new PartPage((Part)make(sp, null)), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, isPart: true, isWidget: type.IsAssignableTo(typeof(Widget)), inline: inline);
+            inline.Add(info.Route, runner);
             endpoints.MapGet(info.Route, runner.GetAsync).ExcludeFromDescription();
         }
         return given;
@@ -191,7 +194,7 @@ public static class PageHost
 /// The steps of one request for one page. Made once per page at start; holds nothing of a request. This is the one place where a page is guarded
 /// (SEC-03): the session, the permission and, for a changing request, the origin and the form token (SEC-04).
 /// </summary>
-internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, bool isPart = false, bool isWidget = false, IShellSetup? setup = null)
+internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, bool isPart = false, bool isWidget = false, IShellSetup? setup = null, InlineParts? inline = null)
 {
     /// <summary>The body of a posted page at most (SEC-04), unless the page declares its own limit: a form is small; a larger body is refused while it is read.</summary>
     private int MaxPostBytes => info.MaxBody;
@@ -352,6 +355,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var uses = new PageUses();
         var b = new Html(content, set, caller?.FormToken, new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url), uses, FormatFor(ctx, caller)) { Forms = shell?.Look.Forms ?? PartForms.Default };
         page.Part.Define().Write(ref b);
+        using var whole = await InlineAsync(ctx, scope, caller, content, uses, set, b.Icons);
         var t3 = Stopwatch.GetTimestamp();
 
         var response = ctx.Response;
@@ -361,12 +365,12 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         PageDocument.WriteStylesHeader(response, assets, uses);        // the stylesheets of the parts in this answer: a script that shows it waits for them (decision 862)
         response.Headers["Server-Timing"] = string.Create(CultureInfo.InvariantCulture,
             $"shell;dur={Ms(t0, t1):0.0}, data;dur={Ms(t1, t2):0.0}, render;dur={Ms(t2, t3):0.0}, total;dur={Ms(t0, t3):0.0}");
-        SetCountsHeader(response, scope, content.WrittenCount);
+        SetCountsHeader(response, scope, whole.WrittenCount);
         response.Headers["X-Base-Budget"] = _budgetHeader;
-        response.ContentLength = content.WrittenCount;
-        CheckBudget(scope, content.WrittenCount);
+        response.ContentLength = whole.WrittenCount;
+        CheckBudget(scope, whole.WrittenCount);
         var writer = response.BodyWriter;
-        writer.Write(content.WrittenSpan);
+        writer.Write(whole.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
     }
 
@@ -376,6 +380,93 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         ctx.Response.Headers.CacheControl = "no-store";
         ctx.Response.ContentType = "text/plain; charset=utf-8";
         return ctx.Response.WriteAsync($"{error.Status} {error.Message}", ctx.RequestAborted);
+    }
+
+    // ---- the parts a page writes into itself (Deferred, decision 878) ----
+
+    /// <summary>How deep a part may write a part into itself.</summary>
+    private const int MaxPartDepth = 3;
+
+    /// <summary>
+    /// The page's buffer with every part's mark replaced by the part (or the same buffer when the page has none). Each part is loaded one after the other, on the request's own connection. <paramref name="content"/> is given back with the answer's buffer:
+    /// the caller disposes what this returns.
+    /// </summary>
+    private async ValueTask<PooledBuffer> InlineAsync(HttpContext ctx, RequestScope scope, Caller? caller, PooledBuffer content, PageUses uses, TextSet set, IconSet icons, int depth = 0)
+    {
+        var result = new PooledBuffer(content.WrittenCount + 1024);
+        if (inline is null || uses.Parts.Count == 0) { result.Write(content.WrittenSpan); return result; }
+        var mark = System.Text.Encoding.ASCII.GetBytes(Html.PartMark);
+        var made = new Dictionary<int, byte[]>();
+        var at = 0;
+        while (true)
+        {
+            var found = content.WrittenSpan[at..].IndexOf(mark);
+            if (found < 0) break;
+            result.Write(content.WrittenSpan.Slice(at, found));
+            var digits = at + found + mark.Length;
+            var end = digits + content.WrittenSpan[digits..].IndexOf((byte)'>') + 1;
+            var n = int.Parse(content.WrittenSpan[digits..(end - 3)], CultureInfo.InvariantCulture);
+            if (!made.TryGetValue(n, out var bytes)) made[n] = bytes = await PartAsync(ctx, scope, caller, uses.Parts[n], uses, set, icons, n, depth);
+            result.Write(bytes);
+            at = end;
+        }
+        result.Write(content.WrittenSpan[at..]);
+        return result;
+    }
+
+    private async ValueTask<byte[]> PartAsync(HttpContext ctx, RequestScope scope, Caller? caller, string address, PageUses uses, TextSet set, IconSet icons, int n, int depth)
+    {
+        if (depth < MaxPartDepth && inline!.Find(ctx, address) is { } found)
+            return await found.Runner.WriteIntoAsync(ctx, found.Request, scope, caller, uses, set, icons, n, depth + 1);
+        log.LogWarning("Page {Route}: {Address} is no part of this server, or parts are written too deep", info.Route, address);
+        return Failed(set, icons);
+    }
+
+    /// <summary>
+    /// This part written into another page: the same guard as a request of its own (the permission, in memory; a part the person may not see writes nothing), the data loaded with a time limit, then the component alone.
+    /// </summary>
+    internal async ValueTask<byte[]> WriteIntoAsync(HttpContext ctx, HttpContext asked, RequestScope scope, Caller? caller, PageUses uses, TextSet set, IconSet icons, int n, int depth)
+    {
+        if (!info.IsPublic && (caller is null || !scope.Allows(info.Permission))) return [];
+        var limit = TimeSpan.FromMilliseconds(budget.Ms > 0 ? budget.Ms * 10 : 2000);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+        stop.CancelAfter(limit);
+        try
+        {
+            var page = (PartPage)_make(ctx.RequestServices, null);
+            var pc = new PageContext(scope, caller, asked.Request, stop.Token, app: app);
+            try
+            {
+                await page.Load(pc);
+                if (pc.Error is { } error) return error.Status == StatusCodes.Status403Forbidden ? [] : Failed(set, icons);
+                if (pc.RedirectTo is not null || pc.AwayTo is not null || pc.StepUp is not null || pc.Answered is not null) return Failed(set, icons);
+                stop.Token.ThrowIfCancellationRequested();
+                foreach (var file in ownFiles) uses.Add(file);
+                using var content = new PooledBuffer(2 * 1024);
+                var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller)) { RowSeq = (n + 1) * 10000 };
+                page.Part.Define().Write(ref b);
+                using var whole = await InlineAsync(ctx, scope, caller, content, uses, set, icons, depth);
+                return whole.WrittenSpan.ToArray();
+            }
+            finally { await pc.DisposeFilesAsync(); }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException && !ctx.RequestAborted.IsCancellationRequested)
+        {
+            log.LogError(e, "The part {Route} could not be written into a page", info.Route);
+            return Failed(set, icons);
+        }
+    }
+
+    /// <summary>The line a part that failed leaves in its place; the page stands.</summary>
+    private static byte[] Failed(TextSet set, IconSet icons)
+    {
+        using var content = new PooledBuffer(256);
+        var b = new Html(content, set, null, icons);
+        b.Open(Tag.Div); b.Class("line-error"u8);
+        Icon.WriteSmall(ref b, Ic.Alert);
+        b.Open(Tag.Span); b.Set(Attr.Role, "alert"); b.T("deferred.failed"); b.Close(Tag.Span);
+        b.Close(Tag.Div);
+        return content.WrittenSpan.ToArray();
     }
 
     // ---- POST ----
@@ -635,7 +726,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             List<ActionBar>? bars = null;
             foreach (var c in body.Children) if (c is ActionBar bar) (bars ??= []).Add(bar);
             // a page's toolbar on a phone (decision of 14 Dec): its filters become icons in the top bar and the lines of its "⋮" join the top bar's one "⋮"; the toolbar keeps them for a wide screen
-            var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault();
+            var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault() ?? body.Children.OfType<FilterBar>().FirstOrDefault(static f => f.Strip)?.PhoneKeys();
             var headItems = body.HeadMenuItems;
             if (toolbar?.Menu is Menu toolMenu && toolMenu.Entries.Length > 0)
                 headItems = headItems is null ? toolMenu.Entries : [.. headItems, new MenuItem(MenuKind.Separator), .. toolMenu.Entries];
@@ -645,7 +736,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body));
-            if (body.Large || body.SearchStays || body.FitTitle) b.Use("c/PageOptions.css");
+            if (body.Large || body.SearchStays || body.FitTitle || body.TabsInHead is not null) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
@@ -653,13 +744,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the list (decisions 488 and 859); a wide screen has the menu's "Back" and hides this one under the settings
             var listBack = ShellFrame.SettingsBack(shell, path);
             var backIsList = listBack is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == listBack);
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList }.Write(ref b);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList, Tabs = body.TabsInHead }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (body.Large) b.Class("large-heads"u8); if (body.SearchStays) b.Class("search-stays"u8); if (ShellFrame.InSettings(shell, path)) b.Class("settings-page"u8);      // under the settings and the administration the content uses the width beside the side menu (decision 859)
             foreach (var c in body.Children)
             {
                 if (c is ActionBar) continue;
-                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent, admin: areas.Admin, inDesk: inDesk);
+                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent, admin: areas.Admin, inDesk: inDesk, stay: ctx.Request.Query.ContainsKey("setup"));
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -676,6 +767,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
+        using var whole = await InlineAsync(ctx, scope, caller, content, uses, set, icons);
         // a page that has a field of the file pick or a save line may frame the Files app the app is connected to, and nothing else (SEC-02, decision 887): server code writes the origin, never a request
         if (uses.FramesFiles && uses.FilePick is { } picking)
         {
@@ -685,10 +777,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             if (frames.Count > 0) { ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = frames; Base.Service.SecurityHeaders.Apply(ctx); }
         }
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false);
+            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false);
         var t3 = Stopwatch.GetTimestamp();
 
-        var bytes = head.WrittenCount + content.WrittenCount;
+        var bytes = head.WrittenCount + whole.WrittenCount;
         var response = ctx.Response;
         response.StatusCode = status;
         response.ContentType = "text/html; charset=utf-8";
@@ -704,7 +796,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
 
         var writer = response.BodyWriter;
         writer.Write(head.WrittenSpan);
-        writer.Write(content.WrittenSpan);
+        writer.Write(whole.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
     }
 
@@ -712,6 +804,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static PageMarks MarksOf(PageBody body)
     {
         var marks = body is { NoHead: false, KeepsTitle: true } ? PageMarks.KeepsTitle : PageMarks.None;
+        if (body is { NoHead: false, TabsInHead: not null, BackHref: null }) marks |= PageMarks.HeadTabs;
         foreach (var c in body.Children)
             if (c is IMarksFrame part) marks |= part.Marks;
         return marks;
@@ -737,6 +830,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var name = FloatWindows.CookieName(app, request.IsHttps);
         var (state, focus) = FloatWindows.Read(request.Cookies[name], window.Key);
         if (focus) ctx.Response.Cookies.Append(name, FloatWindows.Encode(state, window.Key, false), Cookies.Options(request, FloatWindows.Kept));
+        // every browser of a phone says "Mobi" of itself (also without client hints), a tablet and a computer do not
+        if (window.ShrunkUnlessAsked) state = FloatWindows.Unasked(request.Cookies[name], window.Key, state, focus, request.Headers.UserAgent.ToString().Contains("Mobi", StringComparison.Ordinal));
         return new FloatWindowView(window, state) { Focus = focus, Next = RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/" };
     }
 

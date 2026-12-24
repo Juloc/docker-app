@@ -1,4 +1,4 @@
-// <b-copy>: a text and a button that copies it (CODE-06). Without this script the text is selectable with one press (Copy.css) and the button stays hidden. The words (copied, failed) come from data- attributes the server wrote.
+// <b-copy>: a text and a button that copies it (CODE-06). Without this script the text is selectable with one press (Copy.css) and the button is not drawn. The words (copied, failed) come from data- attributes the server wrote.
 import { icon, word } from './dom.js';
 
 const SHOWN_MS = 1800;
@@ -12,8 +12,6 @@ class BCopy extends HTMLElement {
     const button = this.querySelector('.copy-btn');
     if (!button) return;
     this.#words = button.querySelector('span')?.textContent ?? null;
-    button.hidden = false;
-    this.classList.add('ready');
     button.addEventListener('click', this.#onClick);
   }
 

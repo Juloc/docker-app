@@ -37,6 +37,7 @@
 /* no fill and no edge (a key in a bar that has its own plate: the selection in the head) */
 .btn.bare { --own: transparent; --btn-ink: var(--text); --btn-edge: none; }
 .btn.bare:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
+.selection-bar > .btn:is(.ghost, .quiet):not(.dgo) { --btn-ink: var(--bg); }     /* the bar of chosen rows is the other scheme's colour (--text under --bg): a key with no plate of its own is written in the bar's ink */
 /* on a dark screen (the terminal's keys) */
 .btn.screen { --own: var(--screen-key); --btn-ink: var(--screen-key-ink); --btn-edge: none; }
 .btn.screen[aria-pressed="true"] { --own: var(--accent-soft); --btn-ink: var(--accent-ink); }
@@ -163,5 +164,7 @@ b-copy.copied > .btn.copy-btn { --own: var(--tile-ok); --btn-ink: var(--on-tile)
   :root:not([data-scheme="light"]) .rs2 .pcrow .btn:hover, :root:not([data-scheme="light"]) .rs2 .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft) !important; }
 }
 
+/* the filter bar's "Filter" key in a narrow bar (FilterBar.css, container fb): a round key as high and as wide as the search beside it */
+@container fb (max-width: 639px) { .fb-form .btn.fb-open { width: var(--input-h); min-width: var(--input-h); height: var(--input-h); padding: 0; border-radius: var(--r-full); } }
 /* ---------- the round arrows and the close of a gallery (decision 984) ---------- */
 .btn.gal-key.icon-only { height: 44px; border-radius: 50%; }

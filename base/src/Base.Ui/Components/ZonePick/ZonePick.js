@@ -15,7 +15,10 @@ class BZonePick extends HTMLElement {
       select.append(option);
     }
     // a zone that was posted and is chosen already (the person came back to this step) is theirs: it is not overwritten
-    if (!this.hasAttribute('data-kept')) select.value = zone;
+    if (!this.hasAttribute('data-kept')) {
+      select.value = zone;
+      select.dispatchEvent(new Event('change', { bubbles: true }));       // the picker over the select shows it
+    }
     if (hint && this.dataset.found) hint.textContent = this.dataset.found.replace('{zone}', zone.replace(/_/g, ' '));
   }
 }

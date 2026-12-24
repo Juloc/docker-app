@@ -39,7 +39,7 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     public static bool LooksLikeToken(string? token) => token is { Length: > 8 and <= MaxLength } && token.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>The one condition on the person that makes a token usable: the same as a session's (<see cref="SessionStore.Valid"/>), alias <c>u</c>: active, and set up or of the hub.</summary>
-    internal const string PersonUsable = "u.state = 'active' and (u.totp_confirmed or u.outside)";
+    internal const string PersonUsable = "u.state = 'active' and (u.totp_confirmed or u.outside or u.hub_linked)";
 
     // the first parameter says whether the caller sees everybody's (an administrator); the second is the caller
     internal const string ListSql = """

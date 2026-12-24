@@ -1,0 +1,16 @@
+/* WhenPick's two controls (Components/WhenPick): the look of the field and of the date button, here because a field's look is defined in this folder only */
+.wp-f .bd-button, .wp-f > .input, .wp-f .bd > .input { width: 100%; min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); font-weight: 500; font-size: var(--text-s); line-height: 1.3; padding-inline: var(--s3); }
+.wp-f .bd-button:focus-visible, .wp-f > .input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wp-f .bd-value.none { color: var(--text-2); }
+.wp-f.wp-time > .input { padding-left: calc(var(--s3) + 16px + var(--s2)); -webkit-appearance: none; appearance: none; }
+.wp-time > .input::-webkit-calendar-picker-indicator { display: none; }
+.wp-time > .input::-webkit-date-and-time-value { text-align: left; }
+.wp-day.has .bd-button > .icon { visibility: hidden; }
+/* empty and not being written: the word stands in place of the browser's "--:--" */
+@media (scripting: enabled) {
+  .wp-time:not(.has):not(:focus-within) > .input { color: transparent; }
+  .wp-time:not(.has):not(:focus-within) > .input::-webkit-datetime-edit { opacity: 0; }
+}
+@media (pointer: coarse), (max-width: 899px) {
+  .wp-f .bd-button, .wp-f > .input, .wp-f .bd > .input { min-height: var(--touch); height: var(--touch); font-size: 16px; }
+}

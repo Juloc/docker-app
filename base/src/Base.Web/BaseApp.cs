@@ -121,6 +121,7 @@ public static class BaseApp
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
         services.AddSingleton(sp => ActivityLive.Wire(new ActivityList(), sp.GetRequiredService<LiveHub>()));      // what the app runs: the ring at the person button (decision 775), told over the person's own live stream
         services.AddSingleton<LiveStreams>();
+        services.AddSingleton<Base.Web.Catalogue.CatalogueJobs>();      // the made-up jobs of the catalogue's job keys (decision 995): in memory, bounded
         services.AddSingleton<Base.Web.Notifications.QuietHoursReader>();      // the quiet hours of a person for code without a request (decision 783)
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
         services.AddScoped<Base.Ui.INoticeAnswers, Base.Web.Notifications.NoticeAnswers>();      // a button of a notification was answered (decision 949)
@@ -191,7 +192,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         return info;
     }
 
@@ -371,6 +372,7 @@ public static class BaseApp
         // the app's own opt-ins to the content policy (SEC-02, decision 450) travel in ctx.Items like the frame ancestor, so every later Apply of the same request keeps them; they come from the app's options only, never from a request
         var connectLog = services.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ContentPolicy");
         var connectFailed = 0;
+        var joinCookies = services.GetRequiredService<HubJoinCookies>();
         app.Use((ctx, next) =>
         {
             if (platformFrames is not null) ctx.Items[Base.Service.SecurityHeaders.PlatformFrameKey] = platformFrames;
@@ -384,6 +386,8 @@ public static class BaseApp
                     if (Interlocked.Exchange(ref connectFailed, 1) == 0) connectLog.LogError(e, "ConnectSources threw: the content policy has no extra connect origin.");
                 }
             }
+            // a sign-in through the hub that is finished in the window a frame opened (HubJoins): the pages of the sign-in there keep the window's opener, or the frame never gets its session (decision 759)
+            if (joinCookies.InWindow(ctx.Request) && joinCookies.Read(ctx.Request) is not null && (ctx.Request.Path.StartsWithSegments("/sign-in") || ctx.Request.Path == HubPaths.Continue)) ctx.Items[Base.Service.SecurityHeaders.OpenerKey] = "unsafe-none";
             Base.Service.SecurityHeaders.Apply(ctx, embeddable ? hub.ActiveOrigin : null);
             return next(ctx);
         });
@@ -510,6 +514,7 @@ public static class BaseApp
         if (options.Files is { } files) endpoints.MapFileDoors(files);       // POST /files/upload, GET /files/{id} and, with Share, GET /f/{token}; only for an app that sets Files (RawDoors.Files)
         if (options.Desk?.AppIcons is not null) Base.Web.Desk.DeskIconDoor.MapDeskIconDoor(endpoints);       // GET /desk/icons/{id}.png, only for a host that sets DeskOptions.AppIcons (RawDoors.Desk)
         endpoints.MapLiveStream(Base.Ui.NotifyHost.Stream, Permissions.Session, caller => Base.Web.Notifications.Notifier.Topic(caller.UserId));      // the bell and the toast (decision 399): the person's own topic
+        endpoints.MapLiveStream(Base.Web.Catalogue.CatalogueJobs.Stream, Permissions.Session, caller => Base.Web.Catalogue.CatalogueJobs.Topic(caller.UserId));      // the catalogue's job keys (decision 995)
         endpoints.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;

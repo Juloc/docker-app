@@ -13,8 +13,8 @@ public sealed record MediaHeart(string Action, bool On, params (string Name, str
 /// <summary>A small post form an app gives a main key instead of a link, so that no GET changes data: the address and the hidden fields. Used by <see cref="MediaCard.CoverPost"/> and <see cref="MediaItem.PrimaryPost"/>; the form carries what a same-origin post needs.</summary>
 public sealed record MediaPost(string Action, params (string Name, string Value)[] Fields);
 
-/// <summary>The shape of a <see cref="MediaCard"/>'s picture: <c>Poster</c> (2:3, the default) or <c>Notebook</c> (3:4, a notebook's cover).</summary>
-public enum MediaShape { Poster, Notebook }
+/// <summary>The shape of a <see cref="MediaCard"/>'s picture: <c>Poster</c> (2:3, the default), <c>Notebook</c> (3:4, a notebook's cover) or <c>Square</c> (1:1, an album's or audiobook's cover).</summary>
+public enum MediaShape { Poster, Notebook, Square }
 
 /// <summary>Whether a title is in the library: shows as a small mark on the cover (<see cref="MediaCard.Availability"/>).</summary>
 public enum MediaAvailability { None, Have, Downloading, Requested, Requestable, Missing, Partial, Searching }
@@ -34,8 +34,11 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>The address of the poster; null for the quiet tile with the kind's icon.</summary>
     public string? Image { get; init; }
 
-    /// <summary>The shape of the picture: <see cref="MediaShape.Poster"/> (2:3, as always) or <see cref="MediaShape.Notebook"/> (3:4, a notebook's cover); it adds the class <c>notebook</c> to the picture and changes nothing else.</summary>
+    /// <summary>The shape of the picture: <see cref="MediaShape.Poster"/> (2:3, as always) or <see cref="MediaShape.Notebook"/> (3:4, a notebook's cover); it adds the class <c>notebook</c> to the picture and changes nothing else; <see cref="MediaShape.Square"/> (1:1) adds <c>square</c> the same way.</summary>
     public MediaShape Shape { get; init; }
+
+    /// <summary>The picture alone at 55 percent (a title the library lacks): the class <c>dim</c> on the picture's box; keys and tags on it stay full. It is a look only, so say the lack in words too (<see cref="Kind"/> or <see cref="Availability"/>).</summary>
+    public bool Dimmed { get; init; }
 
     /// <summary>The kind in words from the data ("Film", "Series", "Book"). <see cref="KindIcon"/> is the icon of the quiet tile a card without a picture shows (the meta line has no kind icon).</summary>
     public string? Kind { get; init; }
@@ -146,7 +149,8 @@ public sealed class MediaCard(string title, string href) : IComponent
 
     private void WritePicture(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("media-pic"u8); if (Shape == MediaShape.Notebook) h.Class("notebook"u8);
+        h.Open(Tag.Div); h.Class("media-pic"u8); if (Shape == MediaShape.Notebook) h.Class("notebook"u8); else if (Shape == MediaShape.Square) h.Class("square"u8);
+        if (Dimmed) h.Class("dim"u8);
         if (Image is not null) { h.Open(Tag.Img); h.Set(Attr.Src, Image); h.Set(Attr.Alt, ""); h.Set(Loading, "lazy"); h.Set(Decoding, "async"); h.Close(Tag.Img); }
         else Icon.Write(ref h, KindIcon, "l");
         if (Overlay is not null || Progress is not null)

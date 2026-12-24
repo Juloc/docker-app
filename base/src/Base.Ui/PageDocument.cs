@@ -28,10 +28,12 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false, bool appTouch = false)
     {
         h.Raw("<!doctype html>"u8);
-        h.Open(Tag.Html); h.Set(Attr.Lang, set.Language);
+        h.Open(Tag.Html);
+        if (appTouch) h.Class("app-touch"u8);      // decision 996: AppTouch.css and AppTouch.js read it
+        h.Set(Attr.Lang, set.Language);
         // the person's choice sits on the root element from the first byte, so the page never flashes the wrong light or dark (the 0.x scheme attribute of tokens.css)
         // a preview of the catalogue names the scheme for this answer only (PageBody.Alone); it wins over the person's choice and is never stored
         if (scheme is "light" or "dark") h.Set(Attr.DataScheme, scheme);
@@ -44,7 +46,13 @@ internal static class PageDocument
         if (steps.Side == Side.Narrow) h.Set(Attr.DataSide, Look.Word(steps.Side));      // opt-in: written only for an app that names it
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
-        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, keyboardResizes ? "width=device-width, initial-scale=1, interactive-widget=resizes-content" : "width=device-width, initial-scale=1");
+        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, (keyboardResizes, appTouch) switch
+        {
+            (false, false) => "width=device-width, initial-scale=1",
+            (true, false) => "width=device-width, initial-scale=1, interactive-widget=resizes-content",
+            (false, true) => "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
+            (true, true) => "width=device-width, initial-scale=1, interactive-widget=resizes-content, maximum-scale=1, user-scalable=no",
+        });
         // the nonce of a page that declared StyleNonce, for its script to read (SEC-02); no other page has the element
         if (styleNonce is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "style-nonce"); h.Set(Attr.Content, styleNonce); }
         // an app that opted in to the dock (decision 475) names the origin of the desk that frames it, taken from its own settings by the server (the one it allows in frame-ancestors), never from a request; dock.js posts to that origin only
@@ -75,6 +83,8 @@ internal static class PageDocument
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "preload"); h.Set(Attr.As, "font"); h.Set(Attr.Type, "font/woff2"); h.Set(Attr.Crossorigin, "anonymous"); h.Set(Attr.Href, assets.Url(fontFile));
         }
+        // decision 996: first of all stylesheets, so its layer of touch-action is the lowest of all and every part with a touch-action of its own keeps it
+        if (appTouch) Style(ref h, assets, "c/AppTouch.css");
         foreach (var file in Always) Style(ref h, assets, file);
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404
         foreach (var file in uses.Files) if (!assets.Has(file)) throw new InvalidOperationException($"A part of the page uses the file '{file}', which is not in the build.");
@@ -90,6 +100,7 @@ internal static class PageDocument
         }
         // the modules last: a module is deferred by the browser anyway, and a page that used no scripted part links none (CODE-06, PAGE-01)
         if (deskOrigin is not null && assets.Has("dock.js")) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("dock.js")); h.Close(Tag.Script); }      // first, so the page's own modules find baseDock
+        if (appTouch) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("c/AppTouch.js")); h.Close(Tag.Script); }
         // a live region keeps a copy of the markup the server wrote, so its module runs before any other changes it (module scripts run in the order they are linked)
         foreach (var file in uses.Files.OrderByDescending(static f => f == "c/LiveRegion.js"))
             if (file.EndsWith(".js", StringComparison.Ordinal))

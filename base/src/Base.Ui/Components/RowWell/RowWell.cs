@@ -50,11 +50,14 @@ public sealed class RowWell(string titleKey, IReadOnlyList<IComponent> rows) : I
 /// </summary>
 public sealed class PanelGrid(params IComponent[] panels) : IComponent
 {
+    /// <summary>For two tall columns of a page (a list beside its history): two from 1080 px of width, never four, each as tall as its own content.</summary>
+    public bool Two { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/RowWell.css");
         h.Open(Tag.Div); h.Class("panel-grid"u8);
-        h.Open(Tag.Div); h.Class("panel-grid-in"u8);
+        h.Open(Tag.Div); h.Class("panel-grid-in"u8); if (Two) h.Class("pair"u8);
         foreach (var panel in panels) panel.Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);

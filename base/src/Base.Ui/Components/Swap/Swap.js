@@ -2,7 +2,7 @@
 // inside the element (or of the undo button of a toast, which stands outside) posts the SAME body, with the session's token in it, to this origin; the browser follows the redirect; the answer must be a page of this one;
 // each part named in data-parts (data-swap="name") that the answer and the page both carry is put in place of the old one, the scroll place and the focus stay, the toast the answer carries is shown, the counts of the menu are
 // taken over and the toast is said in a polite live region. A fault before the post is sent: the form is sent as it is. After it (the post is done): the page the post led to is opened, never a second post.
-import { styled, announce } from './dom.js';
+import { styled, announce, inert } from './dom.js';
 import { partNames, swappable, postable, fallback, replaceTarget, pathTo, nodeAt } from './SwapPlan.js';
 
 const TOAST = '.toasts:not(b-notify)';        // the toast of a redirect (b-notify.toasts is the live region of the notifications)
@@ -11,7 +11,7 @@ const members = new Set();
 let busy = false;
 
 // the menu's counts are not in a part; each link's badge is taken over from the answer, and a count that fell to nothing has no badge there, so the old one goes
-function syncBadges(next) {
+export function syncBadges(next) {
   for (const link of document.querySelectorAll('nav a[href], .tab[href]')) {
     const fresh = [...next.querySelectorAll('nav a[href], .tab[href]')].find((a) => a.getAttribute('href') === link.getAttribute('href') && a.className === link.className);
     if (!fresh) continue;
@@ -24,9 +24,7 @@ function syncBadges(next) {
 
 // a script of the answer never runs (a part is markup); a node of another document is taken over
 const take = (node) => {
-  const copy = document.importNode(node, true);
-  for (const script of copy.querySelectorAll('script')) script.remove();
-  return copy;
+  return inert(document.importNode(node, true));
 };
 
 function showToast(next) {
@@ -58,7 +56,7 @@ function keepFocus(place, swapped) {
   }
 }
 
-function swapIn(next, names, form, had) {
+export function swapIn(next, names, form, had, toast = true) {      // also JobKey.js (decision 995)
   const pairs = [];
   for (const name of names) {
     const fresh = next.querySelector(PART(name)), old = document.querySelector(PART(name));
@@ -78,7 +76,7 @@ function swapIn(next, names, form, had) {
     swapped.push(copy);
   }
   syncBadges(next);
-  showToast(next);
+  if (toast) showToast(next);
   if (place) keepFocus(place, swapped);
   (form.isConnected ? form : swapped[0]).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
   return true;

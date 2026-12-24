@@ -251,8 +251,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
         return new StepCard(new StepHeader(2, Total, "first.created"), "first.created", null,
             Notice.Ok("first.passkey_done"),
             new El(Tag.P, new T("first.recovery_intro")).Class("field-hint"),
-            new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _recovery),
-            new StepEnd(new LinkButton(next, "common.next", ButtonKind.Primary) { IconName = Ic.Right }));
+            new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _recovery) { GoOn = next });
     }
 
     // ---- parts of the page ----

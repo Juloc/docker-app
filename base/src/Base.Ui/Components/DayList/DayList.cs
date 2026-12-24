@@ -127,7 +127,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
     /// <summary>The start of the ids of the day heads (two lists on one page need two).</summary>
     public string Id { get; init; } = "day";
 
-    private static readonly Attr DataDay = Attr.Data("day"), DataPart = Attr.UrlOf("data-part"), DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"),
+    private static readonly Attr DataDay = Attr.Data("day"), DataPart = Attr.UrlOf("data-part"), DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"), DataMore = Attr.Data("more"),
         DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSelect = Attr.Data("select");
 
     public void Write(ref Html h)
@@ -156,7 +156,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             if (scripted)
             {
                 h.Set(Attr.Role, "region");
-                if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
+                if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataMore, "bar.more"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
             }
             if (Selection is not null && !SelectInBar)
             {

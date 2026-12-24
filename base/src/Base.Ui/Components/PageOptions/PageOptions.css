@@ -1,6 +1,21 @@
-/* ---------- what a page may ask for (PageBody.LargeHeadings, SearchInPage, FitBarTitle), served only to a page that asks (c/PageOptions.css) ---------- */
+/* ---------- what a page may ask for (PageBody.LargeHeadings, SearchInPage, FitBarTitle, HeadTabs), served only to a page that asks (c/PageOptions.css) ---------- */
 /* the card headings of the updates pages */
 .page.large-heads .card > .ct, .page.large-heads .card-head > .ct { font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+/* the tabs beside the title */
+.page-head.with-tabs > .page-head-text { flex: 0 1 auto; }
+.page-head.with-tabs { gap: var(--s1) var(--s4); }
+@media (min-width: 900px) {
+  /* the menu frame writes a page's title in its first row; a page with tabs has title and tabs in its own head instead, so they stand on one line */
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head { display: none; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s5); }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-head-text > .page-title.page-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-actions.page-tabs.page-tabs { margin-left: 0; }
+}
+@media (max-width: 899px) {
+  .page-head.with-tabs > .page-tabs { flex: 1 1 100%; }
+  .page-tabs > .capsule.swipe { width: 100%; padding-inline-end: 3px; --fade-r: 0px; }
+  .page-tabs > .capsule > .capsule-item { flex: 1 1 0; }
+}
 /* a phone: the list's search is a line of the page, not a key of the bar */
 @media (max-width: 899px) {
   .page.search-stays .list-bar-search:not(:target) { display: flex; flex: 1 1 100%; }

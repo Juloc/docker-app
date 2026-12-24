@@ -10,7 +10,7 @@ const MOST_TOASTS = 3;          // more at once would cover the page; the older 
 const SHOWN_MS = 7000;
 const SHOWN_WITH_LINK_MS = 12000;
 const SHOWN_WITH_ANSWERS_MS = 21000;
-const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays
+const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays, and an error until it is closed
 
 class BNotify extends HTMLElement {
   #off = null;
@@ -209,9 +209,15 @@ class BNotify extends HTMLElement {
     this.#later(hint, hint.querySelector('a, form') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
   }
 
+  // a line that goes away by itself is taken away when the stylesheet has faded it (that waits under the pointer and the focus, so the ring and the end agree); one that stands still has its own time
   #later(toast, ms) {
+    if (toast.classList.contains('danger')) return;
+    if (toast.matches('.hint:not(.still)')) {
+      toast.addEventListener('animationend', (e) => { if (e.target === toast && e.animationName === 'hint-away') toast.remove(); });
+      return;
+    }
     setTimeout(() => {
-      if (toast.querySelector('form') && toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
+      if (toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
       else toast.remove();
     }, ms);
   }

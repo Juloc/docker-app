@@ -1,0 +1,11 @@
+/* TickCell.Calm and TickCell.Mark: linked only by a cell that asks for one of them */
+.tick-cell.calm .tick-main { min-width: 0; }
+.tick-cell.calm .tick-sub { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tick-cell.calm .tick-sub > span { display: inline; }
+.tick-cell.calm .tick-sub > span + span::before { content: "·"; margin: 0 6px; color: var(--text-3); font-weight: 400; }
+.tick-cell.calm .tick-sub > .late-text { font-weight: 650; }
+.tick-cell.calm .tick-sub > .tm { font-weight: 650; color: var(--text); }
+/* the mark: a plain icon where the ring stands, in a circle of its size and edge (nothing to press) */
+.tick-mark { flex: none; display: grid; place-items: center; width: var(--touch); height: var(--touch); margin: 0 0 0 -9px; color: var(--text-2); }
+.tick-mark::before { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; box-shadow: var(--shadow-field); }
+.tick-mark .icon { grid-area: 1 / 1; width: 16px; height: 16px; }

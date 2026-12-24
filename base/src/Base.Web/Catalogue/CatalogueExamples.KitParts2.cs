@@ -16,12 +16,12 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). The toast waits while a pointer or a key is on it and goes after about 8 seconds. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
+    [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). A toast that goes away by itself shows the time left as a ring round its sign, waits while a pointer or a key is on it and goes after about 8 seconds (6 without an action); an error stays until it is closed. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
     private static IComponent KitToastExample()
     {
         // show
         return new El(Tag.Div,
-            new Toast(new T("catalog.kp2.saved"), new HintAction("/base/catalog", "catalog.kp2.undo", Post: true)),
+            new Toast(new T("catalog.kp2.saved"), new HintAction("/base/catalog", "catalog.kp2.undo", Post: true)) { Icon = "trash", Detail = "Einkauf am Samstag" },
             new Toast(new T("catalog.kp2.failed")) { Tone = "danger" }).Class("stack");
         // end
     }

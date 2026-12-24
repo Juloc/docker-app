@@ -4,7 +4,7 @@
 //  3. in a choice of several a root's tick ticks its whole subtree, and the button says how many are chosen;
 //  4. a root with children can be folded.
 // The words (fold, unfold, the count) come from data- attributes written by the server; nothing is sent but the page's own form.
-import { h, icon, word } from './dom.js';
+import { word } from './dom.js';
 
 class BPicker extends HTMLElement {
   #multiple = false;
@@ -25,7 +25,7 @@ class BPicker extends HTMLElement {
     if (this.#search) this.#search.addEventListener('input', () => this.#filter());
     this.#list.addEventListener('change', (e) => this.#changed(e));
     this.#form.addEventListener('change', (e) => { if (!this.#multiple && e.target.matches('input[type="radio"]')) this.#form.requestSubmit(); });
-    if (!this.#search?.value.trim()) this.#addFolds();            // a page that shows matches is flat: nothing to fold
+    this.#wireFolds();                                             // the server wrote them (none where the page shows matches: that list is flat)
     this.#count();
   }
 
@@ -64,12 +64,12 @@ class BPicker extends HTMLElement {
     this.#submit.textContent = word(this, 'doneCount').replace('{n}', String(n));
   }
 
-  #addFolds() {
-    for (const root of this.#list.querySelectorAll('.cp-row.root')) {
+  #wireFolds() {
+    for (const button of this.#list.querySelectorAll('.cp-fold')) {
+      const root = button.closest('.cp-row'), name = this.#nameOf(root);
       const children = [...this.#list.querySelectorAll(`.cp-row[data-parent="${CSS.escape(root.dataset.id)}"]`)];
-      if (!children.length) continue;
-      const name = this.#nameOf(root);
-      const button = h('button', { class: 'btn ghost icon-only cp-fold', type: 'button', 'aria-expanded': 'true', 'aria-label': word(this, 'fold').replace('{name}', name), title: word(this, 'fold').replace('{name}', name) }, icon(this, 'down'));
+      button.setAttribute('aria-expanded', 'true');
+      button.setAttribute('title', button.getAttribute('aria-label'));
       button.addEventListener('click', () => {
         const open = button.getAttribute('aria-expanded') !== 'true';
         button.setAttribute('aria-expanded', String(open));
@@ -78,7 +78,6 @@ class BPicker extends HTMLElement {
         button.setAttribute('title', label);
         for (const child of children) child.classList.toggle('folded', !open);
       });
-      root.append(button);
     }
   }
 }

@@ -98,7 +98,7 @@ public sealed class FirstAccountService(AccountService accounts, UserStore users
         var open = await OpenAsync(code, ip, ct);
         if (!open.Ok) return open.Error!;
         var name = PasswordPolicy.NormalizeUserName(user);
-        if (name is null || await users.FindByNameAsync(name, ct) is not { PasswordHash.Length: 0, State: PersonState.Active, TotpConfirmed: false, Outside: false, Imported: false, NoTotp: false } pending)
+        if (name is null || await users.FindByNameAsync(name, ct) is not { PasswordHash.Length: 0, State: PersonState.Active, TotpConfirmed: false, Outside: false, HubLinked: false, Imported: false, NoTotp: false } pending)
             return Error.Invalid("setup.order", "Enter the name first.");
         return pending;
     }

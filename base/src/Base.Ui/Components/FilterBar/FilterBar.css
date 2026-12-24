@@ -27,10 +27,10 @@
 .fb-form .check input:not(:checked)::before { background: var(--key-fill); box-shadow: var(--set-in); }     /* a white box with the set-in edge of the table's row boxes (white raised on a white page is not seen) */
 .fb-filters > .fb-actions { margin-left: auto; }
 .btn.fb-open { display: none; flex: none; }
-/* with script every change applies at once (FilterBar.js sets data-auto): the Apply button is not needed; without script it stays */
-.fb-form[data-auto] .fb-actions button.btn, .fb-stack[data-auto] .fb-actions button.btn { display: none; }
+/* with script every change applies at once (FilterBar.js): "Apply" exists only without script */
+@media (scripting: enabled) { .fb-actions, .fb-stack .fb-actions { display: none; } }
 .fb-form .check, .fb-stack .check { overflow: visible; }
-.fb-form b-dropdown > .dd-native, .fb-stack b-dropdown > .dd-native { display: block; min-width: 0; width: 100%; }
+.fb-form b-dropdown > select, .fb-stack b-dropdown > select { display: block; min-width: 0; width: 100%; }
 /* the x of an active control: a small round cross at the right end, over the control's own arrow or calendar icon (which hides while it is there); the same in the strip and in the sheet */
 .fb-f { position: relative; display: flex; flex-direction: column; }
 .fb-x { position: absolute; z-index: 1; right: var(--s2); bottom: calc((var(--input-h) - var(--s4)) / 2); display: grid; place-items: center; width: var(--s4); height: var(--s4); border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text-2); }
@@ -39,7 +39,7 @@
 .fb-x .icon { width: 70%; height: 70%; }
 .fb-f:has(.fb-x) :is(.dd-button, .bd-button) > .icon { visibility: hidden; }
 /* the browser's list box of a multi-choice is tall; under the button it must hold the height of one field */
-.fb-form b-dropdown > select[multiple].dd-native, .fb-stack b-dropdown > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
+.fb-form b-dropdown > select[multiple], .fb-stack b-dropdown > select[multiple] { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 
 /* the view switch (FilterBar.Views, ViewSwitch.cs): small icon buttons in a set-in track, the current one raised; always at the end of the row */
 .view-switch { display: inline-flex; flex: none; gap: 4px; margin-left: auto; padding: 4px; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
@@ -51,16 +51,21 @@
 .fb-row:has(> .view-switch) > .fb-filters > .fb-actions { margin-left: 0; }
 @media (forced-colors: active) { .view-switch > a[aria-current] { outline: 2px solid Highlight; } }
 
-/* the phone mode: the smallest widths of all controls do not fit the bar (measured; the number is the sum of the smallest widths and the gaps): the search and one button stay, the active filters show as chips */
+/* the folded mode: the smallest widths of all controls do not fit the bar (measured; the number is the sum of the smallest widths and the gaps): the search and one button stay, the active filters show as chips. A bar of at most two filters
+ * (.few) keeps them in the line down to the phone's width. */
 @container fb (max-width: 899px) {
-  .fb-filters { display: none; }
-  .fb-search { flex-basis: 320px; max-width: none; }
-  .btn.fb-open { display: inline-flex; }
-  .fb-open > span:not(.list-bar-count) { display: inline; }
-  .fb-chips { display: flex; }
-  .fb-chips:empty { display: none; }
+  .fb-form:not(.few) .fb-filters { display: none; }
+  .fb-form:not(.few) .fb-search { flex-basis: 320px; max-width: none; }
+  .fb-form:not(.few) .btn.fb-open { display: inline-flex; }
+  .fb-form:not(.few) .fb-chips { display: flex; }
 }
-/* a narrow phone with a view switch: the Filter button is its icon and count, so the search keeps its room (the word stays for a screen reader) */
-@container fb (max-width: 480px) {
-  .fb-row:has(> .view-switch) .fb-open > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* the phone: ONE line. The search takes all the room; "Filter" is a round symbol key, its word for a screen reader, with the count of the chosen filters as a badge on its corner */
+@container fb (max-width: 639px) {
+  .fb-form .fb-filters { display: none; }
+  .fb-form .fb-search { flex: 1 1 0; min-width: 0; max-width: none; }
+  .fb-form .fb-open { display: inline-flex; position: relative; justify-content: center; }     /* the round key itself is Button.css's */
+  .fb-form .fb-open > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .fb-form .fb-open > .list-bar-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; }
+  .fb-form .fb-chips { display: flex; }
 }
+.fb-chips:empty { display: none; }

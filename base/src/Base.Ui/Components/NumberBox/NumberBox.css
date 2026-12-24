@@ -19,7 +19,10 @@
 .trio > .has-icon > .number-top > .number-tag { grid-column: 3; grid-row: 3; justify-self: end; display: flex; min-width: 0; margin: var(--s2) 0 0; }
 .trio > .has-icon > b { grid-column: 2 / 4; grid-row: 1; align-self: end; min-width: 0; font-variant-numeric: tabular-nums; }
 .trio > .has-icon > .number-name { grid-column: 2 / 4; grid-row: 2; align-self: start; color: var(--text); font-size: var(--text-s); font-weight: 600; overflow-wrap: anywhere; }
-.trio > * > .number-spark { margin-top: var(--s2); }
+.trio > * > .number-spark { margin-top: var(--s2); container: spark-tile / inline-size; }
+/* tiles with a graph keep the base's column gap, so neighbouring lines and their times stay apart; two in a row on a phone */
+.trio:has(.number-spark) { column-gap: var(--s4); }
+@media (max-width: 479px) { .trio:has(.number-spark):not(.n1, .many) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .trio > .has-icon > .number-spark { grid-column: 1 / -1; }
 .trio.many.raised { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
 .trio.many.raised > * { padding: var(--s3); border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }

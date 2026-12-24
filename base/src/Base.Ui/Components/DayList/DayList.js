@@ -5,13 +5,13 @@
 //     normal form POST: this script sends nothing but the request for more days.
 //  3. The band of the day that is stuck under the top bar gets the glass look (class stuck).
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
-import { fragment, h, icon, styled, word } from './dom.js';
+import { fragment, styled, word } from './dom.js';
+import { selectionBar } from './selection-bar.js';
 
 const LIMIT_MS = 20000;
 
 class BDays extends HTMLElement {
   #bar = null;
-  #text = null;
   #select = null;
   #label = '';
   #busy = false;
@@ -171,21 +171,15 @@ class BDays extends HTMLElement {
     for (const box of boxes) box.closest('li').classList.toggle('selected', box.checked);
     if (n === 0) { this.#closeBar(); return; }
     if (!this.#bar) this.#openBar();
-    this.#text.textContent = word(this, 'selected').replace('{n}', String(n));
+    this.#bar.say(word(this, 'selected').replace('{n}', String(n)));
   }
 
   #openBar() {
-    this.#text = h('span', { class: 'selection-bar-text', 'aria-live': 'polite' });
-    const clear = h('button', { class: 'btn icon-only', type: 'button', 'aria-label': word(this, 'clear'), title: word(this, 'clear') }, icon(this, 'x'));
-    clear.addEventListener('click', () => this.#setSelecting(false));
-    // the bar holds copies of the bulk buttons: they keep their form, name and value, so pressing one sends the form beside the list
-    const actions = [...this.querySelectorAll('.day-bulk button')].map((b) => b.cloneNode(true));
-    this.#bar = h('div', { class: 'selection-bar', role: 'region' }, this.#text, ...actions, clear);
-    document.body.append(this.#bar);
+    this.#bar = selectionBar(this, this.querySelectorAll('.day-bulk button'), () => this.#setSelecting(false));
   }
 
   #closeBar() {
-    if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }
+    if (this.#bar) { this.#bar.remove(); this.#bar = null; }
   }
 }
 

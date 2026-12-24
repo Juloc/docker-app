@@ -10,7 +10,6 @@ Components/Copy/Copy.css
 Components/Passkey/Passkey.css
 Components/Push/Push.css
 Components/DayList/DayList.css
-Components/Deferred/Deferred.css
 Components/DatePicker/DatePicker.css
 Components/Dropdown/Dropdown.css
 Components/FilterBar/FilterBar.css

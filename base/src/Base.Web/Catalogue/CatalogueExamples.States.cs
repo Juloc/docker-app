@@ -14,14 +14,14 @@ internal static partial class CatalogueExamples
         return disabled ? e.Flag(Attr.Disabled) : e;
     }
 
-    private static El StateSkeleton(bool box) => new El(Tag.Div,
+    private static El StateSkeleton() => new El(Tag.Div,
         new El(Tag.Span).Class("skeleton").Class("title").Set(Attr.AriaHidden, "true"),
         new El(Tag.Span).Class("skeleton").Set(Attr.AriaHidden, "true"),
-        new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class(box ? "deferred-box" : "loading");
+        new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class("loading");
 
     private static El Cap(string text) => new El(Tag.P, new Text(text)).Class("muted");
 
-    [Example("Messages", "State loading", "Whatever waits looks the same: a button shows its spinner, a place that waits for content is a skeleton (never a pulsing line of text or a bare spinner), and anything busy, a form being sent or a list fetching more, fades and takes no tap.", typeof(Deferred))]
+    [Example("Messages", "State loading", "Whatever waits looks the same: a button shows its spinner, a place that waits for content is a skeleton (never a pulsing line of text or a bare spinner), and anything busy, a form being sent or a list fetching more, fades and takes no tap.", typeof(Button))]
     private static IComponent StateLoadingExample()
     {
         // show
@@ -29,15 +29,13 @@ internal static partial class CatalogueExamples
             new El(Tag.Div,
                 Cap("Button that is sending"),
                 new El(Tag.Div, StateButton("go", "common.save", busy: true), StateButton("", "common.save", busy: true), StateButton("danger", "common.delete", busy: true)).Class("cluster"),
-                Cap("Part that arrives later (Deferred)"),
-                StateSkeleton(box: true),
                 Cap("Notification panel while it fetches (dimmed)"),
                 new El(Tag.Div, new El(Tag.Div, new El(Tag.Span, new Text("Loading")).Class("sr-only"),
                     new El(Tag.Span).Class("skeleton").Class("title").Set(Attr.AriaHidden, "true"),
                     new El(Tag.Span).Class("skeleton").Set(Attr.AriaHidden, "true"),
                     new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class("notice-loading")).Class("notice-panel").Set(Attr.Of("aria-busy"), "true"),
                 Cap("Page or list that waits"),
-                StateSkeleton(box: false),
+                StateSkeleton(),
                 Cap("Form being sent (the fields stay)"),
                 new El(Tag.Div, new El(Tag.Input).Class("input").Set(Attr.Type, "text").Set(Attr.Of("value"), "Water the plants")).Class("field").Set(Attr.Of("aria-busy"), "true")).Class("stack")) { Id = "st-loading" };
         // end

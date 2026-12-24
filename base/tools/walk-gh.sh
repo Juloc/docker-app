@@ -4,6 +4,7 @@
 #
 #   base/tools/walk-gh.sh [folder]     in an app (tools/walk-gh.sh in the base); folder: where the pictures go, default ~/.cache/base-check/<repo>/walk-<commit>
 #
+# WALK_BEHAVE="long list" WALK_ONLY=zzz-none tools/walk-gh.sh runs only the behaviours whose name holds these words, WALK_ONLY only the pages (as walkthrough.sh).
 # Walks the last commit, never uncommitted work. For a public repository only. While it runs, anyone may download the artifact, so scripts/walkthrough-seed.sql holds
 # made-up rows only (C-06). One run per repository at a time: a branch walk/* on GitHub means one is under way (or was cut off: delete that branch by hand).
 # The last line is "walk: pictures in <folder> (GitHub run <url>)". Exit code: 0 pictures fetched, 1 the walk made none, 2 could not run. The pictures are to be looked at (TEST-02).
@@ -41,6 +42,13 @@ finish() {
 }
 trap finish EXIT; trap 'exit 130' INT TERM
 
+# only a part of the walk (a few minutes instead of three quarters of an hour): the same two switches as walkthrough.sh; plain words only, because they go into the workflow
+limits=""
+for name in WALK_ONLY WALK_BEHAVE; do
+  value="${!name:-}"
+  [ -z "$value" ] || { [[ "$value" =~ ^[A-Za-z0-9\ ,._/-]+$ ]] || die "$name may hold letters, digits, space and , . _ / - only"; limits="$limits$name='$value' "; }
+done
+
 git worktree add -q --detach "$tmp/tree" HEAD || die "no worktree"
 cat >"$tmp/tree/$flow" <<YML
 name: walk
@@ -50,13 +58,13 @@ permissions:
 jobs:
   walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: $checkout
       - uses: $dotnet
         with:
           global-json-file: global.json
-      - run: WALK_CHROME="\$(command -v google-chrome || command -v chromium)" $tool
+      - run: $limits WALK_CHROME="\$(command -v google-chrome || command -v chromium)" $tool
       - if: always()
         run: mkdir -p out && cp -r ~/.local/share/base-walkthrough/*/*/. out/
       - if: always()

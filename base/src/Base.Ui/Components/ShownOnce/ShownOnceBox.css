@@ -1,0 +1,21 @@
+/* ---------- a secret shown once (ShownOnceBox, decision 985): a field with the value, Copy and Download; a key stands in one line, on a narrow box in two clean halves ---------- */
+.rc { display: flex; flex-direction: column; gap: var(--s3); width: 100%; min-width: 0; container-type: inline-size; }
+.rc-head { display: flex; align-items: center; gap: var(--s3); font-size: var(--text-m); line-height: 1.3; }
+.rc-tile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); color: var(--on-accent); }
+.rc-tile .icon { width: 20px; height: 20px; }
+.rc-say { margin: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.5; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); padding: 14px 8px; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); font: 700 var(--text-m)/1.7 var(--font-mono); text-align: center; }
+.codes.one { grid-template-columns: minmax(0, 1fr); font-size: min(16px, 3.9cqw); white-space: nowrap; -webkit-user-select: all; user-select: all; }
+.codes.one.long { font-size: var(--text-m); white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 379px) {
+  .codes.one .kh { display: block; }
+  .codes.one:not(.long) { font-size: min(18px, 6cqw); }
+}
+.rc-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s2); }
+.rc-keys > .btn { width: 100%; justify-content: center; }
+@media (scripting: none) { .rc .rc-copy { display: none; } }                      /* the copy key needs the script; the download link does not */
+.rc-done { margin: 0; min-height: 20px; color: color-mix(in oklab, var(--tile-ok) 60%, var(--text)); font: 600 var(--text-xs)/1.4 var(--font); text-align: center; }
+.rc-done.bad { color: var(--on-danger-soft); }
+.rc-go { display: flex; flex-direction: column; gap: var(--s2); }
+.rc-go > .btn { width: 100%; justify-content: center; }
+.rc-go:has(.rc-ack:not(:checked)) > .btn { opacity: 0.45; }

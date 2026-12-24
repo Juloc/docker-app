@@ -284,13 +284,13 @@ public sealed partial class HubAi : IDisposable
     internal static string DerivedPerson(string hubSub) =>
         ("j_" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes("ai-person:v1:" + hubSub))).TrimEnd('=').Replace('+', '-').Replace('/', '_'))[..32];
 
-    /// <summary>The person's id towards the hub. A person of JulOS (<c>users.hub_sub</c>) has a DERIVED id, the same in every app, made on every call and never stored (<see cref="DerivedPerson"/>);
+    /// <summary>The person's id towards the hub. A person of JulOS (<c>users.hub_sub</c>, for a joined account only at the hub it was joined at, <see cref="UserStore.AtThisHubSql"/>) has a DERIVED id, the same in every app, made on every call and never stored (<see cref="DerivedPerson"/>);
     /// a person without it has 128 random bits, made at the first call and kept (<c>ai_people</c>, one per person and app); never derived from the user id or the name.</summary>
     internal async Task<string> PseudonymAsync(Guid userId, CancellationToken ct)
     {
         // one statement (a trip counts): the subject of a person of JulOS ('h' and the subject), else the kept random id ('r' and the id, made here if there is none yet)
-        var found = (await _db.ScalarAsync<string>("""
-            with s as (select hub_sub from users where id = $1),
+        var found = (await _db.ScalarAsync<string>($"""
+            with s as (select hub_sub from users u where id = $1 and {UserStore.AtThisHubSql}),
             i as (
               insert into ai_people (user_id, pseudonym) select $1, $2 where not exists (select 1 from s where coalesce(hub_sub, '') <> '')
               on conflict (user_id) do update set pseudonym = ai_people.pseudonym returning pseudonym)

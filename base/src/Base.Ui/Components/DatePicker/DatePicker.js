@@ -1,5 +1,5 @@
 // <b-date>: the date picker of the base over a real <input type="date"> (CODE-06). The input stays the form's value (ISO, yyyy-mm-dd, under its own name) and works alone; with script it becomes a hidden field
-// and a button in the look of a field shows the day in the language of the PAGE (<html lang>, never the browser's: de 19.12.2026, en 19 Dec 2026) with a calendar icon. The button opens a month calendar (a popover
+// and the button in the look of a field, written by the server, shows the day in the language of the PAGE (<html lang>, never the browser's: de 19.12.2026, en 19 Dec 2026) with a calendar icon. The button opens a month calendar (a popover
 // on a wide screen, a sheet from below on a phone). Keyboard in the calendar: arrows move by a day or a week, Page keys by a month, Home and End to the ends of the week, Enter or Space chooses, Escape closes and
 // the focus goes back to the button. With data-range (two inputs, the ISO names of a from and a to) ONE field and ONE calendar choose a range: the first press is the start, the second the end (an end before the
 // start swaps), the days between show as a set-in band, a hover previews it, and the two values are written when the end is picked or Clear is pressed. The words (previous, next, clear, empty) come from data- attributes written by the server; names of months and days come from Intl in the page's language.
@@ -29,7 +29,10 @@ const formatter = (options) => {
   const lang = language(), tag = lang.toLowerCase() === 'en' ? 'en-GB' : lang;
   try { return new Intl.DateTimeFormat(tag, { ...options, timeZone: 'UTC' }); } catch { return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }); }
 };
-const dayFormat = () => formatter(NUMERIC.includes(language().slice(0, 2).toLowerCase()) ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' });
+const dayFormat = (months) => (months && !NUMERIC.includes(language().slice(0, 2).toLowerCase())
+  ? { format: (d) => `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
+  : language().toLowerCase() === 'en' ? { format: (d) => `${d.getUTCDate()} ${new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)} ${d.getUTCFullYear()}` }      // en-GB says "Sept", the server "Sep"
+  : formatter(NUMERIC.includes(language().slice(0, 2).toLowerCase()) ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }));
 
 class BDate extends HTMLElement {
   #input = null;       // the field's input; in a range the "from" input
@@ -42,34 +45,36 @@ class BDate extends HTMLElement {
   #view = null;        // the first day of the month shown
   #focus = null;       // the day that holds the focus in the grid
 
+  // the button and its words are written by the server (DateRange); here they are only wired, and nothing on the page changes. The button takes the input's id, so the label of the field names it;
+  // the inputs stay in the form as hidden fields with the ISO value and the name (the stylesheet hides them from the first paint)
   connectedCallback() {
     if (this.#button) return;
     const inputs = this.querySelectorAll('input');
-    const input = inputs[0];
-    if (!input) return;
+    const input = inputs[0], button = this.querySelector('.bd-button');
+    if (!input || !button) return;
     this.#input = input;
-    if (this.hasAttribute('data-range') && inputs[1]) { this.#to = inputs[1]; this.querySelector('.bd-dash')?.remove(); inputs[1].type = 'hidden'; inputs[1].addEventListener('change', () => this.#paint()); }
-    const id = input.id || nextId('bd');
-    this.#valueEl = h('span', { class: 'bd-value' });
-    // the button takes the input's id, so the label of the field names it; the input stays in the form as a hidden field with the ISO value and the name
-    this.#button = h('button', {
-      class: 'input bd-button', type: 'button', id, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-      'aria-describedby': input.getAttribute('aria-describedby'), 'aria-invalid': input.getAttribute('aria-invalid'), disabled: input.disabled,
-    }, this.#valueEl, icon(this, 'calendar'));
+    this.#button = button;
+    this.#valueEl = button.querySelector('.bd-value');
+    if (this.hasAttribute('data-range') && inputs[1]) { this.#to = inputs[1]; inputs[1].type = 'hidden'; inputs[1].addEventListener('change', () => this.#paint()); }
+    button.id = input.id || nextId('bd');
+    button.disabled = input.disabled;
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', 'false');
     input.removeAttribute('id');
     input.type = 'hidden';
-    this.append(this.#button);
-    this.#button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
-    this.#button.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !this.#ui) { e.preventDefault(); this.#show(); } });
+    button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
+    button.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !this.#ui) { e.preventDefault(); this.#show(); } });
     input.addEventListener('change', () => this.#paint());
-    this.#paint();
-    if (input.autofocus) this.#button.focus();
+    if (input.value !== input.defaultValue || (this.#to && this.#to.value !== this.#to.defaultValue)) this.#paint();      // a browser that restored the form
+    if (input.autofocus) button.focus();
   }
 
   disconnectedCallback() { this.#close(false); }
 
+  get #months() { return this.dataset.months?.split(','); }
+
   #rangeText(s, e) {
-    const full = dayFormat();
+    const full = dayFormat(this.#months);
     if (s && e && toIso(s) === toIso(e)) return full.format(s);
     if (s && e && s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth()) {
       if (NUMERIC.includes(language().slice(0, 2).toLowerCase())) return `${s.getUTCDate()}.–${e.getUTCDate()}.${pad(e.getUTCMonth() + 1)}.${e.getUTCFullYear()}`;
@@ -92,7 +97,7 @@ class BDate extends HTMLElement {
       return;
     }
     const date = parse(this.#input.value);
-    this.#fill(date ? dayFormat().format(date) : word(this, 'empty'));
+    this.#fill(date ? dayFormat(this.#months).format(date) : word(this, 'empty'));
     this.#valueEl.classList.toggle('none', !date);
   }
 
@@ -160,7 +165,7 @@ class BDate extends HTMLElement {
       for (let i = 0; i < 7; i++) {
         const day = addDays(start, w * 7 + i), iso = toIso(day), inMonth = day.getUTCMonth() === view.getUTCMonth();
         const isChosen = chosen && toIso(chosen) === iso, isToday = toIso(now) === iso;
-        const label = dayFormat().format(day), off = !!((min && iso < min) || (max && iso > max));       // min and max of the input (ISO text compares like dates)
+        const label = dayFormat(this.#months).format(day), off = !!((min && iso < min) || (max && iso > max));       // min and max of the input (ISO text compares like dates)
         const button = h('button', {
           class: 'mg-day', type: 'button', 'data-iso': iso, tabindex: iso === focusIso ? '0' : '-1', 'aria-label': label,
           'aria-pressed': isChosen ? 'true' : 'false', 'aria-current': isToday ? 'date' : null, disabled: off,
@@ -246,7 +251,10 @@ class BDate extends HTMLElement {
     addEventListener('resize', reposition); addEventListener('scroll', reposition, true);
     const off = () => { document.removeEventListener('pointerdown', outside, true); removeEventListener('resize', reposition); removeEventListener('scroll', reposition, true); };
     this.#ui = { pop, scrim, title, body, off };
-    document.body.append(...(scrim ? [scrim] : []), pop);
+    // in the top layer (a popover), inside the dialog when the field stands in one, as the dropdown's list: a modal dialog makes everything outside it inert and covers it
+    for (const el of [scrim, pop]) if (el && el.showPopover) el.setAttribute('popover', 'manual');
+    (this.closest('dialog') || document.body).append(...(scrim ? [scrim] : []), pop);
+    for (const el of [scrim, pop]) if (el && el.showPopover) el.showPopover();
     this.classList.add('open');
     this.#button.setAttribute('aria-expanded', 'true');
     this.#render();

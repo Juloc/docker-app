@@ -71,6 +71,12 @@ public sealed record FloatWindow
     /// <summary>A path of this server that takes a post with the field <c>next</c> (where to go back to), closes the window without discarding and redirects there. With <see cref="FormId"/> the post carries the form's fields too.</summary>
     public string? CloseHref { get; init; }
 
+    /// <summary>
+    /// The window is shown as its bar unless this browser brought it up (<c>ShowWindow</c>, or the person opened it from the bar); on a phone, where an open window covers the whole screen, only the page on which it was brought up
+    /// shows it open. For a window that is kept on the server and so follows the person to every device. Off (the default): a window nothing is kept about is open.
+    /// </summary>
+    public bool ShrunkUnlessAsked { get; init; }
+
     /// <summary>The page of its own with the same body (<c>/compose</c>). On that page the window is not written.</summary>
     public string? PageHref { get; init; }
 
@@ -105,6 +111,12 @@ public static class FloatWindows
     private static string Word(FloatState state) => state switch { FloatState.Full => "full", FloatState.Small => "small", _ => "open" };
 
     internal static string Encode(FloatState state, string key, bool focus) => Word(state) + "." + key + (focus ? ".f" : "");
+
+    /// <summary>
+    /// The state of a window that is <see cref="FloatWindow.ShrunkUnlessAsked"/>: the bar, unless it was just brought up, or this browser holds a state for this very window and the screen is not a phone's.
+    /// </summary>
+    internal static FloatState Unasked(string? cookie, string key, FloatState state, bool focus, bool phone) =>
+        focus || state == FloatState.Small || (!phone && cookie?.Split('.') is { Length: >= 2 } parts && parts[1] == key) ? state : FloatState.Small;
 
     /// <summary>What the cookie says about the window <paramref name="key"/>: a value of another window, or none, is "open" (and no focus). An empty key in the cookie (<c>ShowWindow</c>) fits any.</summary>
     internal static (FloatState State, bool Focus) Read(string? cookie, string key)

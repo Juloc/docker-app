@@ -86,7 +86,7 @@ public static class ContainerBodies
     private static readonly TableMenu<ContainerLine> MenuWrite = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)),
         MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"),
         MenuItem.Separator(),
-        MenuItem.Post("act.restart", Go("restart"), Ic.SkipBack), MenuItem.Post("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
+        MenuItem.Post("act.restart", Go("restart"), Ic.Restart), MenuItem.Post("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
         MenuItem.Separator(),
         MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true, dialog: true));
 

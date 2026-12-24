@@ -70,6 +70,7 @@ export function fromDesk(data) {
     return m;
   }
   if (data.t === 'base.desk.blur') return { type: 'blur' };
+  if (data.t === 'base.desk.nozoom') return { type: 'nozoom' };
   if (data.t === 'base.desk.keys') return typeof data.locked === 'boolean' ? { type: 'keys', locked: data.locked } : null;
   if (data.t === 'base.desk.tool') {
     if (typeof data.id !== 'string' || !TOOL.test(data.id) || !Number.isFinite(data.x) || !Number.isFinite(data.w)) return null;
@@ -79,12 +80,28 @@ export function fromDesk(data) {
 }
 
 const listeners = { hello: new Set(), remote: new Set(), tool: new Set(), blur: new Set(), keys: new Set() };
+// the desk behaves like an installed app and asks the same of its programs (decision 996): no zoom here either, but selecting stays as this app has it. The stylesheet goes first, so its layer is the lowest.
+function noZoom() {
+  const root = document.documentElement;
+  if (root.classList.contains('app-touch') || root.classList.contains('app-nozoom')) return;
+  root.classList.add('app-nozoom');
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('./c/AppTouch.css', import.meta.url).href;
+  const script = document.createElement('script');
+  script.type = 'module';
+  script.src = new URL('./c/AppTouch.js', import.meta.url).href;
+  document.head.prepend(link);
+  document.head.append(script);
+}
+
 let allKeys = false;       // what this page said last with baseDesk.keys
 if (framed) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.origin !== desk) return;      // only the desk that frames this page, at the origin the server named
     const m = fromDesk(e.data);
     if (!m) return;
+    if (m.type === 'nozoom') { noZoom(); return; }
     for (const fn of listeners[m.type]) { try { fn(m); } catch { /* one listener does not stop the others */ } }
   });
   addEventListener('load', () => { if (allKeys) baseDesk.keys(true); });          // the desk forgets the wish of a window whose page loads, so one said before that is said again

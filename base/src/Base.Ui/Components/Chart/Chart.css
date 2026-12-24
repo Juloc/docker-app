@@ -4,7 +4,8 @@
 /* ---------- Chart.css ---------- */
 /* A chart drawn on the server (Chart.cs): the look is the 0.x look (base.css, .chart and .ch-*); this file adds what the markup needs because a page may not write a style (SEC-02): the colour of a series,
  * the place of a number on the axis, the room for the y numbers and the height of the plot are classes. Colours are the category tokens. */
-b-chart { display: block; }
+b-chart { display: flex; flex-direction: column; flex: 1 0 auto; }     /* the plot inside grows with the card, never under its Height */
+.ch-plot:has(.ch-target) { flex-grow: 0; }     /* the names of target lines are placed in px of the Height */
 .ch-legend .ch-key { cursor: default; }
 .ch-legend .ch-key:hover { background: none; }
 /* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */

@@ -14,9 +14,11 @@
 .spark.f-b i:last-child { opacity: 1; }
 .spark.f-b.sp-n1 { gap: 1px; } .spark.f-b.sp-n2 { gap: 0; }
 .number-spark .spark { height: 40px; }
+.spark:not(.f-b) { width: calc(100% - 8px); margin-inline-end: 8px; }     /* the dot on the last value and its halo stay inside */
 /* a spark that names its times (decision 973): the labels under it, a line and a point at the chosen value, the chart's tip above (below where the card has no room) */
 .spark-wrap { display: block; position: relative; touch-action: pan-y; --sp-c: var(--accent); }
 .spark-wrap:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; border-radius: var(--r-xs); }
+@container spark-tile (max-width: 199px) { .spark-x > span:nth-child(2):nth-last-child(2) { display: none; } }     /* three times do not fit a narrow tile: the first and the last */
 .spark-x { display: flex; justify-content: space-between; gap: var(--s1); white-space: nowrap; margin-top: 5px; color: var(--text-2); font: 600 11px/1.2 var(--font); font-variant-numeric: tabular-nums; }
 .spark-mark { bottom: auto; height: 100%; max-height: calc(100% - 18px); }
 .spark-point { position: absolute; box-sizing: border-box; width: 14px; height: 14px; margin: -7px; border: 2.5px solid var(--surface); border-radius: 50%; --own: var(--sp-c, var(--accent)); background: var(--own); box-shadow: var(--raised-small); pointer-events: none; }

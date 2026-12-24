@@ -1,11 +1,14 @@
 /* HeadField: the value in the head of an item that is itself a text field (the figure at the right of the head row), with its suffix on the same line.
    Tokens only. The same class names in a row's end slot work too: the part has nothing of a row in it. */
-.head-field { display: inline-flex; align-items: baseline; flex: none; gap: 4px; white-space: nowrap; }
-.head-field-input { box-sizing: border-box; width: 6.25em; max-width: 100%; min-width: 0; padding: 4px 8px; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: var(--r-s) var(--r-s) 0 0; background: var(--field); color: var(--text); font: 700 1em/1.3 var(--font); font-variant-numeric: tabular-nums; text-align: right; }
-.head-field-input:focus-visible { outline: none; border-bottom-color: var(--accent); }
-.head-field.invalid .head-field-input, .head-field.invalid .head-field-input:focus-visible { border-bottom-color: var(--danger); }
-.head-field-suffix { flex: none; color: var(--text-2); font: 600 1em/1.3 var(--font); }
+.head-field { box-sizing: border-box; display: inline-flex; align-items: center; flex: none; gap: 4px; min-height: 46px; padding: 0 17px; border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); font: 700 var(--text-l)/1 var(--font); white-space: nowrap; }
+.head-field-input { box-sizing: border-box; width: 4.5em; max-width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+.head-field:focus-within { box-shadow: var(--field-focus); }
+.head-field.invalid, .head-field.invalid:focus-within { box-shadow: var(--field-error); }
+.head-field-suffix { flex: none; color: var(--text-2); }
 .head-field-note { display: flex; flex-direction: column; gap: 4px; margin-block: var(--s1) var(--s3); }
+/* the wrong entry in words, as a tag in the danger tone */
+.head-field-note .field-error { align-self: flex-start; align-items: center; margin: var(--s2) 0 0; min-height: 30px; padding: 4px 12px; border: 1px solid color-mix(in oklab, var(--on-danger-soft) 40%, transparent); border-radius: var(--r-full); --own: var(--danger-soft); background: var(--own); box-shadow: var(--raised-small); color: var(--on-danger-soft); font: 600 var(--text-xs)/1.3 var(--font); }
+.head-field-note .field-error .icon { width: 15px; height: 15px; flex: none; margin: 0; }
 /* in a row (the head of an item) the field keeps its place at the right, as a badge does: the text column gives way and wraps its words */
 .row.wrap:has(> .head-field) { flex-wrap: nowrap; }
 .row.wrap:has(> .head-field) > .g { flex: 1 1 0; min-width: 0; }

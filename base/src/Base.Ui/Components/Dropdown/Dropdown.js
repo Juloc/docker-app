@@ -1,12 +1,13 @@
 // <b-dropdown>: the dropdown with search of 0.x over a real <select> (CODE-06). The select stays the value of the form and is changed by this script (and fires input and change), so the page
-// works without it. A button in the look of a field covers the select; its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
+// works without it. The server writes the button in the look of a field over the select (this script only wires it); its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
 // that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
-// stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they do not fit, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
+// stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they are long, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
 import { h, icon, nextId, word } from './dom.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const isWide = () => matchMedia('(min-width: 600px)').matches;
+const NAMES_FIT = 18;
 
 class BDropdown extends HTMLElement {
   #select = null;
@@ -19,29 +20,23 @@ class BDropdown extends HTMLElement {
   #typed = '';
   #typedAt = 0;
 
+  // the button and its words are written by the server (FormSelect); here they are only wired, and nothing on the page changes. The button takes over the select's id, so the label of the field names it
   connectedCallback() {
     if (this.#button) return;
-    const select = this.querySelector('select');
-    if (!select) return;
+    const select = this.querySelector('select'), button = this.querySelector('.dd-button');
+    if (!select || !button) return;
     this.#select = select;
+    this.#button = button;
+    this.#valueEl = button.querySelector('.dd-value');
     this.#id = select.id || nextId('dd');
-    this.#valueEl = h('span', { class: 'dd-value' });
-    // the button takes over the select's id, so the label of the field names it; the select is hidden from the eye and the keyboard but keeps its room and its value
-    this.#button = h('button', {
-      class: 'dd-button', type: 'button', id: this.#id, role: 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': this.#id + '-list',
-      'aria-describedby': select.getAttribute('aria-describedby'), 'aria-invalid': select.getAttribute('aria-invalid'), disabled: select.disabled,
-    }, this.#valueEl, icon(this, 'down'));
+    button.id = this.#id;
+    for (const [name, value] of [['role', 'combobox'], ['aria-haspopup', 'listbox'], ['aria-expanded', 'false'], ['aria-controls', this.#id + '-list']]) button.setAttribute(name, value);
     select.removeAttribute('id');
-    select.tabIndex = -1;
-    select.setAttribute('aria-hidden', 'true');
-    select.classList.add('dd-native');
-    this.append(this.#button);
-    this.#button.addEventListener('keydown', (e) => this.#onKey(e));
-    this.#button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
+    button.addEventListener('keydown', (e) => this.#onKey(e));
+    button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
     select.addEventListener('change', () => this.#paint());
-    this.#paint();
-    if (select.multiple && window.ResizeObserver) new ResizeObserver(() => this.#paint()).observe(this.#button);      // the names are shortened to the room the field has now
-    if (select.autofocus) this.#button.focus();
+    this.#paint();                              // the same words as the server's; a browser that restored the form gets them right
+    if (select.autofocus) button.focus();
   }
 
   disconnectedCallback() { this.#close(false); }
@@ -54,19 +49,22 @@ class BDropdown extends HTMLElement {
 
   get #multi() { return this.#select.multiple; }
 
+  // the same rule as FormSelect.ChosenText: the names joined while they are short, else "first +n", else "n chosen" (no measuring, so the server writes the same)
+  #chosenText(names) {
+    if (!names.length) return word(this, 'any');
+    const joined = names.join(', ');
+    if (names.length === 1 || joined.length <= NAMES_FIT) return joined;
+    const first = names[0] + ' +' + (names.length - 1);
+    return first.length <= NAMES_FIT ? first : word(this, 'chosen').replace('{n}', String(names.length));
+  }
+
   #paint() {
-    if (this.#multi) {                                            // "any", the names ("Open, Done"), "Open +2" when they do not fit, "n chosen" when even that does not
+    if (this.#multi) {
       const names = [...this.#select.selectedOptions].map((o) => o.textContent);
-      this.#fill(names.length ? names.join(', ') : word(this, 'any'));
+      this.#fill(this.#chosenText(names));
       this.#valueEl.classList.remove('two');
       this.#valueEl.classList.toggle('none', !names.length);
       this.#button.title = names.length > 1 ? names.join(', ') : '';
-      const v = this.#valueEl.querySelector('.dd-v') || this.#valueEl;
-      const cramped = () => v.clientWidth > 0 && v.scrollWidth > v.clientWidth + 1;      // not measured while hidden (the phone's strip): nothing is shortened then
-      if (names.length > 1 && cramped()) {
-        this.#fill(names[0] + ' +' + (names.length - 1));
-        if (cramped()) this.#fill(word(this, 'chosen').replace('{n}', String(names.length)));
-      }
       return;
     }
     const chosen = this.#select.selectedOptions[0];

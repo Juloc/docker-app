@@ -1,5 +1,6 @@
 /* PersonMenu.css: the person's own groups in the menu (decision 946). In the side menu they are the groups of NavGroup.css, with a count and one inner group; on a phone's page each group is a plate that folds. */
 .side .nav:has(> .pm) > * { flex: none; }     /* a long menu scrolls, its entries never shrink into each other */
+.nav-label.with-key { display: flex; align-items: center; justify-content: space-between; padding-right: var(--s1); }     /* a heading with its own key (Place.GroupKey) */
 .ng-head > .nav-badge { flex: none; }
 .pm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .pm > .ng-head > .ng-chev { margin-left: 0; }

@@ -149,7 +149,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Dialogs", "Filter sheet", "The filters of a list in a bottom sheet that a link opens by the address (the filter button of the Toolbar leads to #id). Groups of choices drawn as chips and number ranges (two number fields, or one bound), one choice (radio, with an All choice) or several (check boxes); Apply sends a GET form, so the choice lands in the address and a reload shows the same list; Reset leads to the list without filters; the foot says how many entries are shown. On a phone the sheet rises from the bottom edge, on a wide window it stands centred. It works without script.", typeof(FilterSheet), typeof(FilterGroup), typeof(FilterOption))]
+    [Example("Dialogs", "Filter sheet", "The filters of a list in a bottom sheet a link opens: groups of chips and number ranges, one choice or several; Apply sends a GET form, Reset leads to the unfiltered list, the foot counts the entries. It works without script.", typeof(FilterSheet), typeof(FilterGroup), typeof(FilterOption))]
     private static IComponent FilterSheetExample()
     {
         // show
@@ -169,7 +169,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Dialogs", "Filter dialog", "The filter of a media list as ONE wide dialog (a full-height sheet on a phone), titled with words of the data (TitleText, \"Filter · Anime\"). Sections: at the left the list of the groups (with script a tap scrolls to the group and the one in view is marked; without script it is not shown), at the right ALL groups one under the other in one scrolling column. Each FilterSection has its heading, its quick picks as chips first (links with a preset), then its exact controls: a FormSegmented for one of a few, a FilterRow of multi-choice FormSelects with Dropdown side by side, a FilterGroup with Tri (a tap turns a chip from off to with, again to without; the legend \"with / without\"; without script a small box beside it says without), a FormRange or FilterRange with From and To fields. The foot has \"Reset\" and \"Show n results\" (Count). One text style in the whole dialog and a chip changes only its fill when chosen. It is a GET form, so it works without script. The groups, Ranges and Quick of the constructor are for the older sheet and are not written when Sections is set.", typeof(FilterSection), typeof(FilterRow), typeof(FilterRange))]
+    [Example("Dialogs", "Filter dialog", "The filter of a media list as ONE wide dialog (full height on a phone). With Sections the groups are listed at the left and stand in one scrolling column: quick picks as chips, then exact controls (FormSegmented, FilterRow, FilterGroup with Tri, ranges); the foot has Reset and Show n results. A GET form, works without script.", typeof(FilterSection), typeof(FilterRow), typeof(FilterRange))]
     private static IComponent FilterDialogExample()
     {
         // show

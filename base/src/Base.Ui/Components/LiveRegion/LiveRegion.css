@@ -4,3 +4,5 @@
 /* ---------- LiveRegion.css ---------- */
 /* <b-region>: the element itself takes no room of its own, so the piece inside lays out as if the element were not there */
 b-region { display: contents; }
+/* readings change every few seconds: digits of one width, so a number does not move its neighbours (inherited; a `font` shorthand inside sets its own) */
+b-region[data-readings] { font-variant-numeric: tabular-nums; }

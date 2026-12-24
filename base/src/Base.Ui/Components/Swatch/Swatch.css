@@ -1,0 +1,26 @@
+/* ---------- the choice of a colour and of a symbol (ColorChoice, MarkChoice; decision 985): round keys; the chosen one is larger, a colour with a check, no ring ----------
+   The places and the radios are the base's (.swatches, .swatch-pick); here is how the dots look where these two parts write them. */
+.swatches.keys { gap: 4px; }
+.keys .swatch-dot { position: relative; width: 36px; height: 36px; box-shadow: var(--raised); }
+.keys .swatch-pick input:checked + .swatch-dot, .keys .swatch-pick.on .swatch-dot { width: 42px; height: 42px; }
+.keys .swatch-dot.swatch-cat { --own: var(--cat); color: var(--on-tile); }
+.keys .swatch-dot.none { --own: var(--key-fill); background: var(--own); }
+.keys .swatch-dot.none::after { content: ""; position: absolute; width: 16px; height: 3px; border-radius: 3px; background: var(--text-2); transform: rotate(-45deg); }
+.keys .swatch-dot .pick-tick { display: none; width: 18px; height: 18px; }
+.keys .swatch-dot.app, .keys .swatch-dot[class*="sw-"] { color: var(--on-tile); }
+.keys .swatch-pick input:checked + .swatch-dot .pick-tick { display: block; }
+.keys .swatch-pick input:checked + .swatch-dot.none { color: var(--text); }
+.keys .swatch-pick input:checked + .swatch-dot.none::after { content: none; }
+/* a symbol: form A, a white key; the chosen one the accent */
+.keys .swatch-dot.swatch-symbol { --own: var(--key-fill); background: var(--own); color: var(--text); }
+.keys .swatch-dot.swatch-symbol .icon { width: 18px; height: 18px; }
+.keys .swatch-pick input:checked + .swatch-dot.swatch-symbol { --own: var(--accent); background: var(--own); color: var(--on-accent); }
+.keys .swatch-pick input:checked + .swatch-dot.swatch-symbol.none::after { content: ""; background: var(--on-accent); }
+/* form B (PartForms(Symbol: PartForm.B)): a set-in ground for the row, only the chosen symbol rises as a white key, as in a segment */
+.swatches.f-b { justify-content: flex-start; gap: 2px; padding: 6px; border-radius: 26px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.f-b .swatch-dot.swatch-symbol { position: relative; width: 36px; height: 36px; --own: var(--key-fill); background: none; box-shadow: none; color: var(--text-2); }
+.f-b .swatch-pick input:checked + .swatch-dot.swatch-symbol { color: var(--accent-ink); }
+.f-b .swatch-pick:has(input:checked) { background: var(--key-fill); box-shadow: var(--raised); }
+.f-b .swatch-dot.swatch-symbol.none::after { content: ""; position: absolute; width: 16px; height: 3px; border-radius: 3px; background: var(--text-2); transform: rotate(-45deg); }
+.f-b .swatch-dot.swatch-symbol.none:has(svg)::after { content: none; }
+.f-b .swatch-dot .icon { width: 18px; height: 18px; }

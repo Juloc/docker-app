@@ -37,6 +37,27 @@
 /* Manrope and IBM Plex Sans, the two other faces an app may choose with its look (COLOR-01, Look.Font): one variable file each, Latin; a browser fetches only the face the page uses. SIL OFL 1.1, THIRD-PARTY.md */
 @font-face { font-family: "Manrope"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("fonts/ManropeVariable.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 100 700; font-display: swap; src: url("fonts/IBMPlexSansVariable.woff2") format("woff2"); }
+/* The stand-in faces while the font of the look is loading (font-display swap, decision 878): a system face made as wide and as high as the real one, so the first paint breaks its lines where the loaded font does and nothing jumps when it arrives.
+ * Arial (and its metric twin Liberation Sans), Roboto and DejaVu Sans; a face the machine does not have is skipped. size-adjust = width of a mixed German and English sample in the real face over that in the stand-in (16 px, 400 and 600), ascent and
+ * descent = the real face's own over size-adjust; none of the three has a line gap. Measured in Chromium; Roboto through Roboto Flex at its default shape. */
+@font-face { font-family: "Inter Tight Arial"; font-weight: 100 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 95.77%; ascent-override: 101.18%; descent-override: 25.16%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Tight Arial"; font-weight: 501 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 93.64%; ascent-override: 103.49%; descent-override: 25.74%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Tight Roboto"; font-weight: 100 500; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 96.59%; ascent-override: 100.32%; descent-override: 24.95%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Tight Roboto"; font-weight: 501 900; src: local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 97.42%; ascent-override: 99.46%; descent-override: 24.74%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Tight DejaVu"; font-weight: 100 500; src: local("DejaVu Sans"), local("DejaVuSans"); size-adjust: 84.46%; ascent-override: 114.73%; descent-override: 28.53%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Tight DejaVu"; font-weight: 501 900; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); size-adjust: 78.31%; ascent-override: 123.74%; descent-override: 30.77%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope Arial"; font-weight: 100 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 102.13%; ascent-override: 104.37%; descent-override: 29.37%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope Arial"; font-weight: 501 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 98.76%; ascent-override: 107.94%; descent-override: 30.38%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope Roboto"; font-weight: 100 500; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 103.01%; ascent-override: 103.48%; descent-override: 29.12%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope Roboto"; font-weight: 501 900; src: local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 102.75%; ascent-override: 103.74%; descent-override: 29.20%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope DejaVu"; font-weight: 100 500; src: local("DejaVu Sans"), local("DejaVuSans"); size-adjust: 90.08%; ascent-override: 118.35%; descent-override: 33.31%; line-gap-override: 0%; }
+@font-face { font-family: "Manrope DejaVu"; font-weight: 501 900; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); size-adjust: 82.60%; ascent-override: 129.06%; descent-override: 36.32%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans Arial"; font-weight: 100 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 100.83%; ascent-override: 101.65%; descent-override: 27.27%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans Arial"; font-weight: 501 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 97.20%; ascent-override: 105.45%; descent-override: 28.29%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans Roboto"; font-weight: 100 500; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 101.70%; ascent-override: 100.79%; descent-override: 27.04%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans Roboto"; font-weight: 501 900; src: local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 101.13%; ascent-override: 101.35%; descent-override: 27.19%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 100 500; src: local("DejaVu Sans"), local("DejaVuSans"); size-adjust: 88.93%; ascent-override: 115.26%; descent-override: 30.92%; line-gap-override: 0%; }
+@font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 501 900; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); size-adjust: 81.29%; ascent-override: 126.09%; descent-override: 33.83%; line-gap-override: 0%; }
 /* the layers of the look (decision 862), declared once, here, before any other rule: the base's own rules are "legacy" (what is not yet in a file of its own), a part with its own file is in "parts" and wins over it, an app's own CSS stays unlayered and wins over both (an unlayered rule beats every layer; "app" is declared for an app that wants to name it). */
 @layer legacy, parts, app;
 @layer legacy {
@@ -185,7 +206,7 @@
   --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
-  --font: "Inter Tight", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: "Inter Tight", "Inter Tight Arial", "Inter Tight Roboto", "Inter Tight DejaVu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-head: var(--font);     /* headings: the same face, lighter and tighter (the page's own title parts set weight and spacing) */
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
   --text-xs: 0.75rem;     /* body small, label medium */
@@ -451,7 +472,7 @@
 }
 
 /* the font: the three bundled faces (@font-face above); the system faces follow as the fallback */
-:root[data-font="inter-tight"] { --font: "Inter Tight", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-:root[data-font="manrope"] { --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-:root[data-font="plex"] { --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="inter-tight"] { --font: "Inter Tight", "Inter Tight Arial", "Inter Tight Roboto", "Inter Tight DejaVu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="manrope"] { --font: "Manrope", "Manrope Arial", "Manrope Roboto", "Manrope DejaVu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="plex"] { --font: "IBM Plex Sans", "IBM Plex Sans Arial", "IBM Plex Sans Roboto", "IBM Plex Sans DejaVu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 }

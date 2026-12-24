@@ -72,12 +72,6 @@
 .dd-button { border: 1px solid CanvasText; }
 }
 
-/* from Components/Passkey/Passkey.css */
-@media (scripting: enabled) {
-
-b-passkey > .input[hidden] { display: inline-flex; visibility: hidden; }
-}
-
 /* from Components/DatePicker/DatePicker.css */
 .bd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--input-h); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
 b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
@@ -116,7 +110,7 @@ b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100
 .fb-form :is(.dd-button, .bd-button, .list-bar-search .input) { font-size: var(--text-s); line-height: 1.3; }
 
      /* block: an inline select leaves a line gap that made the field 2 px taller (its label stood higher) */
-.t-explorer .table-bar .fb-form .list-bar-search .input { min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+:is(.t-explorer .table-bar, .fbar.strip) .fb-form .list-bar-search .input { min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 
 
 .fb-f > .field { flex: 1 1 auto; }
@@ -197,7 +191,7 @@ form.line > .field { flex: 1 1 auto; min-width: 0; }
 
 /* 8. Caddy 7: a page that keeps its title on a phone (PageBody.KeepTitle): the title and the sub stay in the page, the bar's own title steps aside */
 /* Docker F4: the native select kept its room for the chevron but a later rule's background shorthand took the glyph away; it is drawn again (a mid grey that reads on light and dark) */
-.select:not(.dd-native) { background-image: var(--select-arrow-dd); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; padding-right: calc(var(--s6) + var(--s3)); }
+.select:not([multiple]) { background-image: var(--select-arrow-dd); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; padding-right: calc(var(--s6) + var(--s3)); }
 
 /* from Components/SettingsLayout/SettingsLayout.css */
 /* ---------- decision 423: one way back, the person is a link to the settings, the bell in the head, the sign-out last (UI-RULES B3 to B7, D5) ---------- */
@@ -211,3 +205,14 @@ form.line > .field { flex: 1 1 auto; min-width: 0; }
 
 /* from Components/MarkedField/MarkedField.css: the marked field is a field too, so its box stays a block here and not the grid or flex of .field above */
 b-marked.marked-field { display: block; min-width: 0; }
+
+/* the search of a filter bar is round like the keys beside it on every width (the owner, 23 Dec): their corner in a wide bar, the full round beside the round keys of the phone (FilterBar.css, container fb) */
+.fbar .fb-form .fb-search .list-bar-search .input { height: var(--input-h); min-height: var(--input-h); border-radius: var(--r-btn); }
+@container fb (max-width: 639px) { .fbar .fb-form .fb-row .fb-search .list-bar-search .input { border-radius: var(--r-full); } }
+
+/* a finger: an iPhone zooms the page when a field with text under 16 px gets the focus, and does not zoom back. So the words in a field are 16 px there; its height is a minimum and stays, and the words of an
+ * empty search stay small. A field that is larger on purpose (a code, the value in a head) and an app's own rule keep their size */
+@media (pointer: coarse) {
+  :root:root:root:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .code, .head-field-input), select, textarea, [contenteditable]:not([contenteditable="false"]), .mf-mirror, .dd-button:not(.fb-form *), .bd-button:not(.fb-form *)) { font-size: 1rem; }
+  .fb-form .list-bar-search .input::placeholder { font-size: var(--text-s); }
+}

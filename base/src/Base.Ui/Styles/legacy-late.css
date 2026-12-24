@@ -22,14 +22,6 @@
   @media (min-width: 900px) { .menu[popover] { position: fixed; inset: auto auto var(--s3) var(--s3); width: calc(var(--side-w) - var(--s3) * 2); margin: 0; max-height: calc(100dvh - 260px); overflow-y: auto; } }
 }
 
-/* ---------- the line after an action ("Saved") ----------
- * A toast of 0.x goes away by a timer. Without script the stylesheet takes the line away after a few seconds, and it never takes a click from the page behind it. */
-.toast.hint { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards; }
-.toast.hint.has-action { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear 8s forwards; }
-/* the line waits while a pointer is on it or a key has focus in it (decision 484: a person who reaches for Undo is not too late); it takes no script */
-.toast.hint:hover, .toast.hint:focus-within { animation-play-state: paused; }
-.toast-action { flex: 0 0 auto; }
-@keyframes hint-away { 99% { opacity: 0; visibility: visible; } to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ---------- a dialog written as a page (DIALOG-01) ----------
  * The dialog of 0.x is fixed to the window (a sheet from below on a phone, a window in the middle on a wide screen). As a page of its own it stands in the flow of the page, centred,

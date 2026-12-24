@@ -58,19 +58,22 @@ public sealed class ServerMark(string key, string name, string sign) : IComponen
     }
 
     /// <summary>
-    /// The labels of the machines of one list, in the order given: a chosen label always stands; of the others no two are the same (capitals and small letters count as one). An earlier one keeps its label, so give them in an order that stays
-    /// (when they were made), not in the one they are shown in. One that would repeat takes the first letters of its parts ("dev-ssh" beside "dev": DS), else its first letters with its own last digit ("server2" beside "server1": SE2) or a number.
+    /// The labels of the machines of one list, in the order given: a chosen label always stands; of the others no two are the same (capitals and small letters count as one). A machine whose whole name is the label comes first ("dev" is DEV
+    /// also beside an older "dev-ssh"); of the rest an earlier one keeps its label, so give them in an order that stays (when they were made), not in the one they are shown in. One that would repeat takes the first letters of its parts
+    /// ("dev-ssh": DS), its first letters with its own last digit ("server2" beside "server1": SE2), its first letter with another of its name ("devon" beside "dev": DV), and only then a number.
     /// </summary>
     public static IReadOnlyList<string> LabelsOf(IReadOnlyList<(string Name, string? Chosen)> machines)
     {
         var taken = machines.Select(m => CleanLabel(m.Chosen)).Where(l => l.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var labels = new string[machines.Count];
+        var labels = new string?[machines.Count];
         for (var i = 0; i < labels.Length; i++)
         {
             var (name, chosen) = machines[i];
-            labels[i] = CleanLabel(chosen) is { Length: > 0 } own ? own : Candidates(name).FirstOrDefault(taken.Add) ?? LabelOf(name);
+            if (CleanLabel(chosen) is { Length: > 0 } own) labels[i] = own;
+            else if (LabelOf(name) is var whole && string.Equals(whole, name.Trim(), StringComparison.OrdinalIgnoreCase) && taken.Add(whole)) labels[i] = whole;
         }
-        return labels;
+        for (var i = 0; i < labels.Length; i++) labels[i] ??= Candidates(machines[i].Name).FirstOrDefault(taken.Add) ?? LabelOf(machines[i].Name);
+        return labels!;
     }
 
     private static IEnumerable<string> Candidates(string name)
@@ -82,6 +85,8 @@ public sealed class ServerMark(string key, string name, string sign) : IComponen
         var first = all.Count == 0 ? "?" : Capitals(all.Take(1));
         var two = all.Count < 2 ? first : Capitals(all.Take(2));
         if (all.Count > 2 && Rune.IsDigit(all[^1])) yield return two + all[^1];
+        // another letter of the name reads as a name, a number as a second one of the same
+        foreach (var rune in all.Skip(2).Where(r => !Rune.IsDigit(r))) yield return Capitals([all[0], rune]);
         for (var n = 2; n <= 9; n++) yield return two + n.ToString(CultureInfo.InvariantCulture);
         for (var n = 10; n <= 99; n++) yield return first + n.ToString(CultureInfo.InvariantCulture);
     }

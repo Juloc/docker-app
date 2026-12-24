@@ -24,6 +24,49 @@ public sealed class Zones
         "Asia/Shanghai", "Asia/Tokyo", "Australia/Perth", "Australia/Sydney", "Pacific/Auckland", "America/Sao_Paulo", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu",
     ];
 
+    /// <summary>The part of the world a zone stands under in the picker.</summary>
+    public enum Group { Europe, NorthAmerica, SouthAmerica, Asia, Africa, Oceania }
+
+    /// <summary>One zone of the system's list: its IANA name, the country it lies in (ISO 3166 alpha-2 in capitals, empty when the system has no list of them) and its part of the world.</summary>
+    public readonly record struct Entry(string Id, string Country, Group Part);
+
+    private static readonly Lazy<IReadOnlyList<Entry>> Listed = new(ReadList);
+
+    /// <summary>Every zone of the system, each once: the lines of the tz database's <c>zone.tab</c> (the file the runtime's zone data comes with), else the short list without countries.</summary>
+    public static IReadOnlyList<Entry> All => Listed.Value;
+
+    private static IReadOnlyList<Entry> ReadList()
+    {
+        const string file = "/usr/share/zoneinfo/zone.tab";
+        var lines = File.Exists(file) ? File.ReadAllLines(file) : [];
+        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var cells = line.Split('\t');
+            if (line.StartsWith('#') || cells.Length < 3 || cells[0].Length != 2 || !IsKnown(cells[2])) continue;
+            entries.TryAdd(cells[2], new Entry(cells[2], cells[0], PartOf(cells[2], cells[0])));
+        }
+        if (entries.Count == 0)
+            foreach (var id in Offered)
+                if (id != "UTC" && IsKnown(id)) entries.TryAdd(id, new Entry(id, "", PartOf(id, "")));
+        return [.. entries.Values];
+    }
+
+    private static readonly HashSet<string> South = new(StringComparer.Ordinal) { "AR", "BO", "BR", "CL", "CO", "EC", "FK", "GF", "GS", "GY", "PE", "PY", "SR", "UY", "VE" };
+
+    /// <summary>The part of the world of a zone: by its name, and by its country where the name's first word is an ocean or "America".</summary>
+    public static Group PartOf(string id, string country) => id[..Math.Max(0, id.IndexOf('/'))] switch
+    {
+        "Europe" or "Arctic" => Group.Europe,
+        "Asia" => Group.Asia,
+        "Africa" => Group.Africa,
+        "America" => South.Contains(country) ? Group.SouthAmerica : Group.NorthAmerica,
+        "Atlantic" => id is "Atlantic/Bermuda" ? Group.NorthAmerica : South.Contains(country) ? Group.SouthAmerica : id is "Atlantic/Cape_Verde" or "Atlantic/St_Helena" ? Group.Africa : Group.Europe,
+        "Indian" => id is "Indian/Maldives" or "Indian/Chagos" ? Group.Asia : id is "Indian/Christmas" or "Indian/Cocos" ? Group.Oceania : Group.Africa,
+        "Pacific" => country == "EC" ? Group.SouthAmerica : Group.Oceania,
+        _ => Group.Oceania,       // Australia, and the stations of Antarctica
+    };
+
     private static readonly ConcurrentDictionary<string, TimeZoneInfo?> Found = new(StringComparer.Ordinal);
 
     private volatile TimeZoneInfo _default = TimeZoneInfo.Utc;

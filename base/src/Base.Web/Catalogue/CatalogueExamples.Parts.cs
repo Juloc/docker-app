@@ -40,7 +40,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state (also in words for a screen reader). The entries are one array of structs, written straight into the buffer. An entry may have a title or a line under it that is several texts joined by a dot (TitleParts and MetaParts: a key with values, a count, or words of the data), a title that is a link, link buttons and a part that folds open (the browser's own details element, no script); the writer allocates nothing for them, the page allocates the component of an entry that has a fold.", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
+    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state. An entry may have a title or a line of several texts, a title that is a link, link buttons and a part that folds open (details, no script).", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
     private static IComponent TimelineExample()
     {
         // show
@@ -82,7 +82,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Filter bar", "The bar above a list with real filters: the search and, in the same row, a choice (a dropdown), a range of two dates, a yes or no and several choices in one dropdown with check boxes. It is a form with method get, so every filter lives in the address and works without script; the x of an active filter and Reset filters (written only while something is filtered) are links that keep the other parts of the address. Where the row does not fit (a phone, a narrow column) it is behind one Filter (n) button that opens a sheet. Every label stands above its control; when the controls do not fit the width of the bar, it becomes the phone mode.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
+    [Example("Lists", "Filter bar", "The bar above a list with real filters beside the search: a choice, a range of two dates, a yes or no, several choices. A GET form, so every filter lives in the address and works without script (only then is there an Apply button); the x of an active filter is a link without it. With at most two filters they stay in the line from 640 px of the bar's width, else from 900; narrower they stand behind Filter in a sheet, and under 640 px the bar is one line with round keys.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
     private static IComponent FilterBarExample()
     {
         // show
@@ -333,13 +333,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Head field", "A value in the head that is its own field; Note holds its hint and error.", typeof(HeadField))]
+    [Example("Forms", "Head field", "A value in the head that is its own field, at rest and with a wrong entry; Note holds its hint and error.", typeof(HeadField))]
     private static IComponent HeadFieldExample()
     {
         // show
         var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "head", ["total"] = "12,5x" }, new Dictionary<string, string> { ["total"] = "invalid" }, focus: false);
         var f = new HeadField("total", "catalog.field.amount", failed) { FormId = "head", Suffix = "€" };
-        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
+        var rest = new HeadField("sum", "catalog.field.amount", FormState.Empty, "12,50") { FormId = "head", Suffix = "€" };
+        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, rest.Input)), new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
         // end
     }
 

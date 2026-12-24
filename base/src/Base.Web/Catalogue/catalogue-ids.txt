@@ -1,10 +1,12 @@
 a-field-in-error
+a-key-that-is-off
 action-bar
 action-bar-with-selection-and-save
 actions-that-fit-their-card--and-the-keys-at-a-row-s-end
 add-bar
 agenda--schedule-view
 ai-card
+an-opened-task
 app-grid-with-a-folder
 app-pictures
 app-shelf
@@ -125,12 +127,14 @@ forms-of-the-speak-button
 forms-of-the-weekday-chips
 gallery
 glance-parts
+grouped-columns-of-task-rows
 grouped-list
 head-field
 head-of-an-item
 hero-card-with-a-number-trio
 hero-carousel
 hint
+hub-account-question
 hub-sign-in-in-a-frame-of-another-site
 hub-sign-in-in-its-own-window
 icons
@@ -139,6 +143,7 @@ inline-change
 install-question
 item-bar-over-the-pages-of-one-thing
 item-page
+job-key
 job-panel
 job-with-steps
 language-flags
@@ -163,7 +168,9 @@ mark-choice
 mark-of-an-app
 marked-field
 media-card
+media-card-of-a-title-the-library-lacks
 media-card-with-a-notebook-cover
+media-card-with-a-square-cover
 media-card-with-availability
 media-hero
 media-hero-with-a-shot
@@ -190,6 +197,7 @@ number-boxes-in-a-category-colour
 number-trio-with-a-tone
 only-wide-and-only-phone
 open-pages-as-tabs
+optional-day-and-time
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
@@ -290,6 +298,7 @@ tick-button
 tiles-with-app-icons
 time-rail
 time-zone-pick
+time-zone-picker
 timeline
 title--back-link-and-big-head
 toast-with-undo

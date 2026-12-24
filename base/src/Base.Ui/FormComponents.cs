@@ -287,7 +287,7 @@ public sealed class FormControl : IComponent
         {
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
-            if (_kind == ControlKind.Date) DatePickerOpen(ref h);
+            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -434,6 +434,55 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
     public string? PlainLabel { get; init; }
 
+    // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
+    private Choice[] Shown => Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+
+    /// <summary>
+    /// The text of the several-choices field, the same rule as Dropdown.js (<c>chosenText</c>): the names joined while they are short, else "first +n", else "n chosen". A rule of length and not of measuring, so the server writes it and
+    /// the script changes nothing when the page has loaded.
+    /// </summary>
+    internal static string ChosenText(IReadOnlyList<string> names, string any, string chosen)
+    {
+        if (names.Count == 0) return any;
+        var joined = string.Join(", ", names);
+        if (names.Count == 1 || joined.Length <= NamesFit) return joined;
+        var first = names[0] + " +" + (names.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return first.Length <= NamesFit ? first : chosen.Replace("{n}", names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private const int NamesFit = 18;
+
+    // the button in the look of a field, written finished (Dropdown.js only wires it); without script the stylesheet shows the select instead
+    private void WriteButton(ref Html h, string id, string chosen, string? error)
+    {
+        var shown = Shown;
+        Choice? selected = null;
+        List<string> names = [];
+        foreach (var c in shown)
+        {
+            if (Multiple) { if (Chosen is not null && Chosen.Contains(c.Value)) names.Add(c.Text ?? h.Plain(c.TextKey)); }
+            else if (c.Value == chosen) selected = c;
+        }
+        if (!Multiple && selected is null && shown.Length > 0) selected = shown[0];      // what the browser would pick
+        var none = Multiple ? names.Count == 0 : selected is null;
+        var text = Multiple ? ChosenText(names, h.Plain("dropdown.any"), h.Plain("dropdown.chosen")) : selected is { } one ? one.Text ?? h.Plain(one.TextKey) : "";
+        var sub = Multiple ? null : selected?.Sub;
+        h.Open(Tag.Button); h.Class("dd-button"u8); h.Set(Attr.Type, "button");     // the combobox attributes come with the script that makes it one (Dropdown.js): nothing seen, and the page stays small
+        if (names.Count > 1) h.Set(Attr.Title, string.Join(", ", names));
+        FieldFrame.Described(ref h, id, _hintKey, error);
+        h.Open(Tag.Span); h.Class("dd-value"u8); if (sub is not null) h.Class("two"u8); if (none) h.Class("none"u8);
+        if (LabelInside)
+        {
+            h.Open(Tag.Span); h.Class("dd-prefix"u8); h.Text((PlainLabel ?? h.Plain(labelKey)) + ": "); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("dd-v"u8); h.Text(text); h.Close(Tag.Span);
+        }
+        else h.Text(text);
+        if (sub is not null) { h.Open(Tag.Span); h.Class("dd-sub"u8); h.Text(sub); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Button);
+    }
+
     public void Write(ref Html h)
     {
         var id = Id ?? "f-" + name;
@@ -451,14 +500,14 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
             if (Multiple) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
+            WriteButton(ref h, id, chosen, error);
         }
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
         if (Multiple) h.Flag(Attr.Multiple);
         if (error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
         FieldFrame.Described(ref h, id, _hintKey, error);
         string? group = null;
-        // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
-        var shown = Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+        var shown = Shown;
         foreach (var c in shown)
         {
             if (c.Group != group)
@@ -773,8 +822,10 @@ public sealed class Hint : IComponent
         }
         var action = _action is { } a && h.Texts.Has(a.LabelKey) && RequestChecks.IsLocalPath(a.Href) ? a : (HintAction?)null;
         // the region of the 0.x toasts (fixed above the menu); without script nothing removes the line, so the stylesheet fades it out after a few seconds (pages.css; later when it has a link)
+        h.Use("c/Toast.css");
         h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Open(Tag.Div); h.Class("toast"u8); h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, "status");
+        Toast.Sign(ref h, Ic.Check, true);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         if (named) h.T(key, WordsOf(_values, _name!));
         else if (_values.Length > 0) h.T(key, _values);

@@ -1,0 +1,19 @@
+/* WhenPick (WhenPick.cs): quick choices, then one line with the day and the time as the white raised keys of the filter bar */
+.wp { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.wp [hidden] { display: none !important; }
+.wp-line { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.wp-f { position: relative; flex: 1 1 140px; min-width: 0; max-width: 260px; display: flex; align-items: center; }
+.wp-f > .bd { flex: 1; min-width: 0; }
+.wp-time > .icon { position: absolute; left: var(--s3); width: 16px; height: 16px; color: var(--text-2); pointer-events: none; }
+.wp-none { position: absolute; left: calc(var(--s3) + 16px + var(--s2)); color: var(--text-2); font-size: var(--text-s); font-weight: 500; pointer-events: none; }
+.wp-time:focus-within > .wp-none { display: none; }
+/* the x: a small round cross at the end of the field, over the calendar icon */
+.wp-x { position: absolute; z-index: 1; right: var(--s2); display: grid; place-items: center; width: var(--s4); height: var(--s4); padding: 0; border: 0; border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text-2); cursor: pointer; }
+.wp-x::before { content: ""; position: absolute; inset: calc((var(--s4) - var(--touch)) / 2); }
+.wp-x:hover { color: var(--text); }
+.wp-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wp-x .icon { width: 70%; height: 70%; }
+@media (scripting: none) { .wp-quick, .wp-none, .wp-x { display: none; } }
+@media (pointer: coarse), (max-width: 899px) {
+  .wp-none { font-size: 16px; }
+}

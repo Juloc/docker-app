@@ -19,6 +19,9 @@ public sealed class PageUses
 
     /// <summary>A component of this page may show a frame of the Files app (the dialog of the pick or of the save): the answer then allows that origin, and only that one, in <c>frame-src</c> (SEC-02, decision 887).</summary>
     internal bool FramesFiles { get; set; }
+
+    /// <summary>The addresses of the parts this page writes into itself (<see cref="Deferred"/>), in the order of their first place.</summary>
+    internal List<string> Parts { get; } = [];
 }
 
 /// <summary>
@@ -81,6 +84,21 @@ public ref struct Html
     {
         if (_uses is { } u && u.Workspace != workspace)
             throw new InvalidOperationException($"This page shows the {workspace} workspace without naming it: [Page(route, permission) {{ Workspace = Workspace.{workspace} }}] (PAGE-01).");
+    }
+
+    /// <summary>The mark of a part's place in the buffer; no text of a person can make it (a <c>&lt;</c> is always written as an entity).</summary>
+    internal const string PartMark = "<!--part:";
+
+    /// <summary>Marks the place of the part at <paramref name="address"/> (<see cref="Deferred"/>): the pipeline loads it and writes it there. A writer without a collector (a test of a part) writes the mark alone.</summary>
+    internal void Part(string address)
+    {
+        var n = 0;
+        if (_uses is { } u)
+        {
+            n = u.Parts.IndexOf(address);
+            if (n < 0) { n = u.Parts.Count; u.Parts.Add(address); }
+        }
+        Raw(System.Text.Encoding.ASCII.GetBytes(PartMark + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-->"));
     }
 
     /// <summary>What the file pick can use in this app, or null (a writer without a collector, an app without the pick).</summary>

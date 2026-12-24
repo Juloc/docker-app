@@ -6,7 +6,7 @@
 // the card in a window or a sheet) jumps and chooses the rows of a page (a cookie the server reads).
 // A list whose rows an app's own script holds (data-held, Pager.Held): nothing is loaded and the address is left alone. The app says where the person is with show(page, total); a jump is the event "b-page" ({ page }), another
 // number of rows per page the event "b-size" ({ size }).
-import { fragment, styled, linked } from './dom.js';
+import { fragment, styled, linked, inert } from './dom.js';
 
 const LIMIT_MS = 20000;
 const AHEAD = 600;
@@ -43,6 +43,7 @@ function join(list, rows, before) {
   const key = here && more ? groupKey(here) : null;
   if (key == null || groupKey(more) !== key) return;
   const items = entries(more);
+  for (const el of items) el.dataset.paged = '';     // rows that came after the page (an endless list): the walkthrough's guard of decision 878 knows them by this
   if (here.dataset.day) here.querySelector('.day-rows')[before ? 'prepend' : 'append'](...items);
   else if (before) here.querySelector('tr.t-group').after(...items);
   else here.append(...items);
@@ -156,9 +157,8 @@ class BPager extends HTMLElement {
     next?.querySelector('b-listback')?.remove();
     // of a table with groups the groups are taken, not its head
     const found = from.tagName === 'TABLE' ? [...from.querySelectorAll(':scope > tbody')] : [...from.children];
-    const rows = found.map((row) => document.importNode(row, true));
-    for (const row of rows) for (const script of row.querySelectorAll('script')) script.remove();
-    return { rows, next: next && document.importNode(next, true) };
+    const rows = found.map((row) => inert(document.importNode(row, true)));
+    return { rows, next: next && inert(document.importNode(next, true)) };
   }
 
   // the next rows (before: the earlier ones); true when some came
@@ -177,6 +177,7 @@ class BPager extends HTMLElement {
       if (!this.isConnected) return false;
       join(list, rows, before);
       const fresh = unseen(list, rows);
+      for (const row of fresh) row.dataset.paged = '';
       if (page) for (const row of fresh) row.dataset.pg = page;
       if (before) this.#prepend(list, fresh); else list.append(...fresh);
       list.dispatchEvent(new CustomEvent('b-updated', { bubbles: true }));

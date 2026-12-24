@@ -56,9 +56,8 @@ class BPasskey extends HTMLElement {
 
   connectedCallback() {
     if (this.#mode === 'setup') { this.#setupWay(); return; }
-    if (!window.PublicKeyCredential || !navigator.credentials) { this.classList.add('unsupported'); return; }     // no WebAuthn here: the part is not offered, and its room goes
-    for (const el of this.querySelectorAll('[hidden]:not(.passkey-msg)')) el.hidden = false;
-    this.classList.add('ready');
+    // no WebAuthn here: the button stays (nothing on a loaded page goes away) and says so when it is pressed
+    if (!window.PublicKeyCredential || !navigator.credentials) { this.#button.addEventListener('click', () => this.#say(word(this, 'unavailable'))); return; }
     this.#button.addEventListener('click', this.#onClick);
     if (this.#mode === 'signin') this.#autofill();
   }

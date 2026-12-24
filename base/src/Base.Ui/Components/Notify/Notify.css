@@ -48,8 +48,6 @@ a.notice-title:hover { text-decoration: underline; }
   .notice-title { flex: 0 0 100%; font-size: var(--text-m); line-height: 1.25; }
 }
 b-notify.toasts { display: flex; }
-.toast b { font-weight: 650; }
-.toast-demo .toast.hint { animation: none; width: 100%; max-width: 440px; }
 /* the first line of the settings menu is the way back ("‹ app name"), the last the sign-out; both are rows of the menu, so they share its left edge (A5) */
 .nav-settings form { display: block; margin-top: var(--s4); }
 /* a phone: the way back at the left, the title of the page beside it */

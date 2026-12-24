@@ -125,7 +125,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     internal static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
-    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.Imported && !row.NoTotp;
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.HubLinked && !row.Imported && !row.NoTotp;
 
     // ---- Sign-in ----
 

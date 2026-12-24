@@ -21,6 +21,9 @@
 
 /* ---- the list of areas (a phone, decision 877): a set-in tray with raised entries, each with the 3D tile, the name, one line and an arrow, under big group titles: the look of the side list of a computer ---- */
 .area-list { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2); border-radius: var(--r-m); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+/* a wide screen goes on to the first area at once (SettingsLayout.js): the list it leaves is not shown for that moment (decision 878) */
+@media (min-width: 900px) and (scripting: enabled) { .shell:not(.in-desk) .area-list[data-first] { visibility: hidden; } }
+@media (min-width: 640px) and (scripting: enabled) { .shell.in-desk:has(> .win-side) .area-list[data-first] { visibility: hidden; } }
 .set-grp { display: flex; flex-direction: column; gap: var(--s2); }
 .set-grp > .grp-title { margin: var(--s3) var(--s1) var(--s1); font: 600 var(--text-m)/1.3 var(--font-head); letter-spacing: -0.01em; color: var(--text); }
 .area-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px; align-items: center; column-gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); border-radius: var(--r-s); background: var(--key-fill); box-shadow: var(--raised-small); color: var(--text); text-decoration: none; }

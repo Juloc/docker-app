@@ -123,7 +123,9 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
             for (var i = 0; i < items.Count; i++)
             {
                 if (!IsRoot(items[i])) continue;
-                WriteRow(ref h, items[i], child: false, note: null);
+                var folds = false;
+                foreach (var other in items) if (string.Equals(other.ParentId, items[i].Id, StringComparison.Ordinal)) { folds = true; break; }
+                WriteRow(ref h, items[i], child: false, note: null, folds);
                 shown++;
                 for (var k = 0; k < items.Count; k++)
                     if (string.Equals(items[k].ParentId, items[i].Id, StringComparison.Ordinal)) { WriteRow(ref h, items[k], child: true, note: null); shown++; }
@@ -186,7 +188,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         return true;
     }
 
-    private void WriteRow(ref Html h, in PickerItem item, bool child, string? note)
+    private void WriteRow(ref Html h, in PickerItem item, bool child, string? note, bool folds = false)
     {
         h.Open(Tag.Div); h.Class("cp-row"u8); h.Class(child ? "child"u8 : "root"u8); h.Set(DataId, item.Id); if (child && !string.IsNullOrEmpty(item.ParentId)) h.Set(DataParent, item.ParentId);
         h.Open(Tag.Label); h.Class("cp-choose"u8);
@@ -198,6 +200,14 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         if (note is not null) { h.Open(Tag.Span); h.Class("cp-path"u8); h.Text(note); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         h.Close(Tag.Label);
+        if (folds)
+        {
+            // the fold of a root with children, written finished (decision 878): drawn with script only; CategoryPicker.js wires it
+            var label = h.Plain("picker.fold").Replace("{name}", item.Name.ToLowerInvariant(), StringComparison.Ordinal);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("cp-fold"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaLabel, label);
+            Icon.WriteSmall(ref h, Ic.Down);
+            h.Close(Tag.Button);
+        }
         h.Close(Tag.Div);
     }
 

@@ -55,7 +55,7 @@ public static partial class FilePick
     internal static bool Offers(ref Html h, string needs)
     {
         if (needs != SaveNeeds || h.FilePick?.SaveOrigin is null) return false;
-        h.Use("c/FilePick.js"); h.UseFilesFrame();
+        h.Use("c/FilePick.js"); h.Use("c/Toast.css"); h.UseFilesFrame();
         return true;
     }
 
@@ -112,7 +112,7 @@ internal sealed class FilePickField(string name, string labelKey) : IComponent
         if (!FilePick.NameOk(name)) throw new ArgumentException("A pick field name is a letter, then letters, digits, dash and underscore (at most 40).", nameof(name));
         if (!FilePick.AcceptOk(Accept)) throw new ArgumentException("The accept list is exact types, extensions and type/*, comma between (at most 200 characters).", nameof(Accept));
         var id = "pick-" + name;
-        h.Use("c/FilePick.js"); h.Use("c/FilePickChips.css");
+        h.Use("c/FilePick.js"); h.Use("c/Toast.css"); h.Use("c/FilePickChips.css");
         var error = h.Posted?.Error(name);
         FieldFrame.Begin(ref h, error);
         var on = h.FilePick is { Enabled: true };          // an app that did not set BaseAppOptions.FilePick has no dialog page: the field stays the plain input
@@ -168,7 +168,7 @@ public sealed class FileSaveDialog(string fileRef, string name, string filesUrl,
 
     public void Write(ref Html h)
     {
-        h.Use("c/FilePick.js");
+        h.Use("c/FilePick.js"); h.Use("c/Toast.css");
         h.Open(Tag.BPickSave); h.Class("pick-dlg"u8); h.Class("stack"u8);
         h.Set(DataRef, fileRef); h.Set(DataName, name); h.Set(DataToken, token); h.Set(DataPost, FilePick.SavePath); h.Set(DataOrigin, filesOrigin); h.Set(DataSrc, filesUrl);
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
@@ -226,7 +226,7 @@ public sealed class FilePickDialog(string fieldId, bool multiple, string accept)
     public void Write(ref Html h)
     {
         if (!FilePick.AcceptOk(accept)) throw new ArgumentException("The accept list is exact types, extensions and type/*, comma between (at most 200 characters).", nameof(accept));
-        h.Use("c/FilePick.js");
+        h.Use("c/FilePick.js"); h.Use("c/Toast.css");
         h.Open(Tag.BPickDlg); h.Class("pick-dlg"u8); h.Class("stack"u8); h.Set(DataField, fieldId); if (multiple) h.Flag(DataMultiple); if (accept.Length > 0) h.Set(DataAccept, accept);
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
         h.AttrT(DataRefused, "drop.refused"); h.AttrT(DataChoose, "pick.choose_row"); h.AttrT(DataSizeB, "drop.size_b"); h.AttrT(DataSizeK, "drop.size_k"); h.AttrT(DataSizeM, "drop.size_m");

@@ -1,6 +1,6 @@
 // <b-chart>: what a chart does with script (CODE-06). The picture is already drawn by the server; this adds the dashed cursor and the dark tip with every value of a place, that follow the pointer
 // (a mouse), a tap and the arrow keys (Home, End, Escape). The keys of the legend, plain text without script, become buttons that hide or show the layer of their series: the scale is not drawn again, but the layers that stay are stacked again from 0 (ChartStack.js, decision 534) and the table keeps every value; the tip leaves out what is hidden. The values are read from the hidden table the server wrote (already formatted, in the language of the page), so no number is computed here.
-import { h, styled } from './dom.js';
+import { h, styled, inert } from './dom.js';
 import { stackPaths } from './ChartStack.js';
 
 class BChart extends HTMLElement {
@@ -69,7 +69,7 @@ class BChart extends HTMLElement {
         const key = fig.querySelector('.ch-plot, .ch-donut')?.getAttribute('aria-describedby') ?? fig.querySelector('p.sr-only')?.id;
         const next = key && doc.getElementById(key)?.closest('figure');
         if (!next) throw new Error('no');
-        fig.replaceWith(document.importNode(next, true));
+        fig.replaceWith(inert(document.importNode(next, true)));
         history.replaceState(null, '', a.href);
       } catch { location.href = a.href; }
     });

@@ -58,6 +58,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Actions", "A key that is off", "A LinkButton with OffKey stands in its place but cannot be used now: a disabled button, its tooltip says why (the text of the key). For a key that must stay where it is, in a row, a banner or the bar.", typeof(LinkButton))]
+    private static IComponent OffKeyExample()
+    {
+        // show
+        return new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check, OffKey = "catalog.btn.off_why" };
+        // end
+    }
+
     [Example("Frame", "Action bar with selection and save", "The same ActionBar with its two extras, which the frame also puts in the top bar. SelectionForm and SelectionActions (with Pill) turn the top bar into the selection bar while a check box of that form is ticked: clear, \"n selected\", the actions as icons (more than three: two and the three dots), on a computer the floating bar at the bottom. ShowOnChangeOf names a form whose Save and Cancel stand in the top bar once something in it has changed (without script they stay). A button may send a form that stands elsewhere on the page (Button.FormId). Here the bar is held in its box.", typeof(ActionBar))]
     private static IComponent ActionPillExample()
     {
@@ -267,7 +275,8 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), Button.Primary("common.save")) { Id = "mark-chosen" },
             new Form(Here, new MarkChoice(FormState.Empty, symbols), Button.Primary("common.save")) { Id = "mark-none" },
-            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), Button.Primary("common.save")) { Id = "mark-symbols" });
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), Button.Primary("common.save")) { Id = "mark-symbols" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key") { Form = PartForm.B }.SymbolsOnly("sym_b", "catalog.mark.symbol"), Button.Primary("common.save")) { Id = "mark-b" });
         // end
     }
 
@@ -579,7 +588,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app (on a phone as joined cards), newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one; it stays a few seconds and then fades.", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
+    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app (on a phone as joined cards), newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one, with a ring round its sign for the time left; it waits under the pointer and then fades (an error stays until it is closed).", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
     private static IComponent NoticeListExample()
     {
         // show
@@ -648,6 +657,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Hub account question", "The two questions of a sign-in through the hub for a person the app does not know yet (/sign-in/join): connect with the account the browser proves, or \"do you have an account here?\". The door writes them; they are here to be looked at.", typeof(AuthCard))]
+    private static IComponent HubQuestionExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Door.HubAskCards.Question(Glyph.Alert, "JulOS", "anna", "anna", Guid.Empty, Here),
+            Door.HubAskCards.Choice(Glyph.Alert, Door.HubAskCards.Have(Here), Here)).Class("cat-grid");
+        // end
+    }
+
     [Example("Messages", "Step card", "One step of a wizard: \"Step n of m\" on one line with what the step is called beside it and the bar under it (StepHeader), a title and the body (StepCard), and one end row that stays on one line at 375 px (StepEnd, the way back quiet at the left, the main action at the right). The first start of an app and the guided setup use this very card, so the numbers run on from step 1 to the last.", typeof(StepCard), typeof(StepHeader), typeof(StepEnd))]
     private static IComponent StepCardExample()
     {
@@ -658,11 +677,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Time zone pick", "A select of the zones a person is likely to need, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
+    [Example("Forms", "Time zone pick", "The time zone picker of the welcome step, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
     private static IComponent ZonePickExample()
     {
         // show
         return new ZonePick("zone", FormState.Empty, "Europe/Berlin");
+        // end
+    }
+
+    [Example("Forms", "Time zone picker", "Every zone of the system, each once, grouped by part of the world, with flag, city, offset and the time there; search, arrow keys and Enter; under the field on a computer, a sheet from below on a phone. Form A has two lines a zone (see Time zone pick), form B (PartForms(Zone: PartForm.B), or Form), shown here, is compact. Without script it is a plain select with the same groups.", typeof(ZoneChoice))]
+    private static IComponent ZoneChoiceExample()
+    {
+        // show
+        return new ZoneChoice("zone2", "settings.zone", FormState.Empty, "device") { WithDevice = true, DeviceZone = "Europe/Berlin", Form = PartForm.B };
         // end
     }
 
@@ -757,12 +784,12 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Part that arrives later", "A Deferred holds a skeleton of a fixed height (a multiple of 40 px, here 40: the numbers are 49 px high, so the page hardly moves when they come) and, with script, fetches a Part right after the page: a class like a page, one component, its own permission and counts, answered without the shell. A failure keeps the room and offers Try again. Without script its room holds a quiet card of the same height with one line and a plain link to the part's address.", typeof(Deferred), typeof(Part))]
+    [Example("Parts with script", "Part with its own address", "Writes a Part into the page with the page; one the person may not see writes nothing, one that fails an error line.", typeof(Deferred), typeof(Part), Id = "part-that-arrives-later")]
     private static IComponent DeferredExample()
     {
         // show
         return new Deferred("/base/catalog/numbers", 40);
-        // a part is a class: [Part("/base/catalog/numbers", Permissions.Session)] ... Load(PageContext c) and Define() returns the component
+        // a part is a class with [Part(route, permission)]
         // end
     }
 
@@ -824,7 +851,7 @@ internal static partial class CatalogueExamples
     }
 }
 
-/// <summary>The numbers of the catalogue's deferred example: made-up counts, so the example needs no data. A part like any other: its own route, its permission, one component.</summary>
+/// <summary>The counts of the catalogue's deferred example: made up, so the example needs no data. A part like any other: its own route, its permission, one component.</summary>
 [Part("/base/catalog/numbers", Base.Service.Permissions.Session)]
 internal sealed class CatalogueNumbersPart : Part
 {
@@ -832,11 +859,7 @@ internal sealed class CatalogueNumbersPart : Part
 
     public override string? TitleKey => "catalog.title";
 
-    public override IComponent Define() =>
-        new NumberStrip("number.strip",
-            new NumberBox(Ic.Clock, 12, "catalog.nav.open", "/base/catalog?open=1"),
-            new NumberBox(Ic.Check, 5, "catalog.nav.done"),
-            new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"));
+    public override IComponent Define() => new El(Tag.P, new Text("12 · 5 · 17"));      // short: the catalogue writes it into its page
 }
 
 /// <summary>Every icon of the sprite with its name, as the 24 px drawing and as the small one. A part of the catalogue, not of the kit.</summary>

@@ -62,10 +62,13 @@ public readonly record struct TimelineAction(string Href, string LabelKey, strin
 /// </summary>
 public sealed class Timeline(string labelKey, IReadOnlyList<TimelineEntry> entries) : IComponent
 {
+    /// <summary>The cards take the whole width of their place (else at most 760 px, for a timeline that stands alone on a page).</summary>
+    public bool Wide { get; init; }
+
     public void Write(ref Html h)
     {
         
-        h.Open(Tag.Div); h.Class("timeline"u8); h.Set(Attr.Role, "list"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("timeline"u8); if (Wide) h.Class("wide"u8); h.Set(Attr.Role, "list"); h.AttrT(Attr.AriaLabel, labelKey);
         string? day = null, dayKey = null;
         var dayNumber = -1;                      // the calendar day of the person's zone of an entry that has a moment and no day of its own
         var open = false;

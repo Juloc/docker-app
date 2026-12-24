@@ -155,7 +155,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
     position: sticky; top: 0; height: 100dvh; width: var(--side-w); flex: none; display: flex; flex-direction: column; gap: var(--s3);
     padding: var(--s4) var(--s3); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); border-right: 1px solid var(--glass-edge); overflow-y: auto;
   }
-  .side .nav:not(.nav-foot) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }     /* the side list is as high as the window: the places in the middle scroll, the brand above and the foot (settings, person) below stay in view */
+  .side .nav:not(.nav-foot) { flex: 1 1 auto; min-height: 0; margin-inline: -4px; padding-inline: 4px; overflow: hidden auto; overscroll-behavior: contain; }     /* the side list is as high as the window: the places in the middle scroll, the brand above and the foot (settings, person) below stay in view; it never scrolls sideways: the tray of an open group reaches 4 px past the entries and has that room here (decision 991) */
   .side .nav-foot { flex: none; }
   .page-back { display: block; }
   body:has(.action-bar:not(.sel-only), .selection-bar) .shell-main { padding-bottom: calc(var(--s7) + 72px); }
@@ -405,16 +405,6 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .menu-sep { height: 1px; margin: var(--s1) 0; background: var(--hair); }
 .menu-label { padding: var(--s2) var(--s3); font: 500 var(--text-xs)/1.3 var(--font); color: var(--text-2); }
 
-/* ---------- toast: a short message that goes away by itself ---------- */
-.toasts { position: fixed; z-index: 60; left: 0; right: 0; top: calc(var(--s3) + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding-inline: var(--s3); pointer-events: none; }
-/* ---- decision 480: toasts, switch hints, the room under the bar ---- */
-/* a toast is a solid surface with the text colour of the page turned over (always readable, light and dark); a menu or a popover never grows past the screen (A05) */
-.toast { pointer-events: auto; display: flex; align-items: center; gap: var(--s3); width: min(440px, 100%); min-height: var(--touch); padding: var(--s2) var(--s2) var(--s2) var(--s4); background: var(--surface); color: var(--text); border-radius: var(--r-btn); box-shadow: var(--shadow-float); font-size: var(--text-s); font-weight: 600; animation: toast-down var(--dur-m) var(--ease-out); -webkit-user-select: none; user-select: none; opacity: 1; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.toast-text { flex: 1 1 auto; min-width: 0; padding-block: var(--s1); }
-.toast::before { content: ""; display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); --own: var(--tile-info); background: var(--own); box-shadow: var(--raised-small); color: var(--on-tile); font: 700 14px/1 var(--font); }     /* the state tile before the words, its own colour for fill and edges */
-.toast.ok::before { content: "\2713"; --own: var(--tile-ok); background: var(--own); box-shadow: var(--raised-small); }
-.toast.danger::before { content: "!"; --own: var(--tile-bad); background: var(--own); box-shadow: var(--raised-small); }
-@media (min-width: 900px) { .toasts { top: var(--s4); left: var(--side-w); } }
 /* above an action or selection bar (about 58 px high), never over it: "Eintrag angelegt" must not hide "Neuer Eintrag" */
 
 /* ---------- empty and loading ---------- */
@@ -438,8 +428,6 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 @media (min-width: 600px) { .facts { grid-template-columns: max-content minmax(0, 1fr); } .facts dt { font-size: inherit; } .facts dd { margin-bottom: 0; } }
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
-.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-m); text-align: center; }
-.codes.one { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }     /* one long value (a key) breaks anywhere instead of leaving the box (ShownOnceBox, decision 460) */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }
 .qr { width: 196px; max-width: 100%; margin-inline: auto; padding: var(--s2); border-radius: var(--r-m); background: #fff; }
 .qr svg { width: 100%; height: auto; }
@@ -491,7 +479,7 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .way-fields { display: flex; flex-direction: column; gap: 16px; }
 .way-fields[hidden] { display: none; }
 .way-apply { align-self: flex-start; }
-form:has(b-passkey.ready) .way-apply { display: none; }
+@media (scripting: enabled) { form:has(b-passkey) .way-apply { display: none; } }
 b-passkey[data-mode="setup"] { display: block; }
 b-passkey[data-mode="setup"] .field-hint { margin: 0; }
 b-zonepick, .auth-pair { display: contents; }
@@ -559,7 +547,8 @@ b-zonepick, .auth-pair { display: contents; }
 .action-bar > .icon { margin-left: var(--s3); color: var(--accent-ink); }
 .action-bar-text { flex: 1 1 auto; min-width: 0; padding-inline: var(--s3); font: 600 var(--text-s)/1.3 var(--font); }
 .selection-bar { position: fixed; z-index: 31; left: var(--s3); right: var(--s3); margin-inline: auto; width: fit-content; max-width: min(560px, calc(100vw - 24px)); bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px var(--s4); border-radius: calc(18px * var(--r-k)); background: var(--text); color: var(--bg); box-shadow: var(--shadow-float); animation: sheet-in var(--dur-m) var(--ease-out); }
-.selection-bar-text { flex: 1 1 auto; min-width: 0; margin-right: var(--s2); font: 700 var(--text-s)/1.3 var(--font); white-space: nowrap; }
+.selection-bar-text { flex: 1 0 auto; margin-right: var(--s2); font: 700 var(--text-s)/1.3 var(--font); white-space: nowrap; }
+.selection-bar > .menu.act-menu[popover] { inset: auto; position-area: top; margin: 0 0 var(--s2); min-width: 200px; color: var(--text); }     /* the keys that did not fit (selection-bar.js) */
 body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { display: none; }
 @media (min-width: 900px) { .action-bar, .float-bar, .selection-bar { bottom: var(--s5); left: calc(var(--side-w) + var(--s3)); } }
 /* the foot bar of a step flow (FootBar): the first action left, the text between, the main action right; the spacer keeps the page's last line clear of it */
@@ -637,6 +626,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 
 /* timeline */
 .timeline { display: flex; flex-direction: column; max-width: 760px; }
+.timeline.wide { max-width: none; }
 .timeline-heading { margin: var(--s5) 0 var(--s3) 52px; font: 700 var(--text-s)/1 var(--font); color: var(--text-2); }
 .timeline-day:first-child .timeline-heading { margin-top: 0; }
 .timeline-items { list-style: none; margin: 0; padding: 0; }
@@ -679,7 +669,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .flash, .flash > td { animation: none; }
 
 /* chart */
-.chart { margin: 0; padding: 18px var(--s4) 14px; position: relative; }
+.chart { display: flex; flex-direction: column; margin: 0; padding: 18px var(--s4) 14px; position: relative; }     /* a column: in a card stretched beside a taller one the plot takes the room */
 .ch-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s2); }
 .ch-head b { flex: 1 1 auto; font: 700 var(--text-m, 16px)/1.25 var(--font); }
 .ch-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s3); }
@@ -689,7 +679,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .ch-key:focus-visible { outline: 2px solid var(--accent-ink); }
 .ch-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; --own: var(--ch-c); background: var(--own); box-shadow: var(--raised-small); }
 .ch-body { padding-left: calc(var(--ch-y-w, 32px) + 6px); }     /* as wide as the widest y number (measured by chart(), 0.5.1) */
-.ch-plot { position: relative; height: var(--ch-h, 190px); touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.ch-plot { position: relative; flex: 1 0 auto; height: var(--ch-h, 190px); touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
 .ch-plot:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; border-radius: var(--r-xs); }
 .ch-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ch-guide { stroke: color-mix(in oklab, var(--text) 11%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1 5; stroke-linecap: round; }
@@ -843,11 +833,13 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
   .t-text.wrap { overflow: visible; white-space: normal; overflow-wrap: anywhere; }     /* Column.Wrap: a first line that is content (an address) breaks instead of being cut */
   .table.rich .t-sub-m { display: flex; flex-wrap: nowrap; gap: 0 8px; margin-left: calc(var(--depth, 0) * var(--t-step)); font-size: var(--text-xs); line-height: 1.3; color: var(--text-2); overflow: hidden; white-space: nowrap; }
   .has-folds .table.rich .t-sub-m { margin-left: calc(var(--depth, 0) * var(--t-step) + 34px); }     /* under the text, not under the fold button (wrong since 0.4: the rule lost to the one above) */
-  .t-sub-m > span:not(:empty) ~ span::before { content: "·"; margin-right: 8px; }     /* a dot only after a cell that wrote something, so an empty first cell leaves no leading dot (the AI app) */
+  .t-sub-m > span:not(:empty) ~ span { position: relative; padding-left: 11px; }
+  .t-sub-m > span:not(:empty) ~ span::before { content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }     /* a dot only after a cell that wrote something, so an empty first cell leaves no leading dot (the AI app). Drawn in the middle of the line with 8 px on both sides: it is out of the flow, so a space a cell writes first is at the start of its box and takes no room */
   .t-sub-m > span:empty, .table.rich .t-sub-m.t-own > span > span:empty { display: none; }     /* a cell with nothing in it (a row with no action) leaves no dot behind */
   .table.rich .t-sub-m.t-own { flex-wrap: wrap; white-space: normal; overflow: visible; }     /* a column with OwnLine: its cell is one line of its own and may wrap, with its parts side by side */
   .table.rich .t-sub-m.t-own > span { display: flex; flex-wrap: wrap; gap: 0 8px; }     /* the parts of an own-line cell (spans) stand side by side with a dot between, as the columns of the shared line do */
-  .table.rich .t-sub-m.t-own > span > span:not(:empty) ~ span::before { content: "·"; margin-right: 8px; }
+  .table.rich .t-sub-m.t-own > span > span:not(:empty) ~ span { position: relative; padding-left: 11px; }
+  .table.rich .t-sub-m.t-own > span > span:not(:empty) ~ span::before { content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
   .table.rich .t-sub-m.t-one { flex-wrap: nowrap; white-space: nowrap; }     /* a column with OneLine: its own line, cut with dots (the first words of a mail) */
   .table.rich .t-sub-m.t-one > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .t-sub-m > span > .icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }     /* marks written straight into a cell stand in the line, not on a line of their own */

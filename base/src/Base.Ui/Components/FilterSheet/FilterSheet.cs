@@ -124,7 +124,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
         private void WriteSections(ref Html h)
         {
             // the list of the groups is written hidden and FilterSheet.js shows it: a link to a place in the sheet would close the sheet, whose address is its :target
-            h.Open(Tag.Nav); h.Class("filter-nav"u8); h.Flag(Attr.Hidden); h.AttrT(Attr.AriaLabel, "filtersheet.groups");
+            h.Open(Tag.Nav); h.Class("filter-nav"u8); h.AttrT(Attr.AriaLabel, "filtersheet.groups");
             foreach (var sec in s.Sections)
             {
                 h.Open(Tag.Button); h.Class("filter-nav-item"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("to"), id + "-" + sec.Id);

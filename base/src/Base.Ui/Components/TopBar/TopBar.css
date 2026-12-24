@@ -95,6 +95,11 @@
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title:not(:empty)) > .grow { flex: 0 0 0; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  /* a page that keeps its name (PageBody.KeepTitle) has it big in the page, and no cut copy of it in the bar (the rules above would else win over the keep-title rules at the top of this file) */
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title:not(:empty) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) > .shell-head > .grow { flex: 1 1 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) .shell-main .page-head.keep-title:not(:has(.page-actions)) { position: static; width: auto; height: auto; margin: var(--s2) 0; overflow: visible; clip-path: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
 }
 
 /* ---- the page's own part of the bar (PageBody.TopBarSlot, for example MediaSwitch "Alles") is the LEFT part of the phone's bar: it takes the place of the page's name, and no app icon or name stands before it. The page's heading stays for a screen reader. ---- */

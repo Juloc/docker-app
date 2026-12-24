@@ -107,8 +107,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
             page.Add(new AuthCard(brand.Mark, "invite.passkey_title", null, null, 0, 0,
                 Notice.Ok("invite.passkey_done"),
                 new El(Tag.P, new T("invite.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
-                new El(Tag.Div, new LinkButton("/", "invite.go_on", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes) { GoOn = "/", GoOnKey = "invite.go_on" }));
             return;
         }
         if (_started is null && !_retry)

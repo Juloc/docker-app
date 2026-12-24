@@ -52,7 +52,7 @@ public static class ListPanels
         buttons.Add(new LinkButton("/logs?c=" + Uri.EscapeDataString(c.Name), "container.tab_logs", ButtonKind.Quiet) { IconName = "list" });
         if (canAct && c.Running)
         {
-            buttons.Add(new PostButton(path, "act.restart") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.SkipBack, Fields = [("do", "restart")] });
+            buttons.Add(new PostButton(path, "act.restart") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Restart, Fields = [("do", "restart")] });
             buttons.Add(new PostButton(path, "act.stop") { Kind = ButtonKind.Quiet, Mini = false, IconName = "power", Fields = [("do", "stop")] });
         }
         return new SidePanel(closeHref, new FactList(facts)) { Title = c.Name, Foot = Explorer.PanelFoot([.. buttons]) };

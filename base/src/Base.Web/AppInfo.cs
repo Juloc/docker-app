@@ -149,6 +149,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ErrorReports { get; init; } = true;
 
+    /// <summary>
+    /// A person of the hub whom this app does not know is asked first whether they have an account here, so that no empty twin of an older account is made (<see cref="IHubJoinProof"/> and docs/SIGN-IN-WITH-HUB.md). For an app whose accounts are not all joined yet. Off by default: then such a person is made at once, unless the
+    /// browser already proves an account that can be joined (then the app asks that one question).
+    /// </summary>
+    public bool HubAsksFirst { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 
@@ -294,6 +300,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
     /// </summary>
     public bool KeyboardResizes { get; init; }
+
+    /// <summary>
+    /// On a phone the app behaves like an installed app (decision 996): the page cannot be zoomed (viewport, <c>touch-action</c> and, for an iPhone, the gesture events), a field has at least 16 px where the pointer is coarse (so an iPhone does not zoom into it),
+    /// and the surface (bars, titles, tiles, keys, menus) cannot be selected while content and fields can. A part that zooms by itself is marked <c>data-zoom</c>; text of the app that must stay selectable gets the class <c>selectable</c>.
+    /// It takes a person's zoom away on purpose, so it is off by default and only an app that chooses it has it.
+    /// </summary>
+    public bool AppTouch { get; init; }
 
     /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it

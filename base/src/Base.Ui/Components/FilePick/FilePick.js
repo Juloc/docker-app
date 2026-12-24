@@ -230,9 +230,10 @@ function toast(words, link) {
   let region = document.querySelector('.toasts');
   if (!region) { region = h('div', { class: 'toasts', 'aria-live': 'polite' }); document.body.append(region); }
   const t = h('div', { class: 'toast ok has-action', role: 'status' }, h('span', { class: 'toast-text', text: words.saved }),
-    link ? h('a', { class: 'btn link toast-action', href: link, text: words.open }) : null);
+    link ? h('a', { class: 'btn toast-action', href: link, text: words.open }) : null);
   region.append(t);
-  setTimeout(() => t.remove(), TOAST_MS);
+  const away = () => setTimeout(() => (t.matches(':hover, :focus-within') ? away() : t.remove()), TOAST_MS);   // it waits under the pointer and the focus
+  away();
 }
 
 class BPickSave extends HTMLElement {

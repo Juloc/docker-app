@@ -9,10 +9,10 @@ namespace Base.Web.Door;
 /// the person is led to the sign-in. A person who came through the hub goes on to the hub's sign-out instead (and one who came through the outside provider to its end-session, AUTH-19), with the ID token of the session as the hint and this app's own address to come back to (AUTH-14, the same logic as 0.x); the hub ends its
 /// own session and tells the other apps. It has no page of its own, so a get answers 405.
 /// </summary>
-// Budget: ending the session and the audit line are Execute logic on its own connections (4 trips with the caller), PERF-02.
+// Budget: ending the session, the audit line and a waiting sign-in of the hub are Execute logic on its own connections (4 trips with the caller), PERF-02.
 [Budget(Calls = 3, Trips = 4)]
 [Page("/sign-out", Permissions.Session, PostOnly = true, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignOutPage(SignOut signOut, ReadHubSignOut hubSignOut, ReadOidcSignOut oidcSignOut) : Page
+internal sealed class SignOutPage(SignOut signOut, ReadHubSignOut hubSignOut, ReadOidcSignOut oidcSignOut, DropHubJoin dropJoin, HubJoinCookies joinCookies) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -25,6 +25,9 @@ internal sealed class SignOutPage(SignOut signOut, ReadHubSignOut hubSignOut, Re
             : c.Caller.ViaOidc && await c.Run(oidcSignOut, c.Origin) is { Ok: true } outside ? outside.Value : "";          // a person of the outside provider goes on to its end-session (AUTH-19)
         var result = await c.Run(signOut, default);
         if (!result.Ok) return PageResult.Fail(result.Error!);
+        // whoever uses this browser next must not find a sign-in through the hub that still waits for a press
+        if (joinCookies.Read(c.Request) is { } waiting) await c.Run(dropJoin, waiting);
+        joinCookies.Clear(c.Request.HttpContext);
         if (away.Length > 0)
         {
             try { return PageResult.SignedOutAway(away); }

@@ -37,9 +37,9 @@ public sealed class HeroCarousel(string id, params MediaHero[] slides) : ICompon
             h.Open(Tag.Nav); h.Class("hero-controls"u8); h.AttrT(Attr.AriaLabel, "media.hero.label");
             new LinkButton("#" + id + "-" + n, "media.hero.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
             h.Open(Tag.Div); h.Class("hero-pill"u8);
-            if (Seconds > 0)
+            if (Seconds > 0 && n > 1)
             {
-                h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("hero-pause"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
+                h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("hero-pause"u8); h.Set(Attr.Type, "button");
                 h.AttrT(Attr.AriaLabel, "media.hero.pause"); h.AttrT(Attr.Data("pause"), "media.hero.pause"); h.AttrT(Attr.Data("resume"), "media.hero.resume"); h.Set(Attr.AriaPressed, "false");
                 Icon.WriteSmall(ref h, Ic.Pause);
                 h.Close(Tag.Button);

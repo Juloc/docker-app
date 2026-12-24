@@ -1,6 +1,5 @@
 
 
-.toast .toast-text, .toast .icon { color: inherit; }
 .menu-wrap > .menu { max-width: calc(100vw - 16px); }
 /* A13: the hint under a switch is read whole, it wraps */
 .switch-text .field-hint { padding-inline: 0; font-size: var(--text-xs); overflow: visible; text-overflow: clip; white-space: normal; }
@@ -8,8 +7,6 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; background: var(--bg); overflow-x: clip; scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
 @media (max-width: 899px) {
   html { scroll-padding-top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); }
-  /* a phone's toast appears under the bar, never over the pill, the "+" or the button just pressed (A31, Calendar 2) */
-  .toasts, body:has(.action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; }
   /* A16: the same gap under the bar on every page: the first thing of the page starts var(--s3) below it, whatever it is */
   .shell-main { padding-top: var(--s3); }
   .shell-main > :first-child, .shell-main > .page-head:first-child { margin-top: 0; }
@@ -17,7 +14,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; bac
   .shell-main > .page-head:not(:has(.page-title)) { margin: 0 0 var(--s2); min-height: 0; padding-right: 0; }
 }
 @media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
-@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
 
 /* ---- decision 481: a dialog on its own address is part of the page ---- */
 @media (max-width: 599px) {

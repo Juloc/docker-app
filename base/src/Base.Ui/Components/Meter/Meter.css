@@ -23,6 +23,7 @@
 .mseg.f { --own: var(--m-c, var(--accent)); background: var(--own); box-shadow: var(--raised-small); }
 .meter-row.bare > .meter.f-b { gap: 2px; }
 .meter-row.f-b .meter-text { font-weight: 700; color: var(--text); }
+:is(:not(.stack), .card) > .meter-row + .meter-row { margin-top: var(--s3); }     /* meters one under the other keep the room of a .stack (its gap); in a .stack the gap is it, but a card has none (.card.stack) */
 .card.hero2 > .meter-row { margin-top: 16px; }
 .card.v-fill .meter, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter { background: color-mix(in oklab, var(--on-accent) 24%, transparent); }
 .card.v-fill .meter-row, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter-row { --m-c: var(--on-accent); }

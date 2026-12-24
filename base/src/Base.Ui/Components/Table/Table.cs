@@ -496,7 +496,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);
         if (Panel is not null) h.Class(_under is null ? "has-panel"u8 : "has-under"u8);
         if (Selection is not null) h.Class("has-select"u8);
-        if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); }
+        if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataMore, "bar.more"); h.AttrT(DataAll, "table.select_all"); }
         if (Key is not null) h.Set(DataKey, Key);
         if (Live is { } live) h.Set(DataStream, live.Stream);
         if (Explorer) h.AttrT(DataResize, "table.resize");
@@ -526,9 +526,10 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (Selection is not null)
         {
             h.Open(Tag.Th); h.Class("c-sel"u8); h.Set(Attr.Scope, "col");
-            // an explorer's header cell is the key (Table.js puts the select-all box into it); the label stays for a reader
+            // an explorer's header cell is the key, and the select-all box stands on it; written here so it is there from the first paint (decision 878), wired by Table.js; without script there is none; the label stays for a reader
             if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); }
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.select_row"); h.Close(Tag.Span);
+            h.Open(Tag.Input); h.Class("t-check"u8); h.Class("t-all"u8); h.Set(Attr.Type, "checkbox"); h.AttrT(Attr.AriaLabel, "table.select_all"); h.Close(Tag.Input);
             if (Explorer) h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
@@ -655,7 +656,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
 
-    private static readonly Attr DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"), DataAll = Attr.Data("all"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSelect = Attr.Data("select");
+    private static readonly Attr DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"), DataMore = Attr.Data("more"), DataAll = Attr.Data("all"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSelect = Attr.Data("select");
 
     private static readonly Attr DataLevel = Attr.Data("level");
     private static readonly string[] Levels = ["0", "1", "2", "3", "4", "5", "6", "7", "8"];

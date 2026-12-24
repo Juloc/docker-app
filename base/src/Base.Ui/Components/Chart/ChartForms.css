@@ -131,7 +131,7 @@
 
 /* ---------- horizontal bars, form A: names in a column, raised bars with the value at their end, in the set-in plot ---------- */
 .ch-body.ch-bars-h { padding-left: 0; }
-.ch-plot.ch-fit { height: auto; }
+.ch-plot.ch-fit { flex-grow: 0; height: auto; }
 .ch-rows { position: relative; isolation: isolate; display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 10px; align-items: center; padding: 12px; --room: calc(var(--ch-y-w, 26px) + 8px); }
 .ch-row { display: contents; }
 .ch-name { min-width: 56px; overflow-wrap: anywhere; color: var(--text-2); font: 600 var(--text-xs)/1.2 var(--font); }

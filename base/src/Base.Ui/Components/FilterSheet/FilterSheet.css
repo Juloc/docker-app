@@ -16,9 +16,8 @@
 .qa-card .sheet-body:has(> b-filter > .filter-sections) { display: flex; flex-direction: column; overflow: hidden; padding: var(--s2) 0 0; }
 b-filter:has(> .filter-sections) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .filter-form.filter-sections { --fpad: var(--s4); display: grid; flex: 1 1 auto; min-height: 0; gap: var(--s2) var(--s4); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "nav" "main" "foot"; font: 500 var(--text-s)/1.3 var(--font); }
-.filter-form.filter-sections:has(> .filter-nav[hidden]) { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "foot"; }
 .filter-nav { grid-area: nav; position: relative; display: flex; gap: 2px; margin-inline: var(--fpad); padding: var(--s1); overflow-x: auto; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); scrollbar-width: none; }
-.filter-nav[hidden] { display: none; }
+@media (scripting: none) { .filter-nav { display: none; } .filter-form.filter-sections { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "foot"; } }     /* the list of the groups needs the script */
 .filter-nav-item { flex: none; min-height: 34px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: none; color: var(--text-2); font: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
 .filter-nav-item[aria-current="true"] { background: var(--key-fill); color: var(--text); box-shadow: var(--raised); }
 .filter-nav-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
@@ -35,9 +34,9 @@ b-filter:has(> .filter-sections) { display: flex; flex: 1 1 auto; flex-direction
 .filter-sections .chip:active { transform: none; }
 .filter-sections .chip-count { font: inherit; }
 .chip-pair { display: inline-flex; max-width: 100%; }
-b-filter[data-tri] .chip-pair > .chip-not { display: none; }     /* with script the pair is ONE chip: with, without, off */
+@media (scripting: enabled) { b-filter .chip-pair > .chip-not { display: none; } }     /* with script the pair is ONE chip: with, without, off */
 .filter-legend { display: none; margin: 0; color: var(--text-2); }
-b-filter[data-tri] .filter-legend { display: flex; gap: var(--s3); }
+@media (scripting: enabled) { b-filter .filter-legend { display: flex; gap: var(--s3); } }
 .filter-legend > span::before { content: ""; display: inline-block; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); margin-inline-end: var(--s1); border-radius: 50%; background: var(--accent); }
 .filter-legend > .filter-legend-without::before { background: var(--danger); }
 .filter-sections > .filter-foot { grid-area: foot; position: static; display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--s2); margin: 0; padding: var(--s3) var(--fpad) calc(var(--s3) + env(safe-area-inset-bottom)); }
@@ -45,10 +44,11 @@ b-filter[data-tri] .filter-legend { display: flex; gap: var(--s3); }
 @media (min-width: 600px) {
   .qa-card:has(.filter-sections) { width: min(920px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 48px)); }
   .filter-form.filter-sections { --fpad: var(--s6); grid-template-columns: 12rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "nav main" "foot foot"; }
-  .filter-form.filter-sections:has(> .filter-nav[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "foot"; }
   .filter-nav { flex-direction: column; align-self: start; margin-inline: var(--fpad) 0; overflow: visible; }
   .filter-main { padding-inline: 0 var(--fpad); }
 }
 @media (min-width: 600px) {     /* slim controls with a mouse (the draft: 36 px); a phone keeps the 44 px of a finger */
   .filter-form.filter-sections .mini > label > span { min-height: 30px; }
 }
+
+@media (scripting: none) and (min-width: 600px) { .filter-form.filter-sections { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "foot"; } }

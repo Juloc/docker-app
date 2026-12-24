@@ -293,7 +293,11 @@ class BDesk extends HTMLElement {
     body.replaceChildren(frame);
     win.classList.add('live');
     // a page that loaded wants nothing until it says so (dock.js says it again after its load)
-    frame.addEventListener('load', () => { this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame); });
+    frame.addEventListener('load', () => {
+      this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame);
+      // decision 996: a desk without zoom asks every program it frames for the same (a pinch in a frame would zoom the whole desk); dock.js of the program checks the sender
+      if (document.documentElement.classList.contains('app-touch')) this.#tell(win, { t: 'base.desk.nozoom' });
+    });
   }
 
   // the title of a window follows the title of the page it shows (decision 508): read on every load and when the page's <title> changes; a frame of another origin cannot be read and keeps what baseDesk.title says

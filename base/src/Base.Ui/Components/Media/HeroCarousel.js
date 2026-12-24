@@ -39,7 +39,6 @@ class BHero extends HTMLElement {
       go(slide);
     });
     if (seconds && pause && !calm.matches) {
-      pause.hidden = false;
       on(pause, 'click', () => {
         paused = !paused;
         pause.setAttribute('aria-pressed', String(paused));

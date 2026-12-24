@@ -22,6 +22,12 @@ public sealed class Flag(string? code) : IComponent
 
     internal const string Prefix = "assets/flags/";
 
+    /// <summary>The file of the flags as backgrounds (<c>.zf-de</c>), made from the list above at start: for a list that a script draws (the time zone picker), where an image address per row would be written hundreds of times.</summary>
+    internal const string ZoneFile = "zone-flags.css";
+
+    internal static byte[] ZoneCss() =>
+        System.Text.Encoding.UTF8.GetBytes(string.Concat(Known.Value.Where(c => c.Length == 2 && c.All(char.IsAsciiLetterLower)).Order(StringComparer.Ordinal).Select(c => $".zf-{c}{{background-image:url(flags/{c}.svg)}}\n")));
+
     /// <summary>The width in pixels (default 24; the height is three quarters of it).</summary>
     public int Width { get; init; } = 24;
 

@@ -75,7 +75,8 @@ public sealed class FilterItem
 /// with a date, <see cref="FormCheck"/>), white and raised on the page (no row behind them); every control says what it is inside itself ("State: All", "Due: any", the search by its placeholder; a screen reader keeps a real, visually hidden label; the phone's sheet keeps the labels above). The controls shrink to a smallest width each; when even those do not fit the width
 /// of the bar itself (a container query on the bar, so a side panel counts too) the row becomes the phone mode: the search stays, the controls hide behind one "Filter (n)" button that opens a bottom sheet with the same
 /// controls, and the active filters show as chips under the bar. With script every change applies at once (<c>FilterBar.js</c>: a choice, a date, the box, a list of choices when it closes, the search after a pause
-/// of 400 ms or Enter) and the Apply button is hidden; without script the button stays (the form is the same GET form).
+/// of 400 ms or Enter); "Apply" exists only without script (the stylesheet draws it there, the form is the same GET form). With at most two filters they stand in the line from 640 px on (else from 900). Under 640 px of its own width the bar is one line:
+/// the search takes all the room and "Filter" is a round symbol key with the count of the chosen filters as a badge. The controls are written finished by the server: nothing changes after the page has loaded (decision 878).
 /// </summary>
 /// <param name="labelKey">The name of the bar for a screen reader (a text key).</param>
 /// <param name="path">Where the form asks: the path of the list page.</param>
@@ -97,6 +98,12 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     public string? SearchPlaceholderKey { get; init; }
     public string SearchLabelKey { get; init; } = "common.search";
 
+    /// <summary>False for a bar of filters alone, without a search field.</summary>
+    public bool HasSearch { get; init; } = true;
+
+    /// <summary>From this many filters on a bar that is narrower than 900 px folds them behind "Filter"; with fewer they stand in the line while it is at least 640 px wide.</summary>
+    private const int Few = 2;
+
     /// <summary>The other parts of the address (a sort, the look) that every link and the form keep.</summary>
     public IReadOnlyList<(string Name, string Value)> Keep { get; init; } = [];
 
@@ -108,6 +115,15 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
 
     /// <summary>The switch between forms of this list, at the end of the row (opt-in). The bar keeps its value in every link and in the form, so it is not in <see cref="Keep"/>.</summary>
     public ViewSwitch? Views { get; init; }
+
+    /// <summary>
+    /// The bar as the strip of a list that is no table (opt-in): on a computer a set-in tray with white raised controls, as the strip of an explorer table. Below 900 px the row is not in the page: the search and the filters are two keys of the
+    /// phone's top bar (the page's own child, so the frame finds it), the search opens under the bar and the filters open their sheet, with the number of the active ones at the key.
+    /// </summary>
+    public bool Strip { get; init; }
+
+    /// <summary>What the phone's bar shows of a strip: the key that opens the sheet of the filters, with the number of the active ones (the search key is the frame's own).</summary>
+    internal Toolbar PhoneKeys() => new(labelKey, path) { Filters = filters.Length == 0 ? [] : [new ToolbarFilter("#" + SheetId, "filterbar.title", Ic.Sliders, ActiveCount())] };
 
     private int ActiveCount() { var n = 0; foreach (var f in filters) if (f.Active) n++; return n; }
 
@@ -170,8 +186,9 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     {
         if (Views is not null) foreach (var (n, _) in Keep) if (n == Views.Name) throw new InvalidOperationException($"'{n}' is the name of the view switch: the bar keeps it itself, leave it out of Keep.");
         h.Use("c/FilterBar.js");
-        h.Open(Tag.Div); h.Class("fbar"u8);
-        Form.Begin(ref h, path, "fb-form", get: true);
+        if (Strip) h.Use("c/FilterStrip.css");
+        h.Open(Tag.Div); h.Class("fbar"u8); if (Strip) h.Class("strip"u8);
+        Form.Begin(ref h, path, filters.Length <= Few ? "fb-form few" : "fb-form", get: true);
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, labelKey);
         Carried(ref h);
         OpenRow(ref h);
@@ -196,17 +213,24 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     private void OpenRow(ref Html h)
     {
         h.Open(Tag.Div); h.Class("fb-row"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "filterbar.title");
-        h.Open(Tag.Div); h.Class("fb-search"u8);
-        Toolbar.WriteSearch(ref h, SearchName, SearchValue, SearchPlaceholderKey, SearchLabelKey);
-        if (SearchValue.Length > 0) Clear(ref h, Address(noSearch: true), SearchLabelKey);
-        h.Close(Tag.Div);
-        if (filters.Length > 0) OpenButton(ref h, "#" + SheetId);
-        h.Open(Tag.Div); h.Class("fb-filters"u8);
-        foreach (var f in filters) Control(ref h, f, "fb-", inside: true);
-        h.Open(Tag.Div); h.Class("fb-actions"u8);
-        new Button("filterbar.apply", ButtonKind.Primary) { Size = ButtonSize.FieldHigh }.Write(ref h);
-        h.Close(Tag.Div);
-        h.Close(Tag.Div);
+        if (HasSearch)
+        {
+            h.Open(Tag.Div); h.Class("fb-search"u8);
+            Toolbar.WriteSearch(ref h, SearchName, SearchValue, SearchPlaceholderKey, SearchLabelKey);
+            if (SearchValue.Length > 0) Clear(ref h, Address(noSearch: true), SearchLabelKey);
+            h.Close(Tag.Div);
+        }
+        // a bar with only a search has no "Filter" key and no "Apply": Enter sends the search (without script too)
+        if (filters.Length > 0)
+        {
+            OpenButton(ref h, "#" + SheetId);
+            h.Open(Tag.Div); h.Class("fb-filters"u8);
+            foreach (var f in filters) Control(ref h, f, "fb-", inside: true);
+            h.Open(Tag.Div); h.Class("fb-actions"u8);
+            new Button("filterbar.apply", ButtonKind.Primary) { Size = ButtonSize.FieldHigh }.Write(ref h);
+            h.Close(Tag.Div);
+            h.Close(Tag.Div);
+        }
         Views?.Write(ref h, value => Address(view: value));
         h.Close(Tag.Div);
     }

@@ -24,5 +24,10 @@ internal sealed class RecoveryCodesBox(string appName, string date, IReadOnlyLis
         return b.ToString();
     }
 
-    public void Write(ref Html h) => new ShownOnceBox(codes, FileName, FileText(appName, date, codes)).Write(ref h);     // the general part since decision 460
+    /// <summary>Where the box leads on (<see cref="ShownOnceBox.GoOn"/>); null: the page has its own way on.</summary>
+    public string? GoOn { get; init; }
+
+    public string GoOnKey { get; init; } = "common.next";
+
+    public void Write(ref Html h) => new ShownOnceBox(codes, FileName, FileText(appName, date, codes)) { GoOn = GoOn, GoOnKey = GoOnKey }.Write(ref h);     // the general part since decision 460
 }

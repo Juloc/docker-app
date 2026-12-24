@@ -58,7 +58,7 @@ public sealed class BulkConfirmPage(ReadBulkAsk read, StartBatch start) : Page
 
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    private static string IconOf(string verb) => verb switch { "restart" => "skip-back", "update" => "refresh", "stop" => "power", "start" => "bolt", "remove" => "trash", "pull" => "download", _ => "copy" };
+    private static string IconOf(string verb) => verb switch { "restart" => "restart", "update" => "refresh", "stop" => "power", "start" => "bolt", "remove" => "trash", "pull" => "download", _ => "copy" };
 
     public override void Define(PageBody page)
     {

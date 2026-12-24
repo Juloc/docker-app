@@ -14,17 +14,21 @@ public sealed class LiveRegion(string name, string address, string? stream, para
     /// <summary>The event name a stream carries to name a region; its data is the region's name.</summary>
     public const string EventName = "region";
 
-    private static readonly Attr DataRegion = Attr.Data("region"), DataSrc = Attr.UrlOf("data-src"), DataStream = Attr.UrlOf("data-stream");
+    private static readonly Attr DataRegion = Attr.Data("region"), DataSrc = Attr.UrlOf("data-src"), DataStream = Attr.UrlOf("data-stream"), DataReadings = Attr.Data("readings");
 
     /// <summary>Whether a name may name a region.</summary>
     public static bool IsName(string value) => value.Length is > 0 and <= 40 && value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '_' or '-');
+
+    /// <summary>The region carries numbers that change every few seconds (a load, a list of processes): nothing glows, nothing is asked while the page is hidden, and it asks once as soon as the page is visible again.
+    /// Digits keep one width where the elements inside inherit it. Without a stream it does nothing.</summary>
+    public bool Readings { get; init; }
 
     public void Write(ref Html h)
     {
         if (!IsName(name)) throw new ArgumentException("A region name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(name));
         if (stream is not null) { h.Use("c/LiveRegion.js"); }
         h.Open(Tag.BRegion); h.Class("live-region"u8);
-        if (stream is not null) { h.Set(DataRegion, name); h.Set(DataSrc, address); h.Set(DataStream, stream); }
+        if (stream is not null) { h.Set(DataRegion, name); h.Set(DataSrc, address); h.Set(DataStream, stream); if (Readings) h.Set(DataReadings, "1"); }
         foreach (var part in inner) part.Write(ref h);
         h.Close(Tag.BRegion);
     }

@@ -50,6 +50,9 @@ public static class KitCss
     /// </summary>
     public static readonly string[] AfterApp = ["c/SessionBar.css", "c/SessionPhone.css", "c/SessionFiles.css", "c/SessionClipboard.css", "c/StartTiles.css"];
 
+    /// <summary>A part file that is served as it is, in no layer of <c>parts</c>: it names its layers itself (<c>AppTouch.css</c>, decision 996).</summary>
+    private static readonly string[] AsIs = ["c/AppTouch.css"];
+
     private const string Prefix = "kitsrc/";
 
     /// <summary>The embedded sources of the assemblies, by path relative to src/Base.Ui; empty when no assembly holds kit.parts.</summary>
@@ -83,7 +86,7 @@ public static class KitCss
                 // the button is the base of the others: its own sublayer, the lowest of the layer parts, so a part that sizes or places a key of its own (the person's link in the head, the top bar's search) wins over it as it won over the legacy text
                 var layer = CoreParts.FirstOrDefault(c => c.File == name).Layer ?? "parts";
                 var wrapped = Encoding.UTF8.GetBytes("@layer " + layer + " {\n" + Encoding.UTF8.GetString(bytes) + (bytes.Length > 0 && bytes[^1] == (byte)'\n' ? "" : "\n") + "}\n");
-                if (AfterApp.Contains(name)) wrapped = bytes;
+                if (AfterApp.Contains(name) || AsIs.Contains(name)) wrapped = bytes;
                 if (!result.TryAdd(name, wrapped)) throw new InvalidOperationException($"Two part files are named '{name}'; rename one.");
             }
         return result;

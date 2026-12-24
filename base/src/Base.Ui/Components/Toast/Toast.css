@@ -1,0 +1,47 @@
+/* ---------- the toast (decision 985): a card with a round sign; while it goes away by itself the time left is a ring round the sign ----------
+   The place (.toasts) is above the menu; a phone's toast stands under the bar. Without script the stylesheet alone takes the line away, and it waits while a pointer or a key is on it. */
+.toasts { position: fixed; z-index: 60; left: 0; right: 0; top: calc(var(--s3) + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding-inline: var(--s3); pointer-events: none; }
+@media (max-width: 899px) { .toasts, body:has(.action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; } }
+@media (min-width: 900px) { .toasts { top: var(--s4); left: var(--side-w); } }
+
+.toast { --toast-tone: var(--tile-info); --toast-time: 6s; pointer-events: auto; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: min(440px, 100%); min-height: 64px; padding: 12px; background: var(--surface); color: var(--text); border-radius: var(--r-card); box-shadow: var(--shadow-float); font: 600 var(--text-m)/1.35 var(--font); -webkit-user-select: none; user-select: none; animation: toast-down var(--dur-m) var(--ease-out); }
+.toast.ok { --toast-tone: var(--tile-ok); }
+.toast.danger { --toast-tone: var(--tile-bad); }
+.toast.has-action { --toast-time: 8s; }
+.toast-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.toast b { font-weight: 700; }
+.toast-sub { color: var(--text-2); font-size: var(--text-xs); font-weight: 400; }
+.toast-action { flex: none; margin-left: auto; }
+.toast-form { display: contents; }
+
+/* the sign; a toast somebody wrote by hand has none in its markup and gets the same round tile from the stylesheet */
+.toast-sign { position: relative; flex: none; display: grid; place-items: center; }
+.toast-sign.ringed { width: 50px; height: 50px; }
+.toast-st { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; --own: var(--toast-tone); background: var(--own); box-shadow: var(--raised-small); color: var(--on-tile); font: 700 18px/1 var(--font); }
+.toast:not(:has(> .toast-sign))::before { content: "i"; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; --own: var(--toast-tone); background: var(--own); box-shadow: var(--raised-small); color: var(--on-tile); font: 700 18px/1 var(--font); }
+.toast.ok:not(:has(> .toast-sign))::before { content: "\2713"; }
+.toast.danger:not(:has(> .toast-sign))::before { content: "!"; }
+.ringed > .toast-st { width: 38px; height: 38px; }
+.toast-st .icon { width: 21px; height: 21px; }
+.toast-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3.5; transform: rotate(-90deg); }
+.toast-ring .back { stroke: var(--set-in-fill-deep); }
+.toast-ring .rest { stroke: var(--toast-tone); stroke-linecap: round; stroke-dasharray: 100; animation: toast-rest var(--toast-time) linear forwards; }
+.toast-close { flex: none; margin-left: auto; cursor: pointer; }
+.toast-action ~ .toast-close { margin-left: 0; }
+.toast-close:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.toast:has(.toast-close input:checked) { display: none; }
+
+/* a line after an action goes by itself; an error stays until it is closed */
+.toast.hint { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear var(--toast-time) forwards; }
+.toast.hint.danger { animation: toast-down var(--dur-m) var(--ease-out); }
+.toast.hint:hover, .toast.hint:focus-within, .toast.hint:hover .rest, .toast.hint:focus-within .rest { animation-play-state: paused; }
+.toast.still { animation: none; width: 100%; max-width: 440px; }
+.toast-demo .toast.hint { animation: none; width: 100%; max-width: 440px; }
+.toast.still .rest { animation: none; }
+.toast-demo .toast .rest { animation: none; stroke-dashoffset: 30; }
+/* less motion: the ring stands full (the time itself is not shortened) */
+@media (prefers-reduced-motion: reduce) { .toast-ring .rest { animation-name: none; } }
+
+@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
+@keyframes toast-rest { to { stroke-dashoffset: 100; } }
+@keyframes hint-away { 99% { opacity: 0; transform: translateY(-10px); visibility: visible; } to { opacity: 0; visibility: hidden; pointer-events: none; } }

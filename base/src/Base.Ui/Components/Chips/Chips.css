@@ -65,7 +65,7 @@ a.chip.add:hover, button.chip.add:hover { background: transparent; color: var(--
 /* from Styles/legacy-late-6.css */
 .t-explorer .table-bar .chip { flex: none; max-width: none; white-space: nowrap; height: var(--bar-h); border-radius: var(--r-full); }
 
-.t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -2px 0; }
+.t-explorer .table-bar :is(a, button, label).chip::after { content: ""; position: absolute; inset: -2px 0; }     /* only a chip that is pressed itself: over a chip that holds a key (the X of an active filter) it would take the key's tap */
 
 
 /* ---------- 3. Tap targets (A21, K14): at least 40 px, 44 on a touch screen or a narrow window. Dense rows of a wide table keep their small drawn icon and get the hit area from a pseudo element. ---------- */

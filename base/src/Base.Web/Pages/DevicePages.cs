@@ -10,7 +10,7 @@ namespace Base.Web.Pages;
 /// the device the person is using signs them out (the cookie is cleared and the sign-in follows); ending another leads back to the account with a hint.
 /// </summary>
 [Page("/account/devices/{id:guid}/end", Permissions.Session, MaxBody = 4096)]
-internal sealed class DeviceEndPage(ReadDevices read, EndDevice end) : Page
+internal sealed class DeviceEndPage(ReadDevices read, EndDevice end, DropHubJoin dropJoin, HubJoinCookies joinCookies) : Page
 {
     private SessionListItem? _device;
 
@@ -28,8 +28,11 @@ internal sealed class DeviceEndPage(ReadDevices read, EndDevice end) : Page
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var result = await c.Run(end, id);
         if (!result.Ok) return PageResult.Fail(result.Error!);
-        // ending the session of this very request ends it for good: the person signs in again
-        return id == c.Caller!.SessionId ? PageResult.SignedOut("/sign-in") : PageResult.Redirect("/account", "devices.ended");
+        if (id != c.Caller!.SessionId) return PageResult.Redirect("/account", "devices.ended");
+        // ending the session of this very request ends it for good: the person signs in again, and a sign-in through the hub that waits in this browser goes too, as at a sign-out
+        if (joinCookies.Read(c.Request) is { } waiting) await c.Run(dropJoin, waiting);
+        joinCookies.Clear(c.Request.HttpContext);
+        return PageResult.SignedOut("/sign-in");
     }
 
     public override void Define(PageBody page) =>

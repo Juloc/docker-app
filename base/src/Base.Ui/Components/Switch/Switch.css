@@ -6,12 +6,6 @@
 
 .switch:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
 
-/* from Components/Push/Push.css */
-@media (scripting: enabled) {
-
-b-push > .switch[hidden] { display: flex; visibility: hidden; }
-}
-
 /* from Components/Table/Table.css */
 /* a small switch inside a table: the row is 34 px, so the switch is 36 by 20 and has no margin or padding of a form's switch (FormSwitch in a cell does the same); the target stays the row's height */
 .table.rich .switch { min-height: 0; margin: 0; padding: 0; gap: 0; justify-content: flex-end; }

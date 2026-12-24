@@ -186,11 +186,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decision 460; the look of the recovery codes): the values in a fixed-width box, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). One value breaks anywhere instead of leaving the box. The page that shows it answers no-store.", typeof(ShownOnceBox))]
+    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decisions 460 and 985): the value in a field, a key in one line or on a narrow box in two clean halves, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). With GoOn the way on asks for \"I have kept it\", which a copy or a download ticks. The page that shows it answers no-store.", typeof(ShownOnceBox))]
     private static IComponent ShownOnceExample()
     {
         // show
-        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n");
+        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n") { TitleKey = "catalog.secret.title", TextKey = "catalog.secret.text", GoOn = "/base/catalog" };
         // end
     }
 
@@ -204,7 +204,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Push switch", "The switch \"Push on this device\" of the account page (decision 403): it asks the browser for the permission and makes the subscription for the phone push, then tells the app's doors. It is written only where push can work (the app has an address and the base's worker) and is shown only with script and a browser that has service workers and push; without script the account page lists the devices with a form to remove each. Here it is the real one: it subscribes this browser for the signed-in person, as on the account page.", typeof(PushSwitch))]
+    [Example("Forms", "Push switch", "The switch Push on this device of the account page (decision 403): it asks the browser for permission and tells the app. Written only where push can work, drawn only with script; without script the account page lists the devices. This one is real: it subscribes this browser.", typeof(PushSwitch))]
     private static IComponent PushSwitchExample()
     {
         // show
@@ -319,7 +319,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652, from the machine bar of Rechner): a switch between the items (Chips whose chips are links to the same page for another item, so it works without script), a line of facts (a wrapped line under the bar, hidden below 900 px), the Live mark (a dot and the word, never colour alone) and icon buttons that lead somewhere (aria-label and title from a text key, 44 px on a phone). The second bar has no switch: a bold name with an icon and one summary fact that stays on the phone. Empty parts are not written. The words are the app's own texts (here: bar.live of the base and the catalogue's own).", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
+    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652): a switch between the items (chips that are links, so it works without script), a line of facts hidden below 900 px, the Live mark with its word and icon buttons that lead somewhere. The second bar has no switch: a bold name with an icon and one fact that stays on the phone. Empty parts are not written.", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
     private static IComponent ItemBarExample()
     {
         // show
@@ -350,7 +350,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "App grid with a folder", "The apps of a desktop (decision 389, KIT-04): a search field that is a GET form (?q=, filtered on the server, case and accents folded; the name that starts with it first, then a word that starts with it, then anywhere), the favourites on top, then the person's folders and the other apps by name. An app's icon is an image of this server in one shape (AppIcon: the variable --ico-r, a rounded square, a circle on a phone). A folder is a tile whose button opens its apps in the browser's own popover, so it works without script; an app of another address opens in its own tab.", typeof(AppGrid), typeof(AppTile), typeof(AppFolder), typeof(AppIcon), typeof(AppEntry), typeof(DeskState), typeof(DeskFolder))]
+    [Example("Lists", "App grid with a folder", "The apps of a desktop (decision 389, KIT-04): a search that is a GET form filtered on the server, the favourites on top, then folders and apps by name. An app icon is an image of this server in one shape. A folder opens its apps in a popover without script; an app of another address opens in its own tab.", typeof(AppGrid), typeof(AppTile), typeof(AppFolder), typeof(AppIcon), typeof(AppEntry), typeof(DeskState), typeof(DeskFolder))]
     private static IComponent AppGridExample()
     {
         // show

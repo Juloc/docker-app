@@ -5,27 +5,27 @@ namespace Base.Web.Catalogue;
 /// <summary>The examples of the task row (<c>TickCell</c>) and the page of a main and a side column (<c>MainSide</c>). Same rules as <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.</summary>
 internal static partial class CatalogueExamples
 {
-    private sealed record TaskRow(string Id, string Title, bool Done, TickTone Tone, TickPart[] Meta);
+    private sealed record TickedRow(string Id, string Title, bool Done, TickTone Tone, TickPart[] Meta);
 
     [Example("Building blocks", "Task row with a tick ring", "The cell of a task row: the round tick button (a 26 px ring in a 44 px hit area; a tone for the priority: red, plain or accent; filled and struck through when done), the title as a link and a line of small parts under it (icon and words, late text in red, label badges). A row's id is its anchor, so the post leads back to the row and :target marks it. Compact is the dense one-line row of a mouse on a wide table. No script.", typeof(TickCell), typeof(TickPart), typeof(TickTone), typeof(Table<>), typeof(Column<>))]
     private static IComponent TickCellExample()
     {
         // show
-        TaskRow[] rows =
+        TickedRow[] rows =
         [
             new("task-1", "Pay the electricity bill", false, TickTone.Danger, [new("3 days late", null, TickPartKind.Late), new("Home", Ic.Folder), new("for sam", Ic.User)]),
             new("task-2", "Water the plants", true, TickTone.Plain, [new("Home", Ic.Folder)]),
             new("task-3", "Plan the summer trip", false, TickTone.Accent, [new("18:30", Ic.Clock, TickPartKind.Accent), new("Travel", null, TickPartKind.Label, 2), new("Family", null, TickPartKind.Label, 5)]),
             new("task-4", "Call the dentist", false, TickTone.Plain, []),
         ];
-        Column<TaskRow>[] columns =
+        Column<TickedRow>[] columns =
         [
-            new("catalog.p7d.table.name", static (ref Html h, TaskRow r) => new TickCell(r.Title, "/base/catalog", "/base/catalog", "catalog.p7a.tick.named")
+            new("catalog.p7d.table.name", static (ref Html h, TickedRow r) => new TickCell(r.Title, "/base/catalog", "/base/catalog", "catalog.p7a.tick.named")
             {
                 Tone = r.Tone, Done = r.Done, DoneAction = "/base/catalog", DoneLabelKey = "catalog.p7a.tick.undo", Meta = r.Meta, AnchorId = r.Id,
             }.Write(ref h)),
         ];
-        return new Table<TaskRow>(rows, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
+        return new Table<TickedRow>(rows, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
         // end
     }
 

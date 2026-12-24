@@ -1,6 +1,6 @@
 /* ---------- Column.PhoneEnd, a file of its own: only a page with such a table links it ----------
  * A phone row's last fact (a state badge) stands at the right end of the second line, without the dot before it. */
 @container t-table (max-width: 639px) {
-  .t-explorer .t-sub-m > span.c-end { margin-left: auto; }
+  .t-explorer .t-sub-m > span.c-end { margin-left: auto; padding-left: 0; }
   .t-explorer .t-sub-m > span.c-end::before { content: none; }
 }

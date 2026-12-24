@@ -35,7 +35,7 @@ public sealed class OutsideHubGrant(HubSettingsStore settings, HubDirectory dire
         if (!token.Ok) { log.LogWarning("A google-grant token was refused"); return Bad.ToHttp(); }
         if (!await seen.RememberGrantAsync(token.Value.Jti, token.Value.ExpiresAt, ct)) { log.LogWarning("A google-grant token was presented twice and ignored"); return Bad.ToHttp(); }
 
-        var person = await users.FindByHubSubAsync(token.Value.Sub, ct);
+        var person = await users.FindByHubSubHereAsync(token.Value.Sub, ct);
         var provider = registry.Find(OutsideProviders.GoogleName);
         if (person is not null && provider is not null) await clients.LearnHubClientAsync(provider.Name, ct);          // an own client that is the hub's counts too
         if (!token.Value.Revoke) return Results.Json(new { connected = person is not null && provider is not null && await store.IsOnHubClientAsync(person.Id, provider.Name, ct) });

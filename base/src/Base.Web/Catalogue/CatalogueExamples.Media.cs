@@ -29,7 +29,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media card with availability", "The availability on the cover: a round tag at the top left, tinted like the kit's badges, with a ring round it (the arc is how much is there): green with a check and a full ring for \"in the library\", amber with a check and the ring at AvailabilityCount (8 of 12) or AvailabilityPercent for partly there (Partial), the accent with an arrow that bobs and the ring at the percent for downloading, blue with a magnifier and a quarter of the ring that turns for searching (Searching), grey with a clock for requested; nothing for a title that is not there; on hover or focus of the card the tag widens into a pill with its words (\"Partly there \u00b7 8 of 12\", \"Downloading \u00b7 40 %\"); no animation under reduced motion and a large plus in the middle of the cover for a requestable title; each is named for a screen reader. The info line under the title: the kind as a word or, with KindAsIcon, as a small icon (the word stays for a screen reader), then the year, the Genre, and the Languages as small flags (LanguageFlag(language, Audio): a flag alone is sound, a flag with the CC mark is subtitles only; at most two; LanguageRegion for en, pt, es and zh): on a narrow card the genre drops out first, whole, then the languages, then the year. The title is one line with an ellipsis and its link has the full title as a tooltip. The mark stands at the top left of the cover, the heart and the menu in one column at the top right, so they never overlap. A title that is there and has a CoverHref (and no progress line) also shows a round play key in the middle of the cover: always on a phone, on hover with a mouse; a requestable title keeps its accent plus.  A card with CoverHref has the two-part form the owner chose: the cover is a link of its own (a tap plays or requests) and the lower part of the plate has the title and \"kind · year · language\", whose title leads to the details. Where the tap changes data (a request), CoverPost = new MediaPost(address, fields) takes the place of CoverHref: the cover is then a submit button of a small post form with the same look (no GET changes data). Heart and menu stay separate controls. The kind icons are book, manga and light novel.", typeof(MediaCard), typeof(MediaAvailability), typeof(MediaPost))]
+    [Example("Media", "Media card with availability", "The availability on the cover: a round tag at the top left with a ring that shows how much is there: in the library, partly there (AvailabilityCount or AvailabilityPercent), downloading (the ring at the percent), searching, requested; nothing for a title that is not there. On hover or focus the tag widens into a pill with its words; it is named for a screen reader and does not animate under reduced motion. A requestable title has a large plus on the cover. Under the title one line: kind (KindAsIcon for a small icon), year, Genre and Languages as small flags (LanguageFlag, LanguageRegion); on a narrow card the genre drops first, then the languages, then the year. The title is one line with its full text as a tooltip. The mark is at the top left, heart and menu in a column at the top right.", typeof(MediaCard), typeof(MediaAvailability), typeof(MediaPost))]
     private static IComponent MediaAvailabilityExample()
     {
         // show
@@ -71,7 +71,29 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media row", "A title (22 px), at the right the link \"See all\" and, with script, two round arrow buttons that scroll the row by a page (without script they are not shown and the row scrolls by hand), and a row of cards: the cards are ONE row that scrolls sideways at every width (the kit's swipe, with its soft edge); a category never becomes two rows. With Wrap = true the same cards wrap into a grid with the same gaps (a full list page). With Size (1 small to 7 large, from the page's ?size=N, see the list bar's view panel) the row sets the card width by a class per step instead of the row's own columns (the second row here is step 2).", typeof(MediaRow))]
+    [Example("Media", "Media card with a square cover", "The same card with Shape = MediaShape.Square: the picture is 1:1 (an album's or audiobook's cover), in a row and in a grid (MediaRow with Wrap); everything else is the card's.", typeof(MediaCard), typeof(MediaShape))]
+    private static IComponent MediaSquareExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Night Ferry", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Album", Year = "2024", MenuItems = MediaMenu() },
+            new MediaCard("Paper Lanterns", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Audiobook", Year = "2021", Heart = new MediaHeart("/base/catalog", false) },
+            new MediaCard("Quiet Hours", "/base/catalog") { Shape = MediaShape.Square, Kind = "Album", KindIcon = Ic.Music, MenuItems = MediaMenu() }) { Title = "Recently added", Wrap = true };
+        // end
+    }
+
+    [Example("Media", "Media card of a title the library lacks", "Dimmed = true shows the picture alone at 55 percent (the quiet tile's icon too); the keys and tags on it stay full. The look alone says nothing to a screen reader: the Kind line or the availability names the lack. The last card is the usual one, for comparison.", typeof(MediaCard))]
+    private static IComponent MediaDimmedExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Volume 16", "/base/catalog") { Dimmed = true, Image = "/icon.svg", Kind = "Not in the library", Availability = MediaAvailability.Requestable, MenuItems = MediaMenu() },
+            new MediaCard("Volume 17", "/base/catalog") { Dimmed = true, Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Requested", Availability = MediaAvailability.Requested, Heart = new MediaHeart("/base/catalog", true) },
+            new MediaCard("Volume 15", "/base/catalog") { Image = "/icon.svg", Kind = "Manga", Availability = MediaAvailability.Have, CoverHref = "/base/catalog" }) { Title = "All volumes" };
+        // end
+    }
+
+    [Example("Media", "Media row", "A title, the link See all and, with script, two round arrows that scroll the row by a page (without script the row scrolls by hand), then ONE row of cards that scrolls sideways at every width. With Wrap the cards wrap into a grid (a full list page). With Size (1 to 7, from ?size=N) a class per step sets the card width (the second row here is step 2).", typeof(MediaRow))]
     private static IComponent MediaRowExample()
     {
         // show
@@ -216,7 +238,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Hero carousel", "Several media heroes side by side in a scroller that snaps to a slide: a swipe or the arrow keys on the focused scroller move it, and the arrows and dots are plain links to the slides, so every slide is reachable without script. With script they scroll the scroller only and the current dot is marked. Smooth only when the person has not asked for less motion; nothing advances by itself unless Seconds is set (here 8; switch it on with Seconds, 3 to 60): then, with script and unless the person asked for less motion, the next slide comes after that time, a pause button shows in the pill beside the dots and the current dot fills while it waits. The controls lie inside the banner: round glass arrows at its sides (from 900 px) and the pause button with the dots in one glass pill at the bottom centre. Without Seconds nothing advances and no pause button is written.", typeof(HeroCarousel))]
+    [Example("Media", "Hero carousel", "Media heroes side by side in a scroller that snaps: a swipe, the arrow keys, and arrows and dots that are plain links, so every slide is reachable without script. Nothing advances by itself unless Seconds is set (3 to 60, here 8): then, with script and unless the person asked for less motion, the next slide comes after that time and a pause button stands beside the dots. The controls lie inside the banner. Without Seconds no pause button is written.", typeof(HeroCarousel))]
     private static IComponent HeroCarouselExample()
     {
         // show

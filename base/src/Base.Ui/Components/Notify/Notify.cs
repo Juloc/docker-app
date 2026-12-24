@@ -147,16 +147,20 @@ public sealed class NoticeToast(NoticeEntry entry) : IComponent
     public void Write(ref Html h)
     {
         var linked = entry.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
-        h.Open(Tag.Div); h.Class("toast"u8); h.Class("hint"u8); if (entry.Level is "ok" or "danger") h.Class(entry.Level); if (linked) h.Class("has-action"u8); if (NoticeButtons.Any(entry)) h.Class("has-answers"u8); h.Set(Attr.Role, entry.Level == "danger" ? "alert" : "status");
+        var danger = entry.Level == "danger";
+        h.Use("c/Toast.css");
+        h.Open(Tag.Div); h.Class("toast"u8); h.Class("hint"u8); if (entry.Level is "ok" or "danger") h.Class(entry.Level); if (linked) h.Class("has-action"u8); if (NoticeButtons.Any(entry)) h.Class("has-answers"u8); h.Set(Attr.Role, danger ? "alert" : "status");
+        Toast.Sign(ref h, entry.Level is "ok" or "danger" ? Toast.IconOf(entry.Level) : Ic.Bell, !danger);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         h.Open(Tag.B); h.Text(entry.Title); h.Close(Tag.B);
-        if (entry.Body.Length > 0) { h.Text(" "); h.Text(entry.Body); }
+        if (entry.Body.Length > 0) { h.Open(Tag.Span); h.Class("toast-sub"u8); h.Text(entry.Body); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         if (linked)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("link"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
         }
         NoticeButtons.Write(ref h, entry, Next);
+        if (danger) Toast.CloseKey(ref h);
         h.Close(Tag.Div);
     }
 }
@@ -202,7 +206,7 @@ public static class NotifyHost
 
     public static void Write(ref Html h)
     {
-        h.Use("c/Notify.js");
+        h.Use("c/Notify.js"); h.Use("c/Toast.css");
         h.Open(Tag.BNotify); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Set(Attr.UrlOf("data-stream"), Stream); h.Set(Attr.UrlOf("data-toast"), ToastAt); h.Set(Attr.UrlOf("data-profile"), ProfileAt); h.Set(Attr.UrlOf("data-tray"), TrayAt);
         h.Close(Tag.BNotify);

@@ -8,11 +8,16 @@
 // removed. A custom element this cannot look inside (all but a table, a menu, a context and a swap) is replaced only when the server's markup for it differs. Changed and new rows glow, never the whole list.
 //
 // While the person is busy in the region (a typed text field with the focus, an open menu, list, dialog or sheet, a drag) the update waits, and is asked for once when that ends.
+//
+// A region of readings (data-readings: numbers that change every few seconds) is different in three things only: nothing glows; while the page is hidden nothing is asked; and as soon as it is visible again it asks ONCE, whether or
+// not an event came (the numbers are old, and the server may have stopped sending because nobody asked).
 import { fragment, styled } from './dom.js';
 import { subscribe } from './stream.js';
 
 const LIMIT_MS = 20000;
 const INSIDE = new Set(['b-table', 'b-menu', 'b-context', 'b-swap']);
+// a job key (JobKey.js, decision 995) takes over its own new state: it may have gone ahead of the region (a press), so attributes are not compared one by one; it keeps its node and its focus and nothing glows
+const OWN = 'b-jobkey';
 const ROW = 'tr, li, [data-id], [data-key]';
 const FIELD = 'textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=hidden], [type=range], [type=color], [type=file])';
 const OPEN = 'details[open] > .menu, dialog[open], .dialog[open], b-dropdown.open, b-date.open, :popover-open, b-sheet:target, .t-grip.drag, .dragging';
@@ -103,15 +108,18 @@ class BRegion extends HTMLElement {
     if (!this.#server) {
       this.#server = document.implementation.createHTMLDocument('').importNode(this, true);
       this.#pair(this.#server, this);
+      for (const node of this.#server.querySelectorAll('noscript')) node.remove();       // an answer has none (dom.js), so it is no difference; the page keeps its own
     }
     this.addEventListener('dragstart', this.#drag);
     this.addEventListener('dragend', this.#drag);
+    if ('readings' in this.dataset) document.addEventListener('visibilitychange', this.#seen);
     this.#off = subscribe(this.dataset.stream, 'region', (data) => { if (String(data).trim() === name) this.refresh(); });
   }
 
   disconnectedCallback() {
     this.removeEventListener('dragstart', this.#drag);
     this.removeEventListener('dragend', this.#drag);
+    document.removeEventListener('visibilitychange', this.#seen);
     this.#dragging = false;
     this.#stopWaiting();
     if (this.#off) { this.#off(); this.#off = null; }
@@ -120,6 +128,7 @@ class BRegion extends HTMLElement {
 
   /** Asks the part again now (an event does this; a page may too). While the person is busy in the region it waits. */
   async refresh() {
+    if ('readings' in this.dataset && document.hidden) return;          // nobody looks: #seen asks when somebody does
     if (this.#run) { this.#again = true; return; }
     if (this.#busy()) { this.#wait(); return; }
     const control = new AbortController();
@@ -147,6 +156,8 @@ class BRegion extends HTMLElement {
       }
     }
   }
+
+  #seen = () => { if (!document.hidden) this.refresh(); };
 
   // ---- waiting while the person is busy
 
@@ -191,7 +202,7 @@ class BRegion extends HTMLElement {
     this.#merge(this.#server, next, this);
     this.#server = next;
     if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });    // a moved row loses it
-    for (const el of this.#glowing) this.#glow(el);
+    if (!('readings' in this.dataset)) for (const el of this.#glowing) this.#glow(el);
     this.#glowing.clear();
     for (const table of this.querySelectorAll('b-table')) table.dispatchEvent(new Event('b-updated'));
   }
@@ -263,6 +274,11 @@ class BRegion extends HTMLElement {
   #update(old, next, node, adopted) {
     if (next.nodeType === 3) {
       if (old.data !== next.data) { node.data = next.data; this.#glowing.add(node.parentElement); }
+      this.#nodes.set(next, node);
+      return node;
+    }
+    if (next.localName === OWN && typeof node.take === 'function') {
+      if (!same(old, next)) node.take(next);
       this.#nodes.set(next, node);
       return node;
     }

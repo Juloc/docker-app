@@ -37,7 +37,7 @@ public static class Attention
         LookReason.Unhealthy => new("danger", "state.tag.unhealthy", "alert"),
         LookReason.Crashed => new("danger", "state.tag.crashed", "alert"),
         LookReason.OutOfMemory => new("warn", "state.tag.oom", "memory"),
-        LookReason.Restarting => new("warn", "state.tag.restarting", "skip-back", restarts),
+        LookReason.Restarting => new("warn", "state.tag.restarting", "restart", restarts),
         LookReason.Paused => new("warn", "state.tag.paused", "pause"),
         _ => new("warn", "state.tag.other", "alert"),
     };
