@@ -96,6 +96,8 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                         continue;
                     }
                     gaps = taken.Gaps ?? [];
+                    // (decision 248) something runs that no file says (an image that differs has its own row)
+                    if (gaps.Count == 0 && taken.Unlike.Count > 0) held[listed.Name] = new UpdateHold("runs_unlike_stored", string.Join(", ", taken.Unlike.Take(8)));
                     differs = taken.Rows;
                 }
                 // read again: the take-over may have made a new version

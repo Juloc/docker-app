@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).
 - A stack that needs a file beside its compose file (a seccomp profile, for example) is no longer updated when that file is missing: nothing is stopped or recreated, the update page says which file, and where the file lies beside your own compose file under an import folder it is copied along (decision 246).
 - An AI can bring apps to the newest version of the same source by itself (`update_apps`), only when that version is provably newer than what runs; anything it cannot tell is asked first (`update_unproven`). Two reads say what is due and how a run stands (decisions 234 to 236).
 - JulOS can list, add, read again and remove app sources over the install door for a named person with the right to the settings; an install says how many percent are done; an app may have a name per language (decisions 237 to 239).

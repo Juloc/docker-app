@@ -59,6 +59,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         var to = Words(chosen, c => c.To);
         // (decision 219) what runs cannot be read and an image differs: the stored version is older than what runs, so nothing of it is rolled out. Nothing is stopped yet and no mark is written
         if (drifted is { Code: "unreadable", Gaps.Count: > 0 }) return new UpdateOutcome("running_newer", from, to, Transient: true);
+        // (decision 248) something runs that no file says, or the engine cannot be asked: nothing is copied or stopped
+        if (DeployDesk.RunsUnlike(drifted) is { } unlike) return new UpdateOutcome(unlike.Code, from, to, Transient: true);
 
         StackRow row; StackVersion current; bool sourced;
         try

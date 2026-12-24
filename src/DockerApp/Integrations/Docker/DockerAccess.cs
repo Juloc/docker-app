@@ -208,15 +208,17 @@ public sealed partial class DockerAccess
     }
 
     /// <summary>
-    /// The logging a container has that says nothing of it (decision 230): the daemon's driver with no options, and what the app's own container got, whose file says nothing of logging (so options the daemon gives every container are in it).
+    /// What a container has that nobody asked for it, as the engine of this machine is set up (decision 230): the daemon's logging driver with no options, and what the app's own container got for the settings its file says nothing of
+    /// (<see cref="DockerApp.Drift.Traits.DaemonWords"/>: logging options, default limits, the runtime), so what the daemon gives every container is no setting of a stack.
     /// </summary>
-    public async Task<IReadOnlyList<IReadOnlySet<string>>> LogDefaultsAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<IReadOnlySet<string>>> EngineDefaultsAsync(CancellationToken ct)
     {
         var info = await _engine.InfoAsync(ct);
         var found = new List<IReadOnlySet<string>> { new HashSet<string>(StringComparer.Ordinal) { "logging\tdriver=" + ((info.Ok ? info.Value!.LogDriver : null) ?? "json-file") } };
         if (_selfId.Value is { } id && await ShownAsync(all: true, ct) is { Ok: true } shown && shown.Value!.FirstOrDefault(c => Protection.IsSelf(c.FullId, id)) is { } own
             && await _engine.InspectRebuildAsync(own.FullId, ct) is { Ok: true } mine)
-            found.Add((mine.Value!.Traits ?? new HashSet<string>()).Where(i => i.StartsWith("logging\t", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal));
+            foreach (var word in DockerApp.Drift.Traits.DaemonWords)
+                found.Add((mine.Value!.Traits ?? new HashSet<string>()).Where(i => DockerApp.Drift.Traits.Word(i) == word).ToHashSet(StringComparer.Ordinal));
         return found;
     }
 

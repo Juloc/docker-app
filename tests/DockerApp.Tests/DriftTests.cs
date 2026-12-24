@@ -27,7 +27,7 @@ public partial class DriftTests
 
     /// <summary>The stored version as Compose renders it: the image, two settings, the port and the volume the stand-in container has.</summary>
     private static string Rendered(string image = Old) =>
-        "{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + image + "\",\"environment\":{\"TOKEN\":\"" + FakeEngine.Secret + "\",\"MODE\":\"prod\"},\"ports\":[{\"mode\":\"ingress\",\"host_ip\":\"127.0.0.1\",\"target\":80,\"published\":\"8081\",\"protocol\":\"tcp\"}],"
+        "{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + image + "\",\"restart\":\"unless-stopped\",\"environment\":{\"TOKEN\":\"" + FakeEngine.Secret + "\",\"MODE\":\"prod\"},\"ports\":[{\"mode\":\"ingress\",\"host_ip\":\"127.0.0.1\",\"target\":80,\"published\":\"8081\",\"protocol\":\"tcp\"}],"
         + "\"volumes\":[{\"type\":\"volume\",\"source\":\"data\",\"target\":\"/data\"}]}},\"volumes\":{\"data\":{\"name\":\"dr_data\"}},\"networks\":{\"default\":{\"name\":\"dr_default\"}}}";
 
     private sealed class Rig : IAsyncDisposable
@@ -199,8 +199,7 @@ public partial class DriftTests
     {
         await using var rig = await StartAsync();
         rig.Engine.AddProject("dr", "web", "running", image: Old);                                                              // a service of the stored file is missing in what runs
-        await rig.SeedAsync("dr");
-        rig.Compose.Config("{\"name\":\"dr\",\"services\":{\"web\":{\"image\":\"" + Old + "\"},\"worker\":{\"image\":\"" + Old + "\"}}}");
+        await rig.SeedAsync("dr", compose: "# render\nservices:\n" + Part("web", Old) + Part("worker", Old) + Tail);
         var started = await rig.Desk.UpdateAsync(Rig.Person, null, "dr", null, true, default);
         Assert.True(started.Error is null, started.Error?.Code);
         Assert.Equal(1, started.Value!.Version);                                                                                 // from the stored version, as before

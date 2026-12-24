@@ -21,6 +21,7 @@ public static class UpdatesBodies
         "failed" => new("danger", "upd.state.failed", "alert"),
         "runs_other" => new("warn", "upd.state.runs_other", "alert"),
         "side_file_missing" => new("warn", "upd.state.side_file_missing", "alert"),
+        "runs_unlike_stored" => new("warn", "upd.state.runs_unlike_stored", "alert"),
         _ => new("off", "upd.state.held", "pause"),
     };
 
@@ -39,7 +40,7 @@ public static class UpdatesBodies
         {
             // the way out is the stack's own file
             parts.Add(r.State == "runs_other" ? new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? ""))
-                : new Say("upd.side_file_text", ("file", r.Candidate.Runs ?? "")));
+                : r.State == "side_file_missing" ? new Say("upd.side_file_text", ("file", r.Candidate.Runs ?? "")) : new Say("upd.unlike_text", ("what", r.Candidate.Runs ?? "")));
             parts.Add(new Text(" "));
             parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
         }
@@ -55,7 +56,7 @@ public static class UpdatesBodies
     [
         "copy_failed", "disk_full", "no_backup_dir", "rolled_back", "rollback_failed", "guard_error", "not_running", "stop_failed", "text_only", "unsafe_compose", "needs_dump", "not_healthy", "unpinned", "nothing_to_do", "busy", "update_busy",
         "registry_unreachable", "registry_not_found", "registry_denied", "registry_rate_limited", "registry_bad_answer", "tool_failed", "compose_unavailable", "compose_unreadable", "too_many", "deploy_busy", "stale_base", "failed", "cancelled", "not_found",
-        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "side_file_missing", "no_address_range", "other",
+        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "side_file_missing", "runs_unlike_stored", "docker_unavailable", "no_address_range", "other",
     ];
 
     private static IComponent NotesCell(UpdateCandidate c)

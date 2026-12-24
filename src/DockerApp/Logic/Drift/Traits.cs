@@ -82,6 +82,16 @@ public static partial class Traits
 
     [GeneratedRegex(@"([0-9]+(?:\.[0-9]+)?)(h|ms|us|ns|m|s)")] private static partial Regex Span();
 
+    /// <summary>The settings an engine may give every container of its own accord.</summary>
+    public static readonly string[] DaemonWords = ["logging", "ulimits", "runtime", "shm_size", "ipc", "cgroup", "init"];
+
+    /// <summary>The items without those the engine gives every container: the whole of one word's items is left out when it is exactly one of <paramref name="defaults"/>.</summary>
+    public static HashSet<string> WithoutDefaults(IReadOnlySet<string> items, IReadOnlyList<IReadOnlySet<string>> defaults)
+    {
+        var usual = DaemonWords.Where(word => items.Where(i => Word(i) == word).ToHashSet(StringComparer.Ordinal) is { Count: > 0 } mine && defaults.Any(d => d.SetEquals(mine))).ToHashSet(StringComparer.Ordinal);
+        return [.. items.Where(i => !usual.Contains(Word(i)))];
+    }
+
     public static string Word(string item)
     {
         var word = item[..item.IndexOf('\t')];
@@ -132,8 +142,14 @@ public static partial class Traits
     {
         if (option.StartsWith("no-new-privileges", StringComparison.Ordinal)) return "no-new-privileges=" + (option.EndsWith("false", StringComparison.Ordinal) ? "false" : "true");
         var at = option.IndexOfAny(['=', ':']);
-        return at < 0 ? option : option[..at] + "=" + option[(at + 1)..];
+        if (at < 0) return option;
+        var (name, value) = (option[..at], option[(at + 1)..]);
+        // a file names a profile of its own by its path, the engine says its content: both are "a profile of its own"
+        return name + "=" + (name == "seccomp" && value is not ("unconfined" or "builtin") ? "profile" : value);
     }
+
+    // the engine names the container it joins by its id, the file by its service
+    private static string Joined(string value) => value.StartsWith("container:", StringComparison.Ordinal) || value.StartsWith("service:", StringComparison.Ordinal) ? "joined" : value;
 
     private static string Host(string entry)
     {
@@ -143,7 +159,7 @@ public static partial class Traits
 
     private static void AddPlain(HashSet<string> items, string word, JsonElement v)
     {
-        string Shape(string s) => word switch { "cap_add" or "cap_drop" => Capability(s), "security_opt" => SecurityOption(s), "extra_hosts" => Host(s), _ => s };
+        string Shape(string s) => word switch { "cap_add" or "cap_drop" => Capability(s), "security_opt" => SecurityOption(s), "extra_hosts" => Host(s), "pid" or "ipc" or "uts" => Joined(s), _ => s };
         if (v.ValueKind == JsonValueKind.Array) foreach (var one in v.EnumerateArray()) Add(items, word, Value(one) is { } s ? Shape(s) : null);
         else if (v.ValueKind == JsonValueKind.Object) foreach (var kv in v.EnumerateObject()) Add(items, word, word == "extra_hosts" ? kv.Name + "=" + Value(kv.Value) : kv.Name + "=" + Value(kv.Value));
         else if (Value(v) is { } s) Add(items, word, Shape(s));
@@ -187,11 +203,8 @@ public static partial class Traits
     /// </summary>
     public static IReadOnlyList<string> Unsaid(JsonElement service, DockerApp.Adopt.RebuildService running, IReadOnlyList<IReadOnlySet<string>> logDefaults)
     {
-        var has = running.Traits ?? new HashSet<string>();
         var said = OfFile(service, running.ImageTraits ?? new HashSet<string>());
-        var log = has.Where(i => Word(i) == "logging").ToHashSet(StringComparer.Ordinal);
-        var usual = logDefaults.Any(d => d.SetEquals(log));
-        var words = has.Where(i => !said.Contains(i) && !(usual && Word(i) == "logging")).Select(Word).ToList();
+        var words = WithoutDefaults(running.Traits ?? new HashSet<string>(), logDefaults).Where(i => !said.Contains(i)).Select(Word).ToList();
         words.AddRange(running.Unknown ?? []);
         if (running.Aliases is { Count: > 0 }) words.Add("aliases");
         if (running.Addresses is { Count: > 0 }) words.Add("fixed_address");
@@ -255,7 +268,9 @@ public static partial class Traits
                     case "Config.Entrypoint": Words(items, "entrypoint", v); break;
                     case "Config.Healthcheck": Health(items, Get(v, "Test"), Get(v, "Interval"), Get(v, "Timeout"), Get(v, "StartPeriod"), Get(v, "StartInterval"), Get(v, "Retries")); break;
                     case "Config.Hostname":
-                        if (Value(v) is { } host && host != shortId) Add(items, "hostname", host);
+                        // on the host's network or another container's the engine gives that one's name by itself
+                        var net = Text(Get(container, "HostConfig"), "NetworkMode") ?? "";
+                        if (Value(v) is { } host && host != shortId && !(net == "host" || net.StartsWith("container:", StringComparison.Ordinal))) Add(items, "hostname", host);
                         break;
                     default:
                         if (!Empty(v)) unknown.Add(field.Name);

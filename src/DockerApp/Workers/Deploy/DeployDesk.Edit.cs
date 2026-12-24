@@ -106,6 +106,8 @@ public sealed partial class DeployDesk
         // (decision 214) what runs cannot be read and an image differs: a roll-out of a text that does not name the running image would start an older program. The app's own update run and way back are not edits.
         if (rollOut && !wayBack && !again && action != "update.version" && drifted.Gaps?.Any(g => images!.TryGetValue(g.Service, out var next) && !DriftRules.SameImage(next, g.Runs)) == true)
             return Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the text, then save.");
+        // (decision 248) a person's own edit, and the app's install and take-over, are rolled out on purpose; a tool's edit and the update run are not
+        if (rollOut && !wayBack && !byClick && !action.StartsWith("app.", StringComparison.Ordinal) && RunsUnlike(drifted) is { } unlike) return unlike;
         var number = 0;
         var stale = false;
         int? same = null;                                    // the newest version equals this text and these settings: nothing is saved

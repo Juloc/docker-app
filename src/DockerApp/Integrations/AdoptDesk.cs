@@ -185,7 +185,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         // (decision 230) what the containers carry and this text does not say: the person sees it before the yes
         using (var made = System.Text.Json.JsonDocument.Parse(rebuilt.ConfigJson))
         {
-            var usual = await docker.LogDefaultsAsync(ct);
+            var usual = await docker.EngineDefaultsAsync(ct);
             foreach (var s in services.DistinctBy(s => s.Service))
                 if (made.RootElement.GetProperty("services").TryGetProperty(s.Service, out var said) && DockerApp.Drift.Traits.Unsaid(said, s, usual) is { Count: > 0 } words)
                     all.Add(new AdoptNote("not_said", s.Service + ": " + string.Join(", ", words)));
