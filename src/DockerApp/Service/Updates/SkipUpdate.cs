@@ -11,7 +11,7 @@ public sealed record SkipInput(string Stack, bool Undo);
 [NoTool("a person's choice on the updates page; no tool for it now")]
 public sealed class SkipUpdate(UpdateDesk desk) : Service<SkipInput, None>
 {
-    public override ServiceInfo Info => new(Op.Update, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(SkipInput input) => StackNames.IsValid(input.Stack) ? null : Error.Invalid("invalid", "That is not a stack name.");
 
