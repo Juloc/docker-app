@@ -71,6 +71,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             var ttl = forced ? CacheForced : CacheFor;
             var found = new List<UpdateCandidate>();
             var others = new List<UpdateRow>();
+            var held = new Dictionary<string, UpdateHold>(StringComparer.Ordinal);
             var problems = new List<UpdateProblem>();
             var images = 0;
             var calls = 0;
@@ -91,6 +92,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                         found.AddRange(_scan.Candidates.Where(c => c.Stack == listed.Name));
                         others.AddRange(_scan.Others.Where(r => r.Candidate.Stack == listed.Name));
                         problems.AddRange(_scan.Problems.Where(p => p.Stack == listed.Name));
+                        if (_scan.Held.TryGetValue(listed.Name, out var before)) held[listed.Name] = before;
                         continue;
                     }
                     gaps = taken.Gaps ?? [];
@@ -109,6 +111,8 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                     log.LogError(e, "A stack cannot be read for the update check");
                     return null;
                 }
+                // (decision 246) a file the stack needs beside it is not there: nothing of it is ready
+                if (!core && await deploy.MissingSideFileAsync(row.Name, version.Compose, version.Env, ct) is { } file) held[row.Name] = new UpdateHold("side_file_missing", file);
                 var model = ComposeModel.Parse(version.Compose).Model;
                 others.AddRange(gaps.Concat(differs).Select(g => RunsOther(row, core, model, g)));
                 var apart = gaps.Concat(differs).Select(g => g.Service).ToHashSet(StringComparer.Ordinal);
@@ -129,7 +133,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                     if (problem is not null) problems.Add(new UpdateProblem(row.Name, s.Parsed.Name, problem));
                 }
             }
-            var scan = new UpdateScan(now, found, problems, images) { Others = others };
+            var scan = new UpdateScan(now, found, problems, images) { Others = others, Held = held };
             _scan = scan;
             return scan;
         }

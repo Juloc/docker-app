@@ -84,6 +84,9 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             (text, trustAdded) = (with, with != text);
         }
 
+        // (decision 246) a file the stack needs beside it and that is missing: nothing is stopped or copied for an update that could not start it
+        if (await deploy.MissingSideFileAsync(stack, text, current.Env, ct) is not null) return new UpdateOutcome("side_file_missing", from, to, Transient: true);
+
         var words = from + " -> " + to;
         var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);
         var told = notices.Told(stack);

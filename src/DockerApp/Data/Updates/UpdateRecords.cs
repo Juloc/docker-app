@@ -35,6 +35,12 @@ public sealed record UpdateScan(DateTimeOffset At, IReadOnlyList<UpdateCandidate
     public static readonly UpdateScan Never = new(DateTimeOffset.MinValue, [], [], 0);
     public bool Made => At != DateTimeOffset.MinValue;
 
+    /// <summary>The stacks no update is rolled out for, by name (decisions 246, 248): their candidates show this instead of being ready.</summary>
+    public IReadOnlyDictionary<string, UpdateHold> Held { get; init; } = new Dictionary<string, UpdateHold>();
+
+    /// <summary>Whether no update may be offered for a stack: it is held, or it runs another version than stored.</summary>
+    public bool Stopped(string stack) => Held.ContainsKey(stack) || Others.Any(r => r.State == "runs_other" && r.Candidate.Stack == stack);
+
     /// <summary>Rows that are no update (decision 219): never counted, never part of "Update all", never run by the window.</summary>
     public IReadOnlyList<UpdateRow> Others { get; init; } = [];
 }
@@ -43,6 +49,9 @@ public sealed record UpdateScan(DateTimeOffset At, IReadOnlyList<UpdateCandidate
 public sealed record UpdateFailure(string Stack, string Target, string Result, DateTimeOffset FailedAt);
 
 /// <summary>What a row of the page says: the state tag (<c>ready</c>, <c>waiting</c>, <c>major</c>, <c>manual</c>, <c>core</c>, <c>failed</c>, <c>held</c> when auto-update is off) and the code of a failure.</summary>
+/// <summary>Why a stack gets no update: the fixed word (<c>side_file_missing</c>, <c>runs_unlike_stored</c>) and what it is about, by name.</summary>
+public sealed record UpdateHold(string State, string Detail);
+
 public sealed record UpdateRow(UpdateCandidate Candidate, string State, string? Code, CoreAsk? Core);
 
 /// <summary>The state of a core update's request to the machine's core program: what was asked, and what the program said back (null: nothing yet).</summary>

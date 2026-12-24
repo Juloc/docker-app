@@ -15,7 +15,7 @@ namespace DockerApp;
 /// Nothing here changes the machine or the tables: it only looks. The settings found beside a file stay in the <see cref="Analysis"/> and never reach a page. A look at the list is kept for <see cref="Fresh"/> (a look runs a Compose process for
 /// every real file); the look at one project that a decision rests on is never taken from it.
 /// </summary>
-public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, ILogger<AdoptDesk> log)
+public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, ILogger<AdoptDesk> log, SideCarry side)
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(20);
     public const int MaxProjects = 60;
@@ -125,6 +125,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.adopt", name, null, (look.Source.Rebuilt ? "rebuilt" : "file") + " v" + version + " " + kind), ct);
             // last, so a file that cannot be written takes the rows back with it (the write is rolled back when this returns an error)
             files.Write(name, look.Compose, look.Env);
+            await side.MissingOfAsync(name, look.Compose, look.Env, ct);       // (decision 246) what the text needs beside it comes along
             Forget(name);
             return new Adopted(name, version);
         }

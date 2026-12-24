@@ -26,7 +26,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts, Notices notices, MajorWall wall)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts, Notices notices, MajorWall wall, SideCarry side)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);
@@ -291,10 +291,18 @@ public sealed partial class DeployDesk(
             var context = ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null) with { WayBack = wayBack };
             var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
             if (check is null) return (null, null, DockerSilent);
-            return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
+            var result = new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed);
+            // (decision 246) the one wall: a text that needs a file beside it that is not there is refused before anything is pulled, copied, stopped or recreated
+            if (result.Ok && await side.MissingAsync(stack, config.Output, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) is { } need) return (null, null, SideMissing(need.Name));
+            return (result, ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }
+
+    private static Error SideMissing(string name) => Error.Conflict("side_file_missing", "A file this stack needs beside its compose file is missing: " + name + ". Nothing was changed.");
+
+    /// <summary>The file a stored text needs beside it and that is missing (decision 246), by its name; null when nothing is.</summary>
+    public async Task<string?> MissingSideFileAsync(string stack, string composeText, string env, CancellationToken ct) => (await side.MissingOfAsync(stack, composeText, env, ct))?.Name;
 
     private static Error DockerSilent => Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
 
@@ -412,6 +420,12 @@ public sealed partial class DeployDesk(
                     if (!edit && changes.Count == 0) return await Refused(Error.Conflict("nothing_to_do", "Nothing changes."));
                     if (!edit && rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Refused(Error.Conflict("unpinned", "An image has no fixed version."));
                 }
+            }
+            // (decision 246) the way back of a guard gets the same look first: it never begins what it cannot end. A person's roll-out that no longer needs the file goes on without the guard
+            if (guard && current is not null && current.Version != target.Version && await MissingSideFileAsync(stack, current.Compose, current.Env, ct) is { } gone)
+            {
+                if (!byClick) return await Refused(SideMissing(gone));
+                (guard, unhealthyBefore) = (false, "unhealthy_before");
             }
             // a way back: a database that cannot be dumped is copied as its folder is (decision 222). The data from before the update goes back by itself only on the automatic way back of an update that has just failed (wayBack, decision 223): when a
             // person or a tool steps back, days of new data may stand in between, so the data is never changed by itself there and the copies are only named

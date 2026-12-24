@@ -73,7 +73,8 @@ public static class StackRules
         r.Add(new(RowAct.Restart, ActMode.Post));
         if (l.Running > 0) r.Add(l.Own ? new(RowAct.Stop, ActMode.Disabled, "sk.why.own") : new(RowAct.Stop, ActMode.Post));
         else r.Add(new(RowAct.Start, ActMode.Post));
-        r.Add(l.Own ? new(RowAct.Update, ActMode.Disabled, "sk.why.own") : new(RowAct.Update, l.Update is not null ? ActMode.Post : ActMode.Link));
+        // (decisions 246, 248) a stack no update is rolled out for has no update key
+        if (!l.Held) r.Add(l.Own ? new(RowAct.Update, ActMode.Disabled, "sk.why.own") : new(RowAct.Update, l.Update is not null ? ActMode.Post : ActMode.Link));
         r.Add(new(RowAct.Pull, ActMode.Post));
         if (l.Adopted) { r.Add(new(RowAct.Compose, ActMode.Link)); r.Add(new(RowAct.Env, ActMode.Link)); }
         else if (!Core(l) && !l.Own) r.Add(new(RowAct.Adopt, ActMode.Link));

@@ -305,7 +305,9 @@ public sealed partial class DeployDesk
         {
             if (await CheckOnMachineAsync(stack, config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null), ct) is not { } check) return (null, DockerSilent);
             var refusals = new List<Finding>([.. words, .. check.Refusals]);
-            return refusals.Count > 0 ? (null, Unsafe(refusals)) : (ComposeCheck.Images(config.Output), null);
+            if (refusals.Count > 0) return (null, Unsafe(refusals));
+            // (decision 246) the same wall where the files are the project's own
+            return SideFiles.Missing(SideFiles.Needed(config.Output, where.Directory), where.Directory) is [var need, ..] ? (null, SideMissing(need.Name)) : (ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }

@@ -51,7 +51,7 @@ public sealed record DriftResult(string Code, int? Version = null, string? Text 
 /// is rebuilt from the containers only when there is no such file at all, and then refused over anything it does not say. A running state nothing says faithfully never blocks: the result is <c>unreadable</c> and the roll-out runs from the stored version.
 /// At start the app takes the core projects it does not know yet over, with no redeploy. Switched off by <c>DOCKER_DRIFT=off</c> (the tests of other things use it).
 /// </summary>
-public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, AdoptDesk adopt, ExceptionStore exceptions, NpgsqlDataSource db, IConfiguration configuration, CatalogFile catalog, SharedDbNetwork dbNetwork, ILogger<DriftDesk> log)
+public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, AdoptDesk adopt, ExceptionStore exceptions, NpgsqlDataSource db, IConfiguration configuration, CatalogFile catalog, SharedDbNetwork dbNetwork, SideCarry side, ILogger<DriftDesk> log)
 {
     /// <summary>The projects the start adopts when the app does not know them (the same names DOCKER_PROTECTED lists on the machine).</summary>
     public static readonly string[] StartNames = ["julos", "docker-app", "caddy", "db"];
@@ -463,6 +463,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         await stacks.SetDigestsAsync(write, row.Id, number, running.Digests, ct);
         await history.AddAsync(write, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.adopt", stack, source.From, Cut("drift v" + number + " " + string.Join(", ", changes), 200)), ct);
         await write.CommitAsync(ct);
+        await side.MissingOfAsync(stack, source.Compose, source.Env, ct);       // (decision 246) what the taken-over text needs beside it comes along
         return new DriftResult("adopted", number, string.Join(", ", changes)) { Rows = found.More.Count > 0 ? RowsOf(stored.Facts, facts, found.More) : [] };
     }
 
