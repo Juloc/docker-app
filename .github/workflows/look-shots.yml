@@ -87,28 +87,6 @@ jobs:
           await browser.close();
           JS
           node shots.mjs | tee out/report.txt
-      - name: What the demonstration holds for lab
-        if: always()
-        run: |
-          mkdir -p out
-          { docker compose -f demo/compose.yml exec -T db psql -U docker -d docker -A -c "select s.name, s.kind, s.current_version, v.version, v.note, v.author_kind, replace(v.compose, chr(10), ' | ') from stacks s join stack_versions v on v.stack_id = s.id where s.name = 'lab' order by v.version" -c "select action, stack, result from history where stack = 'lab'"
-            docker compose -f demo/compose.yml exec -T demo python3 -c "
-          import json, socket
-          def get(path):
-              s = socket.socket(socket.AF_UNIX); s.connect('/tmp/docker-demo-machine/docker.sock')
-              s.sendall(('GET ' + path + ' HTTP/1.0\r\nHost: d\r\n\r\n').encode()); data = b''
-              while True:
-                  c = s.recv(65536)
-                  if not c: break
-                  data += c
-              return json.loads(data.split(b'\r\n\r\n', 1)[1])
-          box = [c for c in get('/v1.47/containers/json?all=1') if c['Names'][0] == '/lab-api-1'][0]
-          print(box['Image'], box['ImageID'])
-          print(get('/v1.47/images/' + box['ImageID'] + '/json').get('RepoDigests'))
-          "
-            docker compose -f demo/compose.yml exec -T demo cat /tmp/docker-demo-machine/catalog.json
-          } > out/lab.txt 2>&1 || true
-          cat out/lab.txt
       - if: always()
         run: |
           mkdir -p out
