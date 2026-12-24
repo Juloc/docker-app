@@ -207,7 +207,8 @@ public static partial class OwnChanges
 
         // ---- the services
         var (mServices, mFilled, tServices, tFilled) = (Services(m.Raw), Services(m.Filled), Services(t.Raw), Services(t.Filled));
-        var (bServices, bFilled) = b is null ? (null, null) : (Services(b.Raw), Services(b.Filled));
+        var bServices = b is null ? null : Services(b.Raw);
+        var bFilled = b is null ? null : Services(b.Filled);
         foreach (var name in Both(mServices.Keys, bServices?.Keys ?? Enumerable.Empty<string>()))
         {
             var inMine = mServices.ContainsKey(name);
@@ -220,7 +221,8 @@ public static partial class OwnChanges
                 continue;
             }
             var (mine1, mine2, theirs1, theirs2) = (Of(mServices, name), Of(mFilled, name), Of(tServices, name), Of(tFilled, name));
-            var (base1, base2) = bServices is null ? (null, null) : (Of(bServices, name), Of(bFilled!, name));
+            var base1 = bServices is null ? null : Of(bServices, name);
+            var base2 = bFilled is null ? null : Of(bFilled, name);
             foreach (var key in Both(mine1.Keys, base1?.Keys ?? Enumerable.Empty<string>()).Where(k => !NotCompared(k)))
             {
                 var change = base1 is null ? !Holds(theirs1.GetValueOrDefault(key), mine1[key]) && !Holds(theirs2.GetValueOrDefault(key), mine2[key])
