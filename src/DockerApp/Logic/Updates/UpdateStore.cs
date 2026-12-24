@@ -27,6 +27,18 @@ public sealed class UpdateStore
     public async ValueTask ClearAsync(SqlTx tx, string stack, CancellationToken ct) =>
         await tx.ExecAsync("delete from update_failures where stack = $1", ct, stack);
 
+    public async ValueTask<List<UpdateSkip>> SkipsAsync(SqlScope sql, CancellationToken ct) =>
+        await sql.QueryAsync("select stack, target, version from update_skips order by stack, target", r => new UpdateSkip(r.GetString(0), r.GetString(1), r.GetString(2)), ct);
+
+    public async ValueTask<List<UpdateSkip>> SkipsAsync(SqlTx tx, CancellationToken ct) =>
+        await tx.QueryAsync("select stack, target, version from update_skips order by stack, target", r => new UpdateSkip(r.GetString(0), r.GetString(1), r.GetString(2)), ct);
+
+    public async ValueTask SkipAsync(SqlTx tx, UpdateSkip skip, string who, CancellationToken ct) =>
+        await tx.ExecAsync("insert into update_skips (stack, target, version, who) values ($1, $2, $3, $4) on conflict (stack, target) do nothing", ct, skip.Stack, skip.Target, skip.Version, who);
+
+    public async ValueTask UnskipAsync(SqlTx tx, string stack, CancellationToken ct) =>
+        await tx.ExecAsync("delete from update_skips where stack = $1", ct, stack);
+
     /// <summary>The newest updates that were done, newest first: when, which stack, from which words, how it ended and who did it.</summary>
     public async ValueTask<List<UpdateDone>> DoneAsync(SqlScope sql, int count, CancellationToken ct) =>
         await sql.QueryAsync("select at, coalesce(stack, ''), target, result, who_kind from history where action = $1 order by id desc limit $2",

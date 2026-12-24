@@ -1,3 +1,6 @@
+using Base.Web;
+using Base.Ui;
+using Base.Core;
 using System.Globalization;
 using Base.Accounts;
 using Base.Data;
@@ -13,8 +16,26 @@ namespace DockerApp.Install;
 /// </summary>
 internal static class StoreImageDoors
 {
+    /// <summary>The address of an app's stored icon for the pages of this app: a signed-in person with <c>docker.read</c> only (decision 259).</summary>
+    public static string PagePath(string app) => "/pictures/apps/" + Uri.EscapeDataString(app);
+
+    private static async Task<IResult> PageAsync(HttpContext ctx, string id)
+    {
+        SecurityHeaders.Apply(ctx);
+        ctx.Response.Headers.CacheControl = "no-store";
+        var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
+        scope.Enter();
+        var app = ctx.RequestServices.GetRequiredService<AppId>();
+        var caller = await scope.ResolveCallerAsync(ctx.Request.Cookies[Cookies.SessionName(app, ctx.Request.IsHttps)], ctx.RequestAborted);
+        if (caller is null) return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        if (!scope.Allows("docker.read")) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        await scope.Sql.ReleaseAsync();
+        return InstallChecks.App(id) is not null ? Results.StatusCode(StatusCodes.Status404NotFound) : await AssetAsync(ctx, id, SourceImages.Icon, 0);
+    }
+
     public static void MapStoreImageDoors(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/pictures/apps/{id}", (HttpContext ctx, string id) => PageAsync(ctx, id)).ExcludeFromDescription();
         app.MapGet(StoreDoor.IconPattern, (HttpContext ctx, string id) => ServeAsync(ctx, id, SourceImages.Icon, "0")).ExcludeFromDescription();
         app.MapGet(StoreDoor.ShotPattern, (HttpContext ctx, string id, string n) => ServeAsync(ctx, id, SourceImages.Shot, n)).ExcludeFromDescription();
     }
@@ -30,6 +51,14 @@ internal static class StoreImageDoors
         }
         ctx.Response.Headers.CacheControl = "no-store";
         if (InstallChecks.App(id) is not null || !int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var index) || index >= SourceImages.MaxShots || kind == SourceImages.Icon && index != 0) return Results.StatusCode(StatusCodes.Status404NotFound);
+        return await AssetAsync(ctx, id, kind, index);
+    }
+
+    /// <summary>The stored picture with its headers: the same for the store's door and for a signed-in person's page.</summary>
+    private static async Task<IResult> AssetAsync(HttpContext ctx, string id, string kind, int index)
+    {
+        var headers0 = ctx.Response.Headers;
+        headers0.CacheControl = "no-store";
         StoredAsset? found;
         await using (var tx = await SqlTx.BeginAsync(ctx.RequestServices.GetRequiredService<NpgsqlDataSource>(), ctx.RequestAborted))
             found = ctx.RequestServices.GetRequiredService<CatalogFile>().Read().InstallOf(id) is not null            // an id of our own catalog is never a source's (decision 182)

@@ -90,6 +90,20 @@ public static partial class UpdateRules
     /// <summary>How many updates are on offer, as the rows count them: one for each stack, and a stack that is kept back never counts.</summary>
     public static int Offered(IEnumerable<UpdateCandidate> fitting, Func<string, bool> keptBack) => fitting.Where(c => c.IsUpdate && !keptBack(c.Stack)).Select(c => c.Stack).Distinct(StringComparer.Ordinal).Count();
 
+    // ---- what a person skipped (decision 257)
+
+    /// <summary>What a skip names: the new reference and the version's word, so that a tag without a fingerprint that moves again is offered again.</summary>
+    public static string SkipKey(UpdateCandidate c) => (c.Listed ?? c.NewRef) + "|" + c.To;
+
+    public static bool IsSkipped(IReadOnlyList<UpdateSkip> skips, UpdateCandidate c) => skips.Any(s => s.Stack == c.Stack && s.Target == SkipKey(c));
+
+    /// <summary>A scan without what was skipped: the skipped candidates stand apart, so that the page can show them.</summary>
+    public static UpdateScan Without(UpdateScan scan, IReadOnlyList<UpdateSkip> skips) => skips.Count == 0 || scan.Candidates.Count == 0 ? scan : scan with
+    {
+        Candidates = [.. scan.Candidates.Where(c => !IsSkipped(skips, c))],
+        Skipped = [.. scan.Candidates.Where(c => IsSkipped(skips, c))],
+    };
+
     // ---- the window
 
     /// <summary>

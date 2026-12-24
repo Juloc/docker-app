@@ -20,7 +20,7 @@ public static class UpdatesBodies
     [
         "copy_failed", "disk_full", "no_backup_dir", "rolled_back", "rollback_failed", "guard_error", "not_running", "stop_failed", "text_only", "unsafe_compose", "needs_dump", "not_healthy", "unpinned", "nothing_to_do", "busy", "update_busy",
         "registry_unreachable", "registry_not_found", "registry_denied", "registry_rate_limited", "registry_bad_answer", "tool_failed", "compose_unavailable", "compose_unreadable", "too_many", "deploy_busy", "stale_base", "failed", "cancelled", "not_found",
-        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "side_file_missing", "runs_unlike_stored", "docker_unavailable", "not_released", "no_address_range", "other",
+        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "network_lost", "side_file_missing", "runs_unlike_stored", "docker_unavailable", "not_released", "skipped", "no_address_range", "other",
     ];
 
     /// <summary>Whether a person may start this update from here: it is ready (or held, failed, major), the app may rewrite it and it waits for nothing.</summary>
@@ -36,30 +36,6 @@ public static class UpdatesBodies
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
     public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate && !NeedsHand(r));
-
-    public static IComponent Side(UpdatesView v, IComponent? editor = null, bool canEdit = false)
-    {
-        var w = v.Window;
-        // the card of the window opens in place to edit (owner's C5): the form takes its place, with a way back
-        if (editor is not null) return new El(Tag.Div, new El(Tag.Div, editor, new LinkButton("/updates", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("stack"), Core(v)).Class("stack");      // the core is said with the window's settings only
-        var window = new El(Tag.Section, new BlockTitle(new T("upd.window")), new Sequence().Add(
-            new ValueLine(new T("upd.k.window"), new T(w.On ? "upd.on" : "upd.off")))).Class("card").Class("pad").Class("stack").Class("s");
-        if (w.On)
-        {
-            window.Add(new ValueLine(new T("upd.k.days"), new T("upd.day." + DayWord(w))));
-            window.Add(new ValueLine(new T("upd.k.time"), new Text(w.StartHour.ToString("00", CultureInfo.InvariantCulture) + ":00 – " + ((w.StartHour + w.Hours) % 24).ToString("00", CultureInfo.InvariantCulture) + ":00")));
-            if (v.NextStart is { } next) window.Add(new ValueLine(new T("upd.k.next"), new Moment(new DateTimeOffset(next, v.Zone.GetUtcOffset(next)))));
-        }
-        window.Add(new ValueLine(new T("upd.k.checked"), v.CheckedAt is { } at ? new AgoText(at) : new T("upd.never_checked")));
-        if (canEdit) window.Add(new LinkButton("/updates?edit=window", "upd.change", ButtonKind.Tonal));
-        return new El(Tag.Div, window).Class("stack");
-    }
-
-    private static IComponent Core(UpdatesView v) => new El(Tag.Section, new BlockTitle(new T("upd.core")),
-        new ValueLine(new T("upd.k.julos"), new T(!v.JulosKnown ? "upd.julos.unknown" : v.JulosInUse ? "upd.julos.in_use" : "upd.julos.free")),
-        new El(Tag.P, new T("upd.core_text")).Class("field-hint")).Class("card").Class("pad").Class("stack").Class("s");
-
-    private static string DayWord(WindowSettings w) => UpdateRules.DayWords.FirstOrDefault(word => word != "all" && UpdateRules.DaysOf(word).SetEquals(w.Days)) ?? "all";
 
     // ------------------------------------------------------------------ a run
 

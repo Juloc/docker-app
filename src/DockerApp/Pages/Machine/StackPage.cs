@@ -205,6 +205,7 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
         // a stack that is not in the table of kept stacks is a family one when its containers say so (the label of the family's apps)
         kind ??= stack.Containers.Any(c => c.App is not null) ? "family" : null;
         StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, address, null)];
-        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, null, catalog.Read()) with { Held = updates.Current.Stopped(name) };
+        var line = OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, null, catalog.Read()) with { Held = updates.Current.Stopped(name) };
+        return updates.Current.OnlySkipped(name) ? line with { Update = null } : line;       // a skipped update is not offered (decision 257)
     }
 }

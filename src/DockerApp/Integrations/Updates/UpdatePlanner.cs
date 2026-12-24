@@ -60,6 +60,7 @@ public sealed class UpdatePlanner(UpdateScanner scanner, UpdateRunner runner, St
         foreach (var stack in apps ?? [.. kept.Select(k => k.Name).Order(StringComparer.Ordinal)])
         {
             if (kept.FirstOrDefault(k => k.Name == stack) is not { } row) { results.Add(new UpdateAppResult(stack, "not_found")); continue; }
+            if (scan.Skipped.Any(c => c.Stack == stack) && candidates.All(c => c.Stack != stack)) { results.Add(new UpdateAppResult(stack, "skipped")); continue; }
             var verdict = IsCore(row.Name, row.Kind) ? UpdateJudge.AppVerdict.Of("core")
                 : Verdict(stack, scan, candidates, service => [.. containers.Value!.Where(f => f.Stack == stack && f.Service == service && f.Running).Select(f => new RunningImage(f.Service, f.Image, f.Fingerprints))], data.Versions, scanner.Failures, now, asked);
             var unknown = verdict.Unknown.Count > 0 ? verdict.Unknown : null;

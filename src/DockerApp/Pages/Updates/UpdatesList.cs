@@ -58,6 +58,33 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         }).Select(stack => stack.Key)];
     }
 
+    /// <summary>The words for what runs beside the file (decision 248's names, <c>web cap_add, web env TZ</c>), never a word of the Compose format: a key for each kind, the name of a setting as it is.</summary>
+    public static IReadOnlyList<(string Key, string Name)> UnlikeWords(string detail)
+    {
+        var words = new List<(string, string)>();
+        foreach (var item in detail.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = item.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var what = parts.Length > 1 ? parts[1] : "";
+            var word = what switch
+            {
+                "env" when parts.Length > 2 => ("upd.what.setting", parts[2]),
+                "ports" or "expose" => ("upd.what.port", ""),
+                "volumes" or "tmpfs" or "subpath" => ("upd.what.folder", ""),
+                "networks" or "aliases" or "fixed_address" or "network_mode" or "extra_hosts" or "dns" => ("upd.what.network", ""),
+                "cap_add" or "cap_drop" or "privileged" or "devices" or "device_cgroup_rules" or "gpus" or "group_add" or "security_opt" or "read_only" or "userns_mode" or "user" or "pid" or "ipc" => ("upd.what.rights", ""),
+                "mem_limit" or "memswap_limit" or "mem_reservation" or "shm_size" => ("upd.what.memory", ""),
+                _ => ("upd.what.other", ""),
+            };
+            if (!words.Contains(word)) words.Add(word);
+        }
+        if (words.Count == 0) words.Add(("upd.what.other", ""));
+        return words;
+    }
+
+    /// <summary>The version an update ended at, from the history's words (<c>1.3.0 -> 1.4.0</c>): the last one, a tag without a piece of a fingerprint.</summary>
+    public static string? DoneVersion(string? words) => words?.Split(" -> ") is [.., var to] && to.Length > 0 ? MovedTag(to.Split(", ")[0]) : null;
+
     public void Write(ref Html h)
     {
         var rows = new List<Base.Ui.UpdateRow>();
@@ -73,23 +100,39 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         {
             var waiting = rows.Count(r => r.State != UpdateRowState.Done && r.Key is null);
             var putBack = rows.Count(r => r.State == UpdateRowState.Failed && r.PutBack);
-            var when = Word(ref h, "upd.checked_at", ("when", Time(checkedAt)));
             var kept = rows.Count(r => r.Key is not null);
-            new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = when }.Write(ref h);
+            new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = Word(ref h, "upd.checked_at", ("when", Time(checkedAt))) }.Write(ref h);
+            // the design's line at the right of the facts: how the machine updates by itself, and the way to set it (the base's facts have no place for a link yet)
+            new QuietLink("/settings/updates", view.Window.On ? "upd.auto_on" : "upd.auto_off").Write(ref h);
             new UpdateList(rows) { Title = Word(ref h, "upd.list_title"), Subtitle = "Docker", Current = rows.Count == 0 }.Write(ref h);
+            Skipped(ref h);
             new UpdateNote(Word(ref h, "upd.copy_note")).Write(ref h);
         }
         History(ref h);
     }
 
-    /// <summary>What was updated or put back lately (base's "Recently"); a failure that changed nothing stands on its row, not here.</summary>
+    /// <summary>What a person skipped (decision 257), as the design's block of its own, with the way back.</summary>
+    private void Skipped(ref Html h)
+    {
+        var rows = new List<Base.Ui.UpdateRow>();
+        foreach (var stack in view.Skipped.GroupBy(c => c.Stack, StringComparer.Ordinal))
+            rows.Add(new Base.Ui.UpdateRow(stack.Key, "/stacks/" + Uri.EscapeDataString(stack.Key))
+            {
+                Id = stack.Key, Undo = true, To = MovedTag(stack.First().To), Symbol = Sign(stack.Key), ImageHref = view.Pictures.GetValueOrDefault(stack.Key),
+                SkipAddress = canWrite ? "/updates/skip" : null, SkipFields = canWrite ? [("t", stack.Key), ("undo", "1")] : [],
+            });
+        if (rows.Count > 0) new UpdateList(rows) { Title = Word(ref h, "upd.skipped"), Subtitle = Word(ref h, "upd.skipped_sub"), Symbol = "x" }.Write(ref h);
+    }
+
+    /// <summary>What was updated or put back lately (base's "Recently"), the newest five; a failure that changed nothing stands on its row, not here.</summary>
     private void History(ref Html h)
     {
-        var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Select(d => new UpdatePast(d.Stack, null, Time(d.At), d.Result != "ok") { Symbol = Sign(d.Stack) }).ToList();
+        var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Take(5)
+            .Select(d => new UpdatePast(d.Stack, DoneVersion(d.Target), Time(d.At), d.Result != "ok") { Symbol = Sign(d.Stack), ImageHref = view.Pictures.GetValueOrDefault(d.Stack) }).ToList();
         new UpdateHistory(past).Write(ref h);
     }
 
-    /// <summary>The sign of a row's tile: the one the catalog names for the app, else the box.</summary>
+    /// <summary>The sign of a row's tile when there is no picture: the one the catalog names for the app, else the box.</summary>
     private string Sign(string stack) => view.Symbols.GetValueOrDefault(stack) ?? "package";
 
     private string Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, view.Zone).ToString("dd.MM. · HH:mm", CultureInfo.InvariantCulture);
@@ -102,6 +145,13 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
     }
 
     private static string Why(ref Html h, (string Key, (string, string)[] Values) why) => Word(ref h, why.Key, why.Values);
+
+    private static string What(ref Html h, string detail)
+    {
+        var words = new List<string>();
+        foreach (var (key, name) in UnlikeWords(detail)) words.Add(Word(ref h, key, ("name", name)));
+        return string.Join(", ", words);
+    }
 
     private Base.Ui.UpdateRow Row(ref Html h, string stack, IReadOnlyList<UpdateRow> found)
     {
@@ -147,11 +197,11 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
             {
                 "runs_other" => (Why(ref h, RunsOther(other!.Candidate.Image, other.Candidate.Runs)), Word(ref h, "upd.state.runs_other")),
                 "side_file_missing" => (Word(ref h, "upd.why.side_file_missing", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
-                "runs_unlike_stored" => (Word(ref h, "upd.why.runs_unlike_stored", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.runs_unlike_stored")),
+                "runs_unlike_stored" => (Word(ref h, "upd.why.runs_unlike_stored", ("what", What(ref h, hand.Candidate.Runs ?? ""))), Word(ref h, "upd.state.runs_unlike_stored")),
                 _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
             };
             to = null;
-            key = new UpdateRowKey("upd.open_file", "file", canWrite ? path + "/edit" : null);      // without a question and an action no key is drawn, and the head still does not count the row
+            key = new UpdateRowKey("upd.open", "file", canWrite ? path + "/edit" : null);      // without a question and an action no key is drawn, and the head still does not count the row
         }
         else if (failed is not null)
         {
@@ -178,7 +228,7 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
             var at = Time(ask.AskedAt);
             (from, to) = (Word(ref h, ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, ("when", at)), null);
         }
-        else if (shown is { State: "core" }) to += " · " + Word(ref h, "upd.short_core");
+        else if (shown is { State: "core" }) to += " · " + Word(ref h, view.JulosInUse && view.JulosKnown ? "upd.short_core_julos" : "upd.short_core");
         else if (shown is { Candidate.Major: true }) to += " · " + Word(ref h, "upd.short_major");
 
         if (hand is null && state == UpdateRowState.Ready && failed is null && shown is { Candidate.Change: "moved" })
@@ -187,7 +237,9 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite) : IComponent
         var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
         return new Base.Ui.UpdateRow(stack, detail)
         {
-            Id = stack, State = state, From = from, To = to, Symbol = Sign(stack), NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
+            Id = stack, State = state, From = from, To = to, Symbol = Sign(stack), ImageHref = view.Pictures.GetValueOrDefault(stack),
+            // the design's second key: a row that waits for this person's yes can be told no
+            SkipAddress = canWrite && offered.Count > 0 && hand is null && state is UpdateRowState.Ready or UpdateRowState.Failed ? "/updates/skip" : null, SkipFields = [("t", stack)], NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
             ActionAddress = start ? "/updates/run" : null, ActionFields = [("t", stack)],
             Notes = notes is null ? null : new UpdateNotes(stack, [new UpdateNoteLine(UpdateNoteKind.Plain, notes.Length > 300 ? notes[..300] : notes, null)]),
         };

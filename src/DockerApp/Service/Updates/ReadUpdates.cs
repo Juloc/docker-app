@@ -4,6 +4,7 @@ using Base.Web.Settings;
 using DockerApp.Actions;
 using DockerApp.Copies;
 using DockerApp.Docker;
+using DockerApp.Install;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 
@@ -15,7 +16,7 @@ namespace DockerApp.Updates;
 /// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry. The check may be older than the stored versions, so a row whose image is no longer the stored one is left out (decision 219; one more read, when the check found anything).
 /// </summary>
 [Tool(Main = true)]
-public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time, CatalogFile catalog) : Service<None, UpdatesView>
+public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time, CatalogFile catalog, DockerApp.Install.SourceStore sources, CatalogPictures pictures) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
@@ -26,17 +27,23 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
         var done = await store.DoneAsync(c.Sql, 12, c.Ct);
         var window = UpdateRules.Read(await c.Sql.InstanceAsync(rules, c.Ct));
         var now = time.GetUtcNow();
-        var composes = scan.Candidates.Count + scan.Others.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
+        var composes = scan.Candidates.Count + scan.Others.Count + scan.Skipped.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
         // a stack's rows that are no update come first: the panel of a stack opens on its first row
         // a stack one of whose services cannot be updated is not ready for any of them (decisions 246, 248, 251)
         var rows = UpdateRules.Fitting(scan.Candidates, composes).Select(x => !x.Core && scan.Blocked(x.Stack) is { } hold ? new UpdateRow(x with { Runs = hold.Detail }, hold.State, null, null) : Row(x, failures, now, core)).Concat(UpdateRules.Fitting(scan.Others, composes))
             .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
+        // the pictures: the family's own of the base, else the icon the catalog or a source of apps stored for this app (served to a signed-in person by StoreImageDoors)
+        var stored = (await pictures.ListAsync(c.Sql, c.Ct)).Where(p => p.Kind == DockerApp.Install.SourceImages.Icon).Select(p => p.App)
+            .Concat((await sources.ListedAsync(c.Sql, c.Ct)).Where(f => f.HasIcon).Select(f => f.AppId)).ToHashSet(StringComparer.Ordinal);
+        var images = rows.Select(r => r.Candidate.Stack).Concat(done.Select(d => d.Stack)).Concat(scan.Skipped.Select(s => s.Stack)).Distinct(StringComparer.Ordinal)
+            .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
+            .Where(x => x.Path is not null).ToDictionary(x => x.Name, x => x.Path!, StringComparer.Ordinal);
         var running = runner.Running;
         var last = runner.Latest;
         if (last is { Finished: { } ended } && now - ended > TimeSpan.FromMinutes(1)) last = null;      // its keys have said how it ended
-        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window)) { Run = last, Symbols = catalog.Read().Installs.Where(i => i.Symbol is not null).ToDictionary(i => i.AppId, i => i.Symbol!, StringComparer.Ordinal) };
+        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window)) { Run = last, Skipped = UpdateRules.Fitting(scan.Skipped, composes), Pictures = images, Symbols = catalog.Read().Installs.Where(i => i.Symbol is not null).ToDictionary(i => i.AppId, i => i.Symbol!, StringComparer.Ordinal) };
     }
 
     public static UpdateRow Row(UpdateCandidate c, IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, CoreRequests core)

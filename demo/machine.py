@@ -18,8 +18,8 @@ HOST = "registry.example.com"
 
 # stack: (services, ...). A service: (name, running tag, port on this machine or None, volume or None, status, health)
 STACKS = {
-    "fotos":          [("web", "2.1.0", 18001, "data", "running", "healthy")],
-    "rezepte":        [("web", "1.4.0", 18002, "data", "running", "healthy")],
+    "finance":          [("web", "2.1.0", 18001, "data", "running", "healthy")],
+    "mail":        [("web", "1.4.0", 18002, "data", "running", "healthy")],
     "hausarchiv":     [("web", "3.0.2", 18003, "ablage", "running", "healthy")],
     "stromzaehler":   [("sammler", "0.9.0", None, "werte", "running", "healthy")],
     "buchhaltung":    [("web", "4.3.0", 18005, "belege", "running", "healthy")],
@@ -27,25 +27,25 @@ STACKS = {
     "haushaltsbuch":  [("web", "2.0.0", 18007, "buch", "running", "healthy"), ("db", "17.2", None, "db", "running", "healthy")],
     "familienchat":   [("web", "5.2.3", 18008, "nachrichten", "running", "healthy"), ("db", "17.2", None, "db", "running", "healthy")],
     "gartenplan":     [("web", "0.6.0", 18009, "beete", "running", None)],
-    "einkaufszettel": [("web", "1.1.4", 18010, None, "running", "healthy")],
-    "hoerbuecher":    [("web", "3.3.0", 18011, "regal", "running", "healthy")],
+    "todo": [("web", "1.1.4", 18010, None, "running", "healthy")],
+    "calendar":    [("web", "3.3.0", 18011, "regal", "running", "healthy")],
     "wetterstation":  [("sammler", "0.4.2", None, "messwerte", "running", None)],
     "druckserver":    [("cups", "2.4.0", 18013, None, "crashed", None)],
     "vorratsschrank": [("web", "1.0.0", 18014, "bestand", "stopped", None)],
     "verwaltung":     [("app", "1.0.0", None, "daten", "running", "healthy")],
 }
 # the newer version the invented catalog has for an app; the stacks the app keeps, with the version stored where it is not the running one
-NEWER = {"fotos": "2.2.0", "rezepte": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0", "gartenplan": "0.7.0", "wetterstation": "0.5.0",
-         "medienregal": "1.9.0", "einkaufszettel": "2.0.0", "hoerbuecher": "3.4.0"}
+NEWER = {"finance": "2.2.0", "mail": "1.5.0", "hausarchiv": "3.1.0", "stromzaehler": "0.10.0", "gartenplan": "0.7.0", "wetterstation": "0.5.0",
+         "medienregal": "1.9.0", "todo": "2.0.0", "calendar": "3.4.0"}
 # one update that waits for its day; one that already failed and was put back
-WAITS = {"hoerbuecher": "2030-01-01T00:00:00Z"}
+WAITS = {"calendar": "2030-01-01T00:00:00Z"}
 FAILED = {"stromzaehler": "rolled_back"}
 # one stack for each reason that keeps an update back: buchhaltung runs another version than stored, gartenplan runs with a right its file does not say, the file wetterstation needs beside its compose file is not there
-STORED = {"fotos": None, "rezepte": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None,
-          "medienregal": None, "einkaufszettel": None, "hoerbuecher": None}
+STORED = {"finance": None, "mail": None, "hausarchiv": None, "stromzaehler": None, "buchhaltung": "4.1.0", "gartenplan": None, "wetterstation": None,
+          "medienregal": None, "todo": None, "calendar": None}
 RIGHT = {"gartenplan": ["NET_ADMIN"]}
-SIGNS = {"fotos": "image", "rezepte": "chef-hat", "hausarchiv": "archive", "stromzaehler": "bolt", "buchhaltung": "receipt", "gartenplan": "sun", "wetterstation": "thermometer", "medienregal": "film",
-         "einkaufszettel": "cart", "hoerbuecher": "headphones"}
+SIGNS = {"finance": "coins", "mail": "mail", "hausarchiv": "archive", "stromzaehler": "bolt", "buchhaltung": "receipt", "gartenplan": "sun", "wetterstation": "thermometer", "medienregal": "film",
+         "todo": "check", "calendar": "calendar"}
 BESIDE = {"wetterstation": "zugang.env"}
 SELF = 11          # the number of the app's own container
 
@@ -174,6 +174,9 @@ def rendered(stack):
 
 def seed():
     rows = ["-- The invented rows of the demonstration: the stacks the app keeps (demo/machine.py)."]
+    # what "Recently" shows from the start
+    for stack, words, hours in (("calendar", "3.2.0 -> 3.3.0", 20), ("todo", "1.1.3 -> 1.1.4", 44), ("mail", "1.3.2 -> 1.4.0", 68)):
+        rows.append("insert into history (at, who_kind, who_id, action, stack, target, result) values (now() - interval '%d hours', 'window', '', 'update.run', '%s', '%s', 'ok');" % (hours, stack, words))
     for k, stack in enumerate(STORED, 1):
         ident, version = "00000000-0000-7000-8000-%012x" % (0x100 + k), "00000000-0000-7000-8000-%012x" % (0x200 + k)
         rows.append("insert into stacks (id, name, kind, current_version) values ('%s', '%s', 'family', null);" % (ident, stack))
@@ -204,7 +207,7 @@ def catalog():
             if stack in NEWER:
                 newer = {"version": NEWER[stack], "fingerprint": image_fingerprint(stack, index, NEWER[stack])}
                 newer.update({"may_run_from": WAITS[stack]} if stack in WAITS else {"allowed_now": True})
-                if stack == "rezepte":
+                if stack == "mail":
                     newer["notes"] = "Die Suche findet Zutaten. Zwei Fehler behoben."
                 versions.append(newer)
             entry = {"id": app(stack, index), "versions": versions}

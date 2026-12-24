@@ -57,7 +57,9 @@ public sealed record CatalogApp(string Id, string Label, string? Version, bool I
     string? IconUrl = null, IReadOnlyList<CatalogShot>? Screenshots = null, string? Category = null, string? Homepage = null, string? Path = null,
     string? SourceUrl = null, LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? AddedAt = null, string? UpdatedAt = null, LocalText? Labels = null,
     // decision 252: why a renewal would be refused now (left out when not), and when that was looked at
-    string? RenewBlocked = null, DateTimeOffset? RenewCheckedAt = null);
+    string? RenewBlocked = null, DateTimeOffset? RenewCheckedAt = null,
+    // decision 257: the version a person skipped on the updates page (left out when none); nothing else in the answer changes
+    string? Skipped = null);
 
 /// <summary>A screenshot of a foreign entry as the store's list names it: the path of the door that serves it (no foreign address) and its caption.</summary>
 public sealed record CatalogShot(string Url, string? Caption = null);
