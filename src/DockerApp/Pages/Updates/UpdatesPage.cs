@@ -127,7 +127,7 @@ public sealed class UpdateKeysPart(ReadUpdates read) : Part
     public override IComponent Define()
     {
         var keys = new Sequence();
-        foreach (var stack in _view.Rows.Select(r => r.Candidate.Stack).Concat(_view.Run?.Items.Select(i => i.Stack) ?? []).Distinct(StringComparer.Ordinal)) keys.Add(UpdatesBodies.Key(stack, _view.Run));
+        foreach (var stack in _view.Rows.Select(r => r.Candidate.Stack).Concat(_view.Run?.Items.Select(i => i.Stack) ?? []).Distinct(StringComparer.Ordinal)) keys.Add(UpdatesBodies.Key(stack, _view.Run)).Add(UpdatesBodies.Key(stack, _view.Run, second: true));
         return keys;
     }
 }

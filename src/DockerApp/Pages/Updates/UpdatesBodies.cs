@@ -149,9 +149,9 @@ public static class UpdatesBodies
     };
 
     /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
-    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null) => new("/updates/run", "upd.go")
+    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null, bool second = false) => new("/updates/run", "upd.go")
     {
-        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N") + (second ? "-2" : ""), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
         RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
     };
 
@@ -166,10 +166,12 @@ public static class UpdatesBodies
             if ((May(r) && r.State is "ready" or "failed" || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
         if (keyed.Count == 0) return Columns;
         var run = v.Run;
+        // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
+        var written = new HashSet<UpdateRow>();
         var columns = (Column<UpdateRow>[])Columns.Clone();
         columns[1] = new("col.state", (ref Html h, UpdateRow r) =>
         {
-            if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null).Write(ref h); else State(ref h, r);
+            if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null, !written.Add(r)).Write(ref h); else State(ref h, r);
         }) { Width = ColumnWidth.Medium };
         return columns;
     }
