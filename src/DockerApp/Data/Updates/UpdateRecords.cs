@@ -16,6 +16,9 @@ public sealed record UpdateCandidate(string Stack, string StackKind, string Serv
     /// <summary>The app of the catalog whose images move together: the candidates of one stack with the same app are written all or none (decision 219). Null: the image stands for itself.</summary>
     public string? App { get; init; }
 
+    /// <summary>For a candidate a tool pinned by a fingerprint (decision 235): the reference the list offered, which is what a mark of a failed update names. Null for every other candidate.</summary>
+    public string? Listed { get; init; }
+
     /// <summary>The running image of a <c>runs_other</c> row, else null.</summary>
     public string? Runs { get; init; }
 
@@ -87,3 +90,24 @@ public sealed record UpdateRunView(string Id, string Person, bool Window, IReadO
 
 /// <summary>The id of a run.</summary>
 public sealed record RunId(string Id);
+
+// ---- what the tools of an AI take and answer (decisions 235 and 236). No notes, no registry error, no free text: versions in the fixed form of <see cref="UpdateJudge.VersionForm"/>, states and steps as fixed words
+
+/// <summary><c>update_apps</c>: the named apps, or all of them. Nothing else: there is no version to choose.</summary>
+public sealed record UpdateAppsInput(IReadOnlyList<string>? Apps = null, bool? All = null);
+
+/// <summary><c>update_unproven</c>: one app.</summary>
+public sealed record UpdateUnprovenInput(string App);
+
+/// <summary>What became of one app: <c>started</c>, or why not. <see cref="Unknown"/> says what could not be told, in fixed words.</summary>
+public sealed record UpdateAppResult(string App, string Result, IReadOnlyList<string>? Unknown = null);
+
+public sealed record UpdateAppsAnswer(string? Job, IReadOnlyList<UpdateAppResult> Apps);
+
+public sealed record UpdateListRow(string App, string? Running, string? New, string State);
+
+public sealed record UpdateListView(DateTimeOffset? CheckedAt, IReadOnlyList<UpdateListRow> Apps);
+
+public sealed record UpdateStatusRow(string App, string State, string? Step, string? Result);
+
+public sealed record UpdateStatusView(string? Job, bool Running, IReadOnlyList<UpdateStatusRow> Apps);

@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An AI can bring apps to the newest version of the same source by itself (`update_apps`), only when that version is provably newer than what runs; anything it cannot tell is asked first (`update_unproven`). Two reads say what is due and how a run stands (decisions 234 to 236).
+- JulOS can list, add, read again and remove app sources over the install door for a named person with the right to the settings; an install says how many percent are done; an app may have a name per language (decisions 237 to 239).
+- A start that fails because Docker has no free address range says so (decision 240).
 - Taking over what runs no longer loses anything: a service on its default network and a second one keeps both, your own file stays with its comments, limits and health check, and a file the app has to make itself is only stored when it says everything the containers have. If nothing says it, nothing is stored and the job names what is missing (decisions 229, 230).
 - A stored file the app had made wrong is healed by the next check from your own file; a stack that needs a roll-out for it shows "runs another version than stored here". The first check nobody started only says what it would change.
 - A file the app made itself is not rolled out when it would cut a service off a network it shares (decision 231), and the check of a compose text names what a roll-out would take away (decision 233).

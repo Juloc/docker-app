@@ -21,7 +21,7 @@ public class InstallToolTests
         public required FakeEngine Engine;
         public required AppKit Kit;
         public required Guid Person;
-        public required string Token;
+        public required string Session, Token;
 
         public static async Task<World> StartAsync()
         {
@@ -39,7 +39,7 @@ public class InstallToolTests
             var made = (await new AccessTokenStore(data).CreateAsync(tx, owner.Id, owner.Id, "laptop", 30, false, DateTimeOffset.UtcNow, Ct))!;
             await tx.CommitAsync(Ct);
             engine.Clear();
-            return new World { Engine = engine, Kit = kit, Person = owner.Id, Token = made.Token };
+            return new World { Engine = engine, Kit = kit, Person = owner.Id, Session = owner.Token, Token = made.Token };
         }
 
         public async Task<(bool Error, string Text)> CallAsync(string tool, object? arguments = null)
@@ -107,13 +107,12 @@ public class InstallToolTests
     public async Task An_answer_to_an_install_nobody_started_is_not_found()
     {
         await using var w = await World.StartAsync();
-        await w.FreeAsync("answer_install");
-        var (error, text) = await w.CallAsync("answer_install", new { id = new string('0', 32), reach = "home" });
-        Assert.True(error);
-        Assert.Contains("not_found", text);
-        var (bad, badText) = await w.CallAsync("answer_install", new { id = "nope" });
-        Assert.True(bad);
-        Assert.DoesNotContain("approval_needed", badText);
+        await w.FreeAsync("answer_install");          // it goes out, so the door asks all the same (decision 234)
+        Assert.Contains("approval_needed", (await w.CallAsync("answer_install", new { id = new string('0', 32), reach = "home" })).Text);
+        var answered = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new(new string('0', 32), null, "home"));
+        Assert.Equal("not_found", answered.Error!.Code);
+        var bad = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new("nope", null, "home"));
+        Assert.Equal("not_found", bad.Error!.Code);
     }
 
     [Fact]

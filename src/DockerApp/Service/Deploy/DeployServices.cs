@@ -17,7 +17,7 @@ namespace DockerApp.Deploy;
 [Tool(Main = true)]
 public sealed class ListStacks(DeployDesk desk, StackStore stacks) : Service<None, StackList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override async ValueTask<Result<StackList>> Run(Call<None> c) => await desk.ListAsync(await stacks.ListAsync(c.Sql, c.Ct), c.Ct);
 }
 
@@ -25,7 +25,7 @@ public sealed class ListStacks(DeployDesk desk, StackStore stacks) : Service<Non
 [Tool(Main = true)]
 public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Service<UpdateInput, StackPlan>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
 
     protected override async ValueTask<Result<StackPlan>> Run(Call<UpdateInput> c)
@@ -41,7 +41,7 @@ public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Servic
 [Tool(Main = true)]
 public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Preview = typeof(PlanStackUpdate) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
@@ -50,7 +50,7 @@ public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeploySt
 [Tool(Main = true)]
 public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Preview = typeof(PlanStackUpdate) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
@@ -62,7 +62,7 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 [Tool(Main = true)]
 public sealed class RollbackStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, ForeignText = true, Undo = typeof(UndoStackChange) };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c)
     {
@@ -77,7 +77,7 @@ public sealed class RollbackStack(DeployDesk desk, StackStore stacks, ChangeStor
 [Tool(Main = true)]
 public sealed class RollbackStackWithData(DeployDesk desk) : Service<StackInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, true);
 }
@@ -88,7 +88,7 @@ public sealed class RollbackStackWithData(DeployDesk desk) : Service<StackInput,
 [Tool(Main = true)]
 public sealed class StepBackCoreStack(DeployDesk desk) : Service<RestoreInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Danger = Danger.Dangerous };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<RestoreInput> c) => await desk.StepBackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Ct);
 }
@@ -97,7 +97,7 @@ public sealed class StepBackCoreStack(DeployDesk desk) : Service<RestoreInput, D
 [Tool(Main = true)]
 public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployState>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(JobInput input) => input.Job is null || input.Job.Length == 32 && input.Job.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.Invalid("invalid", "That is not a job id.");
     protected override ValueTask<Result<DeployState>> Run(Call<JobInput> c) => ValueTask.FromResult(desk.Status(c.In.Job));
 }
@@ -106,7 +106,7 @@ public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployStat
 [Tool(Main = true)]
 public sealed class StartContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "start");
 }
@@ -115,7 +115,7 @@ public sealed class StartContainer(DeployDesk desk) : Service<ContainerInput, Ac
 [Tool(Main = true)]
 public sealed class StopContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
     protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "stop");
 }
@@ -124,7 +124,7 @@ public sealed class StopContainer(DeployDesk desk) : Service<ContainerInput, Act
 [Tool(Main = true)]
 public sealed class RestartContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "restart");
 }
@@ -133,7 +133,7 @@ public sealed class RestartContainer(DeployDesk desk) : Service<ContainerInput, 
 [Tool(Main = true)]
 public sealed class PauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
     protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "pause");
 }
@@ -142,7 +142,7 @@ public sealed class PauseContainer(DeployDesk desk) : Service<ContainerInput, Ac
 [Tool(Main = true)]
 public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "unpause");
 }
@@ -151,7 +151,7 @@ public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, 
 [Tool(Main = true)]
 public sealed class ContainerLogs(DeployDesk desk, MachineSnapshot machine, StackStore stacks) : Service<LogsInput, LogLines>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(LogsInput input) => Checks.Container(input.Name) ?? (input.Lines is >= 1 and <= 200 ? null : Error.Invalid("invalid", "Lines are 1 to 200."));
     protected override async ValueTask<Result<LogLines>> Run(Call<LogsInput> c)
     {
@@ -204,7 +204,7 @@ public sealed class PullStackByPerson(DeployDesk desk) : Service<StackCallInput,
 [Tool]
 public sealed class PullStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
 }
@@ -213,7 +213,7 @@ public sealed class PullStack(DeployDesk desk) : Service<StackInput, StackDone>
 [Tool]
 public sealed class StartStack(DeployDesk desk) : Service<StackInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "start");
 }
@@ -222,7 +222,7 @@ public sealed class StartStack(DeployDesk desk) : Service<StackInput, ActionId>
 [Tool]
 public sealed class StopStack(DeployDesk desk) : Service<StackInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "stop");
 }
@@ -231,7 +231,7 @@ public sealed class StopStack(DeployDesk desk) : Service<StackInput, ActionId>
 [Tool]
 public sealed class RestartStack(DeployDesk desk) : Service<StackInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "restart");
 }
@@ -261,7 +261,7 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
 [Tool(Main = true)]
 public sealed class ContinueWithoutBackup(DeployDesk desk) : Service<ActionId, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
     protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) => await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct);
 }
@@ -282,7 +282,7 @@ public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInpu
 public sealed class DownStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, StackDone>
 {
     // Routine with an undo (decision 205): the volumes and the databases stay, and the undo starts the stack again with the version that runs
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Undo = typeof(UndoStackChange) };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c)
     {
@@ -299,7 +299,7 @@ public sealed class DownStack(DeployDesk desk, StackStore stacks, ChangeStore ch
 public sealed class ForgetStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
     // the row, the versions and the files of the stack are deleted for good
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
 }

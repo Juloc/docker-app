@@ -27,7 +27,7 @@ internal static class InstallChecks
 [Tool(Main = true)]
 public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKeyStore keys, SourceStore sources) : Service<None, CatalogList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<CatalogList>> Run(Call<None> c)
     {
@@ -43,7 +43,7 @@ public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKe
 [Tool]
 public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, StackStore stacks, CaddyKeyStore keys, CaddyClient caddy, NpgsqlDataSource db, SourceStore sources, Base.Web.HubKeyStore hubKeys) : Service<AppName, InstallPlan>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
@@ -126,7 +126,7 @@ public sealed record AnswerInstallInput(string Id, string? Host = null, string? 
 [Tool]
 public sealed class AnswerInstall(InstallDesk desk) : Service<AnswerInstallInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(AnswerInstallInput input) => InstallChecks.Job(input.Id) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach, allowNone: true);
 
@@ -142,7 +142,7 @@ public sealed class AnswerInstall(InstallDesk desk) : Service<AnswerInstallInput
 [Tool(Main = true)]
 public sealed class ReadInstall(InstallDesk desk) : Service<InstallId, InstallView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(InstallId input) => InstallChecks.Job(input.Id);
 
@@ -223,7 +223,7 @@ internal sealed record LinkOffer(HubLink? Link, string Word, string? Reason, str
 [Tool(Main = true)]
 public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(InstallAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach);
 
@@ -241,7 +241,7 @@ public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreCl
 [Tool(Main = true)]
 public sealed class InstallAppFromSource(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallFromSourceInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a text nobody reviewed or publish an app (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };      // may run a text nobody reviewed or publish an app (decision 209)
 
     protected override Error? Validate(InstallFromSourceInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach)
         ?? (input.Reinstall == true && input.Link is not null ? Error.Invalid("invalid", "A reinstall keeps the app's link to the hub.") : null);
@@ -282,7 +282,7 @@ internal static class InstallStart
 [Tool(Main = true)]
 public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
@@ -302,7 +302,7 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
     // the app's containers and its stack go (the data stays): deleting, so Dangerous
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(UninstallInput input)
     {
@@ -324,7 +324,7 @@ public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<
 [Tool(Main = true)]
 public sealed class UninstallAppDeleteData(InstallDesk desk, DeployDesk deploy) : Service<UninstallDeleteDataInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(UninstallDeleteDataInput input) => InstallChecks.App(input.App);
 
@@ -344,7 +344,7 @@ public sealed class UninstallAppDeleteData(InstallDesk desk, DeployDesk deploy) 
 [Tool(Main = true)]
 public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile catalog, HubStoreClient hub, StackStore stacks, NpgsqlDataSource db) : Service<ConnectAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(ConnectAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host);
 
@@ -376,7 +376,7 @@ public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile 
 [Tool(Main = true)]
 public sealed class ReadLinkState(StackStore stacks, NpgsqlDataSource db, HubStoreClient hub) : Service<LinkStateInput, LinkStateView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false };
 
     protected override Error? Validate(LinkStateInput input) => InstallChecks.App(input.Stack);
 
@@ -395,7 +395,7 @@ public sealed class ReadLinkState(StackStore stacks, NpgsqlDataSource db, HubSto
 [Tool(Main = true)]
 public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Service<StackAddressInput, AddressStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // makes an app reachable (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };      // makes an app reachable (decision 209)
 
     protected override Error? Validate(StackAddressInput input) => InstallChecks.App(input.Stack) ?? InstallChecks.Host(input.Host);
 
@@ -428,7 +428,7 @@ public sealed class SetStackAddressByPerson(InstallDesk desk) : Service<StackAdd
 [Tool(Main = true)]
 public sealed class SetStackReach(InstallDesk desk, DeployDesk deploy) : Service<StackReachInput, ReachStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // changes who can reach an app (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };      // changes who can reach an app (decision 209)
 
     protected override Error? Validate(StackReachInput input) => InstallChecks.App(input.Stack) ?? (input.Reach is "home" or "internet" ? null : Error.Invalid("invalid", "That is not a way to be reached."));
 
@@ -459,7 +459,7 @@ public sealed class SetStackReachByPerson(InstallDesk desk) : Service<StackReach
 [Tool(Main = true)]
 public sealed class InstallStatus(InstallDesk desk) : Service<InstallId, InstallView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(InstallId input) => InstallChecks.Job(input.Id);
 

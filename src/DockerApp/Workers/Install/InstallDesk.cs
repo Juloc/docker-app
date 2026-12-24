@@ -28,7 +28,7 @@ namespace DockerApp.Install;
 /// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
 /// </summary>
 public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, DockerAccess docker, AdoptDesk adopt, StorageDesk storage,
-    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys, DriftDesk drift)
+    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys, DriftDesk drift, Base.Ui.TextCatalog texts)
 {
     public const int KeepJobs = 20;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
@@ -64,13 +64,34 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         /// <summary>How the work ended and when; made public (<see cref="Outcome"/>, <see cref="Finished"/>) only after the closing work, so whoever sees an outcome sees the new state.</summary>
         public (string Outcome, DateTimeOffset At)? Ending;
 
-        public InstallView View() { lock (Gate) return new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null, Request.Replace, Entry is not null); }
+        /// <summary>How far the roll-out of this app is while the step <c>start</c> runs; null when none runs.</summary>
+        public Func<double?>? Rolling;
+        private int _shown;
+
+        public InstallView View()
+        {
+            var rolling = Rolling?.Invoke();          // asked before the lock: the deploy has locks of its own
+            lock (Gate)
+            {
+                var view = new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null, Request.Replace, Entry is not null);
+                var percent = InstallPercent.Of(Steps, view.Done, view.Succeeded, rolling, _shown);
+                _shown = percent ?? _shown;
+                return view with { Percent = percent };
+            }
+        }
     }
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
     private readonly object _start = new();
 
-    public InstallView? Find(string id) => _jobs.TryGetValue(id, out var job) ? job.View() : null;
+    public InstallView? Find(string id) => _jobs.TryGetValue(id, out var job) ? Told(job.View()) : null;
+
+    /// <summary>The view with the sentence of its reason, in the two languages of the store.</summary>
+    private InstallView Told(InstallView view) => FailureReason.IsPlain(view.Outcome)
+        ? view with { Reason = new LocalText(null, Sentence("de", view.Outcome!), Sentence("en", view.Outcome!)) }
+        : view;
+
+    private string Sentence(string language, string code) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(texts.For(language).Get("err." + code)));
 
     public InstallView? Running => _jobs.Values.Select(j => j.View()).FirstOrDefault(v => !v.Done);
 
@@ -107,7 +128,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             return app with
             {
                 IconUrl = mine.Any(p => p.Kind == SourceImages.Icon) ? StoreDoor.IconPath(app.Id) : null, Screenshots = shots.Count > 0 ? shots : null,
-                Category = page?.Info.Category, Homepage = page?.Info.Homepage, Description = page?.Info.Description, ReleaseNotes = page?.Info.ReleaseNotes, Features = page?.Info.Features, AddedAt = page?.AddedAt, UpdatedAt = page?.UpdatedAt,
+                Category = page?.Info.Category, Homepage = page?.Info.Homepage, Description = page?.Info.Description, ReleaseNotes = page?.Info.ReleaseNotes, Labels = page?.Info.Labels, Features = page?.Info.Features, AddedAt = page?.AddedAt, UpdatedAt = page?.UpdatedAt,
             };
         }
         // (decision 227) what runs is read from the containers that run; a version that is not newer than it is offered to nobody, and so is any while what runs cannot be told
@@ -268,7 +289,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     private Job New(Actor actor, string? client, string kind, string app, InstallRequest request, bool sourced = false) => new()
     {
         Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Kind = kind, App = app, Person = actor.Id, Actor = actor, Client = client, Request = request, Started = time.GetUtcNow(),
-        Steps = InstallRules.NewSteps(kind, request.Foreign is not null, request.Link is not null, request.Replace, sourced), Host = request.Host, Reach = request.Reach, Protected = request.Protected, AllowExceptions = request.AllowExceptions,
+        Steps = InstallRules.NewSteps(kind, request.Foreign is not null, request.Link is not null, request.Replace, sourced), Host = request.Host, Reach = request.Reach, Protected = request.Protected, AllowExceptions = request.AllowExceptions, Rolling = () => deploy.ProgressOf(app),
     };
 
     private async Task<(string? Id, Error? Error)> RegisterAsync(Job job, Func<Job, Task> run)

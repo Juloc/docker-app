@@ -61,7 +61,7 @@ public sealed class ReadScheduleForm(ScheduleStore store, MachineSnapshot machin
 [Tool]
 public sealed class SaveSchedule(ScheduleStore store, MachineSnapshot machine, StackStore stacks, DockerAccess docker, Zones zones, TimeProvider time) : Service<ScheduleInput, ScheduleRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");      // Routine: a schedule only does what a click does, and delete_schedule takes it away
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = true };      // Routine: a schedule only does what a click does, and delete_schedule takes it away
 
     protected override Error? Validate(ScheduleInput input) => input.Check();
 
@@ -100,7 +100,7 @@ public sealed class SaveSchedule(ScheduleStore store, MachineSnapshot machine, S
 [Tool(Main = true)]
 public sealed class SetSchedulePaused(ScheduleStore store, Zones zones, TimeProvider time) : Service<SchedulePause, ScheduleRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(SchedulePause input) => input.Id == Guid.Empty ? Error.NotFound() : null;
 
@@ -118,7 +118,7 @@ public sealed class SetSchedulePaused(ScheduleStore store, Zones zones, TimeProv
 [Tool(Main = true)]
 public sealed class DeleteSchedule(ScheduleStore store) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(Guid input) => input == Guid.Empty ? Error.NotFound() : null;
 
@@ -129,7 +129,7 @@ public sealed class DeleteSchedule(ScheduleStore store) : Service<Guid, None>
 [Tool(Main = true)]
 public sealed class RunSchedule(ScheduleDesk desk) : Service<Guid, ScheduleStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(Guid input) => input == Guid.Empty ? Error.NotFound() : null;
 
@@ -141,7 +141,7 @@ public sealed class RunSchedule(ScheduleDesk desk) : Service<Guid, ScheduleStart
 [Tool(Main = true)]
 public sealed class ListSchedules(ScheduleStore store) : Service<None, ScheduleList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false };
 
     protected override async ValueTask<Result<ScheduleList>> Run(Call<None> c) =>
         new ScheduleList([.. (await store.ListAsync(c.Sql, c.Ct)).Select(l => new ScheduleSummary(l.Row.Id, l.Row.Name, l.Row.Kind, l.Row.Target, l.Row.When.Freq, l.Row.When.Weekday, l.Row.When.MonthDay, l.Row.When.Hour, l.Row.When.Minute,

@@ -11,7 +11,7 @@ namespace DockerApp.Exceptions;
 [Tool]
 public sealed class ReadExceptions(ExceptionStore store) : Service<StackName, ExceptionList>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(StackName input) => StackNames.IsValid(input.Name) ? null : Error.NotFound();
 
@@ -25,7 +25,7 @@ public sealed class ReadExceptions(ExceptionStore store) : Service<StackName, Ex
 [Tool]
 public sealed class GrantException(ExceptionStore store, HistoryLog history, AdoptDesk adopt, TimeProvider time) : Service<NewException, StackExceptionRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write") { Danger = Danger.Dangerous };      // widens what a stack may do: the person approves at the door
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };      // widens what a stack may do: the person approves at the door
 
     protected override Error? Validate(NewException input) => input.Check();
 
@@ -46,7 +46,7 @@ public sealed class GrantException(ExceptionStore store, HistoryLog history, Ado
 [Tool]
 public sealed class RemoveException(ExceptionStore store, HistoryLog history, AdoptDesk adopt) : Service<ExceptionId, StackExceptionRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(ExceptionId input) => input.Id == Guid.Empty ? Error.NotFound() : null;
 

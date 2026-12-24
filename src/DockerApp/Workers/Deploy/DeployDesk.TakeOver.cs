@@ -39,8 +39,9 @@ public sealed partial class DeployDesk
             var up = await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, ct);
             if (!up.Ok)
             {
-                await InTxAsync(async tx => await history.SetResultAsync(tx, line, "failed:tool_failed", CancellationToken.None));
-                return ComposeFailure(up);
+                var failure = ComposeFailure(up, target.Env, target.Compose);
+                await InTxAsync(async tx => await history.SetResultAsync(tx, line, "failed:" + failure.Code, CancellationToken.None));
+                return failure;
             }
             await InTxAsync(async tx => await Keep(tx, row, target, null, new Dictionary<string, string>()));
             var seen = await WaitUntilAsync(stack, rendered.Images!, ct);

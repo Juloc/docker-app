@@ -26,7 +26,7 @@ public static partial class InstallRules
         "exists", "data_left", "no_version", "own_changes", "not_newer", "database_major", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "no_baseline", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
-        "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
+        "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app", "no_address_range",
         // taking a running stack into the store (decision 117)
         "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed", "host_taken",
         // the install of an entry of a source (decision 184)

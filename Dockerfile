@@ -51,7 +51,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 5 _ status _ <&3 && [ \"$status\" = 200 ]"]
 ENTRYPOINT ["setpriv", "--bounding-set=-all,+dac_override", "--inh-caps=-all", "--no-new-privs", "--", "dotnet", "DockerApp.dll"]
 
-# The app on an invented machine (demo/README.md, decision 235): built only when asked for (`--target demo`). Python is for the fake Docker.
+# The app on an invented machine (demo/README.md, decision 242): built only when asked for (`--target demo`). Python is for the fake Docker.
 FROM app AS demo
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 COPY dev/fake_docker.py dev/machine.sh demo/entry.sh scripts/walkthrough-seed.sql tests/DockerApp.Tests/fake-compose.sh /demo/

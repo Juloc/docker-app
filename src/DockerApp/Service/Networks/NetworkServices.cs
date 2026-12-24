@@ -44,7 +44,7 @@ public sealed class ReadNetworks(DockerAccess docker, MachineSnapshot machine, T
 public sealed class ListNetworks(DockerAccess docker) : Service<None, NetworkList>
 {
     // Op.Read: a model is told "read only" for it (the other read tools, container_logs too, are Reads); it asks Docker and uses no row
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<NetworkList>> Run(Call<None> c)
     {
@@ -61,7 +61,7 @@ public sealed class ListNetworks(DockerAccess docker) : Service<None, NetworkLis
 [Tool(Main = true)]
 public sealed class CreateNetwork(ActionRunner runner) : Service<NewNetwork, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(NewNetwork input) => input.Check();
 
@@ -79,7 +79,7 @@ public sealed class CreateNetwork(ActionRunner runner) : Service<NewNetwork, Act
 [Tool(Main = true)]
 public sealed class RemoveNetwork(ActionRunner runner) : Service<NetworkName, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(NetworkName input) => input.Check();
 

@@ -63,6 +63,7 @@ public sealed partial class DeployDesk(
         /// <summary>What the job was asked to do, to start the same roll-out again without the point (a person's "go on without a backup" after <c>backup_failed</c>).</summary>
         public Again? Repeat;
         public volatile bool Continued;
+        public readonly PullProgress Pulled = new();
         public DateTimeOffset? Finished { get; private set; }
         public string? Code { get; private set; }
         private readonly List<string> _log = [];
@@ -95,8 +96,13 @@ public sealed partial class DeployDesk(
     /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it; the same list as the access layer's). Names that are no plain name are left out.</summary>
     public IReadOnlySet<string> Protected => docker.Protected;
 
-    private static Error ComposeFailure(ComposeResult r) =>
-        r.Code == "unavailable" ? Error.Conflict("compose_unavailable", "Docker Compose cannot be run.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
+    /// <summary>The refusal of a failed <c>docker compose</c>: a code of its own where the reason is known (decision 240). With the settings of the stack at hand the last lines go to the log, their values taken out; without them nothing of the engine's text is kept.</summary>
+    private Error ComposeFailure(ComposeResult r, string? env = null, string? composeText = null)
+    {
+        if (r.Code == "unavailable") return Error.Conflict("compose_unavailable", "Docker Compose cannot be run.");
+        if (env is not null && r.Tail.Count > 0) log.LogWarning("docker compose failed ({Code}): {Lines}", r.Code, string.Join(" | ", FailureReason.Safe(r.Tail.TakeLast(5), env, composeText)));
+        return FailureReason.Of(r.Tail) is { } reason ? Error.Conflict(reason, "There is no free address range for a new network.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
+    }
 
     private static string Safe(string? text, int max = 120) => Unsafe().Replace(text ?? "", "") is var s && s.Length > max ? s[..max] : s;
 
@@ -452,9 +458,9 @@ public sealed partial class DeployDesk(
                 // the files of the version, written before every call (0600), then pull and up
                 var paths = files.Write(stack, target.Compose, target.Env);
                 var pulled = databases.NotPulled.Count == 0
-                    ? await compose.PullAsync(stack, paths.Compose, paths.Env, null, stop)
+                    ? await compose.PullAsync(stack, paths.Compose, paths.Env, state.Pulled.Line, stop)
                     : await compose.PullServicesAsync(stack, paths.Compose, paths.Env, [.. images.Keys.Where(s => !databases.NotPulled.Contains(s)).Order(StringComparer.Ordinal)], stop);
-                if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
+                if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled, target.Env, target.Compose))); return; }
                 state.Step("pull", StepState.Done);
                 // the pre-update point (decision 187): the data as it is now, before the new images start
                 PointRow? madePoint = null;
@@ -501,11 +507,11 @@ public sealed partial class DeployDesk(
                 {
                     state.Step("up", StepState.Failed);
                     if (beforeUpdate is not null) await NameCopiesAsync(actor, state, stack, beforeUpdate);
-                    if (mode == Mode.Plain) { early(await Fail(ComposeFailure(up))); return; }
+                    if (mode == Mode.Plain) { early(await Fail(ComposeFailure(up, target.Env, target.Compose))); return; }
                     // `up` may have changed some services: the old version is made again, as the guard does, so the stack is not left mixed
                     var undone = await WayBackUpAsync(stack, files.Write(stack, current!.Compose, current.Env), target, current, stop);
                     if (mode != Mode.Rollback) await notices.UpdateFailedAsync(stack, undone.Ok);
-                    early(await Fail(ComposeFailure(up), undone.Ok ? "rolled_back" : "rollback_failed"));
+                    early(await Fail(ComposeFailure(up, target.Env, target.Compose), undone.Ok ? "rolled_back" : "rollback_failed"));
                     return;
                 }
                 state.Step("up", up.Ok ? StepState.Done : StepState.Failed);
@@ -767,6 +773,15 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>How a deploy stands: <c>running</c> and then <c>ok</c> or <c>failed</c> (a plain one; the code says why), for a guarded one <c>ok</c>, <c>rolled_back</c>, <c>rollback_failed</c> or <c>guard_error</c> (<c>failed</c> when the pull or <c>up</c> did not work), with the steps (pull, up, wait: <c>wait</c>, <c>running</c>, <c>done</c>, <c>failed</c>) and the lines of the watch. Without a job id, the last job started here.</summary>
+    /// <summary>How far the running deploy of a stack is, 0 to 1 (the pull weighs most); null when none runs.</summary>
+    public double? ProgressOf(string stack)
+    {
+        if (_jobs.Values.FirstOrDefault(j => j.Stack == stack && j.State == "running") is not { } job) return null;
+        var steps = job.Steps();
+        bool Done(string key) => steps.Any(s => s.Key == key && s.State == StepState.Done);
+        return Done("wait") ? 1 : Done("up") ? 0.85 : Done("pull") ? 0.7 : 0.7 * job.Pulled.Value;
+    }
+
     public Result<DeployState> Status(string? job)
     {
         job ??= _last;

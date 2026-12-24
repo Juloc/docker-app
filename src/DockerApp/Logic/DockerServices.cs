@@ -37,6 +37,8 @@ public static class DockerServices
         services.AddSingleton<SourceStore>();
         services.AddSingleton<SourceFetcher>();
         services.AddSingleton<SourceDesk>();
+        services.AddHttpContextAccessor();          // the store's source doors read the person JulOS names (decision 237)
+        services.AddSingleton<DoorPerson>();
         services.AddHostedService<SourceWatcher>();
         services.AddSingleton<MachineSnapshot>();
         services.AddHostedService<MachineWatcher>();
@@ -106,6 +108,7 @@ public static class DockerServices
         services.AddSingleton<UpdateScanner>();
         services.AddSingleton<UpdateDesk>();
         services.AddSingleton<UpdateRunner>();
+        services.AddSingleton<UpdatePlanner>();
         services.AddHostedService<UpdateWindow>();
         // decision 91: the schedules and the clock that runs them
         services.AddSingleton<ScheduleStore>();

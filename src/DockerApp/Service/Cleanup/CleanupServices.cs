@@ -13,7 +13,7 @@ namespace DockerApp.Cleanup;
 [Tool]
 public sealed class ReadCleanup(CleanupDesk desk, StackStore stacks) : Service<CleanupIn, CleanupView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(CleanupIn input) => input.Adopted is null || input.Adopted is { Count: <= 500 } && input.Adopted.All(DockerApp.Machine.EngineNames.IsPlain) ? null : Error.Invalid("invalid", "That is not a list of stacks.");
 
@@ -54,7 +54,7 @@ public sealed class StartCleanup(ActionRunner runner) : Service<CleanupStart, Ac
 [Tool]
 public sealed class RunCleanup(ActionRunner runner) : Service<CleanupStart, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(CleanupStart input)
     {

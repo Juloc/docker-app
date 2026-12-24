@@ -36,7 +36,7 @@ internal static class Jobs
 [Tool(Main = true)]
 public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(ContainerInput input) => EngineNames.IsPlain(input.Name) ? null : Error.Invalid("invalid", "That is not a container name.");
 
@@ -55,7 +55,7 @@ public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInpu
 public sealed class DeleteVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
 {
     // Dangerous (deleting data, one short confirm at the door). A service with an Undo must be Routine (base check), so the link is not named here: the copy is always made first and restore_volume_copy brings the volume back for 7 days.
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(VolumeName input) => input.Check();
 
@@ -86,7 +86,7 @@ public sealed class DeleteVolumeByPerson(ActionRunner runner) : Service<DeleteVo
 [Tool(Main = true)]
 public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(VolumeName input) => input.Check();
 
@@ -98,7 +98,7 @@ public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, Volume
 public sealed class RestoreVolumeCopy(ActionRunner runner) : Service<Guid, VolumeJob>
 {
     // stays Routine: it only fills a free name, so it overwrites nothing
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(Guid input) => input == Guid.Empty ? Error.NotFound() : null;
 

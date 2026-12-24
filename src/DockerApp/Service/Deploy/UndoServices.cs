@@ -36,7 +36,7 @@ internal static class StackChanges
 [Tool]
 public sealed class UndoStackChange(DeployDesk desk, MachineSnapshot machine, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<Guid, UndoDone>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true };
 
     protected override async ValueTask<Result<UndoDone>> Run(Call<Guid> c)
     {

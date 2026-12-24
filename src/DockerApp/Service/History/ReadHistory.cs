@@ -11,7 +11,7 @@ namespace DockerApp.History;
 [Tool(Main = true)]
 public sealed class ReadHistory(HistoryStore store) : Service<HistoryIn, HistoryPageView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(HistoryIn input) =>
         input.Stack is not null && !EngineNames.IsPlain(input.Stack) ? Error.NotFound() : input.Limit is < 1 or > HistoryStore.MaxLimit ? Error.Invalid("invalid", "That is not a number of lines.") : null;

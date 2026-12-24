@@ -32,6 +32,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
         public readonly object Gate = new();
         public required List<UpdateItem> Items;
         public DateTimeOffset? Finished;
+        public IReadOnlyDictionary<string, IReadOnlyList<UpdateCandidate>>? Planned;
 
         public UpdateRunView View() { lock (Gate) return new UpdateRunView(Id, Person, Window, [.. Items], Started, Finished); }
     }
@@ -45,10 +46,11 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
 
     public UpdateRunView? Running => _runs.Values.Select(r => r.View()).FirstOrDefault(v => !v.Done);
 
-    public UpdateRunView? Latest => _runs.Values.Select(r => r.View()).MaxBy(v => v.Started);
+    /// <summary>The run that goes on, else the newest one that is still kept.</summary>
+    public UpdateRunView? Latest => Running ?? _runs.Values.Select(r => r.View()).OrderByDescending(v => v.Started).FirstOrDefault();
 
     /// <summary>Starts a run of these stacks: its id, or <c>bad_value</c>, <c>busy</c> (one run at a time) or <c>nothing_to_do</c>.</summary>
-    public (string? Id, string? Code) Start(Actor actor, string? address, IReadOnlyList<string> stacks, bool window)
+    public (string? Id, string? Code) Start(Actor actor, string? address, IReadOnlyList<string> stacks, bool window, IReadOnlyDictionary<string, IReadOnlyList<UpdateCandidate>>? planned = null)
     {
         if (stacks.Count is 0 or > MaxStacks || stacks.Any(s => !StackNames.IsValid(s)) || stacks.Distinct().Count() != stacks.Count) return (null, "bad_value");
         Run run;
@@ -57,7 +59,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
             if (Running is not null) return (null, "busy");
             run = new Run
             {
-                Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Person = actor.Id, Window = window, Started = time.GetUtcNow(),
+                Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Person = actor.Id, Window = window, Started = time.GetUtcNow(), Planned = planned,
                 Items = [.. stacks.Select(s => new UpdateItem(s, s, StepState.Wait, null, [.. StepKeys.Select(k => new StepView(k, StepState.Wait, ""))]))],
             };
             _runs[run.Id] = run;
@@ -77,7 +79,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
             {
                 var item = run.Items[i];
                 Set(run, i, item with { State = StepState.Run });
-                var outcome = await desk.UpdateStackAsync(actor, address, item.Stack, run.Window, (key, state, detail) => Step(run, i, key, state, detail), stop);
+                var outcome = await desk.UpdateStackAsync(actor, address, item.Stack, run.Window, (key, state, detail) => Step(run, i, key, state, detail), stop, run.Planned?.GetValueOrDefault(item.Stack));
                 if (outcome.Transient) _retry[item.Stack] = time.GetUtcNow() + RetryAfter;
                 lock (run.Gate) item = run.Items[i];
                 Set(run, i, item with { State = outcome.Ok ? StepState.Done : StepState.Failed, Code = outcome.Ok ? null : outcome.Code });

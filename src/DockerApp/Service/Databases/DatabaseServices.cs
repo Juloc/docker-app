@@ -14,7 +14,7 @@ namespace DockerApp.Databases;
 [Tool(Main = true)]
 public sealed class ReadDatabases(DatabaseSnapshot snapshot) : Service<None, DatabasesView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override ValueTask<Result<DatabasesView>> Run(Call<None> c) => ValueTask.FromResult<Result<DatabasesView>>(snapshot.Current);
 }
@@ -70,7 +70,7 @@ public sealed class RemoveDatabaseByPerson(SharedDb shared, DatabaseSnapshot sna
 [Tool(Main = true)]
 public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseToolInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, Danger = Danger.Dangerous };
 
     protected override Error? Validate(RemoveDatabaseToolInput input) => DatabaseRemoval.Check(input.App);
 
@@ -118,7 +118,7 @@ public sealed record LimitSet(int Old, int New, string Follow);
 [Tool(Main = true)]
 public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot, StackStore stacks, DeployDesk deploy, NpgsqlDataSource db, AuditStore audit, ILogger<SetDatabaseLimit> log) : Service<SetLimitInput, LimitSet>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true };
 
     protected override Error? Validate(SetLimitInput input)
     {

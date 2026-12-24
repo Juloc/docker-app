@@ -13,7 +13,7 @@ namespace DockerApp.Machine;
 [Tool]
 public sealed class ReadContainerFacts(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker) : Service<ContainerInput, ContainerFactsView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ContainerInput input) => EngineNames.IsPlain(input.Name) ? null : Error.NotFound();
 

@@ -36,14 +36,14 @@ public sealed class LocalTextJson : JsonConverter<LocalText>
 public sealed record StorePicture(string Src, string? Caption);
 
 /// <summary>What the store shows on an app's page (decision 216). The text is what the catalog keeps; <see cref="Icon"/> and <see cref="Screenshots"/> only say what the build reads at the tag (the bytes are kept in the database, not in the catalog).</summary>
-public sealed record StoreInfo(LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? Category = null, string? Homepage = null, string? Icon = null, IReadOnlyList<StorePicture>? Screenshots = null)
+public sealed record StoreInfo(LocalText? Description = null, LocalText? ReleaseNotes = null, IReadOnlyList<LocalText>? Features = null, string? Category = null, string? Homepage = null, string? Icon = null, IReadOnlyList<StorePicture>? Screenshots = null, LocalText? Labels = null)
 {
     /// <summary>The optional keys of <c>store/install.json</c> that are not the install block: taken off before the block is checked, pinned and written, so a version already in the catalog keeps its pin.</summary>
-    public static readonly string[] Keys = ["category", "homepage", "icon", "screenshots", "description", "releaseNotes", "features"];
+    public static readonly string[] Keys = ["category", "homepage", "icon", "screenshots", "description", "releaseNotes", "features", "labels"];
 
-    public const int MaxText = 2000, MaxFeature = 160, MaxFeatures = 12, MaxCategory = 40, MaxCaption = 200;
+    public const int MaxText = 2000, MaxFeature = 160, MaxFeatures = 12, MaxCategory = 40, MaxCaption = 200, MaxLabel = 60;
 
-    public bool HasText => Description is not null || ReleaseNotes is not null || Features is not null || Category is not null || Homepage is not null;
+    public bool HasText => Description is not null || ReleaseNotes is not null || Features is not null || Category is not null || Homepage is not null || Labels is not null;
 
     /// <summary>Takes the store keys out of the block and gives them back as their own object (empty when there are none).</summary>
     public static JsonObject Split(JsonObject block)
@@ -92,7 +92,9 @@ public sealed record StoreInfo(LocalText? Description = null, LocalText? Release
             Field("category", v => v.ValueKind == JsonValueKind.String ? Clean(v.GetString()!, MaxCategory, false) : null),
             Field("homepage", v => v.ValueKind == JsonValueKind.String && SourceEntryParser.IsHomepage(v.GetString()) ? v.GetString() : null),
             Field("icon", v => v.ValueKind == JsonValueKind.String && SourceImages.IsInnerPath(v.GetString()) ? v.GetString() : null),
-            shots);
+            shots,
+            // the name in one's own language beside the plain label of the install block: an object with the same length and characters as that label
+            Field("labels", v => v.ValueKind == JsonValueKind.Object ? Local(v, MaxLabel, false) : null));
     }
 
     /// <summary>The text part as the catalog keeps it under <c>store</c>.</summary>
@@ -104,6 +106,7 @@ public sealed record StoreInfo(LocalText? Description = null, LocalText? Release
         if (Features is not null) o["features"] = new JsonArray([.. Features.Select(f => f.ToNode())]);
         if (Category is not null) o["category"] = Category;
         if (Homepage is not null) o["homepage"] = Homepage;
+        if (Labels is not null) o["labels"] = Labels.ToNode();
         return o;
     }
 

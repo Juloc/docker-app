@@ -10,7 +10,7 @@ namespace DockerApp.Events;
 [Tool]
 public sealed class MarkEventSeen(EventStore store, TimeProvider time) : Service<EventId, EventId>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { GoesOut = false };
 
     protected override Error? Validate(EventId input) => input.Id > 0 ? null : Error.NotFound();
 

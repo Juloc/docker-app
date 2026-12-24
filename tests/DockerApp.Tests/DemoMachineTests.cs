@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace DockerApp.Tests;
 
-/// <summary>The switch of the demonstration (decision 235): off in a normal install, and no way to a real engine when it is on.</summary>
+/// <summary>The switch of the demonstration (decision 242): off in a normal install, and no way to a real engine when it is on.</summary>
 public class DemoMachineTests
 {
     private static IConfiguration Settings(params (string Name, string Value)[] pairs) =>

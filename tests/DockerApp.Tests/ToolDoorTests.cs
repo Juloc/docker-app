@@ -75,6 +75,13 @@ public class ToolDoorTests
             return (result.GetProperty("isError").GetBoolean(), result.GetProperty("content")[0].GetProperty("text").GetString()!);
         }
 
+        /// <summary>The service save_schedule as the token's AI reaches it after a yes.</summary>
+        public async Task<(bool Error, string Text)> SaveAsync(string name, string kind, string? target, int hour)
+        {
+            var saved = await AiCall.RunAsync<DockerApp.Schedules.SaveSchedule, DockerApp.Schedules.ScheduleInput, DockerApp.Schedules.ScheduleRow>(Kit, Session, new(null, name, kind, target, "daily", null, null, hour, 0), Base.Service.Via.Browser);
+            return (!saved.Ok, saved.Ok ? "" : saved.Error!.Code);
+        }
+
         public async Task<Dictionary<string, JsonElement>> ToolsAsync(bool all) =>
             (await RpcAsync("tools/list", new { all })).GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
 
@@ -223,15 +230,19 @@ public class ToolDoorTests
     public async Task A_schedule_made_by_the_AI_must_name_a_stack_the_machine_knows()
     {
         await using var w = await World.StartAsync();
+        // save_schedule may plan an update, so it asks even when a row frees it (decision 234); what it then does is the service's
         await w.FreeAsync("save_schedule");
-        var (unknown, unknownText) = await w.CallAsync("save_schedule", new { name = "night", kind = "restart_stack", target = "no-such-stack", freq = "daily", hour = 3, minute = 0 });
+        var (asked, askedText) = await w.CallAsync("save_schedule", new { name = "night", kind = "restart_stack", target = "demo", freq = "daily", hour = 3, minute = 0 });
+        Assert.True(asked);
+        Assert.Contains("approval_needed", askedText);
+        var (unknown, unknownText) = await w.SaveAsync("night", "restart_stack", "no-such-stack", 3);
         Assert.True(unknown);
         Assert.Contains("schedule_target", unknownText);
         Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from schedules"));
-        var (ok, okText) = await w.CallAsync("save_schedule", new { name = "night", kind = "restart_stack", target = "demo", freq = "daily", hour = 3, minute = 0 });
+        var (ok, okText) = await w.SaveAsync("night", "restart_stack", "demo", 3);
         Assert.False(ok, okText);
         Assert.Equal(1L, await w.Kit.ScalarAsync("select count(*) from schedules"));
-        var (again, againText) = await w.CallAsync("save_schedule", new { name = "night", kind = "check_updates", freq = "daily", hour = 4, minute = 0 });
+        var (again, againText) = await w.SaveAsync("night", "check_updates", null, 4);
         Assert.True(again);
         Assert.Contains("schedule_name_taken", againText);
     }
@@ -262,7 +273,11 @@ public class ToolDoorTests
     {
         await using var w = await World.StartAsync();
         foreach (var tool in new[] { "start_stack", "stop_stack", "restart_stack" }) await w.FreeAsync(tool);
-        foreach (var tool in new[] { "start_stack", "stop_stack", "restart_stack" })
+        // stopping asks, whatever the row says (decision 234)
+        var (stopping, stoppingText) = await w.CallAsync("stop_stack", new { stack = "caddy" });
+        Assert.True(stopping);
+        Assert.Contains("approval_needed", stoppingText);
+        foreach (var tool in new[] { "start_stack", "restart_stack" })
             foreach (var stack in new[] { "caddy", "docker-app" })
             {
                 var (error, text) = await w.CallAsync(tool, new { stack });
@@ -276,7 +291,7 @@ public class ToolDoorTests
         Assert.False(ok, okText);
         Assert.Equal("ok", await w.WaitForJobAsync(okText));
         // and a name that is no stack is invalid
-        Assert.True((await w.CallAsync("stop_stack", new { stack = "../etc" })).Error);
+        Assert.True((await w.CallAsync("restart_stack", new { stack = "../etc" })).Error);
     }
 
     [Fact]
@@ -442,10 +457,16 @@ public class ToolDoorTests
 
         // the core: freed tools still never touch it
         foreach (var tool in new[] { "update_stack", "update_stack_guarded", "stop_container", "restart_container", "start_container", "rollback_stack", "restore_stack_version" }) await w.FreeAsync(tool);
+        // what takes another image or stops something asks first (decision 234), even when freed
         foreach (var (tool, args) in new (string, object)[] { ("update_stack", new { stack = "caddy" }), ("update_stack_guarded", new { stack = "caddy" }),
-                     ("stop_container", new { name = "caddy-caddy-1" }),
-                     ("restart_container", new { name = "caddy-caddy-1" }), ("start_container", new { name = "docker-app-app-1" }),
-                     ("rollback_stack", new { stack = "caddy" }), ("restore_stack_version", new { stack = "caddy", version = 1 }) })
+                     ("stop_container", new { name = "caddy-caddy-1" }), ("restore_stack_version", new { stack = "caddy", version = 1 }) })
+        {
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.Contains("approval_needed", text);
+        }
+        foreach (var (tool, args) in new (string, object)[] { ("restart_container", new { name = "caddy-caddy-1" }), ("start_container", new { name = "docker-app-app-1" }),
+                     ("rollback_stack", new { stack = "caddy" }) })
         {
             var (error, text) = await w.CallAsync(tool, args);
             Assert.True(error, tool);

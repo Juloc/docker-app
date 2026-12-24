@@ -17,7 +17,7 @@ namespace DockerApp.Updates;
 [Tool(Main = true)]
 public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override async ValueTask<Result<UpdatesView>> Run(Call<None> c)
     {
@@ -99,7 +99,7 @@ public sealed class StartUpdates(UpdateRunner runner) : Service<UpdateNow, Actio
 [Tool]
 public sealed class CheckUpdates(UpdateScanner scanner) : Service<None, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c) =>
         await scanner.ScanAsync(true, c.Ct, byPerson: c.Caller.Via == Via.Browser) is null ? Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.") : default(None);

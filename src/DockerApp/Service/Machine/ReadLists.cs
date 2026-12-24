@@ -13,7 +13,7 @@ namespace DockerApp.Machine;
 [Tool(Main = true)]
 public sealed class ReadContainers(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, StackStore stacks) : Service<ContainerFilter, ContainersView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ContainerFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 
@@ -62,7 +62,7 @@ public sealed class ReadContainer(MachineSnapshot machine, LoadSnapshot load, Do
 [Tool]
 public sealed class ReadImages(MachineSnapshot machine) : Service<ImageFilter, ImagesView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ImageFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 
@@ -73,7 +73,7 @@ public sealed class ReadImages(MachineSnapshot machine) : Service<ImageFilter, I
 [Tool]
 public sealed class ReadVolumes(MachineSnapshot machine, DockerAccess docker, CopyStore copies, VolumeCopies space) : Service<VolumeFilter, VolumesView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(VolumeFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 

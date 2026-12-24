@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 namespace DockerApp.Demo;
 
 /// <summary>
-/// The demonstration on an invented machine (demo/README.md, decision 235): switched on only by <c>DOCKER_DEMO_MACHINE=1</c>, which no normal install sets. The app then speaks to the stand-in engine and the stand-in Compose that the demo
+/// The demonstration on an invented machine (demo/README.md, decision 242): switched on only by <c>DOCKER_DEMO_MACHINE=1</c>, which no normal install sets. The app then speaks to the stand-in engine and the stand-in Compose that the demo
 /// image starts at fixed places, and to nothing else: it refuses to start when a Docker socket or an engine address is configured, or a real socket is there, so no key can reach a real engine.
 /// </summary>
 public static class DemoMachine
