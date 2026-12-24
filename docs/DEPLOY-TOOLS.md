@@ -106,6 +106,10 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `update_unproven` | `app` | Routine, always asks | yes | decision 235: one app where "newer" cannot be told; older and other source stay refused |
 | `rollback_stack` | `stack` | Routine | yes | `stack.rollback`; a core stack is refused `back_needs_person` (decision 183) |
 | `step_back_core_stack` | `stack`, `version` | Dangerous | yes | decision 183: the one way a tool puts a core stack back to an older stored version, under the guard; the hub asks the owner every time. The other tools move a core stack only forward (`back_needs_person`) |
+| `hold_app_version` | `app`, `versions`, `reason` | asks nobody | yes | decision 254: held versions are offered and started nowhere |
+| `release_app_version` | `app`, `versions`, `reason` | asks the person | yes | decision 254: they appear in the list again; the way back of a hold |
+| `release_app_version_by_right` | `app`, `versions`, `reason` | asks nobody, only while the owner allows it | yes | else `not_allowed` |
+| `read_version_marks` | | None | no | per app: running, offered, waiting, marks with why and who |
 | `deploy_status` | `job` or none | None | no | state (`running`, then `ok` or `failed`; a guarded one also `rolled_back`, `rollback_failed`, `guard_error`), the code why it failed, the steps `pull`, `up`, `wait` (each `wait`, `running`, `done`, `failed`: a pull that goes on is `running`), the last 20 guard log lines (cut to 200 characters, controls removed) |
 | `save_stack_version`, `restore_stack_version` | `stack`, text or version | Routine | yes | save the next version and roll it out as a job (answer at once with its job id); a text and settings equal to the newest version save nothing: that version is rolled out when it has not run (`outcome: existing_version`), else the answer is `outcome: nothing_changed` with no job (DECISIONS 159) |
 | `start_container`, `stop_container`, `restart_container` | `name` | Routine | yes | the filter's V1 commands; separate so the owner can free restart and keep stop on "ask first" |

@@ -65,6 +65,8 @@ public static class DockerAppHost
             new("/settings", "settings.title", "sliders", BasePermissions.Settings, Foot: true),
             // what messages the events send (decision 75)
             new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, SettingsGroup: AppGroup),
+            // updates: whether new versions of own apps need a release (decision 255)
+            new("/settings/updates", "upd.settings.card", "upload", BasePermissions.Settings, SettingsGroup: AppGroup),
             // how long the copies are kept (decision 62)
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, SettingsGroup: AppGroup),
             // the terminals: limits and the days a recording is kept (decision 77)

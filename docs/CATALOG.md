@@ -4,7 +4,7 @@ The catalog (`/data/catalog.json`, read by `CatalogFile`; see `catalog.example.j
 
 ## Versions
 
-`X.Y.Z` (a release) or `X.Y.Z-dev.N` (a pre-release, made by a dev release). A dev version sorts after every older release and before its own release (`0.5.0-dev.9` < `0.5.0`). An install, a reinstall, a take-over and the store's list take the newest version that is not vetoed and may run now, dev versions included (decision 220); an update offers the same one, or a newer one that still waits with its day. The store marks a pre-release in the version column.
+`X.Y.Z` (a release) or `X.Y.Z-dev.N` (a pre-release, made by a dev release). A dev version sorts after every older release and before its own release (`0.5.0-dev.9` < `0.5.0`). An install, a reinstall, a take-over and the store's list take the newest version that is not vetoed, not held and may run now, dev versions included (decision 220); an update offers the same one, or a newer one that still waits with its day. The store marks a pre-release in the version column.
 
 ## The builder
 
@@ -36,3 +36,7 @@ Read the diff of `catalog.new.json` against the current file (new versions only)
 **The app pages (decision 216).** Beside the install block `store/install.json` may carry, all optional: `category` (text, 40), `homepage` (https without credentials), `icon` (a path inside the repository), `screenshots` (`[{"src": "path", "caption"?: text}]`, at most 6), `description` and `releaseNotes` (text or `{"de","en"}`, 2000), `features` (at most 12 texts or `{"de","en"}`, 160 each), `labels` (`{"de","en"}`, the name per language beside the block's `label`, 60 each, decision 239). The pictures are read at the version's tag (PNG, WebP or JPEG up to 256 KB; the icon also SVG, which is drawn to a WebP of 256 pixels, decision 217). A wrong field is left out with a warning. The keys are not part of the install block and its pin. The catalog keeps the texts of the newest tag under the app's `store`, and `added_at` / `updated_at` from now on. A docker app before this refuses a block with these keys: update the docker app first. The script leaves the keys out.
 
 **The hub rights (decision 161).** `hub_scopes` is a list of 0 to 8 words (`^[a-z]{2,20}$`, no duplicate), the JulOS hub rights the app declares. `check_block` checks the form exactly as `CatalogFile` does and never the words against a list; an empty list counts as absent.
+
+## Holding and releasing versions
+
+`hold_app_version` {app, versions, reason} holds versions without editing the file: offered nowhere, started by nobody (decision 253). `release_app_version` releases them and asks the person; `release_app_version_by_right` does so without asking while the owner allows it (decision 254). `read_version_marks` shows what runs, what is offered and what waits. Settings → Updates has the two switches (decision 255): with "only after a release" on, a `-dev` version newer than what runs needs a release. The version that runs always counts.

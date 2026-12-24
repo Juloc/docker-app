@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DockerApp.Install;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using DockerApp.Updates;
 
 namespace DockerApp;
 
@@ -45,25 +46,92 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// <summary>Whether a version may run now: the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough (the first line and the catalog come from the same place, DESIGN 3).</summary>
     public static bool MayRun(CatalogVersion v, DateTimeOffset now) => v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now;
 
-    /// <summary>
-    /// THE rule of which version of an app of the catalog is meant (decision 220): the newest that is not vetoed and may run now, by <see cref="CatalogFile.Order"/> (dev versions included; a release stands above its own <c>-dev.n</c>). The store shows it,
-    /// an install, a reinstall and a take-over take it.
-    /// </summary>
-    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) => Versions.Where(v => v.AppId == app && !v.Vetoed && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version));
+    /// <summary>The marks (decision 253), by <see cref="VersionMarks.Key"/>: <c>held</c> or <c>released</c>.</summary>
+    public IReadOnlyDictionary<string, string> Marks { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Whether a new <c>-dev</c> version is offered as it appears (decision 220), or only once it is released: the first switch of the installation (decision 255).</summary>
+    public DevVersions Dev { get; init; } = DevVersions.Offered;
 
     /// <summary>
-    /// What is offered to an app that runs <paramref name="running"/> (decision 220): <see cref="InstallVersion"/> when it is newer, else the newest version that is not vetoed and newer but still waits for its day (shown with that day, applied by nobody);
+    /// THE rule of whether a version counts (decisions 253, 255), for an app that runs <paramref name="running"/> (null: it does not run). The version that runs always counts, so a repair of it stays possible. Any other one must not be vetoed in the
+    /// file nor held; a <c>-dev</c> version, when dev versions need a release, must be released or older than what runs.
+    /// </summary>
+    public bool Counts(CatalogVersion v, string? running)
+    {
+        if (v.Version == running) return true;
+        var mark = Marks.GetValueOrDefault(VersionMarks.Key(v.AppId, v.Version));
+        if (v.Vetoed || mark == "held") return false;
+        return Dev == DevVersions.Offered || !CatalogFile.IsPreRelease(v.Version) || mark == "released" || running is not null && CatalogFile.Order(v.Version) < CatalogFile.Order(running);
+    }
+
+    /// <summary>
+    /// THE rule of which version of an app of the catalog is meant (decision 220): the newest that counts and may run now, by <see cref="CatalogFile.Order"/> (dev versions included; a release stands above its own <c>-dev.n</c>). The store shows it,
+    /// an install, a reinstall and a take-over take it.
+    /// </summary>
+    public CatalogVersion? InstallVersion(string app, DateTimeOffset now, string? running = null) => Versions.Where(v => v.AppId == app && Counts(v, running) && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version));
+
+    /// <summary>
+    /// The version for an app that is not installed here: <see cref="InstallVersion"/>, and when dev versions need a release and the app has neither a released one nor a release, the newest dev version that is not held (decision 255), or a fresh machine could
+    /// install nothing.
+    /// </summary>
+    public CatalogVersion? FirstInstall(string app, DateTimeOffset now) =>
+        InstallVersion(app, now) ?? (Dev == DevVersions.Offered || Versions.Any(v => v.AppId == app && Free(v) && (!CatalogFile.IsPreRelease(v.Version) || Marks.GetValueOrDefault(VersionMarks.Key(app, v.Version)) == "released")) ? null
+            : Versions.Where(v => v.AppId == app && Free(v) && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version)));
+
+    private bool Free(CatalogVersion v) => !v.Vetoed && Marks.GetValueOrDefault(VersionMarks.Key(v.AppId, v.Version)) != "held";
+
+    /// <summary>Why <see cref="InstallVersion"/> found none: <c>not_released</c> when a version would be there but for a mark or the release rule, else <c>no_version</c>.</summary>
+    public string NoneBecause(string app, DateTimeOffset now) => Versions.Any(v => v.AppId == app && !v.Vetoed && MayRun(v, now)) ? "not_released" : "no_version";
+
+    /// <summary>
+    /// What is offered to an app that runs <paramref name="running"/> (decision 220): <see cref="InstallVersion"/> when it is newer, else the newest version that counts and is newer but still waits for its day (shown with that day, applied by nobody);
     /// null when there is nothing newer.
     /// </summary>
     public CatalogVersion? Offered(string app, string running, DateTimeOffset now)
     {
         bool Newer(CatalogVersion? v) => v is not null && CatalogFile.Order(v.Version) > CatalogFile.Order(running);
-        var may = InstallVersion(app, now);
+        var may = InstallVersion(app, now, running);
         if (Newer(may)) return may;
-        var waiting = Versions.Where(v => v.AppId == app && !v.Vetoed).MaxBy(v => CatalogFile.Order(v.Version));
+        var waiting = Versions.Where(v => v.AppId == app && Counts(v, running)).MaxBy(v => CatalogFile.Order(v.Version));
         return Newer(waiting) ? waiting : null;
     }
+
+    /// <summary>The apps whose image (the main one or a further one) is of this repository.</summary>
+    private List<CatalogInstall> AppsOf(ImageRef image) =>
+        [.. Installs.Where(i => Versions.Any(v => v.AppId == i.AppId) && new[] { i.Image }.Concat(i.Images.Values).Any(n => ImageRef.Parse(n) is { } of && of.Registry == image.Registry && of.Repository == image.Repository))];
+
+    /// <summary>
+    /// The version of the catalog an image reference names, of these apps: by its fingerprint (of the main or a further image), else by its tag. Null: the catalog does not know it.
+    /// </summary>
+    private CatalogVersion? Named(IReadOnlyList<CatalogInstall> apps, ImageRef image) =>
+        Versions.FirstOrDefault(v => apps.Any(a => a.AppId == v.AppId) && (image.Digest is { } d ? v.Fingerprint == d || v.Images?.Values.Contains(d) == true : image.Tag is { } t && (v.Version == t || "v" + v.Version == t)));
+
+    /// <summary>
+    /// Whether an update the check found may still be offered and started (decision 253): asked at every read and again at the start, so a candidate found before a mark is gone at once. An image of a catalog app is offered only when the catalog knows the
+    /// new version and it counts.
+    /// </summary>
+    public bool Offers(DockerApp.Updates.UpdateCandidate c)
+    {
+        if (State != CatalogState.Ok) return true;
+        if (c.Source == "catalog" && c.App?.Split(' ') is [var app, var from])
+            return Versions.FirstOrDefault(v => v.AppId == app && v.Version == c.To) is not { } wanted || Counts(wanted, from);
+        if (ImageRef.Parse(c.NewRef.Length > 0 ? c.NewRef : c.Image) is not { } next || AppsOf(next) is not { Count: > 0 } apps) return true;
+        var running = Named(apps, ImageRef.Parse(c.Image) is { } now ? now : next)?.Version;
+        return Named(apps, next) is { } found && Counts(found, running);
+    }
+
+    /// <summary>Whether this image is one of a catalog app that does not count for an app that runs these fingerprints (a tool may not write it, decision 253).</summary>
+    public bool Withheld(string reference, IReadOnlyCollection<string> runningPrints)
+    {
+        if (State != CatalogState.Ok || ImageRef.Parse(reference) is not { } image || AppsOf(image) is not { Count: > 0 } apps || Named(apps, image) is not { } wanted) return false;
+        if (runningPrints.Contains(wanted.Fingerprint)) return false;
+        var running = Versions.FirstOrDefault(v => apps.Any(a => a.AppId == v.AppId) && runningPrints.Contains(v.Fingerprint))?.Version;
+        return !Counts(wanted, running);
+    }
 }
+
+/// <summary>What becomes of a new <c>-dev</c> version (decision 255).</summary>
+public enum DevVersions { Offered, NeedRelease }
 
 /// <summary>
 /// Reads the catalog file of this machine, strictly, once per look. Step D1 has no network: the file is a local one (<c>DOCKER_CATALOG</c>, else <c>catalog.json</c> in the data folder; the example is
@@ -71,7 +139,7 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 /// rule is refused as a whole and the page says so. A description or a name is never read: only what a guard would read. The one text of a version that is read is its <c>notes</c> (slice 6, decision 74): at most 600 characters, shown on the Updates page as plain
 /// text and never used by a guard.
 /// </summary>
-public sealed partial class CatalogFile(IConfiguration configuration)
+public sealed partial class CatalogFile(IConfiguration configuration, VersionMarks? marks = null)
 {
     public const int MaxBytes = 256 * 1024;
     public const int MaxNotes = 600;
@@ -90,7 +158,8 @@ public sealed partial class CatalogFile(IConfiguration configuration)
             if (!info.Exists) return CatalogData.Missing;
             if (info.Length > MaxBytes) return CatalogData.Refused;
             var bytes = File.ReadAllBytes(Path);
-            return Parse(bytes);
+            var data = Parse(bytes);
+            return marks is null || data.State != CatalogState.Ok ? data : data with { Marks = marks.Current, Dev = marks.NeedRelease ? DevVersions.NeedRelease : DevVersions.Offered };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return CatalogData.Refused; }
     }

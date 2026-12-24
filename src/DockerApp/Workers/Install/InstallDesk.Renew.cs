@@ -83,7 +83,7 @@ public sealed partial class InstallDesk
             if (data.InstallOf(app) is not { } entry) return await SourceBlockAsync(row, ct);
             if (data.IsSystem(app)) return "system_app";
             if (row.Kind != "family" || row.CurrentVersion is null) return "protected";
-            if (data.InstallVersion(app, time.GetUtcNow()) is not { } chosen) return "no_version";
+            if (data.InstallVersion(app, time.GetUtcNow(), await RunningOfAsync(data, entry, app, ct)) is not { } chosen) return data.NoneBecause(app, time.GetUtcNow());
             if (entry.Database && shared.Source is null) return "db_not_configured";
             if (InstallRules.UnpinnedImage(entry, chosen) is not null) return "unpinned";
             var (netValues, netCode) = await NetValuesAsync(app, entry, ct);

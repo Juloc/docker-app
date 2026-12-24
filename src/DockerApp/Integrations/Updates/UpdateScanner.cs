@@ -31,7 +31,10 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, IReadOnlyList<string>? Tags, string? Digest, string? Code)> _cache = new();
 
     /// <summary>The last check (never: no candidates, <see cref="UpdateScan.Made"/> false).</summary>
-    public UpdateScan Current => _scan;
+    public UpdateScan Current => _scan.Candidates.Count == 0 ? _scan : _scan with { Candidates = [.. _scan.Candidates.Where(catalogFile.Read().Offers)] };
+
+    /// <summary>The last check as it was made, with what a mark withholds since (decision 253): for the start of an update, which says so.</summary>
+    public UpdateScan Unfiltered => _scan;
 
     private volatile IReadOnlyList<UpdateFailure> _failures = [];
 
@@ -239,7 +242,11 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             var tags = await TagsOfAsync(parsed, ttl, mayCall, now, ct);
             if (tags.Code is not null) { Note(blocked, parsed, tags.Code); return (null, tags.Code); }
             // (decision 221) a database is offered a tag of its own major only; a higher major alone is no candidate
-            if (UpdateRules.Newest(parsed.Tag, database is null ? tags.Tags! : tags.Tags!.Where(t => DatabaseImage.Keeps(image, parsed.With(t, null)))) is { } newer)
+            // (decision 253) an image of a catalog app is offered only the tags the catalog knows and that count, so the next one stands in for a held one
+            var released = catalogFile.Read();
+            var allowed = (database is null ? tags.Tags! : tags.Tags!.Where(t => DatabaseImage.Keeps(image, parsed.With(t, null))))
+                .Where(t => released.Offers(new UpdateCandidate(row.Name, row.Kind, service, image, parsed.With(t, null), parsed.Tag, t, "registry", "", null, null, null, false, editable, core, row.AutoUpdate)));
+            if (UpdateRules.Newest(parsed.Tag, allowed) is { } newer)
             {
                 // an image that is pinned by a fingerprint keeps being pinned: the new tag comes with its own
                 string? digest = null;

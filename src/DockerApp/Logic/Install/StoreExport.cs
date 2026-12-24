@@ -254,7 +254,7 @@ public static partial class StoreExport
         var written = new List<string>(); var skipped = new List<(string, string)>();
         foreach (var entry in catalog.Installs.OrderBy(i => i.AppId, StringComparer.Ordinal))
         {
-            var r = Generate(entry, catalog.InstallVersion(entry.AppId, now)?.Version, catalog.IsSystem(entry.AppId));
+            var r = Generate(entry, catalog.FirstInstall(entry.AppId, now)?.Version, catalog.IsSystem(entry.AppId));
             if (r.Yaml is null) { skipped.Add((entry.AppId, r.Skipped!)); continue; }
             var dir = Path.Combine(target, entry.AppId);
             Directory.CreateDirectory(dir);

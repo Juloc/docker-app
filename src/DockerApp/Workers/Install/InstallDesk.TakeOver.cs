@@ -54,7 +54,7 @@ public sealed partial class InstallDesk
         var data = catalog.Read();
         if (data.State != CatalogState.Ok) return Error.Conflict("catalog_unavailable", "The catalog cannot be read.");
         var entry = data.InstallOf(app);
-        var chosen = entry is null ? null : data.InstallVersion(app, time.GetUtcNow());
+        var chosen = entry is null ? null : data.InstallVersion(app, time.GetUtcNow(), await RunningOfAsync(data, entry, app, ct));
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
         if (await docker.OwnNamesAsync(ct) is not { } own) return Error.Conflict("self_unknown", "The app cannot tell which container is its own, so it changes nothing.");
@@ -146,7 +146,7 @@ public sealed partial class InstallDesk
             if (plan.Refusal is { } refusal) throw new InstallFailure(refusal);
             var data = catalog.Read();
             var entry = data.InstallOf(app) ?? throw new InstallFailure("not_in_catalog");
-            var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+            var chosen = data.InstallVersion(app, time.GetUtcNow(), await RunningOfAsync(data, entry, app, stop)) ?? throw new InstallFailure(data.NoneBecause(app, time.GetUtcNow()));
             await drift.CheckAsync(actor, app, stop);                        // (decision 227) what was brought up beside the app is taken over before its version is judged
             await RefuseOlderAsync(data, entry, app, chosen.Version, stop);
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
