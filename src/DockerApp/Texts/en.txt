@@ -2522,3 +2522,7 @@ search.kind.container = Container
 search.kind.app_installed = App, installed
 search.kind.app_offered = App in the store
 search.kind.page = Page
+aitool.update_apps.title = Update apps
+aitool.update_apps.text = Brings apps to the newest version of the same source. Nothing older, from elsewhere or of another major version.
+aitool.update_unproven.title = Update an app without proof
+aitool.update_unproven.text = Updates one app where it cannot be told whether the new image is newer.

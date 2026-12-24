@@ -106,6 +106,7 @@ public static class DockerServices
         services.AddSingleton<UpdateScanner>();
         services.AddSingleton<UpdateDesk>();
         services.AddSingleton<UpdateRunner>();
+        services.AddSingleton<UpdatePlanner>();
         services.AddHostedService<UpdateWindow>();
         // decision 91: the schedules and the clock that runs them
         services.AddSingleton<ScheduleStore>();

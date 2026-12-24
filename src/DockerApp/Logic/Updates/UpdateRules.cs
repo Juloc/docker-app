@@ -150,7 +150,7 @@ public static partial class UpdateRules
     public static bool Held(DateTimeOffset failedAt, DateTimeOffset now) => now - failedAt < FailureHold;
 
     /// <summary>Whether a mark names this candidate's new image: the target of a mark is one reference or, for marks of older versions, references joined by <c>;</c>; the compare is exact, never a part of a name.</summary>
-    public static bool Marked(UpdateFailure mark, UpdateCandidate c) => mark.Stack == c.Stack && mark.Target.Split(';').Contains(c.NewRef, StringComparer.Ordinal);
+    public static bool Marked(UpdateFailure mark, UpdateCandidate c) => mark.Stack == c.Stack && mark.Target.Split(';').Contains(c.Listed ?? c.NewRef, StringComparer.Ordinal);
 
     /// <summary>Whether the window must leave this candidate alone: a mark of its stack names its new image and is younger than <see cref="FailureHold"/>.</summary>
     public static bool Held(IEnumerable<UpdateFailure> marks, UpdateCandidate c, DateTimeOffset now) => marks.Any(m => Marked(m, c) && Held(m.FailedAt, now));

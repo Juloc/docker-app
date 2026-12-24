@@ -45,9 +45,10 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
 
     private static string Words(IReadOnlyList<UpdateCandidate> c, Func<UpdateCandidate, string> pick) => string.Join(", ", c.Select(pick));
 
-    public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct)
+    public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct, IReadOnlyList<UpdateCandidate>? planned = null)
     {
-        var chosen = Applicable(scanner.Current.Candidates, stack, window);
+        // a tool's run takes exactly what it planned, pinned by fingerprints (decision 235); a click and the window take what the check found
+        var chosen = planned ?? Applicable(scanner.Current.Candidates, stack, window);
         // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
         if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = UpdateRules.Together(chosen, c => !UpdateRules.Held(marks, c, now)); }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
@@ -106,7 +107,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             {
                 if (outcome.Ok) await store.ClearAsync(tx, stack, CancellationToken.None);
                 else if (!outcome.Transient)
-                    foreach (var newRef in chosen.Select(c => c.NewRef).Distinct(StringComparer.Ordinal))      // one mark for each new image: a long list is never cut
+                    foreach (var newRef in chosen.Select(c => c.Listed ?? c.NewRef).Distinct(StringComparer.Ordinal))      // one mark for each new image: a long list is never cut
                         await store.MarkAsync(tx, stack, newRef.Length > 400 ? newRef[..400] : newRef, outcome.Code.Length > 100 ? outcome.Code[..100] : outcome.Code, time.GetUtcNow(), CancellationToken.None);
                 scanner.SetFailures(await store.FailuresAsync(tx, CancellationToken.None));
             });

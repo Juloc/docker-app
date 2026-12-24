@@ -2522,3 +2522,7 @@ search.kind.container = Container
 search.kind.app_installed = App, installiert
 search.kind.app_offered = App im Store
 search.kind.page = Seite
+aitool.update_apps.title = Apps aktualisieren
+aitool.update_apps.text = Bringt Apps auf die neueste Fassung aus derselben Quelle. Nichts Älteres, nichts von woanders und keine andere Hauptversion.
+aitool.update_unproven.title = Eine App ohne Nachweis aktualisieren
+aitool.update_unproven.text = Aktualisiert eine App, bei der sich nicht sagen lässt, ob das neue Image neuer ist.
