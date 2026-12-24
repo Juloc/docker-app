@@ -85,3 +85,4 @@ The docker app keeps the one list of apps, versions and addresses; the store and
 
 What the list says is what runs: before every roll-out the docker app compares the stored version with the running containers and takes the running state as the new stored version when they differ; at start it takes over the core projects (julos, docker-app, caddy, db) it does not know.
 
+**A database keeps its major (decision 221).** A job that writes a file which would move a database of the app to another major version (a reinstall, a take-over) ends with `database_major` and nothing is stopped.

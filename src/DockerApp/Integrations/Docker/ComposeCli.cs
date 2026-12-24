@@ -35,6 +35,12 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct));
 
+    /// <summary><c>pull</c> of only these services (decision 221: a database whose image says no major is not fetched again). No service: nothing to fetch.</summary>
+    public Task<ComposeResult> PullServicesAsync(string project, string file, string? envFile, IReadOnlyList<string> services, CancellationToken ct) =>
+        services.Count == 0 ? Task.FromResult(new ComposeResult("ok", 0, "", []))
+            : services.Any(n => !ServiceName.IsMatch(n)) ? Task.FromResult(ComposeResult.Failed("failed"))
+            : WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull", .. services], PullLimit, null, ct));
+
     /// <summary>
     /// A pull that fails with containerd's "lease does not exist" (the machine's own cleaner removed the lease of the pull while it ran) is tried once more; any other failure, and a second failure, is the answer as it is.
     /// </summary>
@@ -278,6 +284,12 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct));
+
+    /// <summary><c>pull</c> of only these services of a project in place (decision 221).</summary>
+    public Task<ComposeResult> PullServicesAsync(string project, InPlace where, IReadOnlyList<string> services, CancellationToken ct) =>
+        services.Count == 0 ? Task.FromResult(new ComposeResult("ok", 0, "", []))
+            : services.Any(n => !ServiceName.IsMatch(n)) ? Task.FromResult(ComposeResult.Failed("failed"))
+            : WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull", .. services], PullLimit, null, ct));
 
     /// <summary><c>up -d</c> of a project in place; never <c>--remove-orphans</c>.</summary>
     public Task<ComposeResult> UpAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>

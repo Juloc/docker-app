@@ -42,7 +42,7 @@ public static class HistoryRules
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
         "stack.update", "stack.pull", "stack.down", "stack.forget", "stack.rollback", "stack.env", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request", "updates.check",
         "terminal.open", "terminal.close", "event.crash", "event.oom", "event.unhealthy", "event.restart_loop", "app.install", "app.reinstall", "app.uninstall", "app.connect", "app.address", "install.step.data", "install.step.restart", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.link", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
-        "backup.run", "backup.test", "catalog.publish", "app.take_over", "install.step.keep", "install.step.copy", "stack.take_over_up",
+        "backup.run", "backup.test", "catalog.publish", "app.take_over", "install.step.keep", "install.step.copy", "stack.take_over_up", "stack.data_kept",
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);

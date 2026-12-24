@@ -20,6 +20,9 @@ public sealed record ActionView(string Id, string Scope, string Verb, string Tar
     public DateTimeOffset? PointAt { get; init; }
     public DateTimeOffset? BackAt { get; init; }
 
+    /// <summary>The copies that hold the data from before the update, when a way back did not work (decision 223): file names.</summary>
+    public string? Kept { get; init; }
+
     /// <summary>A person's job whose backup point failed: the page offers to go on without it (decision 189).</summary>
     public bool WithoutBackup { get; init; }
 
