@@ -1,4 +1,5 @@
 using Base.Core;
+using DockerApp.Drift;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 
@@ -69,5 +70,19 @@ public sealed partial class DeployDesk
         var moved = forced || wall.Off ? null
             : DatabaseRules.Moved(now, target, s => model?.Mounts(s).SelectMany(m => new[] { stack + "_" + m.Source, m.Source }).ToList() ?? [], earlier);
         return new DatabaseLook(moved, wall.Off ? new HashSet<string>() : DatabaseRules.NotPulled(now, target));
+    }
+
+    private static Error NetworkLost => Error.Conflict("network_lost", "The file the app made by itself would take a running service off a network it shares with another one. Nothing was changed.");
+
+    /// <summary>
+    /// The wall around a rebuilt file (decision 231): whether rolling <paramref name="target"/> out would take a running service of the stack off a network it shares with another of its services. Only for a version the app rebuilt and no person has
+    /// saved since: what a person wrote is theirs to roll out.
+    /// </summary>
+    public async Task<bool> CutsNetworkAsync(string stack, StackVersion target, IReadOnlyList<ContainerFacts> containers, CancellationToken ct)
+    {
+        if (!await drift.IsRebuiltAsync(stack, target, ct)) return false;
+        var running = containers.Where(c => c.Running && c.Service is not null).GroupBy(c => c.Service!)
+            .ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.SelectMany(c => c.Networks?.Keys ?? []).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        return await drift.FactsAsync(stack, target.Compose, target.Env, ct) is { } facts && DriftRules.CutsOff(running, facts);
     }
 }

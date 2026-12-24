@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Taking over what runs no longer loses anything: a service on its default network and a second one keeps both, your own file stays with its comments, limits and health check, and a file the app has to make itself is only stored when it says everything the containers have. If nothing says it, nothing is stored and the job names what is missing (decisions 229, 230).
+- A stored file the app had made wrong is healed by the next check from your own file; a stack that needs a roll-out for it shows "runs another version than stored here". The first check nobody started only says what it would change.
+- A file the app made itself is not rolled out when it would cut a service off a network it shares (decision 231), and the check of a compose text names what a roll-out would take away (decision 233).
 - An update never moves a database to another major version: it is not offered, and any other way to it (edit, reinstall, take-over, a tool) is refused before anything is stopped. The app itself can still be updated (decision 221).
 - The way back after a bad update also works when the database no longer runs: its folder is copied as it is first. When the automatic way back after a failed update is not good either, the data from before the update is put back once. A rollback or an earlier version that a person or a tool puts back never changes the data by itself; the page and the history name the files that hold the data from before the update (decisions 222, 223).
 - A saved version is rolled out even when whoever saved it has left, and when it is not, the history says why (decision 225).

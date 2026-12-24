@@ -17,10 +17,13 @@ namespace DockerApp.Tests;
 /// <summary>
 /// "One truth" (decision 185): the drift check before a roll-out, the take-over of the core projects at start and the read door of the list. Stand-in engine and stand-in compose; needs the test database (BASE_TEST_DB).
 /// </summary>
-public class DriftTests
+public partial class DriftTests
 {
     private const string Old = "registry.example.com/dr/web:1.0", New = "registry.example.com/dr/web:2.0";
     private const string ComposeText = "services:\n  web:\n    image: " + Old + "\n";
+
+    /// <summary>A file of a person that says what an added container of the stand-in engine has; the stand-in Compose renders it for real (<c># render</c>).</summary>
+    private const string Full = "# render\nservices:\n  web:\n    image: " + Old + "\n    restart: unless-stopped\n    environment:\n      TOKEN: " + FakeEngine.Secret + "\n      MODE: prod\n    ports:\n      - 127.0.0.1:8081:80\n    volumes:\n      - data:/data\nvolumes:\n  data:\n";
 
     /// <summary>The stored version as Compose renders it: the image, two settings, the port and the volume the stand-in container has.</summary>
     private static string Rendered(string image = Old) =>
@@ -32,6 +35,7 @@ public class DriftTests
         public required AppKit Kit;
         public required FakeEngine Engine;
         public required FakeCompose Compose;
+        public required FakeRegistry Registry;
         public required string Data;
         public DriftDesk Drift => Kit.App.Services.GetRequiredService<DriftDesk>();
         public DeployDesk Desk => Kit.App.Services.GetRequiredService<DeployDesk>();
@@ -43,6 +47,7 @@ public class DriftTests
             await Kit.DisposeAsync();
             Compose.Dispose();
             await Engine.DisposeAsync();
+            await Registry.DisposeAsync();
             try { Directory.Delete(Data, true); } catch (IOException) { }
         }
 
@@ -62,10 +67,11 @@ public class DriftTests
         public async Task<string> ScalarAsync(string sql, params object[] args) => (await Db.ScalarAsync<object>(sql, default, args))?.ToString() ?? "";
     }
 
-    private static async Task<Rig> StartAsync(string? catalog = null)
+    private static async Task<Rig> StartAsync(string? catalog = null, string? roots = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
+        var registry = new FakeRegistry();
         var data = Directory.CreateTempSubdirectory("driftdata").FullName;
         File.WriteAllText(Path.Combine(data, "health.json"), "{}");
         var kit = await AppKit.StartAsync(background: false, more: b =>
@@ -76,9 +82,11 @@ public class DriftTests
             b.Configuration["DOCKER_HEALTH"] = Path.Combine(data, "health.json");
             b.Configuration["BASE_DATA"] = data;
             b.Configuration["DOCKER_DRIFT"] = "on";
+            b.Services.AddSingleton<DockerApp.Registry.RegistryRoutes>(registry.Routes);
+            if (roots is not null) b.Configuration["DOCKER_IMPORT_ROOTS"] = roots;
             if (catalog is not null) { File.WriteAllText(Path.Combine(data, "catalog.json"), catalog); b.Configuration["DOCKER_CATALOG"] = Path.Combine(data, "catalog.json"); }
         });
-        return new Rig { Kit = kit, Engine = engine, Compose = compose, Data = data };
+        return new Rig { Kit = kit, Engine = engine, Compose = compose, Registry = registry, Data = data };
     }
 
     [Fact]
@@ -87,9 +95,8 @@ public class DriftTests
         await using var rig = await StartAsync();
         var box = rig.Engine.AddProject("dr", "web", "running", image: New);
         rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin", "EXTRA=hidden-value"];
-        await rig.SeedAsync("dr");
+        await rig.SeedAsync("dr", compose: Full);
         rig.Compose.Config(Rendered());
-        rig.Compose.Effect("up", 1, (box, Old));                                                                                  // what the roll-out brings up is what the (stand-in) file renders
         var started = await rig.Desk.UpdateAsync(Rig.Person, null, "dr", null, true, default, wait: true);
         Assert.True(started.Error is null, started.Error?.Code);
         Assert.Equal(2, started.Value!.Version);                                                                                 // the update runs from the adopted version
@@ -119,7 +126,7 @@ public class DriftTests
         await using var rig = await StartAsync(catalog);
         var box = rig.Engine.AddProject("dr", "web", "running", image: New);      // a script changed the file and brought it up
         rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
-        await rig.SeedAsync("dr");
+        await rig.SeedAsync("dr", compose: Full);
         rig.Compose.Config(Rendered());
         var desk = rig.Kit.App.Services.GetRequiredService<DockerApp.Install.InstallDesk>();
         var (id, error) = await desk.StartAsync(Rig.Person, null, new DockerApp.Install.InstallRequest("dr", null, null, null, false, null, null, true), true, default);
@@ -137,7 +144,7 @@ public class DriftTests
         await using var rig = await StartAsync();
         var box = rig.Engine.AddProject("dr", "web", "running", image: New);
         rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
-        await rig.SeedAsync("dr");
+        await rig.SeedAsync("dr", compose: Full);
         rig.Compose.Config(Rendered());
         var ct = TestContext.Current.CancellationToken;
         // a save that started from the stored (older) version: what runs is taken over and the edit is refused
@@ -145,7 +152,7 @@ public class DriftTests
         Assert.Equal("stale_base", stale.Error?.Code);
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
         Assert.Contains(New, await rig.ScalarAsync("select compose from stack_versions where version = 2"));
-        // nothing further to take over: no third version, though the file Compose renders still compares as different
+        // nothing further to take over: no third version
         Assert.Equal("none", (await rig.Drift.CheckAsync(Rig.Person, "dr", ct)).Code);
     }
 
@@ -155,7 +162,7 @@ public class DriftTests
         await using var rig = await StartAsync();
         var box = rig.Engine.AddProject("dr", "web", "running", image: New);
         rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
-        await rig.SeedAsync("dr");
+        await rig.SeedAsync("dr", compose: Full);
         rig.Compose.Config(Rendered());
         var admin = await rig.Kit.AddPersonAsync("admin", "admin");
         var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/edit?tab=text", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
@@ -271,7 +278,7 @@ public class DriftTests
     {
         await using var rig = await StartAsync();
         rig.Engine.AddProject("dr", "web", "running", image: New);
-        await rig.SeedAsync("dr", versions: 2);                                                                                  // v1 and v2 ran; v2 is the stored current one
+        await rig.SeedAsync("dr", versions: 2, compose: Full);                                                                                  // v1 and v2 ran; v2 is the stored current one
         rig.Compose.Config(Rendered());
         var found = await rig.Drift.CheckAsync(Rig.Person, "dr", default);
         Assert.Equal(("adopted", 3), (found.Code, found.Version));

@@ -14,7 +14,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 21 Dec 2026
 
-- Live: 0.2.1-dev.50 (way back dev.49) since 23 Dec. 0.2.1-dev.51 is the next tag: no update sets a stack back (214, 219), no database major with an update (221), the way back copies the data when it cannot be dumped (222, 223), a saved version is rolled out or named (225), a reinstall keeps own settings (226, 227), store data, foreign pictures and the hourly list (215 to 218, 220), base dev.70.
+- Live: 0.2.1-dev.51 (way back dev.50) since 24 Dec. 0.2.1-dev.52 is the next tag: a take-over of what runs stores only a file that starts exactly that, a written file is the source, the first check after a start writes nothing (229 to 233), base dev.70.
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
 - `fix/backup-shared-volumes` (decision 207, on top of the branch below): a volume a database shares with other files is backed up without the database's folder and put back beside it. NOT tried for real: the put-back script has never run; try it on a throwaway volume before this is deployed.
 - `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.

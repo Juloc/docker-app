@@ -100,7 +100,7 @@ public sealed class CheckUpdates(UpdateScanner scanner) : Service<None, None>
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override async ValueTask<Result<None>> Run(Call<None> c) =>
-        await scanner.ScanAsync(true, c.Ct) is null ? Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.") : default(None);
+        await scanner.ScanAsync(true, c.Ct, byPerson: c.Caller.Via == Via.Browser) is null ? Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.") : default(None);
 }
 
 /// <summary>One run as its page shows it. From memory; nothing here asks Docker.</summary>

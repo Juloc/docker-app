@@ -19,6 +19,7 @@
     <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
     <!-- the stand-in for `docker compose` (DOCKER_CLI of the tests, see FakeCompose) -->
     <None Include="fake-compose.sh" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="fake-render.py" CopyToOutputDirectory="PreserveNewest" />
     <!-- the install block of the Caddy app as its repository holds it (store/install.json): the store must read exactly this file -->
     <None Include="fixtures\caddy-install.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- the first set-up of the shared database server: the rights tests run this very file on a throwaway server (step D2) -->

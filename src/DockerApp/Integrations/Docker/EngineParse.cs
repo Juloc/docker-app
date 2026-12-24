@@ -56,7 +56,7 @@ public static partial class EngineParse
     public static EngineVersion Version(JsonElement raw) =>
         new(Text(Str(raw, "Version"), VersionText()), Text(Str(raw, "ApiVersion"), VersionText()), Text(Str(raw, "MinAPIVersion"), VersionText()), Text(Str(raw, "Os"), Word()), Text(Str(raw, "Arch"), Word()));
 
-    public static EngineHost Host(JsonElement raw) => new((int)Num(raw, "NCPU", 0, 4096), Num(raw, "MemTotal", 0, 1L << 50), Text(Str(raw, "Name"), EngineNames.Pattern()));
+    public static EngineHost Host(JsonElement raw) => new((int)Num(raw, "NCPU", 0, 4096), Num(raw, "MemTotal", 0, 1L << 50), Text(Str(raw, "Name"), EngineNames.Pattern()), Text(Str(raw, "LoggingDriver"), Word()));
 
     /// <summary>The container list (<c>/containers/json</c>): the ones with a plain name and a full id; the rest are left out. The name is the first of Docker's names without its slash.</summary>
     public static List<ContainerSummary> Summaries(JsonElement list)
@@ -295,9 +295,25 @@ public static partial class EngineParse
         var depends = (Label(Labels(theirs), "com.docker.compose.depends_on", DependsOnText()) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(d => d.Split(':')[0]).Where(d => EngineNames.IsPlain(d)).Distinct().ToList();
         var differs = !Same(Words(config, "Cmd"), Words(imageConfig, "Cmd")) || !Same(Words(config, "Entrypoint"), Words(imageConfig, "Entrypoint"));
         var user = Text(Str(config, "User"), PathText());
-        return new RebuildService(service, ImageReference(Text(Str(config, "Image"), Reference()), image), [.. env.Take(300)], PortMaps(container), MountsOf(container), [.. networks.Order(StringComparer.Ordinal).Take(40)], networkMode, restart,
+        // the folder of a volume that a mount shows stands only in what the container was asked for
+        var subpaths = Arr(host, "Mounts").Select(m => (Target: Str(m, "Target"), Subpath: Str(Obj(m, "VolumeOptions"), "Subpath"))).Where(x => x.Target is not null && x.Subpath is { Length: > 0 }).GroupBy(x => x.Target!).ToDictionary(g => g.Key, g => g.First().Subpath, StringComparer.Ordinal);
+        var mounts = MountsOf(container).Select(m => subpaths.TryGetValue(m.Target, out var sub) ? m with { Subpath = sub } : m).ToList();
+        // the names every container of a service answers to by itself: its own name, the service's, its short id and its host name
+        var ownNames = new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { name, service, Str(container, "Id") is { Length: >= 12 } full ? full[..12] : null, Str(config, "Hostname") };
+        var aliases = new List<string>();
+        var addresses = new List<string>();
+        if (Obj(Obj(container, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } asked)
+            foreach (var n in asked.EnumerateObject())
+            {
+                if (Text(n.Name, EngineNames.Pattern()) is not { } net) continue;
+                aliases.AddRange(Words(n.Value, "Aliases").Where(a => !ownNames.Contains(a)).Select(a => net + "|" + a));
+                var fixedTo = Obj(n.Value, "IPAMConfig");
+                addresses.AddRange(new[] { Str(fixedTo, "IPv4Address"), Str(fixedTo, "IPv6Address") }.Concat(Words(fixedTo, "LinkLocalIPs")).Where(a => a is { Length: > 0 }).Select(a => net + "|" + a));
+            }
+        var (traits, unknown) = DockerApp.Drift.Traits.OfContainer(container);
+        return new RebuildService(service, ImageReference(Text(Str(config, "Image"), Reference()), image), [.. env.Take(300)], PortMaps(container), mounts, [.. networks.Order(StringComparer.Ordinal).Take(40)], networkMode, restart,
             user is { Length: > 0 } ? user : null, [.. labels.OrderBy(l => l.Key, StringComparer.Ordinal).Take(60)], health, depends, differs,
-            envWhole ? envAll : null, envWhole ? envOwn : null, labelsAll);
+            envWhole ? envAll : null, envWhole ? envOwn : null, labelsAll, aliases, addresses, traits, DockerApp.Drift.Traits.OfImage(image), unknown);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}\z")] private static partial Regex LabelKey();

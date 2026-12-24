@@ -8,11 +8,12 @@ namespace DockerApp.Drift;
 /// names that the file or the owner gave (for a running container: the ones that are not the image's own); <see cref="OwnLabels"/> likewise.
 /// </summary>
 public sealed record ServiceFacts(string Service, string? Image, IReadOnlyDictionary<string, string> Env, IReadOnlySet<string> OwnEnv, IReadOnlySet<string> Ports, IReadOnlySet<string> Mounts,
-    IReadOnlyDictionary<string, string> Labels, IReadOnlySet<string> OwnLabels, IReadOnlySet<string> Networks, string? NetworkMode);
+    IReadOnlyDictionary<string, string> Labels, IReadOnlySet<string> OwnLabels, IReadOnlySet<string> Networks, string? NetworkMode, IReadOnlySet<string>? Aliases = null, IReadOnlySet<string>? Addresses = null);
 
 /// <summary>
 /// The pure part of the drift check (decision 185): a rendered Compose file and a running container are both read into <see cref="ServiceFacts"/>, and <see cref="Diff"/> says what differs, by names only (a service and a word
-/// like <c>image</c>, <c>env NAME</c>, <c>ports</c>): no value of an environment, no label value, no path. What the check does not look at: the command, the health check, the restart policy, resource limits, a volume's subpath.
+/// like <c>image</c>, <c>env NAME</c>, <c>ports</c>): no value of an environment, no label value, no path. Networks with their aliases and fixed addresses, and volumes with their subpath, are part of it (decision 230). What else a container carries (rights,
+/// hardening, limits, command and more) is <see cref="Traits"/>'.
 /// </summary>
 public static partial class DriftRules
 {
@@ -63,7 +64,8 @@ public static partial class DriftRules
                         var ro = mount.TryGetProperty("read_only", out var r) && r.ValueKind == JsonValueKind.True;
                         if (type == "volume" && source is null) continue;                                      // an anonymous volume: Docker makes it, the check leaves it out
                         if (type == "volume") source = volumeNames.GetValueOrDefault(source!, project + "_" + source);
-                        mounts.Add(MountKey(type, type == "tmpfs" ? null : source, target, ro));
+                        var sub = mount.TryGetProperty("volume", out var options) && options.ValueKind == JsonValueKind.Object ? Text(options, "subpath") : null;
+                        mounts.Add(MountKey(type, type == "tmpfs" ? null : source, target, ro, sub));
                     }
                 string? mode = v.TryGetProperty("network_mode", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString() : null;
                 var nets = new HashSet<string>(StringComparer.Ordinal);
@@ -76,7 +78,20 @@ public static partial class DriftRules
                     else nets.Add(project + "_default");
                 }
                 var image = v.TryGetProperty("image", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
-                found.Add(new ServiceFacts(s.Name, image, env, env.Keys.ToHashSet(StringComparer.Ordinal), ports, mounts, labels, labels.Keys.ToHashSet(StringComparer.Ordinal), nets, mode));
+                var aliases = new HashSet<string>(StringComparer.Ordinal);
+                var addresses = new HashSet<string>(StringComparer.Ordinal);
+                if (mode is null && v.TryGetProperty("networks", out var on) && on.ValueKind == JsonValueKind.Object)
+                    foreach (var kv in on.EnumerateObject().Where(kv => kv.Value.ValueKind == JsonValueKind.Object))
+                    {
+                        var net = networkNames.GetValueOrDefault(kv.Name, project + "_" + kv.Name);
+                        if (kv.Value.TryGetProperty("aliases", out var al) && al.ValueKind == JsonValueKind.Array)
+                            foreach (var a in al.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.String && a.GetString() != s.Name && a.GetString() != Text(v, "container_name"))) aliases.Add(net + "|" + a.GetString());
+                        foreach (var key in new[] { "ipv4_address", "ipv6_address" })
+                            if (Text(kv.Value, key) is { Length: > 0 } ip) addresses.Add(net + "|" + ip);
+                        if (kv.Value.TryGetProperty("link_local_ips", out var ll) && ll.ValueKind == JsonValueKind.Array)
+                            foreach (var a in ll.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.String)) addresses.Add(net + "|" + a.GetString());
+                    }
+                found.Add(new ServiceFacts(s.Name, image, env, env.Keys.ToHashSet(StringComparer.Ordinal), ports, mounts, labels, labels.Keys.ToHashSet(StringComparer.Ordinal), nets, mode, aliases, addresses));
             }
             return found;
         }
@@ -99,7 +114,7 @@ public static partial class DriftRules
 
     private static string PortKey(string ip, string published, string target, string proto) => ip + "|" + published + "|" + target + "|" + proto;
 
-    private static string MountKey(string type, string? source, string target, bool readOnly) => type + "|" + (source ?? "") + "|" + target + "|" + (readOnly ? "ro" : "rw");
+    private static string MountKey(string type, string? source, string target, bool readOnly, string? subpath = null) => type + "|" + (source ?? "") + "|" + target + "|" + (readOnly ? "ro" : "rw") + (subpath is { Length: > 0 } ? "|" + subpath.Trim('/') : "");
 
     // ---- the running side: what the engine says of a container
 
@@ -122,11 +137,12 @@ public static partial class DriftRules
         foreach (var m in s.Mounts)
         {
             if (m.Kind == "volume" && (m.Source is null || AnonymousVolume().IsMatch(m.Source))) continue;
-            mounts.Add(MountKey(m.Kind, m.Kind == "tmpfs" ? null : m.Source, m.Target, !m.ReadWrite));
+            mounts.Add(MountKey(m.Kind, m.Kind == "tmpfs" ? null : m.Source, m.Target, !m.ReadWrite, m.Subpath));
         }
         var labels = s.LabelsAll.Where(l => !l.Key.StartsWith("com.docker.", StringComparison.Ordinal)).ToDictionary(l => l.Key, l => l.Value, StringComparer.Ordinal);
         var own = s.Labels.Select(l => l.Key).ToHashSet(StringComparer.Ordinal);
-        return new ServiceFacts(s.Service, s.Image, s.EnvAll, s.EnvOwn.ToHashSet(StringComparer.Ordinal), ports, mounts, labels, own, s.Networks.ToHashSet(StringComparer.Ordinal), s.NetworkMode);
+        return new ServiceFacts(s.Service, s.Image, s.EnvAll, s.EnvOwn.ToHashSet(StringComparer.Ordinal), ports, mounts, labels, own, s.Networks.ToHashSet(StringComparer.Ordinal), s.NetworkMode,
+            s.NetworkMode is null ? (s.Aliases ?? []).ToHashSet(StringComparer.Ordinal) : [], s.NetworkMode is null ? (s.Addresses ?? []).ToHashSet(StringComparer.Ordinal) : []);
     }
 
     // ---- the comparison
@@ -146,9 +162,19 @@ public static partial class DriftRules
             if (!s.Ports.SetEquals(r.Ports)) found.Add(s.Service + " ports");
             if (!s.Mounts.SetEquals(r.Mounts)) found.Add(s.Service + " mounts");
             if (s.NetworkMode != r.NetworkMode || (s.NetworkMode is null && !s.Networks.SetEquals(r.Networks))) found.Add(s.Service + " networks");
+            if (!SameSet(s.Aliases, r.Aliases)) found.Add(s.Service + " aliases");
+            if (!SameSet(s.Addresses, r.Addresses)) found.Add(s.Service + " fixed_address");
         }
         return [.. found];
     }
+
+    private static bool SameSet(IReadOnlySet<string>? a, IReadOnlySet<string>? b) => (a ?? new HashSet<string>()).SetEquals(b ?? new HashSet<string>());
+
+    /// <summary>
+    /// Whether <paramref name="target"/> takes a running service off a network it shares with another service of the same stack (<paramref name="running"/>: the networks of each running service).
+    /// </summary>
+    public static bool CutsOff(IReadOnlyDictionary<string, IReadOnlySet<string>> running, IReadOnlyList<ServiceFacts> target) =>
+        running.Any(s => target.FirstOrDefault(t => t.Service == s.Key) is { } next && s.Value.Any(n => !next.Networks.Contains(n) && running.Any(o => o.Key != s.Key && o.Value.Contains(n))));
 
     /// <summary>Whether the service names of the two sides are the same ones.</summary>
     public static bool SameServices(IReadOnlyList<ServiceFacts> stored, IReadOnlyList<ServiceFacts> running) =>

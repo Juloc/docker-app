@@ -40,6 +40,8 @@ jobs:
           for _ in $(seq 1 120); do docker exec roundtrip-pg pg_isready -h 127.0.0.1 -U base -d base && break; sleep 0.5; done
           export BASE_TEST_DB="Host=127.0.0.1;Port=5432;Database=base;Username=base;Password=test-throwaway"
           DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*PutBackRealDockerTests' --output Detailed
+          # decisions 229 and 230: a take-over of what runs, rolled out again
+          DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*DriftRealDockerTests' --output Detailed
           # decisions 221 and 222 with postgres 18 and 19; as root, because a copy of a volume is root's file and the app is root on a machine
           probe_pull postgres:19
           # sudo keeps only what it is told: every variable the test is gated on is named

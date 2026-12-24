@@ -32,6 +32,10 @@ public class UpdateStaleTests
 
     private static string File(params (string Name, string Image)[] services) => "services:\n" + string.Concat(services.Select(s => "  " + s.Name + ":\n    image: " + s.Image + "\n"));
 
+    /// <summary>A file that says what an added container has; the stand-in Compose renders it for real, so a take-over can put the running images into it.</summary>
+    private static string Real(params (string Name, string Image)[] services) => "# render\nservices:\n" + string.Concat(services.Select(s => "  " + s.Name + ":\n    image: " + s.Image
+        + "\n    restart: unless-stopped\n    environment:\n      TOKEN: " + FakeEngine.Secret + "\n      MODE: prod\n    ports:\n      - 127.0.0.1:8081:80\n    volumes:\n      - data:/data\n")) + "volumes:\n  data:\n";
+
     private static string Add(UpdateDeskTests.Rig rig, string stack, string service, string image)
     {
         var box = rig.Engine.AddProject(stack, service, "running", image: image);
@@ -51,12 +55,12 @@ public class UpdateStaleTests
     }
 
     /// <summary>The stack "dr" with one service: the image its stored file names and the one its container runs; the first added container is number 107, so its fingerprint is that one.</summary>
-    private static async Task<(UpdateDeskTests.Rig Rig, string Box)> DrAsync(string stored, string runs, string[] tags, bool drift = true, TimeProvider? clock = null)
+    private static async Task<(UpdateDeskTests.Rig Rig, string Box)> DrAsync(string stored, string runs, string[] tags, bool drift = true, TimeProvider? clock = null, bool real = true)
     {
         var rig = await EmptyAsync(drift, clock);
         var box = Add(rig, "dr", "web", runs);
         rig.Engine.AddVolume("dr_data");
-        await rig.AddStackAsync("dr", "family", File(("web", stored)), autoUpdate: true);
+        await rig.AddStackAsync("dr", "family", real ? Real(("web", stored)) : File(("web", stored)), autoUpdate: true);
         rig.Compose.Config(Rendered("dr", ("web", stored)), "dr");
         rig.Registry.Tags["dr/web"] = tags;
         rig.Registry.Digests["dr/web:" + runs[(runs.LastIndexOf(':') + 1)..]] = FakeEngine.Digest(107);
@@ -126,7 +130,7 @@ public class UpdateStaleTests
     [Fact]
     public async Task An_unreadable_state_with_a_newer_image_is_refused_before_the_copy_and_leaves_no_mark()
     {
-        var (rig, box) = await DrAsync(V10, V10, ["1.0", "1.1"]);
+        var (rig, box) = await DrAsync(V10, V10, ["1.0", "1.1"], real: false);
         await using var dispose = rig;
         rig.Compose.Config(Rendered("dr", ("web", V10), ("worker", V10)), "dr");             // a stored service is missing: what runs cannot be read
         Assert.Single((await rig.Scanner.ScanAsync(true, default))!.Candidates);
@@ -147,9 +151,8 @@ public class UpdateStaleTests
     {
         var (rig, box) = await DrAsync(V10, V12, ["1.0", "1.2", "1.3"]);
         await using var dispose = rig;
-        rig.Registry.Digests["dr/web:1.3"] = FakeEngine.Digest(500);                          // the taken-over image is pinned, so the new tag is pinned too
-        var c = Assert.Single((await rig.Scanner.ScanAsync(true, default))!.Candidates);
-        Assert.Equal(Web + "1.3@" + FakeEngine.Digest(500), c.NewRef);
+        var c = Assert.Single((await rig.Scanner.ScanAsync(true, default, byPerson: true))!.Candidates);   // the first take-over is a person's (decision 232)
+        Assert.Equal(Web + "1.3", c.NewRef);                                                   // the file names no fingerprint, so none is written
         Assert.Equal("1.2", c.From);
         Assert.Equal("1.3", c.To);
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));

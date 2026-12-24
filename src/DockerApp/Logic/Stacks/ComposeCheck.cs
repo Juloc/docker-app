@@ -102,6 +102,7 @@ public static partial class ComposeCheck
         "build", "volumes_from", "env_file", "port_all_interfaces", "image_unpinned", "secret_env",
         "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "source:quoted_key", "source:key_form",
         "hostname_shared", "container_name_shared", "alias_shared", "volume_foreign", "network_foreign",
+        "takes_away",
     ];
 
     private static readonly HashSet<string> LetByWhatRuns = ["service_name_shared", "hostname_shared", "alias_shared", "container_name_shared", "external_network_attach", "network_mode_other", "volume_foreign", "network_foreign"];

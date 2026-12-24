@@ -46,7 +46,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     /// <summary>
     /// Makes a check. <paramref name="forced"/> is "fetch the newest" (a short cache). Null when another check is running. A check that cannot read the stacks or ask Docker keeps the last one.
     /// </summary>
-    public async Task<UpdateScan?> ScanAsync(bool forced, CancellationToken ct)
+    public async Task<UpdateScan?> ScanAsync(bool forced, CancellationToken ct, bool byPerson = false)
     {
         if (!await _one.WaitAsync(0, CancellationToken.None)) return null;
         try
@@ -80,9 +80,11 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                 var mine = facts.Where(f => f.Stack == listed.Name).ToList();
                 var core = listed.Kind == "core" || Core.Names.Contains(listed.Name) || docker.Protected.Contains(listed.Name) || listed.Name == ComposeContext.SelfStack;
                 IReadOnlyList<ImageGap> gaps = [];
+                IReadOnlyList<ImageGap> differs = [];
                 if (!core)
                 {
-                    var taken = await deploy.TakeRunningAsync(Check, listed.Name, ct);
+                    // (decision 232) only a check a person started takes a stack over the first time
+                    var taken = await deploy.TakeRunningAsync(Check, listed.Name, ct, byPerson ? DriftLook.PersonCheck : DriftLook.Check);
                     if (taken.Code == "busy")
                     {
                         // a deploy or a guard works on the stack: what the last check said of it stays (a candidate that no longer fits is never written) and the next check looks again
@@ -92,6 +94,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                         continue;
                     }
                     gaps = taken.Gaps ?? [];
+                    differs = taken.Rows;
                 }
                 // read again: the take-over may have made a new version
                 StackRow row; StackVersion version;
@@ -107,8 +110,8 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                     return null;
                 }
                 var model = ComposeModel.Parse(version.Compose).Model;
-                others.AddRange(gaps.Select(g => RunsOther(row, core, model, g)));
-                var apart = gaps.Select(g => g.Service).ToHashSet(StringComparer.Ordinal);
+                others.AddRange(gaps.Concat(differs).Select(g => RunsOther(row, core, model, g)));
+                var apart = gaps.Concat(differs).Select(g => g.Service).ToHashSet(StringComparer.Ordinal);
                 var services = new List<Looked>();
                 foreach (var (service, image, editable) in ServiceImages(model, mine))
                     if (ImageRef.Parse(image) is { } parsed) services.Add(new Looked(service, image, parsed, editable, RunningDigests(parsed, mine.Where(f => f.Service == service))));

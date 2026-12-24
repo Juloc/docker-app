@@ -25,7 +25,12 @@ public sealed record RebuildHealth(IReadOnlyList<string> Test, string? Interval,
 public sealed record RebuildService(string Service, string? Image, IReadOnlyList<string> EnvNames, IReadOnlyList<PortMap> Ports, IReadOnlyList<MountInfo> Mounts, IReadOnlyList<string> Networks, string? NetworkMode,
     string? Restart, string? User, IReadOnlyList<KeyValuePair<string, string>> Labels, RebuildHealth? Health, IReadOnlyList<string> DependsOn, bool CommandDiffers,
     [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string>? EnvAll = null, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? EnvOwn = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string>? LabelsAll = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string>? LabelsAll = null,
+    // decision 230, for the comparison of a file with what runs and nothing else (values are compared, never printed): network aliases beyond the container's own names and fixed addresses (each "network|value"), everything else its inspect says beyond the
+    // engine's own defaults (<see cref="DockerApp.Drift.Traits"/>), the same of its image, and the fields of the inspect the app does not know
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? Aliases = null, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? Addresses = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlySet<string>? Traits = null, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlySet<string>? ImageTraits = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? Unknown = null);
 
 /// <summary>A rebuilt file: the text, the same file as Compose would render it (what <see cref="DockerApp.Stacks.ComposeCheck"/> reads), and the names of the environment that have no value in it.</summary>
 public sealed record RebuiltFile(string Yaml, string ConfigJson, IReadOnlyList<string> EnvNames, IReadOnlyList<string> CommandDiffers);

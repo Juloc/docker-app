@@ -111,6 +111,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The names of the containers still on the machine.</summary>
     public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
 
+    /// <summary>Sets one label on every container of a project (where its file is, for example).</summary>
+    public void LabelAll(string project, string name, string value) { foreach (var b in _boxes.Values.Where(b => b.Labels.GetValueOrDefault("com.docker.compose.project") == project)) b.Labels[name] = value; }
+
     /// <summary>Takes the containers of a Compose project away (what a real <c>compose down</c> does).</summary>
     public void RemoveProject(string project) { foreach (var n in _boxes.Where(b => b.Value.Labels.GetValueOrDefault("com.docker.compose.project") == project).Select(b => b.Key).ToList()) _boxes.Remove(n); }
 
@@ -450,7 +453,21 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     private object Summary(Box b) => new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), Image = ImageOf(b), ImageID = ImageId(b.ImageN) };
 
+    /// <summary>Further fields a test puts into the inspect of a container (by its name): of <c>HostConfig</c> and of <c>Config</c>.</summary>
+    public Dictionary<string, Dictionary<string, object?>> HostOf { get; } = [];
+
+    public Dictionary<string, Dictionary<string, object?>> ConfigOf { get; } = [];
+
     private object Inspect(Box b)
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(Plainly(b))!.AsObject();
+        foreach (var (section, extra) in new[] { ("HostConfig", HostOf), ("Config", ConfigOf) })
+            if (extra.TryGetValue(b.Name, out var fields))
+                foreach (var (name, value) in fields) node[section]![name] = System.Text.Json.JsonSerializer.SerializeToNode(value);
+        return node;
+    }
+
+    private object Plainly(Box b)
     {
         var state = StateNow(b);
         var clean = b.N >= 100;
