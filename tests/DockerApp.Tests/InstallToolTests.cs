@@ -111,9 +111,8 @@ public class InstallToolTests
         Assert.Contains("approval_needed", (await w.CallAsync("answer_install", new { id = new string('0', 32), reach = "home" })).Text);
         var answered = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new(new string('0', 32), null, "home"));
         Assert.Equal("not_found", answered.Error!.Code);
-        var (bad, badText) = await w.CallAsync("answer_install", new { id = "nope" });
-        Assert.True(bad);
-        Assert.DoesNotContain("approval_needed", badText);
+        var bad = await AiCall.RunAsync<DockerApp.Install.AnswerInstall, DockerApp.Install.AnswerInstallInput, Base.Service.None>(w.Kit, w.Session, new("nope", null, "home"));
+        Assert.Equal("invalid", bad.Error!.Code);
     }
 
     [Fact]

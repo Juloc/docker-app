@@ -51,8 +51,8 @@ public class UpdateToolTests
     [Fact]
     public void Of_the_catalog_the_version_of_the_running_fingerprint_decides()
     {
-        var versions = new[] { new CatalogVersion("demo", "1.0", FakeEngine.Digest(1), null, false, false, null), new CatalogVersion("demo", "1.2", FakeEngine.Digest(3), null, false, false, null) };
-        var offer = Offer(newRef: "registry.example.com/demo/web@" + FakeEngine.Digest(2), source: "catalog") with { App = "demo 1.0" };
+        var versions = new[] { new CatalogVersion("demo", "1.0.0", FakeEngine.Digest(1), null, false, false, null), new CatalogVersion("demo", "1.2.0", FakeEngine.Digest(3), null, false, false, null) };
+        var offer = Offer(from: "1.0.0", to: "1.1.0", newRef: "registry.example.com/demo/web@" + FakeEngine.Digest(2), source: "catalog") with { App = "demo 1.0.0" };
         Assert.Null(UpdateJudge.Judge(offer, Runs(Old, FakeEngine.Digest(1)), versions).Word);
         Assert.Equal("older", UpdateJudge.Judge(offer, Runs(Old, FakeEngine.Digest(3)), versions).Word);
         Assert.Equal("running_unknown", UpdateJudge.Judge(offer, Runs("registry.example.com/demo/web@" + FakeEngine.Digest(9)), versions).Unknown);

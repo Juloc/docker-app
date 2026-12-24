@@ -78,7 +78,7 @@ public class ToolDoorTests
         /// <summary>The service save_schedule as the token's AI reaches it after a yes.</summary>
         public async Task<(bool Error, string Text)> SaveAsync(string name, string kind, string? target, int hour)
         {
-            var saved = await AiCall.RunAsync<DockerApp.Schedules.SaveSchedule, DockerApp.Schedules.ScheduleInput, DockerApp.Schedules.ScheduleRow>(Kit, Session, new(null, name, kind, target, "daily", null, null, hour, 0));
+            var saved = await AiCall.RunAsync<DockerApp.Schedules.SaveSchedule, DockerApp.Schedules.ScheduleInput, DockerApp.Schedules.ScheduleRow>(Kit, Session, new(null, name, kind, target, "daily", null, null, hour, 0), Base.Service.Via.Browser);
             return (!saved.Ok, saved.Ok ? "" : saved.Error!.Code);
         }
 
