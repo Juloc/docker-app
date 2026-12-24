@@ -175,7 +175,7 @@ def rendered(stack):
 def seed():
     rows = ["-- The invented rows of the demonstration: the stacks the app keeps (demo/machine.py)."]
     # what "Recently" shows from the start
-    for stack, words, hours in (("calendar", "3.2.0 -> 3.3.0", 20), ("todo", "1.1.3 -> 1.1.4", 44), ("mail", "1.3.2 -> 1.4.0", 68)):
+    for stack, words, hours in (("mail", "1.3.2 -> 1.4.0", 68), ("todo", "1.1.3 -> 1.1.4", 44), ("calendar", "3.2.0 -> 3.3.0", 20)):          # oldest first, as they happened
         rows.append("insert into history (at, who_kind, who_id, action, stack, target, result) values (now() - interval '%d hours', 'window', '', 'update.run', '%s', '%s', 'ok');" % (hours, stack, words))
     for k, stack in enumerate(STORED, 1):
         ident, version = "00000000-0000-7000-8000-%012x" % (0x100 + k), "00000000-0000-7000-8000-%012x" % (0x200 + k)
