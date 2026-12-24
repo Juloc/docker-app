@@ -248,8 +248,11 @@ public partial class OverviewPageTests
         // a person without the settings' permission is led to the list and a post is refused (the guard is unchanged)
         var (_, closed) = await GetAsync(kit, "/settings/updates", owner.Token);
         Assert.Equal("/updates", closed.Headers.Location!.OriginalString);
-        var refused = await kit.Client.SendAsync(kit.Post("/settings/updates?card=window", owner.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1")), TestContext.Current.CancellationToken);
-        Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
+        var refused = await kit.Client.SendAsync(kit.Post("/settings/updates?card=window", owner.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowStartKey, "5"), (DockerApp.Updates.UpdateRules.WindowDaysKey, "all"), (DockerApp.Updates.UpdateRules.WindowHoursKey, "2"), (DockerApp.Updates.UpdateRules.CheckHoursKey, "6")), TestContext.Current.CancellationToken);
+        Assert.NotEqual("/settings/updates", refused.Headers.Location?.OriginalString);     // not taken for saved
+        var (after, _) = await GetAsync(kit, "/settings/updates", admin.Token);
+        Assert.Contains("value=\"2\"", after);
+        Assert.DoesNotContain("value=\"5\"", after);                                       // nothing was stored
     }
 
     [Fact]
