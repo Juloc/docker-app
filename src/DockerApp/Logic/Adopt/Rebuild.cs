@@ -16,6 +16,11 @@ public static partial class Rebuild
     [GeneratedRegex(@"^[0-9a-f]{64}\z")] private static partial Regex AnonymousVolume();
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+\z")] private static partial Regex Plain();
 
+    /// <summary>The first line of every rebuilt file: it says that the app wrote it, not a person (decision 229).</summary>
+    public const string Header = "# Rebuilt by the docker app from what runs";
+
+    public static bool IsRebuilt(string compose) => compose.StartsWith(Header, StringComparison.Ordinal);
+
     public static RebuiltFile Build(string project, IReadOnlyList<RebuildService> services)
     {
         var prefix = project + "_";
@@ -25,6 +30,9 @@ public static partial class Rebuild
         var volumes = new JsonObject();
         var env = new SortedSet<string>(StringComparer.Ordinal);
         var differs = new List<string>();
+        // a service on the project's own default network AND on another one has both written (decision 229): without `default` it would leave that network at the next roll-out. The top-level key is taken first, so no other network gets it
+        bool BothDefault(RebuildService s) => s.NetworkMode is null && s.Networks.Contains(prefix + "default") && s.Networks.Any(n => n != prefix + "default");
+        if (services.Any(BothDefault)) networks["default"] = new JsonObject { ["name"] = prefix + "default" };
 
         foreach (var s in services.OrderBy(s => s.Service, StringComparer.Ordinal))
         {
@@ -72,6 +80,7 @@ public static partial class Rebuild
             else
             {
                 var own = new JsonObject();
+                if (BothDefault(s)) own["default"] = new JsonObject();
                 foreach (var n in s.Networks.Where(n => n != prefix + "default").Order(StringComparer.Ordinal))
                 {
                     var isOwn = n.StartsWith(prefix, StringComparison.Ordinal) && n.Length > prefix.Length;
@@ -106,7 +115,7 @@ public static partial class Rebuild
         if (networks.Count > 0) top["networks"] = networks;
         if (volumes.Count > 0) top["volumes"] = volumes;
 
-        var yaml = new StringBuilder("# Rebuilt by the docker app from what runs (the file itself could not be read). Values of the environment are not in it.\n");
+        var yaml = new StringBuilder(Header + " (the file itself could not be read). Values of the environment are not in it.\n");
         foreach (var (key, value) in top) Emit(yaml, key, value!, 0);
         return new RebuiltFile(yaml.ToString(), top.ToJsonString(), [.. env], [.. differs]);
     }
