@@ -99,9 +99,15 @@ public static class UpdatesBodies
     // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
     private static readonly Column<UpdateRow>[] Columns =
     [
-        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + (NeedsHand(r) ? "/edit" : "")), Width = ColumnWidth.Medium },
-        new("col.state", static (ref Html h, UpdateRow r) => State(ref h, r)) { State = true },      // as wide as a tag, so the word is never cut (UI-08)
-        new("col.from_to", static (ref Html h, UpdateRow r) => { if (NeedsHand(r)) Why(r).Write(ref h); else new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = true, Wrap = true },
+        // the name, and under it the two versions, or why the row is kept back: one place that is read at every width
+        new("col.stack", static (ref Html h, UpdateRow r) =>
+        {
+            h.Text(Name(r.Candidate));
+            h.Open(Tag.Div); h.Open(Tag.Small);
+            if (NeedsHand(r)) Why(r).Write(ref h); else new MonoText(FromTo(r)).Write(ref h);
+            h.Close(Tag.Small); h.Close(Tag.Div);
+        }) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + (NeedsHand(r) ? "/edit" : "")), Width = ColumnWidth.Medium, Wrap = true },
+        new("col.state", static (ref Html h, UpdateRow r) => State(ref h, r)) { Width = ColumnWidth.Narrow },      // its longest word is never cut
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
         new("col.notes", static (ref Html h, UpdateRow r) => { if (!NeedsHand(r)) Note(r).Write(ref h); }) { From = ColumnFrom.L, OwnLine = true, Wrap = true },
