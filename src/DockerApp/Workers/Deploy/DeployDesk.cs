@@ -405,7 +405,8 @@ public sealed partial class DeployDesk(
                     if (!edit && rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Refused(Error.Conflict("unpinned", "An image has no fixed version."));
                 }
             }
-            // a way back: a database that cannot be dumped is copied as its folder is (decision 222), and the data from before the update goes back once when the old version is not good (decision 223)
+            // a way back: a database that cannot be dumped is copied as its folder is (decision 222). The data from before the update goes back by itself only on the automatic way back of an update that has just failed (wayBack, decision 223): when a
+            // person or a tool steps back, days of new data may stand in between, so the data is never changed by itself there and the copies are only named
             var back = wayBack || mode == Mode.Rollback || putBack is not null || current is not null && target.Version < current.Version;
             var beforeUpdate = back && dataPoint is null && current is not null && points.Enabled ? await points.ForStepAsync(stack, putBack ?? target.Version, current.Version, ct) : null;
             // decision 187: a point (dumps and volume copies) before the new images start; no folder or a full disk refuses a tool, a person may go on without it
@@ -492,8 +493,8 @@ public sealed partial class DeployDesk(
                 var up = mode == Mode.Rollback
                     ? await WayBackUpAsync(stack, paths, current!, target, stop)
                     : await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, stop);
-                // a way back that has the present state kept and the data from before the update goes on to the check even when `up` failed: that data goes back once there
-                var onceMore = beforeUpdate is not null && madePoint is not null;
+                // the automatic way back that has the present state kept and the data from before the update goes on to the check even when `up` failed: that data goes back once there
+                var onceMore = wayBack && beforeUpdate is not null && madePoint is not null;
                 if (!up.Ok && !onceMore)
                 {
                     state.Step("up", StepState.Failed);
@@ -541,7 +542,7 @@ public sealed partial class DeployDesk(
                 state.Step("wait", StepState.Run);
                 release();                                   // the guard's watch is no deploy: the next one of this stack is held back by <c>_guards</c> instead
                 early(started);
-                await GuardAsync(new Watching(jobId, state, actor, address, stack, row0, target, current!, images, running.Images!, digests, row!, line, mode == Mode.Rollback, madePoint, beforeUpdate));
+                await GuardAsync(new Watching(jobId, state, actor, address, stack, row0, target, current!, images, running.Images!, digests, row!, line, mode == Mode.Rollback, madePoint, beforeUpdate, wayBack, back && !wayBack && dataPoint is null));
             }, async e =>
             {
                 // a crash of the job: it ends failed with a line in the history, never "running"; the gate is freed by the caller of this
@@ -621,10 +622,10 @@ public sealed partial class DeployDesk(
     // ---- the guard (the deployer's guard mode, in a task of the app)
 
     private sealed record Watching(string Id, Job State, Actor Actor, string? Address, string Stack, StackRow Row, StackVersion Target, StackVersion Old,
-        IReadOnlyDictionary<string, string> NewImages, IReadOnlyDictionary<string, string> OldImages, IReadOnlyDictionary<string, string> OldDigests, DeployHealth Health, long Line, bool WayBack, PointRow? Point = null, PointRow? Before = null);
+        IReadOnlyDictionary<string, string> NewImages, IReadOnlyDictionary<string, string> OldImages, IReadOnlyDictionary<string, string> OldDigests, DeployHealth Health, long Line, bool WayBack, PointRow? Point = null, PointRow? Before = null, bool Automatic = false, bool LeaveData = false);
 
     /// <summary>
-    /// The data from before the update, put back once (decision 223): the version that is rolled out (<paramref name="paths"/>) is taken down, the point's data put back, and it is started again. <c>ok</c> when it is good then, <c>not_running</c> when it is not,
+    /// The data from before the update, put back once on the automatic way back (decision 223): the version that is rolled out (<paramref name="paths"/>) is taken down, the point's data put back, and it is started again. <c>ok</c> when it is good then, <c>not_running</c> when it is not,
     /// <c>data_failed</c> when the data is half put back (nothing is started on it). No copy is removed.
     /// </summary>
     private async Task<string> DataBackOnceAsync(Job state, string stack, StackPaths paths, PointRow before, Func<Task<bool>> good, CancellationToken stop)
@@ -691,9 +692,9 @@ public sealed partial class DeployDesk(
                 await InTxAsync(async tx => await Keep(tx, w.Row, w.Target, w.Old, w.OldDigests));
                 result = "ok";
             }
-            else if (w.Before is not null && w.Point is not null)
+            else if (w.Automatic && w.Before is not null && w.Point is not null)
             {
-                // a way back that is not good: the data from before the update once, and the version that was left is not brought up again (decision 223)
+                // the automatic way back that is not good: the data from before the update once, and the version that was left is not brought up again (decision 223)
                 w.State.Add("{\"guard\": \"bad_way_back\", \"action\": \"data_back\"}");
                 var paths = files.Write(w.Stack, w.Target.Compose, w.Target.Env);
                 var once = await DataBackOnceAsync(w.State, w.Stack, paths, w.Before, () => WatchAsync(w.Stack, w.NewImages, w.Health, timing.RollbackFirstGood, stop), stop);
@@ -711,7 +712,7 @@ public sealed partial class DeployDesk(
                 w.State.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
                 var back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
                 var dataBack = true;
-                if (w.Point is { } made)
+                if (w.Point is { } made && !w.LeaveData)          // a person's or a tool's step back without data: none is put back here either (decision 223)
                 {
                     // decision 187: with data. The new version is stopped, the data of the point put back, and then the old version starts
                     var newFiles = files.Write(w.Stack, w.Target.Compose, w.Target.Env);
@@ -736,7 +737,9 @@ public sealed partial class DeployDesk(
                 else if (!up.Ok) { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
                 else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
                 else { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
-                if (result == "rollback_failed" && w.Point is not null) await NameCopiesAsync(w.Actor, w.State, w.Stack, w.Point);
+                // a step back that did not work names where the data from before the update is
+                if (w.Before is not null) await NameCopiesAsync(w.Actor, w.State, w.Stack, w.Before);
+                else if (result == "rollback_failed" && w.Point is not null) await NameCopiesAsync(w.Actor, w.State, w.Stack, w.Point);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { w.State.End("guard_error", "cancelled", time.GetUtcNow()); _guards.TryRemove(new KeyValuePair<string, string>(w.Stack, w.Id)); return; }

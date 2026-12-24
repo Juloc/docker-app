@@ -1,3 +1,4 @@
+using Base.Core;
 using Base.Data;
 using DockerApp.Deploy;
 using DockerApp.Stacks;
@@ -86,18 +87,38 @@ public partial class DeployTests
         Assert.Equal("running", rig.Engine.StateOf("demo-db-1"));
     }
 
-    [Fact]
-    public async Task When_the_old_version_is_not_good_the_data_from_before_the_update_goes_back_once_and_a_second_failure_names_the_copies()
+    /// <summary>The way back the app takes by itself after an update that just failed: the call <c>UpdateDesk</c> makes.</summary>
+    private static Task<Result<SaveResult>> TakeBackAsync(Rig rig) => rig.Desk.RestoreAsync(Clicking, null, "demo", 1, false, TestContext.Current.CancellationToken, stepBack: true, wayBack: true);
+
+    private static async Task ForwardAsync(Rig rig)
     {
-        await using var rig = await StartAsync(backup: Backup());
         await rig.SeedAsync();
         DatabaseKeepsData(rig);
         rig.Compose.Config(Rendered(New));
         rig.Compose.Effect("up", 1, ("demo-web-1", New));
-        var forward = await rig.Desk.UpdateAsync(Clicking, null, "demo", 2, true, TestContext.Current.CancellationToken, wait: true);
-        Assert.True(forward.Ok, forward.Error?.Code);
-        rig.Compose.Config(Rendered(Old));                                                   // up 2 changes nothing: the old version is not there
-        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken);
+        var forward = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("ok", await rig.FinishedAsync(forward.Value!.Job));
+        rig.Compose.Config(Rendered(Old));
+        rig.Engine.Clear();
+    }
+
+    /// <summary>The name of the dump the point before the update 1 to 2 holds.</summary>
+    private static async Task<string> DumpBeforeTheUpdateAsync(Rig rig) =>
+        Path.GetFileName(await rig.ScalarAsync("select f.path from update_point_files f join update_points p on p.id = f.point_id where p.version_before = 1 and p.version_after = 2 and f.kind = 'db_own'"));
+
+    private static void NothingWasPutBack(Rig rig)
+    {
+        Assert.DoesNotContain("down", rig.Compose.ComposeCommands());
+        Assert.DoesNotContain(rig.Compose.Calls(), a => a[0] == "exec" && a.Contains("-i"));                        // no dump restored
+        Assert.DoesNotContain(rig.Engine.Requests(), r => r.StartsWith("DELETE") && r.Contains("/volumes/"));       // no volume taken away
+    }
+
+    [Fact]
+    public async Task The_automatic_way_back_puts_the_data_from_before_the_update_back_once_and_a_second_failure_names_the_copies()
+    {
+        await using var rig = await StartAsync(backup: Backup());
+        await ForwardAsync(rig);                                                             // up 2 changes nothing: the old version is not there
+        var back = await TakeBackAsync(rig);
         var job = back.Value!.Deploy!.Job;
         Assert.Equal("failed", await rig.FinishedAsync(job));
         Assert.Contains("down", rig.Compose.ComposeCommands());
@@ -105,29 +126,54 @@ public partial class DeployTests
         var view = rig.Desk.View(job)!;
         Assert.NotNull(view.BackAt);
         Assert.NotNull(view.Kept);
-        Assert.Contains("db-demo-db-", view.Kept);
+        Assert.Contains(await DumpBeforeTheUpdateAsync(rig), view.Kept);
         Assert.Contains("vol-", view.Kept);
         Assert.Equal(view.Kept[..Math.Min(200, view.Kept.Length)], await rig.ScalarAsync("select target from history where action = 'stack.data_kept'"));
         Assert.Equal("2", await rig.ScalarAsync("select count(*) from update_points"));          // the present state was kept first, and nothing was removed
     }
 
     [Fact]
-    public async Task The_data_from_before_the_update_brings_a_guarded_way_back_up()
+    public async Task A_persons_earlier_version_that_is_not_good_leaves_the_data_as_it_is_and_names_the_copies()
+    {
+        await using var rig = await StartAsync(backup: Backup());
+        await ForwardAsync(rig);
+        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken);
+        var job = back.Value!.Deploy!.Job;
+        Assert.Equal("failed", await rig.FinishedAsync(job));
+        var view = rig.Desk.View(job)!;
+        Assert.Equal("not_running", rig.Desk.Status(job).Value!.Code);
+        NothingWasPutBack(rig);
+        Assert.Null(view.BackAt);
+        Assert.Contains(await DumpBeforeTheUpdateAsync(rig), view.Kept);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from history where action = 'stack.data_kept'"));
+    }
+
+    [Fact]
+    public async Task A_persons_earlier_version_under_the_guard_leaves_the_data_as_it_is_and_names_the_copies()
     {
         await using var rig = await StartAsync(Health, backup: Backup());
-        await rig.SeedAsync();
-        DatabaseKeepsData(rig);
-        rig.Compose.Config(Rendered(New));
-        rig.Compose.Effect("up", 1, ("demo-web-1", New));
-        var forward = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
-        Assert.Equal("ok", await rig.FinishedAsync(forward.Value!.Job));
-        rig.Compose.Config(Rendered(Old));
-        rig.Compose.Effect("up", 4, ("demo-web-1", Old));            // not before the way back's own `up` calls (2, 3): only once the data goes back
-        var back = await rig.Desk.RollbackAsync(Clicking, null, "demo", true, TestContext.Current.CancellationToken);
-        Assert.True(back.Ok, back.Error?.Code);
-        Assert.Equal("ok", await rig.FinishedAsync(back.Value!.Job));
-        Assert.Contains(rig.Desk.Status(back.Value.Job).Value!.Log, l => l.Contains("from_before_the_update"));
-        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        await ForwardAsync(rig);                                                             // the new image stays: the earlier version is never good
+        var back = await rig.Desk.RestoreAsync(Clicking, null, "demo", 1, true, TestContext.Current.CancellationToken);
+        var job = back.Value!.Deploy!.Job;
+        Assert.Equal("rolled_back", await rig.FinishedAsync(job));                            // the version that was left runs again, as the guard always did
+        NothingWasPutBack(rig);
+        var view = rig.Desk.View(job)!;
+        Assert.Null(view.BackAt);
+        Assert.Contains(await DumpBeforeTheUpdateAsync(rig), view.Kept);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+    }
+
+    [Fact]
+    public async Task The_data_from_before_the_update_brings_the_guarded_automatic_way_back_up()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        await ForwardAsync(rig);
+        rig.Compose.Effect("up", 4, ("demo-web-1", Old));            // not before the way back's own `up` (2): only once the data goes back
+        var back = await TakeBackAsync(rig);
+        var job = back.Value!.Deploy!.Job;
+        Assert.Equal("ok", await rig.FinishedAsync(job));
+        Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("from_before_the_update"));
+        Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
     }
 
     [Fact]

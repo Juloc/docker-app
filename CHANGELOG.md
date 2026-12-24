@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - An update never moves a database to another major version: it is not offered, and any other way to it (edit, reinstall, take-over, a tool) is refused before anything is stopped. The app itself can still be updated (decision 221).
-- The way back after a bad update also works when the database no longer runs: its folder is copied as it is first. When the old version is not good either, the data from before the update is put back once, and the page and the history name the files that hold it (decisions 222, 223).
+- The way back after a bad update also works when the database no longer runs: its folder is copied as it is first. When the automatic way back after a failed update is not good either, the data from before the update is put back once. A rollback or an earlier version that a person or a tool puts back never changes the data by itself; the page and the history name the files that hold the data from before the update (decisions 222, 223).
 - A saved version is rolled out even when whoever saved it has left, and when it is not, the history says why (decision 225).
 - The inner address of the hub that the store sends (`hubInner`) arrives at the installed app again.
 - The shared database is found when several apps have a service called `db` (decision 224).
