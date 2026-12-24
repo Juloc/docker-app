@@ -45,7 +45,6 @@ class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
-class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Batches/BatchPages.cs	page-sub
 class	src/DockerApp/Pages/Batches/BatchPages.cs	page-title
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card
@@ -228,11 +227,9 @@ class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-why
 class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
-class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	dk-note
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad

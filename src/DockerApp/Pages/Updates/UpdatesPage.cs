@@ -76,8 +76,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
         if (_view.Running is { } run) page.Add(new El(Tag.Div, new Icon("refresh"), new El(Tag.Div, new T(run.Window ? "upd.running_window" : "upd.running")).Class("notice-text"), new LinkButton("/updates/runs/" + run.Id, "upd.see_run", ButtonKind.Tonal)).Class("notice").Class("info").Class("slim").Set(Attr.Role, "note"));
-        foreach (var p in _view.Problems.Take(5)) page.Add(new Notice("warn", new El(Tag.Span, new T("upd.problem"), new Text(" " + p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code))));
-        var selection = _canWrite && _view.Rows.Count > 0 ? UpdatesBodies.Selection(_view) : null;
+        if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
+        var selection = _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null;
         var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
         IComponent? editor = _edit ? new SettingsGroup("upd.settings.card", WindowFields, _stored, Form, "/updates?edit=" + WindowForm) { Id = WindowForm } : null;
         page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view, editor, _canEdit)).Class("dk-grid"));

@@ -186,6 +186,5 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 ("backup.test_stack", new Text(t1.Stack ?? "–")),
                 ("backup.test_detail", new Text(t1.Detail)))
             : new El(Tag.P, new T("backup.test_none")).Class("muted")));
-        page.Add(new El(Tag.P, new T("backup.foot")).Class("muted"));
     }
 }

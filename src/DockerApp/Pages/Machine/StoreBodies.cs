@@ -106,6 +106,5 @@ public static class StoreBodies
         };
 
     /// <summary>The line of the foot: when the images or the volumes were last counted.</summary>
-    public static IComponent Counted(DateTimeOffset? at) =>
-        at is { } when ? new Muted(new Sequence().Add(new T("store.counted")).Add(new Text(" ")).Add(new AgoText(when))) : new Text("");
+    public static IComponent Counted(DateTimeOffset? at) => new EngineLine(at);
 }

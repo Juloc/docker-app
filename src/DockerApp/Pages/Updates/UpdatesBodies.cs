@@ -115,10 +115,18 @@ public static class UpdatesBodies
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
         return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
         {
-            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = new TableStatus(new Say("upd.count", ("n", N(Count(v))))),
+            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = Count(v) > 0 ? new TableStatus(new Say("upd.count", ("n", N(Count(v))))) : null,
             Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
+    }
+
+    /// <summary>The stacks the registries could not be asked for, as one card: their names, and the reasons when it is opened.</summary>
+    public static IComponent NotChecked(IReadOnlyList<UpdateProblem> problems)
+    {
+        var reasons = new Sequence();
+        foreach (var p in problems) reasons.Add(new El(Tag.P, new Text(p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code)));
+        return new FoldCard("upd.problem", reasons) { SubText = string.Join(", ", problems.Select(p => p.Stack).Distinct(StringComparer.Ordinal)), Lead = new Icon("alert") };
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
@@ -160,7 +168,7 @@ public static class UpdatesBodies
     {
         var w = v.Window;
         // the card of the window opens in place to edit (owner's C5): the form takes its place, with a way back
-        if (editor is not null) return new El(Tag.Div, new El(Tag.Div, editor, new LinkButton("/updates", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("stack"), Core(v)).Class("stack");
+        if (editor is not null) return new El(Tag.Div, new El(Tag.Div, editor, new LinkButton("/updates", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("stack"), Core(v)).Class("stack");      // the core is said with the window's settings only
         var window = new El(Tag.Section, new BlockTitle(new T("upd.window")), new Sequence().Add(
             new ValueLine(new T("upd.k.window"), new T(w.On ? "upd.on" : "upd.off")))).Class("card").Class("pad").Class("stack").Class("s");
         if (w.On)
@@ -170,11 +178,8 @@ public static class UpdatesBodies
             if (v.NextStart is { } next) window.Add(new ValueLine(new T("upd.k.next"), new Moment(new DateTimeOffset(next, v.Zone.GetUtcOffset(next)))));
         }
         window.Add(new ValueLine(new T("upd.k.checked"), v.CheckedAt is { } at ? new AgoText(at) : new T("upd.never_checked")));
-        window.Add(new ValueLine(new T("upd.k.before"), new T("upd.always_copy")));
-        window.Add(new ValueLine(new T("upd.k.after"), new T("upd.way_back")));
-        window.Add(new El(Tag.P, new T(w.On ? "upd.window_on_text" : "upd.window_off_text")).Class("field-hint"));
         if (canEdit) window.Add(new LinkButton("/updates?edit=window", "upd.change", ButtonKind.Tonal));
-        return new El(Tag.Div, window, Core(v)).Class("stack");
+        return new El(Tag.Div, window).Class("stack");
     }
 
     private static IComponent Core(UpdatesView v) => new El(Tag.Section, new BlockTitle(new T("upd.core")),

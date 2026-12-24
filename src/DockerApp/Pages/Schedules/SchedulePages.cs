@@ -136,12 +136,11 @@ public sealed class SchedulesPage(ReadSchedules read, TimeProvider time) : Page
     public override void Define(PageBody page)
     {
         page.Title("sch.title").Sub("sch.sub");
-        page.Add(ScheduleWords.Help("sch.help"));
+        if (_view.Lines.Count == 0 && _query is null) page.Add(ScheduleWords.Help("sch.help"));      // said only while there is none yet
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var head = Explorer.Head("sch.search", "/schedules", _query, "sch.search", keep, null);
-        var zone = new Muted(new Say("sch.zone", ("zone", _view.Zone))) { Inline = true };
-        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, zone), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
+        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, new Text("")), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
         if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
@@ -170,7 +169,6 @@ public sealed class SchedulePage(ReadSchedule read, TimeProvider time) : Page
         var line = new ScheduleLine(s, last);
         page.TitleOf(s.Name).Back("/schedules");
         page.Sub("sch.sub_one");
-        page.Add(ScheduleWords.Help("sch.help_one"));
         page.Add(new Card("sch.facts", new ValuesBox(
             new ValueLine(new T("sch.field.task"), new Written((ref Html h) => { h.T("sch.kind." + s.Kind); return ""; })),
             new ValueLine(new T("sch.field.what_it_does"), new Written((ref Html h) => { ScheduleWords.Task(ref h, s); return ""; })),
