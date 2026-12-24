@@ -110,6 +110,11 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     /// <summary>A done row says all in its words (<see cref="Note"/>): no state badge at its end.</summary>
     public bool NoBadge { get; init; }
 
+    /// <summary>A part of the caller's own in the place of the first key, written in every state (ready, running, done, failed, put back), for one that shows its progress itself (decision 999). The row then writes no key of its own, no
+    /// percent, no state badge and no "put back" tag; the step marks and <see cref="Now"/> stay. The place has one width (on a narrow list the round size of a key), so nothing moves between states. Not together with
+    /// <see cref="Key"/>, <see cref="Open"/> or <see cref="ActionAddress"/>; a row with <see cref="Undo"/> ignores it.</summary>
+    public IComponent? Do { get; init; }
+
     /// <summary>The purpose of the dangerous step the key "Update" posts to (<see cref="PostButton.Confirms"/>: the press is the confirmation); null for none.</summary>
     public string? Confirms { get; init; }
 
@@ -140,6 +145,8 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
 
     public void Write(ref Html h)
     {
+        var mine = Undo ? null : Do;
+        if (mine is not null && (Key is not null || Open is not null || _action is not null)) throw new ArgumentException("A row with a part of its own (Do) has no key, link or action of the row beside it.", nameof(Do));
         h.Use("c/UpdateRow.css");
         h.Use("c/RowKeys.css");
         h.Use("c/UpdateBadge.css");
@@ -153,6 +160,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (Key is not null) h.Class("is-own"u8);
         if (NowShort is not null) h.Class("has-short"u8);
         if (TwoPlaces) h.Class("ur-two"u8);
+        if (mine is not null) h.Class("has-do"u8);
         if (Id is not null) h.Set(DataId, Id);
         h.Set(DataState, State.ToString().ToLowerInvariant());
         h.Open(Tag.Div); h.Class("row"u8);
@@ -200,7 +208,8 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         // the end: two keys that always have their room (a row that runs or is done only hides them, so nothing moves), with the percent and the state standing in the room of the first
         h.Open(Tag.Span); h.Class("row-end"u8);
         h.Open(Tag.Span); h.Class("ur-slot"u8);
-        if (!Undo && Key is { } own && (own.Question ?? _action) is not null)
+        if (mine is not null) { h.Open(Tag.Span); h.Class("ur-do"u8); mine.Write(ref h); h.Close(Tag.Span); }
+        else if (!Undo && Key is { } own && (own.Question ?? _action) is not null)
         {
             h.Open(Tag.Span); h.Class("ur-one"u8);
             if (own.Question is { } question) new LinkButton(Posted(question, nameof(Key))!, own.TextKey, ButtonKind.Outline) { IconName = own.IconName, Mini = true, Dialog = true }.Write(ref h);
@@ -214,13 +223,16 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
             h.Close(Tag.Span);
         }
         else if (Open is not null) { h.Open(Tag.Span); h.Class("ur-one"u8); Open.Write(ref h); h.Close(Tag.Span); }
-        h.Open(Tag.Span); h.Class("ur-pct"u8); if (!running) h.Flag(Attr.Hidden); h.Text(PartWords.PercentText[Math.Clamp(Percent, 0, 100)]); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("ur-state"u8);
-        if (NoBadge || Key is not null) { }
-        else if (State == UpdateRowState.Done) Badge.Tagged(ref h, "ok", Ic.CheckCircle, "updaterow.state_done", true);
-        else if (putBack) { if (!retry) Badge.Tagged(ref h, "gone", "refund", "updatehistory.put_back", true); }
-        else if (State == UpdateRowState.Failed) Badge.Tagged(ref h, "gone", Ic.Alert, "updaterow.state_failed", true);
-        h.Close(Tag.Span);
+        if (mine is null)      // the caller's part says percent and state itself
+        {
+            h.Open(Tag.Span); h.Class("ur-pct"u8); if (!running) h.Flag(Attr.Hidden); h.Text(PartWords.PercentText[Math.Clamp(Percent, 0, 100)]); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ur-state"u8);
+            if (NoBadge || Key is not null) { }
+            else if (State == UpdateRowState.Done) Badge.Tagged(ref h, "ok", Ic.CheckCircle, "updaterow.state_done", true);
+            else if (putBack) { if (!retry) Badge.Tagged(ref h, "gone", "refund", "updatehistory.put_back", true); }
+            else if (State == UpdateRowState.Failed) Badge.Tagged(ref h, "gone", Ic.Alert, "updaterow.state_failed", true);
+            h.Close(Tag.Span);
+        }
         h.Close(Tag.Span);
         if (_skip is not null)
         {

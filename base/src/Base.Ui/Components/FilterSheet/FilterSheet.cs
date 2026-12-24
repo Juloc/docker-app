@@ -183,10 +183,10 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
         h.Close(Tag.Div);
         if (g.Tri)
         {
-            // the legend of the two states a chip can have besides off
+            // the legend of the two states a chip can have besides off, each with its sign (the owner, 23 Dec: no dots)
             h.Open(Tag.P); h.Class("filter-legend"u8);
-            h.Open(Tag.Span); h.Class("filter-legend-with"u8); h.T("filtersheet.legend_with"); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("filter-legend-without"u8); h.T("filtersheet.legend_without"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("filter-legend-with"u8); Icon.WriteSmall(ref h, Ic.Check); h.T("filtersheet.legend_with"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("filter-legend-without"u8); Icon.WriteSmall(ref h, Ic.X); h.T("filtersheet.legend_without"); h.Close(Tag.Span);
             h.Close(Tag.P);
         }
         h.Close(Tag.Div);

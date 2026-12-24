@@ -2838,6 +2838,79 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         });
 
         // ---- step 7b: the chart, the day list, the category picker and the file drop of the catalogue (the live feed needs a stream of an app; its markup is tested, not walked) ----
+        // ---- the media parts on the catalogue's demo page (decision 924) ----
+        await BehaveOwn("media hero: the arrows go one slide on, round in a circle and the way they point, also from the last to the first; three fast clicks land three slides on; a finger too; it stays where it came to and the page keeps its place (wide)", async expect =>
+        {
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog/media");
+            const string shown = "[...document.querySelectorAll('.hero-slides > li')].findIndex((li) => Math.abs(li.getBoundingClientRect().left - document.querySelector('.hero-slides').getBoundingClientRect().left) < 2)";
+            const string dot = "[...document.querySelectorAll('.hero-dot')].findIndex((d) => d.getAttribute('aria-current') === 'true')";
+            const string next = ".hero-controls > a:last-child", back = ".hero-controls > a:first-child";
+            if (!await Until("customElements.get('b-hero') !== undefined && document.querySelectorAll('.hero-slides > li').length === 4")) { expect(false, "the hero of four slides is not there"); return; }
+            // watches how the slide that is left moves: to the left for "next", to the right for "previous", in every frame
+            async Task<double> Way(string arrow)
+            {
+                await Eval($"(() => {{ const from = document.querySelectorAll('.hero-slides > li')[{shown}], at = from.getBoundingClientRect().left; window.__way = 0; const look = () => {{ const d = from.getBoundingClientRect().left - at; if (Math.abs(d) > 4 && window.__way === 0) window.__way = Math.sign(d); if (window.__way === 0) requestAnimationFrame(look); }}; requestAnimationFrame(look); return 1; }})()");
+                await Click(arrow);
+                return await Until("window.__way !== 0") ? double.Parse(await Eval("window.__way"), System.Globalization.CultureInfo.InvariantCulture) : 0;
+            }
+            for (var i = 1; i <= 5; i++)
+            {
+                expect(await Way(next) == -1, $"'next' number {i} did not move the slides to the left");
+                expect(await Until($"{shown} === {i % 4} && {dot} === {i % 4}"), $"'next' number {i} did not end on slide {i % 4 + 1}");
+                await Task.Delay(200);
+            }
+            for (var i = 0; i >= -2; i--)
+            {
+                expect(await Way(back) == 1, $"'previous' to slide {(i + 4) % 4 + 1} did not move the slides to the right");
+                expect(await Until($"{shown} === {(i + 4) % 4}"), $"'previous' did not end on slide {(i + 4) % 4 + 1}");
+                await Task.Delay(200);
+            }
+            await Eval($"(() => {{ const a = document.querySelector('{next}'); a.click(); a.click(); a.click(); return 1; }})()");       // from slide 3: 4, 1, 2
+            expect(await Until($"{shown} === 1 && {dot} === 1"), "three fast clicks did not land three slides on");
+            await Click(".hero-dot", 3);
+            expect(await Until($"{shown} === 3 && {dot} === 3"), "the last dot did not lead to the last slide");
+            expect(await Eval("scrollY === 0 && location.hash === ''") == "true", "the page or its address moved with the hero");
+            await Task.Delay(1500);
+            expect(await Eval($"{shown} === 3 && {dot} === 3") == "true", "the hero did not stay on the slide it had come to");
+            // a finger: from the last slide on to the first, and back again
+            async Task Swipe(int way)
+            {
+                async Task Touch(string type, double x) => await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = type, ["touchPoints"] = type == "touchEnd" ? new JsonArray() : new JsonArray(new JsonObject { ["x"] = x, ["y"] = 230 }) });
+                await Touch("touchStart", 800);
+                for (var i = 1; i <= 10; i++) { await Touch("touchMove", 800 - way * i * 45); await Task.Delay(16); }
+                await Touch("touchEnd", 0);
+            }
+            await Swipe(1);
+            expect(await Until($"{shown} === 0 && {dot} === 0"), "a swipe on from the last slide did not come to the first");
+            await Task.Delay(1500);
+            expect(await Eval($"{shown} === 0") == "true", "the hero did not stay on the slide the finger brought");
+            await Swipe(-1);
+            expect(await Until($"{shown} === 3 && {dot} === 3"), "a swipe back from the first slide did not come to the last");
+            await SetView(700, 900);
+            await Task.Delay(400);
+            expect(await Until($"{shown} === 3 && {dot} === 3"), "another width of the window changed the slide");
+        });
+
+        await BehaveOwn("media size: the slider changes every card live, keeps the size in the cookie, and the next page is written with it (wide)", async expect =>
+        {
+            await SetView(1440, 900);
+            await Open(address + "/base/catalog/media?size=5");       // the address of before: a step from 1 to 7
+            const string width = "document.querySelector('.media-scroll .media-list > li').getBoundingClientRect().width";
+            expect(await Eval("document.getElementById('media-view-size').value") == "53", "the old address size=5 is not the size 53");
+            var before = double.Parse(await Eval(width), System.Globalization.CultureInfo.InvariantCulture);
+            await Eval("(() => { window.__same = 1; const s = document.getElementById('media-view-size'); s.value = 90; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+            await Until($"{width} > {before.ToString(System.Globalization.CultureInfo.InvariantCulture)} + 60");        // the slider writes once per frame
+            var after = double.Parse(await Eval(width), System.Globalization.CultureInfo.InvariantCulture);
+            expect(after > before + 60, $"the cards did not grow while the slider moved ({before:0} to {after:0} px)");
+            await Eval("(() => { document.getElementById('media-view-size').dispatchEvent(new Event('change', { bubbles: true })); return 1; })()");
+            expect(await Eval("window.__same === 1 && location.search === '' && document.cookie.includes('media_zoom=90')") == "true", "the size is not in the cookie, or the address still names the old one, or the page was loaded again");
+            await Open(address + "/base/catalog/media");
+            expect(await Eval("document.querySelector('.media-row').classList.contains('pt-9') && document.getElementById('media-view-size').value === '90' && document.documentElement.style.getPropertyValue('--media-size') === ''") == "true", "the server did not write the kept size into the page");
+            expect(Math.Abs(double.Parse(await Eval(width), System.Globalization.CultureInfo.InvariantCulture) - after) < 1, "the cards are not as wide after loading as they were");
+            await Eval("(() => { document.cookie = 'media_zoom=; Path=/; Max-Age=0'; return 1; })()");
+        });
+
         await Behave("chart: the tip with every value follows the pointer and the keys, and goes away (wide)", async expect =>
         {
             await OpenCatalogWith("#c-chart-with-legend");

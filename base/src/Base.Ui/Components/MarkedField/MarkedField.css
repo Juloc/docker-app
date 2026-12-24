@@ -6,6 +6,12 @@
 .mf-input { position: relative; z-index: 1; display: block; box-sizing: border-box; width: 100%; margin: 0; border: 0; outline: 0; border-radius: inherit; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-weight: 400; line-height: 1.45; }
 input.mf-input { min-height: 44px; padding: 0 var(--s4); }
 textarea.mf-input { padding: 12px var(--s4); resize: none; }
+/* one line that grows, and the key that sends beside it (decision 1031) */
+.mf-line { display: flex; align-items: flex-end; gap: var(--s2); }
+.mf-line > .mf-box { flex: 1; min-width: 0; }
+.mf-line > .btn { flex: none; }
+.mf-box.grows { border-radius: 22px; }
+.grows > textarea.mf-input { min-height: 44px; padding-block: 11px; overflow: hidden; field-sizing: content; }
 .mf-input::placeholder { color: var(--text-2); opacity: 0.75; }
 /* the mirror: behind the field, never hit, never read; its own text is clear, only a marked word is drawn */
 .mf-mirror { position: absolute; inset: 0; z-index: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; color: transparent; user-select: none; -webkit-user-select: none; }

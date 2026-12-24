@@ -241,7 +241,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Choices", "A native choice, a check box, a switch, a segmented choice and a slider. All are real inputs, so they work and post without script; the slider's bar fills with script.", typeof(FormSelect), typeof(FormCheck), typeof(FormSwitch), typeof(FormSegmented), typeof(FormSlider), typeof(Choice))]
+    [Example("Forms", "Choices", "A native choice, a check box, a switch, a segmented choice and a slider. All are real inputs, so they work and post without script; the slider is a groove filled up to its knob, from the first byte.", typeof(FormSelect), typeof(FormCheck), typeof(FormSwitch), typeof(FormSegmented), typeof(FormSlider), typeof(Choice))]
     private static IComponent ChoicesExample()
     {
         // show

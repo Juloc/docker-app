@@ -63,6 +63,7 @@ continue-reading
 copy-text
 country-list
 date--month-and-time-fields--and-a-choice-of-three
+day--from-and-to
 day-balance
 day-lead
 day-list
@@ -146,6 +147,7 @@ item-page
 job-key
 job-panel
 job-with-steps
+keyboard-shortcuts
 language-flags
 learning-card
 line-editor
@@ -195,12 +197,15 @@ notifications-tray
 number-boxes
 number-boxes-in-a-category-colour
 number-trio-with-a-tone
+one-press-chooses
 only-wide-and-only-phone
 open-pages-as-tabs
 optional-day-and-time
+own-entry
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
+page-of-a-long-list
 pager
 pager-that-loads-in-place
 paperless-card
@@ -214,6 +219,7 @@ pill
 popover-anchored-to-a-button
 post-and-swap
 post-button
+print-button
 problem-notice
 problem-of-a-form
 profile
@@ -223,6 +229,9 @@ qr-code-and-steps
 quiet-link
 raised-number-tiles-with-icon--tag-and-graph
 range-with-two-ends
+releases--a-day
+releases--a-month
+releases--a-week
 result-box
 result-card
 ring--meter-and-spark
@@ -301,6 +310,9 @@ time-zone-pick
 time-zone-picker
 timeline
 title--back-link-and-big-head
+title-head
+title-panels
+title-tabs
 toast-with-undo
 toggle-chip
 toolbar
@@ -321,10 +333,13 @@ update-notes
 values-box-and-number-trio
 values-box-and-quiet-line
 video
+view-without-an-end
+volume-shelf
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-square-year-grid
 weekday-chips
+which-medium-a-page-shows--on-a-phone
 widget-grid
 widget-tiles
 words-of-time

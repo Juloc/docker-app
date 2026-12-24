@@ -3,28 +3,19 @@
  *
  * THE 3D LOOK (owner, 17 and 18 Dec 2026; the principles and rules are in docs/DESIGN-LANGUAGE.md, the numbers only here): every part is made of one of three MATERIALS, RAISED (--raised, --plate, --plate-float; a raised part
  * says its own colour in --own and the edges follow it), SET-IN (--set-in on --set-in-fill) or FLAT, written once in the section "THE MATERIALS" below; a part names its material and a radius token and carries no shadow
- * values. A neutral accent (black or white) is mirrored by the formula of --accent (black in light, white in dark). Where the Airy text below says "no lines at all, soft shadows, gradients on fills", the materials
- * now decide: edges are thin and crisp, a fill is flat, the shadows are the coloured soft ones of RAISED (dark: a step).
+ * values. A neutral accent (black or white) is mirrored by the formula of --accent (black in light, white in dark). Edges are thin and crisp, a fill is flat,
+ * the shadows are the coloured soft ones of RAISED (dark: a step). The page is flat (one colour, --bg, decision 368); nothing has a border or a divider: space and the shadow separate things. The font is Inter Tight.
  *
- * The look is "Airy" (the owner's choice of 2026-12-02, base 1.3, decision 354): no lines at all, soft shadows coloured from the accent, calm gradients on fills,
- * a flat page (one colour, --bg: no gradient, no blobs, decision 368), cards (radius 24), inner parts 14 to 16, buttons and the pill fully round, big switches and round ticks, one floating pill at the bottom of a phone.
- * Nothing has a border or a divider: space and a soft shadow (--sh) separate things. The font is Inter Tight. The token names of the Material 3 roles are kept, so no page changes.
- *
- * Since decision 356 every part in kit.css is the owner's Family Design page reproduced value by value (52 px buttons, radius 14 fields, a sliding segmented choice, the pill, the sheet); the tokens give its
- * colours for lavender and follow any other colour. New here: --shc (the colour of the shadows), --hair-2, --danger-tint, --amber; --sh is chosen per scheme like the reference does.
- *
- * Dark (decision 361, 2026-12-03; 357 gave the shadows the accent, 360 left them open): the black whisper, black shadows at a low alpha with a trace of the accent (0.06) on cards only, no coloured halo; the dangerous button is red glass; light is unchanged.
- *
- * ONE variable gives an app its own colour (COLOR-01), in its own app.css, nothing else (a person may choose their own on the settings page, --accent-person, 0.5.1):
- *   :root { --accent-color: #00e5ff; }     any CSS colour: the accent itself (since 0.4.0)
- *   :root { --accent-hue: 152; }           or only an angle on the colour wheel (0 to 360): the look of 0.3
- * EVERY colour token derives from it with relative colour syntax, oklch(from var(--accent-base) L C h), the colour system of base 0.x (finance, Jularr):
+ * ONE variable gives an app its own colour (COLOR-01), in its own app.css, nothing else (a person may choose their own: --accent-person):
+ *   :root { --accent-color: #00e5ff; }     any CSS colour: the accent itself
+ *   :root { --accent-hue: 152; }           or only an angle on the colour wheel (0 to 360)
+ * EVERY colour token derives from it with relative colour syntax, oklch(from var(--accent-base) L C h):
  *   - the surfaces (the page, the cards, the fields, the quiet fills --surface-1 to -4, the text) carry only a trace of its hue, light near white and dark near black:
  *     lightness is fixed per role and chroma is capped, so ANY colour works and black gives neutral grey surfaces (chroma 0);
  *   - the fill (--accent) is the colour itself, a very light colour (yellow) darkened a little in light (lightness at most 0.8), a very dark one (black) lightened in dark (at least 0.7),
  *     so a fill is always visible; its text (--on-accent) is black or white by luminance (4.5:1 for every colour); --accent-2 is the next colour of the calm gradient of a fill (a little lighter, turned by 6 degrees);
  *   - the ink (--accent-ink) is for icons, links and the focus ring, the soft surfaces (--accent-soft) carry selections and the tracks of controls, the shadows are coloured from it (--sh);
- *   - faults, success and warnings are the same in every app (the values of base 0.5.1), the ten category colours too.
+ *   - faults, success and warnings are the same in every app, the ten category colours too.
  * Light and dark come from light-dark(): the first value is light, the second dark.
  * The browser picks by color-scheme; <html data-scheme="light|dark"> (set by boot.js from the person's choice) overrides the device.
  *
@@ -116,7 +107,7 @@
   --sh-1: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.38), oklch(0 0 0 / 0.22));
   --sh-3: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.14), transparent);
 
-  /* ---- states: the same in every app (the values of base 0.5.1). Faults are red, warnings amber; the strong amber is for dots, bars and icons next to a text, never for text itself.
+  /* ---- states: the same in every app. Faults are red, warnings amber; the strong amber is for dots, bars and icons next to a text, never for text itself.
    * The soft surface of each is the colour thinned out over the card. ---- */
   /* faults: a clear red; an app may turn it with one more variable, --danger-hue (caddy keeps its raspberry with 5), COLOR-01 */
   --danger-hue: 27;
@@ -136,6 +127,19 @@
   --ses-knob: light-dark(oklch(1 0 0), oklch(0.9386 0.0108 280.47));     /* the knob of a small switch in a session's menu when off */
   --ses-knob-drop: 0 1px 3px oklch(0 0 0 / 0.333); --ses-thumb: oklch(1 0 0); --ses-thumb-drop: 0 1px 5px oklch(0 0 0 / 0.4);     /* the shadows of that knob and of a session slider's thumb */
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
+  /* media: a title that is there, and one that is partly there: clear fills with a dark ink (7:1), the green a friendly, light one (owner, 23 Dec) */
+  --have: oklch(0.84 0.14 152);
+  --on-have: oklch(0.32 0.075 155);
+  --sign-gone: oklch(0.55 0 0);
+  --partly: oklch(0.82 0.165 77);
+  --on-partly: oklch(0.31 0.075 62);
+  --like: oklch(0.65 0.215 14);     /* the heart of a favourite, 3:1 on a card */
+  --sign-cut: drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 1px 2px oklch(0 0 0 / 0.55));     /* a filter: a sign on a picture */
+  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* a top ten's number: outline, shadow */
+  --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
+  /* the ground of a picture that is not there yet, never white */
+  --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
+  --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
   /* info (look polish, 14 Dec): a clear blue for hints and neutral notices */
   --info: light-dark(oklch(0.55 0.21 255), oklch(0.78 0.16 250));
@@ -301,11 +305,24 @@
   --m-sink-lip: light-dark(oklch(1 0 0), oklch(1 0 0 / 0.08));
   --plate: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 14px 30px -18px var(--m-plate-fall), 0 2px 6px -3px var(--m-plate-near);
   --plate-float: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 24px 50px -18px var(--m-plate-fall);
+  /* GLASS: RAISED for a control on a picture (the arrows and the pill of a banner): the picture shines through, deeper and richer (--glass-back, so white marks read on a bright one too), under a light that falls from the top, with the edges and the fall of every raised part */
+  --glass-face: linear-gradient(oklch(1 0 0 / 0.36), oklch(1 0 0 / 0.12));
+  --glass-face-on: linear-gradient(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.26));
+  --glass-back: blur(8px) brightness(0.55) saturate(1.7);
+  --on-glass: oklch(1 0 0);
+  --on-glass-key: oklch(0.27 0.045 285);     /* on a white key of the glass */
+  --raised-glass: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.72), inset 0 -2px var(--m-edge) oklch(0 0 0 / 0.36), inset 0 0 0 1px oklch(1 0 0 / 0.2), 0 1px 2px oklch(0 0 0 / 0.35), 0 8px 16px -6px oklch(0 0 0 / 0.65);
+  --picture-edge: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.17), inset 0 -2.5px var(--m-edge) oklch(0 0 0 / 0.36);     /* over a picture */
+  --picture-edge-large: inset 0 2px var(--m-edge) oklch(1 0 0 / 0.15), inset 0 -4px var(--m-edge) oklch(0 0 0 / 0.4);
+  --glass-down: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.5), inset 0 -1px var(--m-edge) oklch(0 0 0 / 0.3);
+  --glass-well: oklch(0 0 0 / 0.36);     /* a hollow in the glass */
+  --set-in-glass: inset 0 1px 2px oklch(0 0 0 / 0.5), inset 0 -1px var(--m-edge) oklch(1 0 0 / 0.4);
   --set-in: inset 0 2px 3px var(--m-sink-dark), inset 0 -1.5px var(--m-edge) var(--m-sink-lip);
-  --set-in-fill: var(--set-in-fill-deep);     /* one set-in ground (owner, 22 Dec): fields, trays, tracks and grooves all use --set-in-fill-deep; this name only points to it */
-  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground: fields, trays, the track of a switch, a segment, a bar or a slider, a check box */
-  --tray-fill: var(--set-in-fill-deep);     /* a TRAY (a set-in plate that holds raised rows) is the same ground as every other set-in part */
-  --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
+  --set-in-fill: var(--set-in-fill-deep);     /* the same ground, an older name */
+  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground (owner, 22 Dec): fields, trays, tracks, grooves */
+  --tray-fill: var(--set-in-fill-deep);     /* a TRAY: a set-in plate that holds raised rows */
+  --set-in-notch: inset 0 5px 3px -3px var(--m-sink-dark);
+  --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, a side list, the pill */
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
   --switch-on: light-dark(color-mix(in oklab, var(--accent) 38%, oklch(from var(--accent-base) 0.93 min(c, 0.02) h)), color-mix(in oklab, var(--accent) 45%, oklch(0.16 0 0)));     /* on: the track takes the accent too (a deep tint), the knob is the full accent key */
   --knob: light-dark(oklch(1 0 0), oklch(0.62 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
@@ -411,8 +428,6 @@
   --cat-bar-focus: var(--cat-bar), 0 0 0 3px var(--accent-soft);
   --raised-ticked: var(--raised), 0 0 0 3px var(--accent);                             /* a ticked media card: an accent ring on the cover */
   --raised-current: inset 0 0 0 2px var(--accent), var(--raised);                      /* the current episode tile */
-  --glass-line: inset 0 0 0 1px var(--glass-ring);                                     /* a pill of glass on a picture (the part sets --glass-ring and --glass-lift) */
-  --glass-key: var(--glass-line), var(--glass-lift);                                   /* a key of glass on a picture: the ring and the lift */
   --ring-pick: 0 0 0 calc(3px / var(--k)) var(--accent-ink), var(--lift-3);          /* the window chosen in the app switcher */
   --raised-tag: var(--ring-tone), var(--raised-small);                                /* a tag and a banner: the border in its tone and a small raised edge of its own tinted fill */
   /* the step timeline: the running mark with its glow, the running and the failed step, the result line */
@@ -462,7 +477,7 @@
 }
 
 /* elevation: none has no shadow at all; soft is the look as it stands above; strong gives the coloured shadows more weight (the same materials, deeper falls) */
-:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --set-in: none; }
+:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --set-in: none; --raised-glass: none; --glass-down: none; --set-in-glass: none; }
 :root[data-elevation="none"] :is(*, ::before, ::after) { --raised: none; --raised-small: none; --raised-down: none; --raised-line: none; --raised-tag: var(--ring-tone); --raised-halo: 0 0 0 6px var(--accent-soft); --raised-chosen: 0 0 0 2px var(--accent); --raised-swatch: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); --raised-swatch-on: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); --raised-small-filled: inset 0 0 0 100vmax var(--own); --raised-step-glow: 0 0 0 5px color-mix(in oklab, var(--accent) 16%, transparent); --raised-step-run: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 45%, transparent); --raised-step-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); --raised-result-ok: inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent); --raised-result-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); }     /* a tag keeps its thin border: it is no shadow */
 :root[data-elevation="soft"] { --shadow-1: none; }
 :root[data-elevation="strong"] {

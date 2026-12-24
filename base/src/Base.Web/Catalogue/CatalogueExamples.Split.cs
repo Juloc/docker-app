@@ -5,7 +5,7 @@ namespace Base.Web.Catalogue;
 /// <summary>The example of the list beside its opened entry (<c>SplitView</c>, <c>SplitList</c>). Same rules as <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.</summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Frame", "List and entry side by side", "The list at the left, the opened entry at the right, each with its heading and its own scrolling, from 1280 px of window; below that only the entry, an ordinary page. A click on a row loads a whole page, so a small classic script sets the list's place again before the first paint and moves between rows with Up and Down; without script the anchor of the row's address brings it into view.", typeof(SplitView), typeof(SplitPane), typeof(SplitList), typeof(SplitRow), typeof(SplitMark), Wide = true)]
+    [Example("Frame", "List and entry side by side", "The list at the left, the opened entry at the right, each with its heading and its own scrolling, from 1280 px of window; below that only the entry, an ordinary page. With <c>Divider</c> the person drags the line between the two (beside each other, or the entry below the list from 700 px of height): arrow keys, Home and End work too, double click or Enter goes back to the default, and this browser keeps the size. A click on a row loads a whole page, so a small classic script sets the list's place again before the first paint and moves between rows with Up and Down; without script the anchor of the row's address brings it into view.", typeof(SplitView), typeof(SplitPane), typeof(SplitList), typeof(SplitRow), typeof(SplitMark), typeof(SplitDivider), Wide = true)]
     private static IComponent SplitViewExample()
     {
         // show
@@ -29,7 +29,7 @@ internal static partial class CatalogueExamples
         });
         return new SplitView(
             new SplitPane(new SplitList("/base/catalog", "catalog.split.list", rows) { MoreHref = "/base/catalog?after=6" }) { TitleKey = "catalog.split.list" },
-            new SplitPane(new Card("catalog.nav.open", new El(Tag.P, new Text("Hello Alex, does Thursday at 3 pm suit you? I bring the papers, then we go through them together. If you prefer, we can also talk by video. The list of open points is attached to this mail. Kind regards, Lena (lena@example.com)")))) { Title = "Meeting on Thursday" });
+            new SplitPane(new Card("catalog.nav.open", new El(Tag.P, new Text("Hello Alex, does Thursday at 3 pm suit you? I bring the papers, then we go through them together. If you prefer, we can also talk by video. The list of open points is attached to this mail. Kind regards, Lena (lena@example.com)")))) { Title = "Meeting on Thursday" }) { Divider = SplitDivider.Side };
         // end
     }
 }

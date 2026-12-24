@@ -278,7 +278,10 @@ class BNotify extends HTMLElement {
     try {
       const markup = await this.#get(body.dataset.src, null, control);
       if (markup === null || this.#panelRun !== control) return;
+      const top = body.querySelector('.notice-list')?.scrollTop ?? 0;          // a card taken away: the list stays where the person was
       body.replaceChildren(fragment(markup));
+      const list = body.querySelector('.notice-list');
+      if (list) list.scrollTop = top;
       this.#counts(body.querySelectorAll('.notice-item.unread').length);
     } catch {
       // a failed ask keeps what is shown: the link under it leads to the page

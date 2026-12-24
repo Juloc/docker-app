@@ -24,15 +24,17 @@ public readonly record struct ColumnCell<TRow>(string LabelKey, Cell<TRow> Cell,
 /// </summary>
 public static class DayLabel
 {
-    /// <summary>Writes the label of <paramref name="day"/> as seen on <paramref name="today"/>.</summary>
-    public static void Write(ref Html h, DateOnly day, DateOnly today)
+    /// <summary>Writes the label of <paramref name="day"/> as seen on <paramref name="today"/>; <paramref name="withDate"/> adds the date to the three words ("Today, 24 Dec", German "Heute, 24. Dez.").</summary>
+    public static void Write(ref Html h, DateOnly day, DateOnly today, bool withDate = false)
     {
-        var diff = day.DayNumber - today.DayNumber;
-        if (diff == 0) { h.T("day.today"); return; }
-        if (diff == -1) { h.T("day.yesterday"); return; }
-        if (diff == 1) { h.T("day.tomorrow"); return; }
-        // the short date of the family (decision 522): "Thu 3 Dec", German "Do., 3. Dez.", the year only when it is not this year
         Span<char> b = stackalloc char[Format.BufferSize];
+        if (day.DayNumber - today.DayNumber is var diff and >= -1 and <= 1)
+        {
+            h.T(diff == 0 ? "day.today" : diff < 0 ? "day.yesterday" : "day.tomorrow");
+            if (withDate) { h.Text(", "); h.Text(b[..Format.Axis(b, day, h.Texts.Format)]); }
+            return;
+        }
+        // the short date of the family (decision 522): "Thu 3 Dec", German "Do., 3. Dez.", the year only when it is not this year
         h.Text(b[..Format.ShortDate(b, day, today, h.Texts.Format)]);
     }
 }
@@ -74,6 +76,9 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
     /// Off (the default) the markup and the look are as they were. On a phone the extra cells are in the markup but not shown.
     /// </summary>
     public bool Dense { get; init; }
+
+    /// <summary>The bands of today, yesterday and tomorrow say their date too ("Today, 24 Dec", decision 1030). Off (the default): the word alone.</summary>
+    public bool WithDate { get; init; }
 
     /// <summary>
     /// Every day is one raised card with its head ABOVE it (date and value on the page), also with <see cref="Dense"/>, whose days then do not join into one card; days after <see cref="Today"/> are flat and quiet. Off (the default) the markup and the look are as they were.
@@ -235,7 +240,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         h.Open(Tag.H3); h.Class("day-head"u8); h.Set(Attr.Id, Id + "-" + key);
         h.Open(Tag.Span); h.Class("day-label"u8);
         if (day is null) h.T(NoDayKey);
-        else { if (day == today) h.Class("today"u8); DayLabel.Write(ref h, day.Value, today); }
+        else { if (day == today) h.Class("today"u8); DayLabel.Write(ref h, day.Value, today, WithDate); }
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("day-value"u8); DayValue?.Invoke(ref h, rows, from, count); h.Close(Tag.Span);
         h.Close(Tag.H3);

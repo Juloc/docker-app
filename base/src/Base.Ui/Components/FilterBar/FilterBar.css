@@ -13,7 +13,7 @@
 /* the row: controls of one height (--input-h), centred on one line; it never wraps */
 .fb-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); min-width: 0; }
 .fb-filters { display: contents; }
-.fb-search { position: relative; display: flex; flex-direction: column; gap: var(--s1); flex: 3 1 220px; min-width: 7.5rem; max-width: 360px; }
+.fb-search { position: relative; display: flex; flex-direction: column; gap: var(--s1); flex: 1 1 16rem; min-width: 12rem; max-width: 22.5rem; }
 /* the page's own search stays in the bar at every width (the shell hides a list search below 900 px behind the top bar's icon; the filter bar's row is where the person looks for it) */
 .fbar .fb-form .fb-search .list-bar-search { display: flex; }
 .fb-search .field-label, .fb-form .field > label:not(.check), .fb-stack .field > label:not(.check) { padding: 0; color: var(--text-2); font: 500 var(--text-s)/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -23,6 +23,12 @@
 .dd-prefix, .bd-prefix { flex: none; color: var(--text-2); font-weight: 400; white-space: pre; }
 .dd-value:has(> .dd-prefix), .bd-value:has(> .bd-prefix) { display: flex; }     /* the name keeps its room; the value after it is the one that ends in dots */
 .dd-v, .bd-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dd-value:has(> .dd-n) { display: flex; }
+.dd-n { flex: none; white-space: pre; }     /* the "+3" is never the part that is cut */
+/* a field of the bar says its symbol and the chosen names: ONE fixed width, so nothing moves when something is chosen (the widths are in Field.css; FilterBar.cs adds them up) */
+.fb-sign { display: inline-flex; flex: none; }
+.dd.open .dd-button .fb-sign .icon { transform: none; }
+.fb-form .bd-value, .fb-stack .bd-value { flex: 1 1 auto; text-align: left; }
 .fb-row .check { min-height: var(--input-h); font-size: var(--text-s); line-height: 1.3; }
 .fb-form .check input:not(:checked)::before { background: var(--key-fill); box-shadow: var(--set-in); }     /* a white box with the set-in edge of the table's row boxes (white raised on a white page is not seen) */
 .fb-filters > .fb-actions { margin-left: auto; }
@@ -51,14 +57,40 @@
 .fb-row:has(> .view-switch) > .fb-filters > .fb-actions { margin-left: 0; }
 @media (forced-colors: active) { .view-switch > a[aria-current] { outline: 2px solid Highlight; } }
 
-/* the folded mode: the smallest widths of all controls do not fit the bar (measured; the number is the sum of the smallest widths and the gaps): the search and one button stay, the active filters show as chips. A bar of at most two filters
- * (.few) keeps them in the line down to the phone's width. */
-@container fb (max-width: 899px) {
-  .fb-form:not(.few) .fb-filters { display: none; }
-  .fb-form:not(.few) .fb-search { flex-basis: 320px; max-width: none; }
-  .fb-form:not(.few) .btn.fb-open { display: inline-flex; }
-  .fb-form:not(.few) .fb-chips { display: flex; }
-}
+/* what does not fit the bar's own width stands behind "Filter": FilterBar.cs adds up the widths and gives a filter (fbn-) and the key (fbk-) the step in rem they need, so nothing is measured and nothing moves after load.
+ * A hidden filter keeps its value in the form, and its chip shows under the bar. 132: never in the line. */
+/* a chip stands in a box of its own that takes no room: the box is hidden, never the chip (its look is in a later layer and would win) */
+.fb-at { display: contents; }
+.fb-at > .chip { flex: none; max-width: 100%; }     /* as in ItemBar.css for a chip that stands in the row itself */
+@container fb (min-width: 640px) { .fb-form .fb-chips .fb-at { display: none; } }
+@container fb (max-width: 43.99rem) { .fb-form .fb-filters > .fbn-44 { display: none; } .fb-form .btn.fbk-44 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-44) { display: flex; } .fb-form .fb-chips .fb-at.fbn-44 { display: contents; } }
+@container fb (max-width: 47.99rem) { .fb-form .fb-filters > .fbn-48 { display: none; } .fb-form .btn.fbk-48 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-48) { display: flex; } .fb-form .fb-chips .fb-at.fbn-48 { display: contents; } }
+@container fb (max-width: 51.99rem) { .fb-form .fb-filters > .fbn-52 { display: none; } .fb-form .btn.fbk-52 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-52) { display: flex; } .fb-form .fb-chips .fb-at.fbn-52 { display: contents; } }
+@container fb (max-width: 55.99rem) { .fb-form .fb-filters > .fbn-56 { display: none; } .fb-form .btn.fbk-56 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-56) { display: flex; } .fb-form .fb-chips .fb-at.fbn-56 { display: contents; } }
+@container fb (max-width: 59.99rem) { .fb-form .fb-filters > .fbn-60 { display: none; } .fb-form .btn.fbk-60 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-60) { display: flex; } .fb-form .fb-chips .fb-at.fbn-60 { display: contents; } }
+@container fb (max-width: 63.99rem) { .fb-form .fb-filters > .fbn-64 { display: none; } .fb-form .btn.fbk-64 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-64) { display: flex; } .fb-form .fb-chips .fb-at.fbn-64 { display: contents; } }
+@container fb (max-width: 67.99rem) { .fb-form .fb-filters > .fbn-68 { display: none; } .fb-form .btn.fbk-68 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-68) { display: flex; } .fb-form .fb-chips .fb-at.fbn-68 { display: contents; } }
+@container fb (max-width: 71.99rem) { .fb-form .fb-filters > .fbn-72 { display: none; } .fb-form .btn.fbk-72 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-72) { display: flex; } .fb-form .fb-chips .fb-at.fbn-72 { display: contents; } }
+@container fb (max-width: 75.99rem) { .fb-form .fb-filters > .fbn-76 { display: none; } .fb-form .btn.fbk-76 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-76) { display: flex; } .fb-form .fb-chips .fb-at.fbn-76 { display: contents; } }
+@container fb (max-width: 79.99rem) { .fb-form .fb-filters > .fbn-80 { display: none; } .fb-form .btn.fbk-80 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-80) { display: flex; } .fb-form .fb-chips .fb-at.fbn-80 { display: contents; } }
+@container fb (max-width: 83.99rem) { .fb-form .fb-filters > .fbn-84 { display: none; } .fb-form .btn.fbk-84 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-84) { display: flex; } .fb-form .fb-chips .fb-at.fbn-84 { display: contents; } }
+@container fb (max-width: 87.99rem) { .fb-form .fb-filters > .fbn-88 { display: none; } .fb-form .btn.fbk-88 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-88) { display: flex; } .fb-form .fb-chips .fb-at.fbn-88 { display: contents; } }
+@container fb (max-width: 91.99rem) { .fb-form .fb-filters > .fbn-92 { display: none; } .fb-form .btn.fbk-92 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-92) { display: flex; } .fb-form .fb-chips .fb-at.fbn-92 { display: contents; } }
+@container fb (max-width: 95.99rem) { .fb-form .fb-filters > .fbn-96 { display: none; } .fb-form .btn.fbk-96 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-96) { display: flex; } .fb-form .fb-chips .fb-at.fbn-96 { display: contents; } }
+@container fb (max-width: 99.99rem) { .fb-form .fb-filters > .fbn-100 { display: none; } .fb-form .btn.fbk-100 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-100) { display: flex; } .fb-form .fb-chips .fb-at.fbn-100 { display: contents; } }
+@container fb (max-width: 103.99rem) { .fb-form .fb-filters > .fbn-104 { display: none; } .fb-form .btn.fbk-104 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-104) { display: flex; } .fb-form .fb-chips .fb-at.fbn-104 { display: contents; } }
+@container fb (max-width: 107.99rem) { .fb-form .fb-filters > .fbn-108 { display: none; } .fb-form .btn.fbk-108 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-108) { display: flex; } .fb-form .fb-chips .fb-at.fbn-108 { display: contents; } }
+@container fb (max-width: 111.99rem) { .fb-form .fb-filters > .fbn-112 { display: none; } .fb-form .btn.fbk-112 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-112) { display: flex; } .fb-form .fb-chips .fb-at.fbn-112 { display: contents; } }
+@container fb (max-width: 115.99rem) { .fb-form .fb-filters > .fbn-116 { display: none; } .fb-form .btn.fbk-116 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-116) { display: flex; } .fb-form .fb-chips .fb-at.fbn-116 { display: contents; } }
+@container fb (max-width: 119.99rem) { .fb-form .fb-filters > .fbn-120 { display: none; } .fb-form .btn.fbk-120 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-120) { display: flex; } .fb-form .fb-chips .fb-at.fbn-120 { display: contents; } }
+@container fb (max-width: 123.99rem) { .fb-form .fb-filters > .fbn-124 { display: none; } .fb-form .btn.fbk-124 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-124) { display: flex; } .fb-form .fb-chips .fb-at.fbn-124 { display: contents; } }
+@container fb (max-width: 127.99rem) { .fb-form .fb-filters > .fbn-128 { display: none; } .fb-form .btn.fbk-128 { display: inline-flex; } .fb-form .fb-chips:has(.fbn-128) { display: flex; } .fb-form .fb-chips .fb-at.fbn-128 { display: contents; } }
+.fb-form .fb-filters > .fbn-132 { display: none; }
+.fb-form .btn.fbk-132 { display: inline-flex; }
+.fb-form .fb-chips:has(.fbn-132) { display: flex; }
+.fb-form .fb-chips .fb-at.fbn-132 { display: contents; }
+/* without script "Apply" and every filter must stay reachable: the row may wrap */
+@media (scripting: none) { .fb-row { flex-wrap: wrap; } }
 /* the phone: ONE line. The search takes all the room; "Filter" is a round symbol key, its word for a screen reader, with the count of the chosen filters as a badge on its corner */
 @container fb (max-width: 639px) {
   .fb-form .fb-filters { display: none; }

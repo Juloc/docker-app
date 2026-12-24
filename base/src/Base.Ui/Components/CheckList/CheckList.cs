@@ -52,11 +52,32 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
     /// <summary>ONE row is chosen: the rows are radio buttons that share the name (a list of rows to pick from, as in a pick dialog) instead of check boxes. The post carries the one value; read it with <see cref="ReadOne"/>.</summary>
     public bool Single { get; init; }
 
+    /// <summary>
+    /// One press chooses and sends (decision 1031): each row is a key of the form that posts its value under the list's name, the row that is <see cref="CheckRow.On"/> has a check at its end. No box, no save key and no visible label (the title of
+    /// the sheet or dialog says what is chosen); works without script. Read it with <see cref="ReadOne"/>. Several rows may be on: the page then turns the pressed one over. Only plain rows (words).
+    /// </summary>
+    public bool AtOnce { get; init; }
+
+    private void WriteAtOnce(ref Html h)
+    {
+        h.Use("c/CheckAtOnce.css");
+        h.Open(Tag.Div); h.Class("once-rows"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        foreach (var r in rows)
+        {
+            h.Open(Tag.Button); h.Class("once-row"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, r.Value); if (r.On) h.Set(Attr.AriaCurrent, "true");
+            h.Open(Tag.Span); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span);
+            if (r.On) Icon.Write(ref h, Ic.Check);
+            h.Close(Tag.Button);
+        }
+        h.Close(Tag.Div);
+    }
+
     /// <summary>The id of the group, when one page writes two lists of the same name (the same filter in a bar and in a sheet); default <c>f-name</c>.</summary>
     public string? Id { get; init; }
 
     public void Write(ref Html h)
     {
+        if (AtOnce) { WriteAtOnce(ref h); return; }
         var error = state.Error(name);
         var id = Id ?? "f-" + name;
         FieldFrame.Begin(ref h, error);

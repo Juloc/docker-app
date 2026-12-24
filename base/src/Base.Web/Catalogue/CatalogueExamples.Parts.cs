@@ -82,15 +82,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Filter bar", "The bar above a list with real filters beside the search: a choice, a range of two dates, a yes or no, several choices. A GET form, so every filter lives in the address and works without script (only then is there an Apply button); the x of an active filter is a link without it. With at most two filters they stay in the line from 640 px of the bar's width, else from 900; narrower they stand behind Filter in a sheet, and under 640 px the bar is one line with round keys.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
+    [Example("Lists", "Filter bar", "The bar above a list with real filters beside the search: a choice, a range of two dates, a yes or no, several choices. A GET form, so every filter lives in the address and works without script (only then is there an Apply button); the x of an active filter is a link without it. A field says its symbol and the chosen names, or its own name. The row is one line: the filters that do not fit the bar's width stand behind Filter in a sheet, and under 640 px all of them do, with round keys.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
     private static IComponent FilterBarExample()
     {
         // show
         return new FilterBar("catalog.p7a.toolbar.label", "/base/catalog", [
             FilterItem.Select("state", "catalog.filterbar.state", [new("all", "catalog.filterbar.all"), new("open", "catalog.filterbar.open")], "open", "all"),
-            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", ""),
+            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", "2027-01-15"),
+            FilterItem.Multi("person", "catalog.filterbar.person", [new("mia", "", Text: "Mia"), new("ben", "", Text: "Ben"), new("lea", "", Text: "Lea"), new("tom", "", Text: "Tom"), new("ida", "", Text: "Ida")], ["mia", "ben", "lea", "tom", "ida"]),
             FilterItem.Toggle("due", "catalog.filterbar.only_due", false),
-            FilterItem.Multi("created", "catalog.filterbar.created", [new("week", "catalog.filterbar.week", true), new("older", "catalog.filterbar.older")]),
         ])
         {
             SearchPlaceholderKey = "catalog.p7a.toolbar.search",

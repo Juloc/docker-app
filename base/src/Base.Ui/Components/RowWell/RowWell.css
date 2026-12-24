@@ -4,6 +4,9 @@
 .rw-foot { margin-top: auto; padding: 4px; display: flex; }
 .rw-empty { padding: 4px 12px 12px; }
 .row-well > .ur-list > li > .row > .badge { flex: none; }
+/* a plain row with a "⋮" (Menu): its open menu lies over the next rows, as in the list of updates */
+.row-well > .ur-list > li > .row:has(.menu-wrap) { overflow: visible; }
+.row-well > .ur-list > li:has(details[open]) { position: relative; z-index: 5; }
 .panel-grid { container: panel-grid / inline-size; }
 .panel-grid-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
 @container panel-grid (min-width: 640px) { .panel-grid-in { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

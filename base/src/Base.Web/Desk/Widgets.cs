@@ -29,8 +29,9 @@ public static partial class WidgetCatalog
     {
         var lang = c.Caller?.Language == "de" ? "de" : "en";
         var list = new List<WidgetEntry>();
+        var app = options.NameOnPage(c);
         foreach (var w in options.Widgets)
-            if (c.Allows(w.Permission)) list.Add(new WidgetEntry(options.Id, options.Name, w.Id, w.Name.For(lang), w.Sizes, w.Path));
+            if (c.Allows(w.Permission)) list.Add(new WidgetEntry(options.Id, app, w.Id, w.Name.For(lang), w.Sizes, w.Path));
         return list;
     }
 

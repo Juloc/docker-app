@@ -53,7 +53,7 @@ public sealed class Tag
         Nav = E("nav"), Section = E("section"), Div = E("div"), Span = E("span"), P = E("p"), H1 = E("h1"), H2 = E("h2"), H3 = E("h3"), A = E("a"),
         Ul = E("ul"), Ol = E("ol"), Li = E("li"), Table = E("table"), Thead = E("thead"), Tbody = E("tbody"), Tr = E("tr"), Th = E("th"), Td = E("td"),
         Strong = E("strong"), B = E("b"), Em = E("em"), Button = E("button"), Form = E("form"), Label = E("label"), Textarea = E("textarea"),
-        I = E("i"), Small = E("small"), Code = E("code"), Aside = E("aside"), Dialog = E("dialog"), Select = E("select"), Option = E("option"), Optgroup = E("optgroup"), Datalist = E("datalist"), Dl = E("dl"), Dt = E("dt"), Dd = E("dd"), Pre = E("pre");
+        I = E("i"), Small = E("small"), Code = E("code"), Aside = E("aside"), Dialog = E("dialog"), Select = E("select"), Option = E("option"), Optgroup = E("optgroup"), Datalist = E("datalist"), Dl = E("dl"), Dt = E("dt"), Dd = E("dd"), Pre = E("pre"), Kbd = E("kbd");
 
     // the SVG elements a page may write (a drawn icon, a QR code). They close like the others: in HTML a foreign element needs no self-closing tag.
     public static readonly Tag Svg = E("svg"), Path = E("path"), Circle = E("circle"), Rect = E("rect"), Ellipse = E("ellipse"), Use = E("use"), Line = E("line"), SvgText = E("text");
@@ -68,7 +68,13 @@ public sealed class Tag
     public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BSpark = E("b-spark"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log"), BTerminal = E("b-terminal"), BDoc = E("b-doc");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BGallery = E("b-gallery"), BLines = E("b-lines"), BWindow = E("b-window"), BStepTimeline = E("b-steptimeline"), BFoldRow = E("b-foldrow"), BTimeGrid = E("b-timegrid"), BBarDemo = E("b-bardemo"), BSoftNav = E("b-softnav"), BFrameBar = E("b-framebar"), BNavGroup = E("b-navgroup"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BGroupCols = E("b-groupcols"), BWhenPick = E("b-whenpick"), BSheet = E("b-sheet"), BJob = E("b-job"), BJobKey = E("b-jobkey"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero"), BSplitList = E("b-splitlist"), BListBack = E("b-listback"), BSwipeNav = E("b-swipenav"), BCalTop = E("b-caltop"), BZoneChoice = E("b-zonechoice");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BGallery = E("b-gallery"), BLines = E("b-lines"), BWindow = E("b-window"), BStepTimeline = E("b-steptimeline"), BFoldRow = E("b-foldrow"), BTimeGrid = E("b-timegrid"), BBarDemo = E("b-bardemo"), BSoftNav = E("b-softnav"), BFrameBar = E("b-framebar"), BNavGroup = E("b-navgroup"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BGroupCols = E("b-groupcols"), BWhenPick = E("b-whenpick"), BSheet = E("b-sheet"), BJob = E("b-job"), BJobKey = E("b-jobkey"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero"), BSplitList = E("b-splitlist"), BSplitDivider = E("b-splitdivider"), BListBack = E("b-listback"), BSwipeNav = E("b-swipenav"), BCalTop = E("b-caltop"), BZoneChoice = E("b-zonechoice"), BLocked = E("b-locked"), BTaskSheet = E("b-tasksheet");
+
+    // the calendar's keys, print and day-and-time row (decisions 950, 951, 958), on a line of their own
+    public static readonly Tag BKeys = E("b-keys"), BPrint = E("b-print"), BWhen = E("b-when");
+
+    // the media parts, the release calendar, the endless view and the picture in full, on a line of their own
+    public static readonly Tag BReleaseDays = E("b-releasedays"), BPicture = E("b-picture"), BEndless = E("b-endless"), BTabs = E("b-tabs"), BStepper = E("b-stepper");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");
@@ -83,7 +89,7 @@ public sealed class Tag
     public static readonly Tag BWidgets = E("b-widgets"), Iframe = E("iframe"), BPick = E("b-pick"), BPickDlg = E("b-pickdlg"), BPickSave = E("b-picksave"), BPickDone = E("b-pickdone");
 
     // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
-    public static readonly Tag BGrid = E("b-grid");
+    public static readonly Tag BGrid = E("b-grid"), BSeasons = E("b-seasons"), BHeadText = E("b-headtext");
 
     // decision 469: the home screen of a phone is arranged by holding and dragging (Home.js); it works without it
     public static readonly Tag BHome = E("b-home");

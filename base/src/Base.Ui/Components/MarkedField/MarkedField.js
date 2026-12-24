@@ -57,6 +57,8 @@ class BMarked extends HTMLElement {
     const field = this.#field;
     if (!field) return;
     const text = field.value;
+    // a line that grows (MarkedField.Grows), in a browser that does not size a field by its content
+    if (field.parentElement.classList.contains('grows') && !CSS.supports('field-sizing', 'content')) { field.style.height = 'auto'; if (field.scrollHeight) field.style.height = field.scrollHeight + 'px'; }
     const detail = { text, marks: [] };
     field.dispatchEvent(new CustomEvent('marks', { detail, bubbles: true }));
     const ranges = [];

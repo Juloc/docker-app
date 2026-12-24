@@ -8,8 +8,8 @@ namespace Base.Web.Notifications;
 /// <summary>The stored rows as the shell shows them: the name of the app that sent one is its heading (this app's own name; another app's id until a hub names it).</summary>
 internal static class NoticeEntries
 {
-    public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, BaseAppOptions options, AppId app) =>
-        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? options.Name : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read,
+    public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, string appName, AppId app) =>
+        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? appName : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read,
             // only this app's own rows ever have a button: a button posts HERE (decision 949)
             r.App == app.Value && r.Actions is { } actions ? [.. actions.Select(a => new NoticeAction(a.Text, a.Path, a.Kind == "primary", a.Icon, a.Confirms))] : null))];
 }
@@ -21,12 +21,14 @@ internal static class NoticeEntries
 [Page(Bell.Address, Permissions.Session, MaxBody = 4096)]
 internal sealed class NotificationsPage(ReadNotifications read, MarkNotificationRead mark, MarkAllNotificationsRead markAll, DismissNotification dismiss, ClearNotifications clear, BaseAppOptions options, AppId app, ShellInfo info) : Page
 {
+    private string _app = "";
     private const int PageSize = 50;
     private const string ReadAllForm = "read-all";
     private NotificationList _list = new([], 0, null);
 
     public override async ValueTask Load(PageContext c)
     {
+        _app = options.NameOnPage(c);
         var before = long.TryParse(c.Query("before"), out var b) && b > 0 ? b : (long?)null;
         var result = await c.Run(read, new NotificationQuery(before, null, PageSize));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -66,7 +68,7 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
     public override void Define(PageBody page)
     {
         page.Title("notif.title").Back("/");        // a phone: the way back from the profile, as the draft has it (a computer shows none, NoticeTray.css)
-        var entries = NoticeEntries.Of(_list.Items, options, app);
+        var entries = NoticeEntries.Of(_list.Items, _app, app);
         // "Mark all read" is the page's one key: in the dock (a computer) or an icon in the top bar (a phone), a form of the page that it names; never a button in the content
         page.Add(new ActionBar(null, null, new Button("notif.read_all_short", ButtonKind.Quiet) { IconName = Ic.CheckAll, FormId = ReadAllForm, Disabled = _list.Unread == 0 }) { FirstIsHeadKey = true });
         page.Add(new Form(Bell.Address, new HiddenField("do", "all")) { Id = ReadAllForm, Layout = "" });
@@ -75,10 +77,11 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
     }
 }
 
-/// <summary>The list alone, as the centre of the desk and the sheet of the phone fetch it when they open and when a notification arrives (a part, PERF-01); <c>?next=</c> is the page the forms come back to (a path of this server). Opened by its address, a small page.</summary>
+/// <summary>The list alone, the newest 100 (the most the service gives; older ones are on the page), as the centre of the desk and the sheet of the phone fetch it when they open and when a notification arrives (a part, PERF-01); <c>?next=</c> is the page the forms come back to (a path of this server). Opened by its address, a small page.</summary>
 [Part(NotifyHost.PanelAt, Permissions.Session)]
 internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOptions options, AppId app) : Part
 {
+    private string _app = "";
     private NotificationList _list = new([], 0, null);
     private string? _next;
 
@@ -86,13 +89,14 @@ internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOpti
 
     public override async ValueTask Load(PageContext c)
     {
+        _app = options.NameOnPage(c);
         _next = RequestChecks.LocalOrNull(c.Query("next"));
-        var result = await c.Run(read, new NotificationQuery(null, null, 30));
+        var result = await c.Run(read, new NotificationQuery(null, null, 100));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
     }
 
-    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, options, app), Bell.Address, _next);
+    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, _app, app), Bell.Address, _next);
 }
 
 /// <summary>The toast of one of the person's own notifications (<c>?id=</c>), which <c>b-notify</c> fetches when the live channel names a new one; another person's id is "not found".</summary>
@@ -112,7 +116,7 @@ internal sealed class NotificationToastPart(ReadNotifications read, BaseAppOptio
         var result = await c.Run(read, new NotificationQuery(null, id, 1));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         if (result.Value.Items.Count == 0) { c.Fail(Base.Core.Error.NotFound()); return; }
-        _entry = NoticeEntries.Of(result.Value.Items, options, app)[0];
+        _entry = NoticeEntries.Of(result.Value.Items, options.NameOnPage(c), app)[0];
     }
 
     public override IComponent Define() => new NoticeToast(_entry!) { Next = _next };
@@ -147,6 +151,7 @@ internal sealed class ProfileStatePart(ReadNotifications read, ShellInfo info) :
 [Part(NotifyHost.TrayAt, Permissions.Session)]
 internal sealed class NotificationsTrayPart(ReadNotifications read, BaseAppOptions options, AppId app, ShellInfo info) : Part
 {
+    private string _app = "";
     private NotificationList _list = new([], 0, null);
     private IReadOnlyList<ActivityView> _running = [];
     private IReadOnlyList<ActivityResult> _ended = [];
@@ -155,6 +160,7 @@ internal sealed class NotificationsTrayPart(ReadNotifications read, BaseAppOptio
 
     public override async ValueTask Load(PageContext c)
     {
+        _app = options.NameOnPage(c);
         if (c.Caller is not { } who) { c.Fail(Base.Core.Error.NotFound()); return; }
         var result = await c.Run(read, new NotificationQuery(null, null, 50));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -167,7 +173,7 @@ internal sealed class NotificationsTrayPart(ReadNotifications read, BaseAppOptio
         }
     }
 
-    public override IComponent Define() => new NoticeTray(_running, _ended, NoticeEntries.Of(_list.Items, options, app));
+    public override IComponent Define() => new NoticeTray(_running, _ended, NoticeEntries.Of(_list.Items, _app, app));
 }
 
 /// <summary>

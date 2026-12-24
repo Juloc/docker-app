@@ -99,6 +99,13 @@ public static class FormatWriters
         h.Close(Tag.Time);
     }
 
+    /// <summary>The day beside the name of its column (<see cref="Format.Column"/>): <c>Do, 24. Dez</c>.</summary>
+    public static void ColumnDate(this ref Html h, DateOnly day)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        h.Text(b[..Format.Column(b, day, h.Texts.Format)]);
+    }
+
     /// <summary>The short date of a calendar day (no zone: the day is the day), as a <c>&lt;time datetime="2026-11-22"&gt;</c>; "this year" is the year of now in the person's zone.</summary>
     public static void ShortDate(this ref Html h, DateOnly day)
     {

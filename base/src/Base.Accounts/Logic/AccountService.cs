@@ -145,6 +145,10 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         finally { limiter.End(busy); }
     }
 
+    // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
+    private Task<(bool Ok, bool NeedsRehash)> CheckPasswordAsync(UserRow? user, string password, string stored) =>
+        user is { Imported: true } && LegacyHashes.Is(stored) ? hasher.VerifyLegacyAsync(password, stored) : hasher.VerifyAsync(password, stored);
+
     private async Task<Result<SignInBegun>> BeginCoreAsync(string? userName, string? password, string ip, string? deviceToken, string? userAgent, CancellationToken ct)
     {
         var name = PasswordPolicy.NormalizeUserName(userName);
@@ -154,15 +158,14 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
 
         var user = name is null ? null : await users.FindByNameAsync(name, ct);
         var now = clock.GetUtcNow();
-        // an import that ran out (BaseAppOptions.ImportValidFor, decision 757) is refused like a wrong password; the person becomes an invited one
-        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = null; }
+        // an import that ran out (BaseAppOptions.ImportValidFor, decision 757) is refused like a wrong password; the person becomes an invited one. The sweep keeps the last administrator, who then goes on here
+        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = await users.FindByNameAsync(user.Name, ct); }
         // an imported person who is not blocked and has not set the authenticator up yet is the one exception: their right password leads into its setup (decision 757)
         if (user is { CanSignInLocally: false, SetupPending: false }) user = null;
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
         // a person who has no password (a passkey alone) is checked against the dummy too: the answer takes as long as for any other name (AUTH-08)
         var stored = user is { PasswordHash.Length: > 0 } ? user.PasswordHash : await hasher.DummyHashAsync();
-        // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
-        var (passwordOk, needsRehash) = user is { SetupPending: true } && LegacyHashes.Is(stored) ? await hasher.VerifyLegacyAsync(password, stored) : await hasher.VerifyAsync(password, stored);
+        var (passwordOk, needsRehash) = await CheckPasswordAsync(user, password, stored);
 
         // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer. The one exception is an app whose second factor is optional (BaseAppOptions.SecondFactor, decisions 769 and 789):
         // there a person who set no authenticator up is let in by the right password, and only there; a person who has one is still asked for its code.
@@ -303,7 +306,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var tried = await steps.TryAsync(stepToken, ip, now, ct, SignInStepStore.Setup);
         if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
         var user = await users.FindByIdAsync(tried.Value.User, ct);
-        if (user is not { SetupPending: true } || ImportExpired(user, now)) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = await users.FindByIdAsync(user.Id, ct); }
+        if (user is not { SetupPending: true }) { await steps.DropAsync(stepToken, ct); return StepGone; }
         string[] keys = ["ip:" + ip, "user:" + user.Name];
         if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
 
@@ -421,7 +425,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         {
             var user = await users.FindByIdAsync(who.UserId, ct);
             if (user is null) return Error.Unauthorized();
-            var (ok, _) = await hasher.VerifyAsync(current, user.PasswordHash);
+            var (ok, _) = await CheckPasswordAsync(user, current, user.PasswordHash);
             if (!ok)
             {
                 foreach (var k in keys) limiter.Fail(k);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -9,7 +10,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The installable frame of every app, made from <see cref="BaseAppOptions"/> and served by the base (0.4): <c>/manifest.webmanifest</c>, the icons
-/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512 and the apple-touch-icon) and <c>/sw.js</c>. A file of the same name in the
+/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512, the apple-touch-icon and a small one as <c>/favicon.ico</c>) and <c>/sw.js</c>. A file of the same name in the
 /// app's own <c>wwwroot</c> wins: the base then maps no endpoint for that path, so the static files serve it (an endpoint would be chosen before them).
 /// An app with its own artwork or worker keeps it. Anonymous, nothing private in any of them.
 /// </summary>
@@ -35,6 +36,8 @@ internal static class Pwa
             ["/icon-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Any))),
             ["/icon-maskable-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Maskable))),
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
+            // a browser asks for this by itself; it takes a PNG under that name, so there is no .ico writer
+            ["/favicon.ico"] = ("image/png", new(() => Raster.Png(48, glyph, bg, fg, Raster.Kind.Any))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
         foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
@@ -47,15 +50,26 @@ internal static class Pwa
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
         foreach (var (path, (type, bytes)) in files.Where(f => !own.GetFileInfo(f.Key).Exists))
+        {
+            // decision 994: an app with a name per language has one manifest per language of the request (the browser sends no cookie for it, so its Accept-Language); the ETag is that language's, Vary tells a cache
+            var perLanguage = path == "/manifest.webmanifest" && options.LocalName is not null ? new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal) : null;
             app.MapGet(path, (HttpContext ctx) =>
             {
-                var data = bytes.Value;
+                byte[] data;
+                if (perLanguage is null) data = bytes.Value;
+                else
+                {
+                    var language = ctx.RequestServices.GetRequiredService<Base.Ui.TextCatalog>().For(null, ctx.Request.Headers.AcceptLanguage).Language;
+                    data = perLanguage.GetOrAdd(language, l => Encoding.UTF8.GetBytes(Manifest(info, options, page, l)));
+                    ctx.Response.Headers.Vary = "Accept-Language";
+                }
                 var etag = "\"" + Convert.ToHexStringLower(SHA256.HashData(data))[..20] + "\"";
                 ctx.Response.Headers.ETag = etag;
                 ctx.Response.Headers.CacheControl = "no-cache";                  // the browser asks every time (ETag), so an update arrives at once
                 if (ctx.Request.Headers.IfNoneMatch == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
                 return Results.Bytes(data, type);
             }).ExcludeFromDescription();
+        }
     }
 
     // ---------- colours ----------
@@ -132,18 +146,20 @@ internal static class Pwa
 
     // ---------- manifest ----------
 
-    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page)
+    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page, string? language = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true }))
         {
             var german = o.Description?.De is { Length: > 0 };
+            var local = language is not null && o.LocalName is not null;
+            var name = local ? o.NameFor(language!) : o.Name;
             w.WriteStartObject();
             w.WriteString("id", "/");
-            w.WriteString("name", o.Name);
-            w.WriteString("short_name", ShortName(o.Name));
-            w.WriteString("description", (german ? o.Description!.De : o.Description?.En) ?? o.Name);
-            w.WriteString("lang", german || o.Description is null ? "de" : "en");
+            w.WriteString("name", name);
+            w.WriteString("short_name", ShortName(name));
+            w.WriteString("description", local ? o.Description?.For(language!) ?? name : (german ? o.Description!.De : o.Description?.En) ?? o.Name);
+            w.WriteString("lang", local ? language : german || o.Description is null ? "de" : "en");
             w.WriteString("start_url", o.Start);
             w.WriteString("scope", "/");
             w.WriteString("display", "standalone");

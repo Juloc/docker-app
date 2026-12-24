@@ -116,3 +116,9 @@
 @container ur-list (max-width: 559px) {
   .ur-row.ur-two .ur-slot { width: var(--touch); }
 }
+/* a part of the caller's own in the first place (UpdateRow.Do, decision 999): one width in every state, the round size on a narrow list; a finished row keeps the room of "Skip" there too */
+.ur-row.has-do .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-do { display: flex; justify-content: center; min-width: 0; }
+.ur-do > form, .ur-do > form > .btn, .ur-do > .btn { width: 100%; justify-content: center; }
+@container ur-list (max-width: 559px) { .ur-row.has-do .ur-slot { width: var(--touch); } }
+@container ur-list (max-width: 479px) { .ur-row.has-do.is-ok .ur-skip { display: inline-flex; } }

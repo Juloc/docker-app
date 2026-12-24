@@ -17,6 +17,10 @@ public enum LockedSize { Long, Medium, Short }
 /// The height is fixed, comfortable and scrolls inside the frame (<c>LockedFrame.css</c>): a frame can only grow to its content with script inside the frame (or in the page, which cannot reach a frame without an origin of its own), and
 /// neither is allowed here. A mail of any length is read by scrolling in the frame. <see cref="Size"/> gives a short one less empty room: the server guesses it from the HTML (<c>LockedHtml.SizeOf</c>) before the page is written.
 /// </para>
+/// <para>
+/// A second address (<see cref="ReplacedBy"/>) is for HTML that is slower to make, for example with pictures the server fetches first (<c>OutsidePictures</c>): the frame of <c>src</c> is there at once and the second one takes its place
+/// when it has loaded (<c>LockedFrame.js</c>). Without script only the second one is loaded. Both frames carry the same sandbox; the content policy is the endpoint's.
+/// </para>
 /// </summary>
 /// <param name="src">The app's own endpoint that answers with the locked HTML: a path starting with a single <c>/</c>, with or without a query. Anything else throws (a frame never shows another origin).</param>
 public sealed class LockedFrame(string src) : IComponent
@@ -28,6 +32,7 @@ public sealed class LockedFrame(string src) : IComponent
     public const string ImagesParam = "images";
 
     private static readonly Attr Sandboxed = Attr.Of("sandbox"), Referrer = Attr.Of("referrerpolicy"), Loading = Attr.Of("loading");
+    private static readonly Attr DataFirst = Attr.Data("first"), DataThen = Attr.Data("then"), DataSandbox = Attr.Data("sandbox"), DataTitle = Attr.Data("title");
 
     /// <summary>A text key for the frame's title (a screen reader says it); default "Embedded content".</summary>
     public string TitleKey { get; init; } = "locked.title";
@@ -38,6 +43,15 @@ public sealed class LockedFrame(string src) : IComponent
     /// <summary>The address of THIS page with the images flag (a GET link, no script). Given, and while pictures are blocked, a notice with "Bilder laden" stands above the frame.</summary>
     public string? LoadImagesHref { get; init; }
 
+    /// <summary>A second address of the app's own (same rule as <c>src</c>) whose answer replaces the first frame once it has loaded; without script only this one is loaded.</summary>
+    public string? ReplacedBy { get; init; }
+
+    /// <summary>A text key for the sentence of the notice above the frame; default "Images from outside are blocked."</summary>
+    public string NoteKey { get; init; } = "locked.images_blocked";
+
+    /// <summary>A text key for the button of the notice; default "Load pictures".</summary>
+    public string LoadKey { get; init; } = "locked.load_images";
+
     /// <summary>How high the frame is: a step the server chose for this HTML (<c>LockedHtml.SizeOf</c>). The default is the long one; a guess that is too small only means scrolling inside the frame.</summary>
     public LockedSize Size { get; init; } = LockedSize.Long;
 
@@ -47,19 +61,40 @@ public sealed class LockedFrame(string src) : IComponent
     public void Write(ref Html h)
     {
         if (!IsOwnPath(src)) throw new ArgumentException("A locked frame shows an endpoint of the app itself: a path that starts with a single '/' (no other origin, no backslash, no control character).", nameof(src));
+        if (ReplacedBy is { } then && !IsOwnPath(then)) throw new ArgumentException("The second address of a locked frame is a path of the app too.", nameof(ReplacedBy));
         h.Open(Tag.Div); h.Class("locked"u8);
         if (!OutsideImages && LoadImagesHref is { } load)
         {
             h.Open(Tag.Div); h.Class("locked-note"u8);
-            Notice.Info(new El(Tag.Div, new El(Tag.Span, new T("locked.images_blocked")), new LinkButton(load, "locked.load_images", ButtonKind.Neutral) { Mini = true }).Class("locked-line")).Write(ref h);
+            Notice.Info(new El(Tag.Div, new El(Tag.Span, new T(NoteKey)), new LinkButton(load, LoadKey, ButtonKind.Neutral) { Mini = true }).Class("locked-line")).Write(ref h);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Iframe); h.Class("locked-frame"u8);
-        if (Size == LockedSize.Short) h.Class("locked-short"u8); else if (Size == LockedSize.Medium) h.Class("locked-medium"u8);
-        h.Set(Attr.Src, FrameAddress); h.AttrT(Attr.Title, TitleKey);
+        if (ReplacedBy is { } second) WriteSwap(ref h, second);
+        else Frame(ref h, FrameAddress);
+        h.Close(Tag.Div);
+    }
+
+    private void Frame(ref Html h, string address)
+    {
+        h.Open(Tag.Iframe); h.Class("locked-frame"u8); HeightClass(ref h);
+        h.Set(Attr.Src, address); h.AttrT(Attr.Title, TitleKey);
         h.Set(Sandboxed, Sandbox); h.Set(Referrer, "no-referrer"); h.Set(Loading, "lazy");
         h.Close(Tag.Iframe);
-        h.Close(Tag.Div);
+    }
+
+    // the script makes both frames from the data- attributes; a browser without script reads the noscript and loads the second one alone
+    private void WriteSwap(ref Html h, string second)
+    {
+        h.Use("c/LockedFrame.js");
+        h.Open(Tag.BLocked); h.Class("locked-swap"u8); HeightClass(ref h);
+        h.Set(DataFirst, FrameAddress); h.Set(DataThen, second); h.Set(DataSandbox, Sandbox); h.AttrT(DataTitle, TitleKey);
+        h.Open(Tag.Noscript); Frame(ref h, second); h.Close(Tag.Noscript);
+        h.Close(Tag.BLocked);
+    }
+
+    private void HeightClass(ref Html h)
+    {
+        if (Size == LockedSize.Short) h.Class("locked-short"u8); else if (Size == LockedSize.Medium) h.Class("locked-medium"u8);
     }
 
     /// <summary>A path of this server: one <c>/</c> at the start, not <c>//</c> (another host), no backslash, no control character.</summary>

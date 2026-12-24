@@ -3,6 +3,12 @@ namespace Base.Ui;
 /// <summary>A part that writes with no object of its own: for a host that is a few lines of markup (a dock's items, a window's title).</summary>
 internal delegate void HtmlWrite(ref Html h);
 
+/// <summary>A part made of one method of a part (its sheet's body, the piece it puts into the top bar).</summary>
+internal sealed class Written(HtmlWrite write) : IComponent
+{
+    public void Write(ref Html h) => write(ref h);
+}
+
 internal sealed class Inline(HtmlWrite write) : IComponent
 {
     public void Write(ref Html h) => write(ref h);

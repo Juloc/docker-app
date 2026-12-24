@@ -8,7 +8,7 @@ namespace Base.Ui;
 public sealed class MediaPreview(string title, string? text = null) : IComponent
 {
     public string? Image { get; init; }
-    public string KindIcon { get; init; } = Ic.Video;
+    public string KindIcon { get; init; } = Ic.Film;
 
     /// <summary>The facts, joined by a dot in one line ("Series", "2024", "42 min").</summary>
     public string[] Facts { get; init; } = [];

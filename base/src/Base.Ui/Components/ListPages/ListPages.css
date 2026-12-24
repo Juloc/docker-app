@@ -1,0 +1,9 @@
+/* ListPages.css: "Page 2 of 4" as a sheet: the range, one wide bar (arrow, number, arrow), the size of a page. Materials of the kit only. */
+.list-pages { display: grid; gap: var(--s4); }
+.list-pages-range { margin: 0; color: var(--text-2); }
+.list-pages-bar { display: flex; align-items: center; gap: var(--s2); }
+.list-pages-bar > .input { flex: 1 1 4rem; min-width: 0; width: 4rem; text-align: center; }
+.list-pages-of { flex: none; color: var(--text-2); }
+.list-pages-bar > .btn { flex: none; }
+.list-pages-sizes { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.list-pages-sizes > .capsule { width: auto; margin: 0; }

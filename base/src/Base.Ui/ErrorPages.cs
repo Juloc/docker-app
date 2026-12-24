@@ -50,7 +50,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         h.Close(Tag.Main);
         h.Close(Tag.Body);
         h.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), "error." + key + ".title", null, shell?.AppName, set, caller, assets, uses, look: shell?.Look, keyboardResizes: shell?.KeyboardResizes ?? false, appTouch: shell?.AppTouch ?? false);
+        PageDocument.WriteHead(new Html(head, set), "error." + key + ".title", null, shell?.NameFor(set.Language), set, caller, assets, uses, look: shell?.Look, keyboardResizes: shell?.KeyboardResizes ?? false, appTouch: shell?.AppTouch ?? false);
 
         response.ContentType = "text/html; charset=utf-8";
         response.ContentLength = head.WrittenCount + content.WrittenCount;

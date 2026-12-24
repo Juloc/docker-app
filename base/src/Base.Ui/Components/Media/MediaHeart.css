@@ -1,0 +1,25 @@
+/* The heart of a card and of a row (the owner, 23 Dec: look A, the only one): a raised white round key ON the cover at its top right, as large as the play and plus key, its siblings (--tool counts from the width of its own box, so that box is a container, as theirs are); the look of the key: MediaKeys.css. Served on its own as c/MediaHeart.css, linked by what has a heart, after Media.css.
+   It is written beside the picture and laid over it, so the cover link under it stays whole. A favourite shows its key always; with a mouse the empty heart comes with the pointer or the focus, as the play key does; where nothing hovers (a phone, a tablet) it always shows. */
+.media-fav { grid-area: 1 / 1; align-self: start; z-index: 2; container-type: inline-size; display: flex; justify-content: flex-end; align-items: flex-start; padding: var(--tool-gap); pointer-events: none; }
+.media-heart [aria-pressed="false"] > .heart-on, .media-heart [aria-pressed="true"] > .heart-off { display: none; }
+.media-fav > .media-heart { margin: 0; pointer-events: auto; }
+.media-card.corners .media-fav { align-self: end; }     /* a calendar's card: the lower corner, across from its play key */
+.media-plate:has(> .media-fav) .media-tools > * { margin-block-start: calc(var(--tool) + var(--s1)); }     /* the "..." menu stands below it */
+.corners .media-plate:has(> .media-fav) .media-tools > * { margin-block: 0 calc(var(--tool) + var(--s1)); }
+.media-plate:has(> .media-pic [open]) > .media-fav { visibility: hidden; }     /* an open "..." menu lies over it */
+@media (min-width: 600px) and (hover: hover) { .media-card:not(.corners, :hover, :focus-within) .media-fav > .media-heart:not(:has([aria-pressed="true"])) { opacity: 0; } }     /* the show rule of the play key */
+@media (min-width: 900px) and (hover: hover) and (prefers-reduced-motion: no-preference) {     /* the key moves with the cover it stands on */
+  .media-fav { transition: translate var(--dur) var(--ease); }
+  .media-card:not(.slim):hover .media-fav { translate: 0 -3px; }
+}
+
+/* the heart of a compact card: in the lower corner of its small cover (--cw: how wide that is) */
+.media-card.slim .media-plate { --cw: 56px; }
+.media-card.slim .media-fav { justify-self: start; align-items: flex-end; width: var(--cw); height: calc(var(--cw) * 249 / 169); }
+.media-card.slim .media-fav > .media-heart { align-self: flex-end; }
+@container (max-width: 119.9px) {     /* a very narrow column: the cover stands alone at the top */
+  .media-card.slim .media-plate { --cw: 72px; }
+  .media-card.slim .media-fav.media-fav { position: absolute; inset: var(--s1) auto auto var(--s1); width: min(100% - var(--s1) * 2, var(--cw)); height: auto; aspect-ratio: 169 / 249; }
+}
+@container (min-width: 200px) { .media-card.slim .media-fav { grid-area: 1 / 1 / 3 / 2; } }
+@container (min-width: 270px) { .media-card.slim .media-plate { --cw: 76px; } }

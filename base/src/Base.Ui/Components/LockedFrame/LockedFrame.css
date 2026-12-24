@@ -5,5 +5,11 @@
 .locked-frame { display: block; width: 100%; height: clamp(24rem, 75dvh, 64rem); border: 1px solid color-mix(in oklab, currentcolor 18%, transparent); border-radius: var(--r-m); background: Canvas; color-scheme: light; }
 .locked-frame.locked-short { height: 15rem; }
 .locked-frame.locked-medium { height: 28rem; }
+/* two frames, one over the other, until the second has loaded (LockedFrame.js): the box holds the height, so nothing moves */
+.locked-swap { display: block; position: relative; width: 100%; height: clamp(24rem, 75dvh, 64rem); }
+.locked-swap.locked-short { height: 15rem; }
+.locked-swap.locked-medium { height: 28rem; }
+.locked-swap .locked-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.locked-swap .locked-behind { opacity: 0; pointer-events: none; }
 .locked-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .locked-text > a { color: var(--accent-ink); text-decoration: underline; }

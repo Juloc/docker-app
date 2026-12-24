@@ -35,6 +35,16 @@ form.line > .btn.icon-only { width: var(--input-h); min-width: 0; }
 .top-gear[aria-current="page"] { background: var(--accent-soft); color: var(--on-accent-soft); }
 .shell.topbar .shell-main { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
 .shell.topbar .action-bar, .shell.topbar .float-bar, .shell.topbar .selection-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+/* a window of the desk (and the desk of a phone) has no bar of places and no side menu: the floating bars stand at the lower edge and in the middle of the content, right of a window's own side list (--win-side-w, SettingsWindow.css).
+   Read through body:has(), since the bar of chosen rows is a child of body; :where() keeps a side panel's own right edge stronger */
+body:has(.shell.in-desk) .action-bar, body:has(.shell.in-desk) .float-bar, body:has(.shell.in-desk) .selection-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+:where(body:has(.shell.in-desk)) :is(.action-bar, .float-bar, .selection-bar) { left: var(--win-side-w, 0px); right: 0; max-width: min(560px, calc(100vw - var(--win-side-w, 0px) - var(--s5))); }
+:where(body:has(.shell.in-desk)) .add-bar { left: calc(var(--win-side-w, 0px) + var(--s3)); }
+body:has(.shell.in-desk) .add-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+@media (max-width: 899px) {     /* the room at the end of the page follows: no pill to clear */
+  body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell.in-desk .shell-main { padding-bottom: calc(var(--s3) + var(--s5) + 72px + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .shell.in-desk .shell-main { padding-bottom: calc(var(--s3) + var(--s5) + 48px + var(--s3) + env(safe-area-inset-bottom)); }
+}
 @media (min-width: 900px) {
   .shell.topbar { flex-wrap: wrap; align-content: flex-start; }
   .shell.topbar .side { top: calc(var(--bar-h) + var(--s5)); height: calc(100dvh - var(--bar-h) - var(--s5)); }

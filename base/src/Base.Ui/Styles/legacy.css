@@ -426,6 +426,10 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }
 .facts dd { margin-bottom: var(--s2); }
 @media (min-width: 600px) { .facts { grid-template-columns: max-content minmax(0, 1fr); } .facts dt { font-size: inherit; } .facts dd { margin-bottom: 0; } }
+.facts.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }     /* Facts.TwoColumns: a pair is one cell */
+.facts.pairs > div { display: flex; flex-wrap: wrap; align-content: start; gap: 0 var(--s3); min-width: 0; }     /* the name beside its value where both have room, else over it */
+.facts.pairs > div > dt { flex: 0 0 6rem; }
+.facts.pairs > div > dd { flex: 1 1 4rem; min-width: 0; margin: 0; }
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }

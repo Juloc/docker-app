@@ -54,6 +54,25 @@ document.addEventListener('change', (e) => {
   send(form);
 });
 
+// The back key brings the kept page as it was left: with the choice that was just made in its fields, over a list and an address that do not have it. The fields take back what the server wrote (the forms say
+// autocomplete="off", so a page that is read again is not filled in by the browser either). A plain event on the field only repaints its button: it does not bubble, so nothing is sent.
+const written = new Map();
+const now = (el) => (el.options ? [...el.options].map((o) => o.selected) : el.type === 'checkbox' ? el.checked : el.value);
+onPage(() => {
+  written.clear();
+  for (const form of document.querySelectorAll(BAR)) for (const el of form.elements) if (el.name) written.set(el, now(el));
+});
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  for (const [el, was] of written) {
+    if (String(now(el)) === String(was)) continue;
+    if (el.options) [...el.options].forEach((o, i) => { o.selected = was[i]; });
+    else if (el.type === 'checkbox') el.checked = was;
+    else el.value = was;
+    el.dispatchEvent(new Event('change'));
+  }
+});
+
 onPage(() => {
   if (!sessionStorage.getItem(KEY)) return;
   sessionStorage.removeItem(KEY);

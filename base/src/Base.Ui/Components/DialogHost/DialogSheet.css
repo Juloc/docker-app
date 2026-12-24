@@ -1,0 +1,12 @@
+/* DialogCard.AsSheet (decision 1031): a dialog over the page in the shape of a BottomSheet. Served only to a page or card that asks */
+.sheet.blocking.like-sheet::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sheet.like-sheet:focus { outline: none; }
+.sheet.like-sheet > .sheet-body { padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
+@media (max-width: 599px) {
+  .sheet.like-sheet.blocking::before { margin-top: 8px; width: 32px; background: var(--line-strong); opacity: 0.6; }
+}
+@media (min-width: 600px) {
+  .sheet.like-sheet { width: min(560px, calc(100vw - 48px)); }
+  .sheet.like-sheet > .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
+  .sheet.like-sheet > .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
+}

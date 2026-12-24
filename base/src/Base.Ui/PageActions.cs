@@ -189,6 +189,7 @@ internal sealed class PageActions
                 case PostButton p: p.WriteAsMenuItem(ref h); break;
                 case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, twin, menu: true); break;
                 case PageKey k: k.WriteMenu(ref h); break;
+                case PrintButton p: p.WriteAsMenuItem(ref h); break;
                 default: a.Write(ref h); break;
             }
         }

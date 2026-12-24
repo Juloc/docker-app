@@ -76,7 +76,7 @@ internal sealed class RegisterPage(ReadRegistration read, BeginRegistration begi
 
         if (_started is null && !_retry)
         {
-            page.Add(new AuthCard(brand.Mark, "register.title", new RegisterIntro(brand.Name), null, 1, 2,
+            page.Add(new AuthCard(brand.Mark, "register.title", new SayName("register.intro", "name", brand.NameFor), null, 1, 2,
                 new RegisterProblem(Form.Problem),
                 new Form("/register", [.. hint,
                     new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden("setup.user_placeholder").Hints("username").Raw().Required().Autofocus(),
@@ -96,7 +96,7 @@ internal sealed class RegisterPage(ReadRegistration read, BeginRegistration begi
             parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
@@ -112,12 +112,6 @@ internal sealed class RegisterPage(ReadRegistration read, BeginRegistration begi
 internal static class RegistrationAnswer
 {
     public static PageResult Of(Error error) => error.Kind == ErrorKind.NotFound && error.Fields is null ? PageResult.Fail(error) : PageResult.Again(error);
-}
-
-/// <summary>The line under the title of the first step: what this page makes.</summary>
-internal sealed class RegisterIntro(string appName) : IComponent
-{
-    public void Write(ref Html h) => h.T("register.intro", "name", appName);
 }
 
 /// <summary>

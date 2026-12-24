@@ -33,6 +33,13 @@ const dayFormat = (months) => (months && !NUMERIC.includes(language().slice(0, 2
   ? { format: (d) => `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
   : language().toLowerCase() === 'en' ? { format: (d) => `${d.getUTCDate()} ${new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)} ${d.getUTCFullYear()}` }      // en-GB says "Sept", the server "Sep"
   : formatter(NUMERIC.includes(language().slice(0, 2).toLowerCase()) ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }));
+// data-day (WhenRow): "Do, 24. Dez" / "Thu, 24 Dec", the year only when it is not this one, as the server writes it (DateRange.ShortDay): no dot after the short weekday and month
+const plain = (text) => text.replace(/\.$/, '');
+const shortDay = (date, months) => {
+  const de = language().slice(0, 2).toLowerCase() === 'de', year = date.getUTCFullYear() === new Date().getFullYear() ? '' : ` ${date.getUTCFullYear()}`;
+  const month = months ? months[date.getUTCMonth()] : (language().toLowerCase() === 'en' ? new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }) : formatter({ month: 'short' })).format(date);
+  return `${plain(formatter({ weekday: 'short' }).format(date))}, ${date.getUTCDate()}${de ? '.' : ''} ${plain(month)}${year}`;
+};
 
 class BDate extends HTMLElement {
   #input = null;       // the field's input; in a range the "from" input
@@ -93,11 +100,15 @@ class BDate extends HTMLElement {
     if (this.#to) {
       const s = parse(this.#input.value), e = parse(this.#to.value);
       this.#fill(s || e ? this.#rangeText(s, e) : word(this, 'empty'));
+      if (this.dataset.label) {                                    // a field of a filter bar: the whole text is the title and what a screen reader hears
+        const button = this.#valueEl.parentElement, full = s || e ? this.dataset.label + ': ' + this.#rangeText(s, e) : this.dataset.label;
+        for (const name of ['title', 'aria-label']) button.setAttribute(name, full);
+      }
       this.#valueEl.classList.toggle('none', !s && !e);
       return;
     }
     const date = parse(this.#input.value);
-    this.#fill(date ? dayFormat(this.#months).format(date) : word(this, 'empty'));
+    this.#fill(date ? (this.hasAttribute('data-day') ? shortDay(date, this.#months) : dayFormat(this.#months).format(date)) : word(this, 'empty'));
     this.#valueEl.classList.toggle('none', !date);
   }
 
@@ -245,7 +256,9 @@ class BDate extends HTMLElement {
       body.addEventListener('pointerover', follow); body.addEventListener('focusin', follow);
     }
     pop.addEventListener('keydown', (e) => this.#onKey(e));
-    const outside = (e) => { if (!pop.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    // the ground behind the sheet takes the whole press, so the click does not fall on what lies under it (as in Dropdown.js)
+    const outside = (e) => { if (e.target !== scrim && !pop.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    scrim?.addEventListener('click', () => this.#close(false));
     const reposition = (e) => { if (!e || !pop.contains(e.target)) this.#place(); };
     document.addEventListener('pointerdown', outside, true);
     addEventListener('resize', reposition); addEventListener('scroll', reposition, true);

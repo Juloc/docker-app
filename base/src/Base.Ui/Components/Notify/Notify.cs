@@ -46,12 +46,12 @@ public static class NoticeButtons
 
 /// <summary>
 /// The notifications grouped by app (SHELL-05): per app its name over its entries, newest first; an unread entry has a dot, a danger or a warning is tinted, the title is the link when the entry has one. Each entry has two small forms (mark as read, dismiss) and the
-/// list a form for "mark all read" and one for "clear", all posted to <paramref name="action"/> with the field <c>do</c> and, for an entry, <c>id</c>; <paramref name="next"/> is the page the person comes back to (this server only), none: the answer of the action.
+/// list its head (the title with a form for "mark all read", only while something is unread, and one for "clear"; before the list, so the list scrolls under it), all posted to <paramref name="action"/> with the field <c>do</c> and, for an entry, <c>id</c>; <paramref name="next"/> is the page the person comes back to (this server only), none: the answer of the action.
 /// Works without script. The centre of the desk, the sheet of the phone and the page of the base write exactly this, so a person sees the same list everywhere.
 /// </summary>
 public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action, string? next = null) : IComponent
 {
-    /// <summary>Whether the two forms for the whole list stand above it (the page and the centre say yes; a part that only lists says no).</summary>
+    /// <summary>Whether the head with the two forms for the whole list stands above it (the page and the centre say yes; a part that only lists says no).</summary>
     public bool Bulk { get; init; } = true;
 
     private void Hidden(ref Html h, string name, string value)
@@ -74,9 +74,9 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("notice-list"u8);
         if (entries.Count == 0)
         {
+            h.Open(Tag.Div); h.Class("notice-list"u8);
             new EmptyState(Ic.Bell, "notif.none", "notif.none_text").Write(ref h);
             h.Close(Tag.Div);
             return;
@@ -84,10 +84,12 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
         if (Bulk)
         {
             h.Open(Tag.Div); h.Class("notice-bulk"u8);
-            if (entries.Any(e => !e.Read)) Do(ref h, "all", "notif.read_all", Ic.Check, false);
+            h.Open(Tag.H2); h.Class("grid-title"u8); h.T("notif.title"); h.Close(Tag.H2);
+            if (entries.Any(e => !e.Read)) Do(ref h, "all", "notif.read_all_short", Ic.Check, false);
             Do(ref h, "clear", "notif.clear", Ic.Trash, false);
             h.Close(Tag.Div);
         }
+        h.Open(Tag.Div); h.Class("notice-list"u8);
         // the entries come newest first; a group stands where its newest entry is
         var apps = new List<string>();
         foreach (var e in entries) if (!apps.Contains(e.App)) apps.Add(e.App);

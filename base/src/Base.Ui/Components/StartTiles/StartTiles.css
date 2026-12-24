@@ -12,10 +12,10 @@
 .st-tile { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; border-radius: 22px; background: var(--key-fill); box-shadow: var(--plate); color: var(--text); text-decoration: none; transition: translate .15s; }
 .st-tile:hover { translate: 0 -3px; }
 @media (prefers-reduced-motion: reduce) { .st-tile { transition: none; } }
-.st-pic { flex: 1 1 0; display: grid; place-items: center; min-height: 60px; overflow: hidden; border-radius: 16px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.st-pic { flex: 1 1 0; container-type: size; display: grid; place-items: center; min-height: 60px; overflow: hidden; border-radius: 16px; background: var(--set-in-fill); box-shadow: var(--set-in); }
 .st-big .st-pic { min-height: 250px; }
 .st-pic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; }     /* a wide screen loses its right side: the top and the beginning of the lines stay */
-.st-pic .mk { --s: var(--pic-mark, 56px); }
+.st-pic .mk { --s: min(var(--pic-mark, 56px), 100cqh - 18px); }          /* a low window makes low tiles: the mark with its sign stays whole */
 .st-big .st-pic .mk { --s: 96px; }
 .st-cap { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 10px 8px; }
 .st-cap .mk { --s: 34px; }

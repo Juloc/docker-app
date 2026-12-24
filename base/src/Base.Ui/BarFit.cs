@@ -9,7 +9,8 @@ namespace Base.Ui;
 /// <param name="fixedKeys">The keys that always stay: the bell and the picture, and in the top bar frame its gears.</param>
 /// <param name="name">The page's name as it is shown (empty: none).</param>
 /// <param name="back">The bar has a way back before the name.</param>
-internal sealed class BarFit(int fixedKeys, string name, bool back)
+/// <param name="slot">The room in px a part asks for that stands in the bar in place of the name (<see cref="CalendarBar.InTopBar"/>); 0: the name counts.</param>
+internal sealed class BarFit(int fixedKeys, string name, bool back, int slot = 0)
 {
     private const int Key44 = 44, Edges = 32, Letter10 = 95, NamePadding = 20, NameLeast = 116;
     private const int SmallLetter10 = 79, SmallPadding = 8;     // a name that may be written a step smaller (PageBody.FitBarTitle)
@@ -18,7 +19,7 @@ internal sealed class BarFit(int fixedKeys, string name, bool back)
     public bool Small { get; set; }
 
     /// <summary>The estimated width of the name at 17 px, or 15 px with <see cref="Small"/> (the stylesheet cuts it with "…" when the estimate is short).</summary>
-    private int _name => name.Length == 0 ? 0 : Small ? name.Length * SmallLetter10 / 10 + SmallPadding : name.Length * Letter10 / 10 + NamePadding;
+    private int _name => slot > 0 ? slot : name.Length == 0 ? 0 : Small ? name.Length * SmallLetter10 / 10 + SmallPadding : name.Length * Letter10 / 10 + NamePadding;
 
     /// <summary>
     /// How many keys may leave the bar when no "⋮" stands for another reason (0 otherwise, the default). The last of them needs no room for a "⋮" when everything fits without one; a search key (only a page with a search has one,

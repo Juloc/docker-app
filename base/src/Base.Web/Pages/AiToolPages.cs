@@ -19,6 +19,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
 
     private AiToolList _tools = new([]);
     private bool _on = true;
+    private string _app = "";
 
     private static BadgeKind StateKind(string state) => state switch { AiToolState.Free => BadgeKind.Ok, AiToolState.DoAndTell => BadgeKind.Wait, _ => BadgeKind.Neutral };
 
@@ -41,6 +42,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _tools = result.Value;
+        _app = options.NameOnPage(c);
         _on = AiToolsSwitch.IsOn(c.Caller!.AiTools, options.AiToolsOffByDefault);          // came with the person's session: no trip of its own
     }
 
@@ -56,7 +58,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
         page.Title("aitools.title").Sub("aitools.intro").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, AiToolsPage.Address));
         page.Add(new Card(null, new Form(Address,
-            new FormSwitch("ai_tools", "aitools.switch", Form, _on, "aitools.switch_hint") { Words = [("app", options.Name)] },
+            new FormSwitch("ai_tools", "aitools.switch", Form, _on, "aitools.switch_hint") { Words = [("app", _app)] },
             new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))));
         if (_tools.Tools.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Bolt, "aitools.empty")) { Flush = true }); return; }
         page.Add(new Card(null, new RowList([.. _tools.Tools.Select(t => (IComponent)new ToolRow(t))])) { Flush = true });

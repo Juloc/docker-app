@@ -62,6 +62,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Calendar", "Day, from and to", "The day and the two times of something with a start and an end in one line; All day and Several days are lines of their own with the switch at the right. The end follows the start and keeps the length, past midnight the last day follows. A wrong value is named below the whole line.", typeof(WhenRow))]
+    private static IComponent KitWhenRowExample()
+    {
+        // show
+        var wrong = FormState.Failed(new Dictionary<string, string> { ["b.date"] = "2026-12-22", ["b.start"] = "19:00", ["b.end"] = "18:00" }, new Dictionary<string, string> { ["b.end"] = "end_not_after_start" }, focus: false);
+        return new El(Tag.Div,
+            new Form(Catalogue.Here("hint=when"), new WhenRow(FormState.New()) { Date = "2026-12-22", From = "18:00", To = "19:00" }),
+            new Form(Catalogue.Here("hint=when"), new WhenRow(wrong) { Names = new WhenNames("b.date", "b.start", "b.end", "b.endDate", "b.allDay", "b.days") })).Class("stack");
+        // end
+    }
+
     [Example("Calendar", "Move and new in a time grid", "A tap on an empty time opens the new entry at that half hour as a dialog (SlotHref). With a mouse, from 900 px, a block with a Move is dragged to another time or day and stretched at its lower edge, in quarters; the server answers the post. Here \"Swim\" is taken, \"Choir\" is refused and \"Team\" asks first. The catalogue keeps nothing.", typeof(SlotHref), typeof(BlockMove), typeof(BlockTimes))]
     private static IComponent KitMoveExample()
     {
@@ -76,6 +87,32 @@ internal static partial class CatalogueExamples
             (2, new TimeBlock("Call", 14 * 60, 30, 3) { Move = Move("yes2") }),
             (4, new TimeBlock("Fixed", 11 * 60, 45, 4))])
         { FromHour = 8, ToHour = 18, Now = 11 * 60 + 20, SlotHref = "/base/catalog?slot={date}&at={time}" };
+        // end
+    }
+
+    [Example("Calendar", "Keyboard shortcuts", "A page names its keys and what each presses: an address, or a control of the page by its id (its normal click, so a dialog link opens its dialog). Press ? for the list, which holds the switch that turns the keys off for you. Nothing acts while you type or a dialog, sheet or menu is open, or with Ctrl, Cmd or Alt held. A menu entry may show its key at its end (on a computer). Without script nothing acts.", typeof(PageKeys), typeof(Shortcut))]
+    private static IComponent KitKeysExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LinkButton("/base/catalog?sheet=1", "catalog.keys.new", ButtonKind.Primary) { Dialog = true, Id = "catalog-new", IconName = Ic.Plus },
+            new Menu("catalog.keys.menu",
+                MenuItem.Link("catalog.keys.today", "/base/catalog?day=today") with { Key = "t" },
+                PageKeys.Entry()),
+            new PageKeys(
+                Shortcut.Go("t", "catalog.keys.today", "/base/catalog?day=today"),
+                Shortcut.Go("w", "catalog.keys.week", "/base/catalog?view=week"),
+                Shortcut.Press("c", "catalog.keys.new", "catalog-new"),
+                Shortcut.Go("left", "catalog.keys.back", "/base/catalog?day=back"),
+                Shortcut.Go("right", "catalog.keys.on", "/base/catalog?day=on"))).Class("stack");
+        // end
+    }
+
+    [Example("Calendar", "Print button", "Opens the browser's print: paper or a PDF, A4 or Letter. A printed page has no menu, bars or buttons, one line on top with the page's name, the app and the date, black on white whatever the scheme; the plates of a calendar keep their colours with an edge; a day, several days, a month and a year take one page. Without script the button is not drawn.", typeof(PrintButton))]
+    private static IComponent KitPrintExample()
+    {
+        // show
+        return new PrintButton();
         // end
     }
 }

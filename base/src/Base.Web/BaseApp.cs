@@ -192,7 +192,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { LocalName = options.LocalName is null ? null : options.NameFor, Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         return info;
     }
 
@@ -304,6 +304,7 @@ public static class BaseApp
         var optional = app.Services.GetRequiredService<AccountOptions>().SecondFactorOptional;
         var rowsChanged = await app.Services.GetRequiredService<UserStore>().ApplySecondFactorAsync(optional);
         if (rowsChanged > 0) log.LogWarning("SecondFactor is {State}: {Count} person(s) without an authenticator changed (they can sign in with a password alone only while it is Optional).", optional ? "Optional" : "Required", rowsChanged);
+        if (app.Services.GetRequiredService<BaseAppOptions>().AfterMigrations is { } ownStep) await ownStep();
         await app.Services.GetRequiredService<InstallLink>().RunAsync();         // install.json of the data folder, once and deleted at once (decision 370); it never throws
         await app.Services.GetRequiredService<EmergencyOpener>().RunAsync();        // a file "emergency" of the data folder opens the emergency access for 30 minutes and is deleted at once (decision 384); it never throws
 

@@ -6,6 +6,8 @@
 import { dialogUrl } from './DialogUrl.js';
 import { styled, onPage, inert } from './dom.js';
 import './LeaveGuard.js';        // an edit in the dialog asks before it is closed unsaved
+import './DatePicker.js';        // the server writes the button of a date finished: without this script it would be dead in a dialog, a card brings none
+import './WhenRow.js';           // and the end of day, from and to follows the start there too
 import './FoldRow.js';           // a row of an entry sheet in a dialog keeps its head in step: a card brings no scripts of its own
 
 const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
@@ -15,6 +17,7 @@ let opener = null;
 // afterwards (the cross, Done, Cancel, Escape) loads the page under it again, or goes where the closing link points when that page is gone
 let posted = false;
 let leaveTo = null;
+let saving = null;        // a field of the card that saves itself (AutoSave.js) and is still on its way
 
 const send = async (url, init) => {
   const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { ...ASK, ...(init && init.headers) } });
@@ -71,13 +74,15 @@ const fill = (el, card) => {
   el.replaceChildren(...[...inert(card).childNodes].map((n) => document.adoptNode(n)));
 };
 
-const focusIn = (d) => (d.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d).focus?.({ preventScroll: true });
+// a card that is opened to be read (data-rest, TaskSheet) keeps its fields calm: the dialog itself has the focus, so a phone shows no keyboard; a field with autofocus still wins
+const focusIn = (d) => (!d.querySelector('[autofocus]') && d.querySelector('[data-rest]') ? Object.assign(d, { tabIndex: -1 }) : d.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d).focus?.({ preventScroll: true });
 
 const show = (card) => {
   if (!host) {
     host = document.createElement('dialog');
     host.addEventListener('click', inside);
     host.addEventListener('submit', post);
+    host.addEventListener('base:saving', (e) => { posted = true; saving = e.detail; });
     host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo; opener = null; posted = false; leaveTo = null; host.remove(); host = null; if (again) { done(to || location.href); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
     document.body.append(host);
   }
@@ -105,6 +110,9 @@ const open = async (from, href, init) => {
 
 const done = async (to) => {
   posted = false;
+  const last = saving;
+  saving = null;
+  await last;
   const target = dialogUrl(to, location.href);
   // the question of a job key (JobKey.js, decision 995): the page stays, the key reads where the post led and goes on
   const key = opener?.closest?.('b-jobkey');

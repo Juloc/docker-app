@@ -1,0 +1,31 @@
+/* Endless: a view that goes on in both directions. It scrolls inside a box as high as the window leaves below the head and the bar (--endless-free is what stands above and below it), so the bar stays and earlier days can come in above. */
+.endless { display: block; min-width: 0; --endless-free: 184px; }
+.endless.lower { --endless-free: 240px; }     /* one more row of the page above it */
+.endless-view { position: relative; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; height: max(360px, calc(100dvh - var(--endless-free))); scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--text-3) 45%, transparent) transparent; }
+.endless.sideways > .endless-view { border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
+.endless-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.endless.down .endless-items { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s1) var(--s1) var(--s6); }
+.endless-item { min-width: 0; }
+.endless-item > h2:first-child { margin: 0 0 var(--s2); font: 600 var(--text-l)/1.3 var(--font-head); }
+.endless-item .mgrid.cats .mg-cell { height: 1px; }     /* a month of plates: every day of a week is as high as the fullest one */
+.endless-item .mgrid.cats .mg-day { box-sizing: border-box; height: 100%; }
+@media (min-width: 600px) { .endless-item .mgrid.cats .mg-day { min-height: max(96px, calc((100dvh - 360px) / 6)); } .endless-item > .card:has(> .mgrid.cats) + .sched { display: none; } }     /* and the list of the month under it is the phone's */
+.endless-strips { display: none; }
+/* a view without a card round it (trays, a programme) goes on to the foot of the window: nothing is cut in the middle of the page */
+@media (min-width: 900px) { .endless.to-foot { --endless-free: calc(184px - var(--s6)); margin-bottom: calc(-1 * var(--s6)); } .endless.to-foot.lower { --endless-free: calc(240px - var(--s6)); } }
+/* below 900 px the bar of places floats over the foot of the window: the view goes on behind it to the edge (the page keeps no second scroll), and its last lines end above it */
+@media (max-width: 899px) {
+  .endless { --endless-free: calc(140px + env(safe-area-inset-top)); --endless-foot: calc(var(--pill-h) + var(--s3) + var(--s5) + env(safe-area-inset-bottom)); margin-bottom: calc(-1 * var(--endless-foot)); }
+  .endless.down .endless-items { padding-bottom: var(--endless-foot); }
+}
+@media (max-width: 899px) { .endless.lower { --endless-free: calc(196px + env(safe-area-inset-top)); } }
+@media (max-width: 599px) {
+  .endless.sideways.lower { --endless-free: calc(288px + env(safe-area-inset-top)); }
+  .endless.sideways:not(.lower) { --endless-free: calc(232px + env(safe-area-inset-top)); }
+  .endless.sideways > .endless-view { border-radius: 0; background: none; box-shadow: none; }
+  .endless-strips { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-bottom: var(--s2); }
+  .endless-strip { flex: 0 0 100%; scroll-snap-align: start; }
+}
+.endless.wheeling > .endless-view { scroll-snap-type: none; }     /* Endless.js moves it to a day itself */
+.endless.phone-x > .endless-strips { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-bottom: var(--s2); }
+.endless.phone-x > .endless-strips > .endless-strip { flex: 0 0 100%; scroll-snap-align: start; }

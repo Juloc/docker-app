@@ -7,7 +7,8 @@ namespace Base.Web.Door;
 /// <summary>What the door shows of the app: its name, its mark and the line under the title, made once at start from the app's options.</summary>
 internal sealed class DoorBrand(BaseAppOptions options)
 {
-    public string Name => options.Name;
+    /// <summary>The app's name in a language (decision 994).</summary>
+    public string NameFor(string lang) => options.NameFor(lang);
 
     /// <summary>The drawing of the app's icon, the parts of its glyph in the icon file of the base (the same as the installed app's icon).</summary>
     public string Markup { get; } = Pwa.Glyph(options.Icon);
@@ -18,7 +19,7 @@ internal sealed class DoorBrand(BaseAppOptions options)
     private Glyph? _mark;
 
     /// <summary>The one line under the title: what the app is, in the language of the page; the name of the app when it says nothing (as the 0.x door did).</summary>
-    public Localized Line { get; } = options.Description ?? new Localized(options.Name);
+    public Localized Line { get; } = options.Description ?? new Localized(options.NameFor("en"), options.NameFor("de"));
 }
 
 /// <summary>The mark of the app (its icon, as the door and the installed app show it) for an <see cref="AuthCard"/> on an app's own public page: <c>AppMark.Of(options)</c> with the <see cref="BaseAppOptions"/> the container holds.</summary>

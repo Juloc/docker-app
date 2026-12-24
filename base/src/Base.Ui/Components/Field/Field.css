@@ -79,26 +79,23 @@ b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
 b-date[data-range] > .bd-button { flex: 1 1 auto; }
 
 /* from Components/Dropdown/Dropdown.css */
+b-dropdown:has(> .dd-button) > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
 
 /* from Components/FilterBar/FilterBar.css */
 .fb-form .field, .fb-stack .field { gap: var(--s1); justify-content: center; min-height: var(--input-h); }
 
 
-.fb-filters > :is(.field, .fb-f) { flex: 1 1 150px; min-width: 8rem; max-width: 220px; }
-
-
-.fb-filters > :is(.field, .fb-f):has(select[multiple]) { flex-basis: 170px; min-width: 10rem; }
-
-
-.fb-filters > .field:has(.check) { flex: none; min-width: 0; max-width: none; }
-
-
-
-/* the range (DateRange): "Due" above ONE field that opens ONE calendar; wide enough for "1 Dec 2026 – 5 Jan 2027" and the calendar icon */
-.fb-filters > :is(.field, .fb-f):has(b-date[data-range]) { flex: 2 1 15rem; min-width: 14rem; max-width: 20rem; }
-
-
+/* a field of the bar says its symbol and the chosen names: ONE fixed width, so nothing moves when something is chosen (FilterBar.WordsFit counts the characters that fit it; FilterBar.cs adds the widths up) */
+.fb-filters > :is(.field, .fb-f) { flex: none; width: 11rem; min-width: 0; max-width: none; }
+.fb-filters > :is(.field:has(.check), .fb-c) { flex: none; width: auto; min-width: 0; max-width: none; }
+/* a range of days needs more: one fixed width of its own, wide enough to read two days with their years whole */
+.fb-filters > :is(.field, .fb-f):has(b-date[data-range]) { width: 16.5rem; }
+/* every pixel of the fixed width goes to the words */
+.fb-row > .fb-filters > .fb-f :is(.dd-button, .bd-button):is(.dd-button, .bd-button) { gap: var(--s1); padding-right: var(--s2); }
+/* with the filter's symbol in front of the days there is no second calendar at the end, and the cross keeps its room */
+.bd-button:has(> .fb-sign) > .icon { display: none; }
+.fb-form .fb-f:has(.fb-x) .bd-button:has(> .fb-sign) { padding-right: calc(var(--s2) + var(--s4) + var(--s1)); }
 .fb-stack > :is(.field, .fb-f):has(b-date[data-range]) { max-width: none; }
      /* the tick's press animation grows past its box: nothing around it (row, field, label) may clip it */
 

@@ -19,7 +19,7 @@ internal sealed class EmergencyPage(ReadEmergencyOpen emergencyOpen, BeginEmerge
     protected override string TitleKey => "emergency.title";
     protected override string CodeKey => "emergency.code";
     protected override string CodePlaceholderKey => "emergency.code_placeholder";
-    protected override IComponent Intro(string appName) => new EmergencyIntro(appName);
+    protected override IComponent Intro(Func<string, string> appName) => new SayName("emergency.intro", "name", appName);
     protected override Error ClosedError => Error.NotFound();
 
     protected override async ValueTask<Result<bool>> IsOpen(PageContext c) => await c.Run(emergencyOpen, default);
@@ -29,10 +29,4 @@ internal sealed class EmergencyPage(ReadEmergencyOpen emergencyOpen, BeginEmerge
     protected override ValueTask<Result<SetupStart>> Begin(PageContext c, BeginSetupInput input) => c.Run(begin, input);
 
     protected override ValueTask<Result<SignedIn>> Finish(PageContext c, FinishSetupInput input) => c.Run(finish, input);
-}
-
-/// <summary>The line under the title of the first step: what this page makes, and for whom.</summary>
-internal sealed class EmergencyIntro(string appName) : IComponent
-{
-    public void Write(ref Html h) => h.T("emergency.intro", "name", appName);
 }

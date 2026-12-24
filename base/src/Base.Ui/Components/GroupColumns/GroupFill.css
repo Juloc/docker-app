@@ -1,0 +1,20 @@
+/* GroupColumns.Fill (decision 1031): from 900 px the page is the window's height, the groups scroll their own rows and run to the window's edge, the foot stays in sight. Served only to a page that asks. As under SplitView, a media query and
+   the page around it, because its height changes with it. The wheel goes on to the page at the end of a group (no overscroll-behavior). */
+@media (min-width: 900px) {
+  .shell:not(.topbar):has(.gcols-box.fill) { height: 100dvh; }
+  .shell:not(.topbar) > .shell-body:has(.gcols-box.fill) { min-height: 0; }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(.gcols-box.fill) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+  .shell-main:has(.gcols-box.fill) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell-main:has(.gcols-box.fill) > .page > * { flex: none; }
+  .shell-main:has(.gcols-box.fill) > .page > :is(.gcols-box.fill, :has(> .gcols-box.fill)) { flex: 1 1 0; min-height: 0; }
+  :has(> .gcols-box.fill):not(.page) { display: flex; flex-direction: column; }
+  /* the room for the page's keys (the dock) is under the foot */
+  .gcols-box.fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0; padding-bottom: 96px; margin-inline: calc(-1 * var(--main-pad, var(--s6))); }
+  .gcols-box.fill > .gcols { flex: 0 1 auto; min-height: 0; padding: 0 var(--main-pad, var(--s6)) 4px; }
+  .gcols-box.fill > .gcols > .gc-group { max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .gcols-box.fill .gc-fold[open] { display: flex; flex-direction: column; min-height: 0; }
+  .gcols-box.fill .gc-fold[open]::details-content { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+  .gcols-box.fill .gc-head { flex: none; }
+  .gcols-box.fill .gc-list { min-height: 0; overflow-y: auto; margin: 4px -2px -2px; padding: 2px 2px 6px; scrollbar-width: thin; }
+  .gcols-box.fill > .card.ur-group.gc-foot { flex: none; max-height: 34vh; margin: var(--s4) var(--main-pad, var(--s6)) 0; display: flex; flex-direction: column; overflow: hidden; }
+}

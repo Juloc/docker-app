@@ -198,13 +198,14 @@ class BJobKey extends HTMLElement {
     this.follow(location.href);
   }
 
-  #takePage(doc) {
+  // <here>: the page is the one shown. It may have no key any more (the job ended and a plain link stands there): its named parts and counts are taken over all the same, else they would go on saying "working"
+  #takePage(doc, here = true) {
     const fresh = this.id ? doc.getElementById(this.id) : null;
-    if (!fresh) return false;
-    this.take(fresh, false);
+    if (!fresh && !(here && partNames(this.dataset.parts).length)) return false;
+    if (fresh) this.take(fresh, false);
     takeOver(doc, partNames(this.dataset.parts));
     syncBadges(doc);                                       // the counts of the menu, also when no part changed
-    if (this.dataset.source && active(this.dataset.state)) ask(this.dataset.source);
+    if (fresh && this.dataset.source && active(this.dataset.state)) ask(this.dataset.source);
     return true;
   }
 
@@ -217,7 +218,7 @@ class BJobKey extends HTMLElement {
     for (let failures = 1; url && this.isConnected; failures++) {
       try {
         const doc = await read(url, {});
-        if (!this.#takePage(doc) && url.href !== location.href) { const here = await read(new URL(location.href), {}); this.#takePage(here); }
+        if (!this.#takePage(doc, url.href === location.href) && url.href !== location.href) { const here = await read(new URL(location.href), {}); this.#takePage(here); }
         break;
       } catch {
         const awayMs = Date.now() - since;

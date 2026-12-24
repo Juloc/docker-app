@@ -1,0 +1,19 @@
+/* small covers on a day (MonthDay.Covers): three in a line, as large as the cell allows, each with the small mark of its state; the number and "+n" lead to the day. All days of a month are equally high: what the window leaves for six weeks. A phone shows the number and the count (the base form above) */
+.mgrid.with-covers .mg-day { position: relative; height: 100%; min-height: max(96px, calc((100dvh - 300px) / 6)); }
+.mgrid.with-covers .mg-cell { height: 1px; }
+.mgrid.with-covers a.mg-num { color: inherit; text-decoration: none; }
+.mgrid.with-covers .mg-cell.today .mg-num { color: var(--on-accent); width: 24px; min-width: 0; height: 24px; padding: 0; border-radius: 50%; }
+.mgrid.with-covers a.mg-num::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.mgrid.with-covers .mg-cell.has .mg-day:hover { background: var(--surface-3); }
+.mg-covers { display: grid; grid-template-columns: repeat(3, minmax(0, 72px)); gap: var(--s1); margin-top: auto; }
+.mg-cover { position: relative; z-index: 1; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-xs); background: var(--picture-wait); color: var(--text-2); box-shadow: var(--raised-small); }
+.mg-cover > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.mg-cover:is(:hover, :focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mgrid.with-covers a.mg-more { position: absolute; z-index: 1; top: 2px; right: 2px; padding: 4px 8px; border-radius: var(--r-full); color: var(--text-2); font-weight: 700; text-decoration: none; }
+.mgrid.with-covers a.mg-more:hover { background: var(--surface); color: var(--accent-ink); }
+/* the list of the month under a grid with covers is the phone's: there the grid has only numbers */
+@media (min-width: 600px) { .mgrid.with-covers + .sched { display: none; } }
+@media (max-width: 599px) {
+  .mgrid.with-covers .mg-day { min-height: 46px; }
+  .mgrid.with-covers :is(.mg-covers, .mg-more) { display: none; }
+}

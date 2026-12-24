@@ -105,6 +105,7 @@ public sealed class SettingRules
         SettingRule.OneOf("lang", SettingScope.Person, [.. languages, "system"]),
         SettingRule.OneOf(DefaultLanguageKey, SettingScope.Instance, [.. languages]),       // the installation's language for whoever has no choice and whose browser says none the app offers (decision 802); the first start's welcome step sets it
         SettingRule.OneOf("scheme", SettingScope.Person, "auto", "light", "dark"),
+        SettingRule.Bool(Base.Ui.PageKeys.Setting, SettingScope.Person),       // single-key shortcuts of the pages, on unless the person turned them off (decision 950)
         SettingRule.Colour("accent", SettingScope.Person),
         SettingRule.OneOf("density", SettingScope.Person, "app", "compact", "normal", "airy"),     // the person's density wins over the app's; "app" gives it back (COLOR-01)
         SettingRule.ZoneOr(Zones.Key, SettingScope.Person, Zones.Device),     // any zone the system knows, or "as this device"

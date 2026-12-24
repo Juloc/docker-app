@@ -71,6 +71,7 @@
   /* a page with no head (WithoutHead) writes no title: when nothing else stands in the first row (no slot, no actions in it) the row is not drawn, so no empty gap stays above the page's own heading; a way back does not keep it,
      because the first row never draws its back key on a computer (Notify.css hides every item but the bell and the menu; a details banner has its own key) */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone))) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head.own-heading:not(:has(> .top-acts)) { display: none; }
   /* the side list (the Jularr draft): the app at the top, the places, and at the foot the person row (avatar, name, count of the notifications) that opens the person menu upward */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s2); }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head { padding-right: 0; }
@@ -113,7 +114,7 @@
 :root[data-side="narrow"] { --side-w: 197px; }
 @media (min-width: 900px) {
   :root[data-side="narrow"] .shell-main { padding-inline: 22px 32px; }
-  :root[data-side="narrow"] .side .nav-item { height: 37px; }
+  :root[data-side="narrow"] .side .nav-item:not(.nav-area) { height: 37px; }
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 

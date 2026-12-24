@@ -86,7 +86,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
             if (person.Id == actor.UserId) return Self;
             if (person.State == PersonState.Invited) return Error.Conflict("people.invited", "This person has not finished the setup yet.");
             if (person.State == PersonState.Pending) return Error.Conflict("people.pending", "This person waits for approval: approve or refuse first.");
-            if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
+            if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountOtherActiveAdminsAsync(person.Id, ct) == 0) return LastAdmin;
             var already = blocked ? person.State == PersonState.Blocked : person.State == PersonState.Active;       // nothing to change: no hook
             did = !already;
             await users.SetStateAsync(person.Id, blocked ? PersonState.Blocked : PersonState.Active, ct);
@@ -114,7 +114,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
         if (!vetoed.Ok) return vetoed;
         return await ChangeAsync(id, async person =>
         {
-            if (person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
+            if (person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountOtherActiveAdminsAsync(person.Id, ct) == 0) return LastAdmin;
             await users.DeleteAsync(person.Id, ct);                   // sessions, settings, invitations and recovery codes go with the row
             await AuditAsync(person.Name, "person.deleted", ip, $"by {admin.Name}");
             log.LogWarning("People: {Admin} deleted {User}", admin.Name, person.Name);
@@ -127,6 +127,8 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
         await OneChangeAtATime.WaitAsync(ct);
         try
         {
+            // an import that ran out is nobody who can sign in: it must not count as the other administrator
+            await users.ExpireImportsAsync(clock.GetUtcNow() - options.ImportWindow, ct);
             if (await users.FindByIdAsync(id, ct) is not { } person) return NoPerson;
             return await change(person);
         }

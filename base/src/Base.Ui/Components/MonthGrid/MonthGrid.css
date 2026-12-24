@@ -9,6 +9,9 @@ a.mg-day:hover { background: var(--surface-2); }
 a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mg-cell.out .mg-day { background: transparent; color: var(--text-3); }
 .mg-cell.has .mg-day { background: var(--surface-2); }
+/* a day of the neighbouring month with entries (Neighbours): the same tile, paler as a whole */
+.mg-cell.out.has .mg-day { background: var(--surface-1); }
+.mg-cell.out .mg-chips { opacity: 0.55; }
 .mg-cell.has a.mg-day:hover { background: var(--surface-3); }
 .mg-cell.today .mg-day { background: var(--accent-soft); }
 .mg-num { font: 600 var(--text-s)/1.2 var(--font); font-variant-numeric: tabular-nums; }

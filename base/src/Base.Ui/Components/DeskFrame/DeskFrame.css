@@ -253,9 +253,10 @@ b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's men
 @media (min-width: 600px) {
   .d-notices.anchored { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; padding: 16px; margin: 0; border-radius: 0; width: min(392px, calc(100vw - 20px)); scrollbar-width: none; }      /* the padding is room for the cards' shadows (Anchored.js puts the panel 16 px further out) */
   .d-notices.anchored:popover-open { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-  .d-notices.anchored .notice-list { min-height: 0; margin: auto -16px 0; padding: 4px 16px; overflow-y: auto; scrollbar-width: none; }      /* the cards sit at the bottom; many of them scroll, the calendar under them stays whole */
+  .d-notices.anchored .notice-panel { display: flex; flex-direction: column; min-height: 0; }
+  .d-notices.anchored .notice-bulk { flex: none; margin: 0 0 var(--s2); padding: var(--s1) var(--s2) var(--s1) var(--s3); border-radius: var(--r-l); --own: var(--surface); background: var(--own); box-shadow: var(--plate); }
+  .d-notices.anchored .notice-list { min-height: 0; margin: 0 -16px; padding: 4px 16px; overflow-y: auto; overscroll-behavior: contain; }      /* many cards scroll under the head; the calendar under them stays whole */
   .d-notices.anchored .d-cal { flex: none; }
-  .d-notices.anchored > .grid-title, .d-notices.anchored .notice-bulk { display: none; }      /* every card has its own X; no row of buttons over the cards */
   .d-notices.anchored .empty { padding: var(--s4); border-radius: var(--r-l); --own: var(--surface); background: var(--own); box-shadow: var(--plate); }
 }
 .d-cal-now { display: grid; gap: 2px; padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid color-mix(in oklab, var(--text) 10%, transparent); }
@@ -412,8 +413,8 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   :root:not(:has(.d-desk.sw-app, .d-desk.sw-cards, .d-desk.sw-over, :popover-open, b-home.editing)) .p-back { opacity: 0.35; }       /* the three buttons are always there; on the home screen Back has nothing to go back to and looks off (the approved mockup) */
   .p-home i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 50%; }
   .p-recents i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 5px; }
-  /* the panel from the top: the whole screen above the navigation, the head with the clock, the quick buttons, then the notices; "Clear all" stays at the foot */
-  .anchored.d-notices:not(.placed) { inset: 0 0 calc(var(--p-nav) + env(safe-area-inset-bottom)) 0; width: auto; height: auto; max-height: none; margin: 0; padding: calc(env(safe-area-inset-top) + var(--s4)) var(--s3) 0; border-radius: 0; background: var(--surface-2); box-shadow: none; }
+  /* the panel from the top: the whole screen above the navigation, the head with the clock, the quick buttons, then the notices under their head */
+  .anchored.d-notices:not(.placed) { inset: 0 0 calc(var(--p-nav) + env(safe-area-inset-bottom)) 0; width: auto; height: auto; max-height: none; margin: 0; padding: env(safe-area-inset-top) var(--s3) 0; border-radius: 0; background: var(--surface-2); box-shadow: none; }
   .anchored.d-notices:popover-open { display: flex; flex-direction: column; }
   .p-grip { flex: none; position: sticky; bottom: 0; z-index: 3; display: grid; place-items: center; height: 30px; margin: auto calc(-1 * var(--s3)) 0; padding: 0; border: 0; background: var(--surface-2); touch-action: none; cursor: pointer; }
   .p-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: var(--text-3); opacity: 0.55; }
@@ -422,8 +423,7 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   :root:has(.l-drawer:popover-open) :is(.p-nav, .p-status) { background: var(--surface); }
   .p-gear { width: 44px; height: 44px; display: grid; place-items: center; color: var(--text-2); }
   .d-notices::backdrop, .l-drawer::backdrop, .l-recents::backdrop { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }       /* nothing dims the navigation under a panel, and a press on it goes through */
-  .d-notices > .grid-title { display: none; }      /* the head and the cards say what this is */
-  .p-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s2); }
+  .p-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s4) var(--s2) 0; }
   .p-head .d-clock { display: grid; justify-items: start; gap: 2px; text-align: left; }
   .p-head .d-clock > b { font: 300 44px/1 var(--font-head); letter-spacing: -0.03em; }
   .p-head .d-clock > span { font: 500 var(--text-m)/1.2 var(--font); color: var(--text-2); }
@@ -433,9 +433,7 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   .p-q b { font: 650 var(--text-m)/1.2 var(--font); }
   .p-q > span { grid-column: 2; font: 400 var(--text-xs)/1.2 var(--font); color: var(--text-2); }
   .p-q.on { background: var(--accent-soft); }
-  .d-notices .notice-list { display: flex; flex-direction: column; margin-top: var(--s4); }
-  .d-notices .notice-bulk { order: 1; justify-content: flex-end; }      /* "Clear all" at the foot, under the cards */
-  .d-notices .notice-bulk form:has([value="all"]) { display: none; }
+  .d-notices .notice-bulk { position: sticky; top: 0; z-index: 2; margin: var(--s3) calc(-1 * var(--s3)) 0; padding: var(--s1) var(--s3) var(--s1) var(--s4); background: var(--surface-2); }      /* the head stays while the panel scrolls */
 }
 @media (min-width: 600px) { .p-head, .p-quick, .p-grip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .d-desk.sw-cards .d-work > .d-win { transition: none; } }

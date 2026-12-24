@@ -34,6 +34,12 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
     /// <summary>The value in the head follows the fields while they are changed (text, select, several selects, switch, check, radios).</summary>
     public bool Live { get; init; }
 
+    /// <summary>A row of something that cannot be changed: the same row without chevron, nothing opens, the value stands whole (also over several lines). <see cref="End"/> stands at its right.</summary>
+    public bool Fixed { get; init; }
+
+    /// <summary>For a <see cref="Fixed"/> row: an action at the right, such as "Route".</summary>
+    public IComponent[] End { get; init; } = [];
+
     private bool Wrong()
     {
         if (State is { } s)
@@ -47,6 +53,7 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
     public void Write(ref Html h)
     {
         h.Use("c/FoldRow.css");
+        if (Fixed) { WriteFixed(ref h); return; }
         var wrong = Wrong();
         if (Live)
         {
@@ -55,12 +62,27 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
         }
         h.Open(Tag.Details); h.Class("fr"u8); if (wrong) h.Class("invalid"u8); if (Open || wrong) h.Flag(Attr.Open);
         h.Open(Tag.Summary);
+        Head(ref h, wrong);
+        Base.Ui.Icon.WriteSmall(ref h, Ic.Down, "fr-c");
+        h.Close(Tag.Summary);
+        h.Open(Tag.Div); h.Class("fr-b"u8);
+        // the first field does not say the row's own name a second time (it stays for a screen reader)
+        h.RowLabel = labelKey;
+        foreach (var field in fields) field.Write(ref h);
+        h.RowLabel = null;
+        h.Close(Tag.Div);
+        h.Close(Tag.Details);
+        if (Live) h.Close(Tag.BFoldRow);
+    }
+
+    private void Head(ref Html h, bool wrong)
+    {
         h.Open(Tag.Span); h.Class("fr-i"u8); h.Set(Attr.AriaHidden, "true"); Mark(ref h); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("fr-g"u8);
         h.Open(Tag.Span); h.Class("fr-l"u8); h.T(labelKey);
         if (wrong)
         {
-            h.Open(Tag.Span); h.Class("fr-bad"u8); Base.Ui.Icon.WriteSmall(ref h, Ic.Alert); h.T("foldrow.check"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("fr-bad"u8); Base.Ui.Icon.Write(ref h, Ic.Alert); h.T("foldrow.check"); h.Close(Tag.Span);
         }
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("fr-v"u8);
@@ -68,13 +90,16 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
         else h.Text(Value);
         h.Close(Tag.Span);
         h.Close(Tag.Span);
-        Base.Ui.Icon.WriteSmall(ref h, Ic.Down, "fr-c");
-        h.Close(Tag.Summary);
-        h.Open(Tag.Div); h.Class("fr-b"u8);
-        foreach (var field in fields) field.Write(ref h);
+    }
+
+    private void WriteFixed(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("fr"u8); h.Class("fr-fixed"u8);
+        h.Open(Tag.Div); h.Class("fr-s"u8);
+        Head(ref h, false);
+        foreach (var end in End) end.Write(ref h);
         h.Close(Tag.Div);
-        h.Close(Tag.Details);
-        if (Live) h.Close(Tag.BFoldRow);
+        h.Close(Tag.Div);
     }
 
     private void Mark(ref Html h)

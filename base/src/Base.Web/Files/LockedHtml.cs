@@ -1,4 +1,8 @@
 using Base.Service;
+using Base.Web.Net;
+using System.Buffers;
+using System.Buffers.Text;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Base.Ui;
@@ -34,6 +38,8 @@ public static partial class LockedHtml
     /// the policy blocks is not seen, so no broken-picture mark stands in its place (its room stays). Only a look: what is loaded is the policy's alone (<see cref="Policy"/>).
     /// </summary>
     internal static string Look(bool allowOutsideImages) => "<style>body{overflow-wrap:break-word}a{overflow-wrap:anywhere}pre{white-space:pre-wrap}"
+        // only in a narrow frame (a phone): a picture written for a wide one stays inside it
+        + "@media (max-width:640px){img{max-width:100%!important;height:auto!important}}"
         + (allowOutsideImages ? "img[src^=\"http:\" i],img[src^=\"cid:\" i]" : "img:not([src^=\"data:\" i])") + "{opacity:0!important}</style>";
 
     /// <summary>What goes last: the real address of a link, at the foot of the frame, while it is hovered or has the focus (the browser's own status line is not there in a frame).</summary>
@@ -150,6 +156,71 @@ public static partial class LockedHtml
 
     /// <summary>The same as an answer of a page: <c>c.File(LockedHtml.Answer(html, images))</c> in <c>Load</c>, after the page has checked that the person may read this HTML.</summary>
     public static IFileAnswer Answer(string? html, bool allowOutsideImages) => new LockedAnswer(html, allowOutsideImages);
+
+    /// <summary>
+    /// The same for HTML with large pictures of the app's own making (<see cref="OutsidePictures"/>): wherever <paramref name="mark"/> stands, followed by the number of a picture and <c>;</c>, that picture is written as a
+    /// <c>data:</c> address straight into the answer, a piece at a time, so no string and no buffer as large as the pictures is made (an image's heap has a hard ceiling). The mark must be one the HTML of a stranger cannot
+    /// know (random for each answer). Pictures from outside stay blocked by the policy.
+    /// </summary>
+    /// <exception cref="ArgumentException">The mark is shorter than <see cref="ShortestMark"/> (an empty one would stand everywhere); without a picture to write, answer with <see cref="Answer(string?, bool)"/>.</exception>
+    public static IFileAnswer Answer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) =>
+        mark is { Length: >= ShortestMark } ? new PictureAnswer(html, mark, pictures) : throw new ArgumentException("A mark for pictures is random and at least " + ShortestMark + " characters long.", nameof(mark));
+
+    /// <summary>The fewest characters a mark for pictures has.</summary>
+    public const int ShortestMark = 16;
+
+    private static string DataHead(OutsidePicture picture) => "data:" + picture.Type + ";base64,";
+
+    private sealed class PictureAnswer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) : IFileAnswer
+    {
+        private const int Step = 48 * 1024;          // a multiple of 3: every step but the last is whole groups
+
+        public async Task ExecuteAsync(HttpContext ctx)
+        {
+            var text = Prepare(html);
+            var pieces = new List<(int Start, int Length, OutsidePicture? Picture)>();
+            var from = 0;
+            for (var at = text.IndexOf(mark, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mark, at + mark.Length, StringComparison.Ordinal))
+            {
+                var number = at + mark.Length;
+                var end = number;
+                while (end < text.Length && end - number < 6 && char.IsAsciiDigit(text[end])) end++;
+                if (end == number || end >= text.Length || text[end] != ';' || int.Parse(text.AsSpan(number, end - number), CultureInfo.InvariantCulture) is var n && n >= pictures.Count) continue;
+                pieces.Add((from, at - from, pictures[int.Parse(text.AsSpan(number, end - number), CultureInfo.InvariantCulture)]));
+                from = end + 1;
+            }
+            pieces.Add((from, text.Length - from, null));
+            long length = 0;
+            foreach (var (start, count, picture) in pieces)
+                length += Encoding.UTF8.GetByteCount(text.AsSpan(start, count)) + (picture is null ? 0 : DataHead(picture).Length + (long)Base64.GetMaxEncodedToUtf8Length(picture.Data.Length));
+
+            WriteHeaders(ctx, allowOutsideImages: false);
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            ctx.Response.ContentLength = length;
+            if (HttpMethods.IsHead(ctx.Request.Method)) return;
+            var writer = ctx.Response.BodyWriter;
+            foreach (var (start, count, picture) in pieces)
+            {
+                Encoding.UTF8.GetBytes(text.AsSpan(start, count), writer);
+                await writer.FlushAsync(ctx.RequestAborted);
+                if (picture is null) continue;
+                Encoding.ASCII.GetBytes(DataHead(picture), writer);
+                for (var offset = 0; offset < picture.Data.Length; offset += Step)
+                {
+                    Encode(writer, picture.Data.AsSpan(offset, Math.Min(Step, picture.Data.Length - offset)), offset + Step >= picture.Data.Length);
+                    await writer.FlushAsync(ctx.RequestAborted);
+                }
+            }
+        }
+
+        private static void Encode(IBufferWriter<byte> writer, ReadOnlySpan<byte> data, bool last)
+        {
+            Base64.EncodeToUtf8(data, writer.GetSpan(Base64.GetMaxEncodedToUtf8Length(data.Length)), out _, out var written, last);
+            writer.Advance(written);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 
     private sealed class LockedAnswer(string? html, bool images) : IFileAnswer
     {

@@ -154,11 +154,11 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
     }
 
     private IComponent CodeCard() =>
-        new AuthCard(brand.Mark, "first.title", new Intro(brand.Name, Total), Form.Problem, 0, 0,
+        new AuthCard(brand.Mark, "first.title", new Intro(brand.NameFor, Total), Form.Problem, 0, 0,
             new Form(Address,
                 new FormControl("code", "first.code", Form, maxLength: 64).Placeholder("setup.code_placeholder").Hints("off").Raw("characters").Hint("first.code_hint").Required().Autofocus(),
                 new Button("common.next", ButtonKind.Primary) { Wide = true, IconName = Ic.Right }) { Layout = "auth-form" })
-        { Title = new WelcomeTitle(brand.Name) };
+        { Title = new SayName("first.title", "name", brand.NameFor) };
 
     /// <summary>A hidden field with a fixed word (the step, the way back): not <c>HiddenField(name, "word")</c> in the page, which the scan of error codes reads as a code.</summary>
     private static HiddenField Fixed(string name, string value) => new(name, value);
@@ -221,7 +221,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
             parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
@@ -251,24 +251,18 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
         return new StepCard(new StepHeader(2, Total, "first.created"), "first.created", null,
             Notice.Ok("first.passkey_done"),
             new El(Tag.P, new T("first.recovery_intro")).Class("field-hint"),
-            new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _recovery) { GoOn = next });
+            new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), _recovery) { GoOn = next });
     }
 
     // ---- parts of the page ----
 
-    /// <summary>"Welcome to {app}": the name of the app is data and is written encoded.</summary>
-    private sealed class WelcomeTitle(string appName) : IComponent
-    {
-        public void Write(ref Html h) => h.T("first.title", "name", appName);
-    }
-
     /// <summary>"We set up {app} in seven small steps": the number as a word where the language has one, else as digits.</summary>
-    private sealed class Intro(string appName, int steps) : IComponent
+    private sealed class Intro(Func<string, string> appName, int steps) : IComponent
     {
         public void Write(ref Html h)
         {
             var word = h.Texts.TryGet("first.n." + steps, out var bytes) ? Encoding.UTF8.GetString(bytes) : steps.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            h.T("first.intro", ("name", appName), ("n", word));
+            h.T("first.intro", ("name", appName(h.Texts.Language)), ("n", word));
         }
     }
 

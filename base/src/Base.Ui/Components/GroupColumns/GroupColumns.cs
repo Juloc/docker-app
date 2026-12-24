@@ -37,7 +37,7 @@ public sealed class ColumnGroup(string key, IComponent title, IReadOnlyList<ICom
 }
 
 /// <summary>
-/// Groups of rows side by side: from 900 px each group is a set-in well of 270 to 560 px with raised rows, and more groups than fit scroll sideways inside the part; the page scrolls as a whole. On a phone the groups stand one under
+/// Groups of rows side by side: from 900 px each group is a set-in well of 270 to 560 px with raised rows, and more groups than fit scroll sideways inside the part; the page scrolls as a whole (or each group for itself, <see cref="Fill"/>). On a phone the groups stand one under
 /// another and only the rows are raised. <see cref="Foot"/> is one quiet full-width well under the columns, folded at first (on a phone the last group). A group folds by the browser's own <c>details</c>, so it works without script;
 /// with script the choice is remembered in the browser per page, part and group, also after a swap of the part (<c>b-swap</c>).
 /// </summary>
@@ -48,13 +48,20 @@ public sealed class GroupColumns(string labelKey, IReadOnlyList<ColumnGroup> gro
     /// <summary>One more group under the columns (what is done), full width and folded at first.</summary>
     public ColumnGroup? Foot { get; init; }
 
+    /// <summary>
+    /// From 900 px the page is as high as the window and each group scrolls its own rows, the <see cref="Foot"/> stays in sight and the groups run to the window's edge (decision 1031). For the one part a page is about, standing directly in the
+    /// page or in a <see cref="SwapPart"/>. On a phone nothing changes: only the page scrolls. Default false: the page scrolls as a whole.
+    /// </summary>
+    public bool Fill { get; init; }
+
     public void Write(ref Html h)
     {
+        if (Fill) h.Use("c/GroupFill.css");
         h.Use("c/UpdateRow.css");           // the well and the raised rows
         h.Use("c/GroupColumns.css");
         h.Use("c/GroupColumns.first.js");   // folds as remembered before the first paint
         h.Use("c/GroupColumns.js");         // the same, for a page that arrives by a soft change
-        h.Open(Tag.Div); h.Class("gcols-box"u8);
+        h.Open(Tag.Div); h.Class("gcols-box"u8); if (Fill) h.Class("fill"u8);
         h.Open(Tag.Div); h.Class("gcols"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var group in groups) Group(ref h, group, false);
         h.Close(Tag.Div);

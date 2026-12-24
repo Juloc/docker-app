@@ -2,7 +2,8 @@ namespace Base.Ui;
 
 /// <summary>
 /// Several <see cref="MediaHero"/> slides side by side in a scroller that snaps to a slide (CSS scroll snap): a swipe or the arrow keys on the focused scroller move it, and the arrows and the dots are plain links to <c>#id-n</c>,
-/// so every slide is reachable WITHOUT script (PAGE-01). With script (<c>HeroCarousel.js</c>) those links scroll the scroller only (the page keeps its place) and the current dot is marked. The movement is smooth only unless the person
+/// so every slide is reachable WITHOUT script (PAGE-01). With script (<c>HeroCarousel.js</c>) the arrows go ONE slide on from the current one and round in a circle: the movement always goes the way the arrow points, also from the last slide to the first; a swipe goes round too.
+/// The links then scroll the scroller only (the page keeps its place) and the current dot is marked. The movement is smooth only unless the person
 /// asked for less motion (<c>prefers-reduced-motion</c>); nothing advances by itself unless <see cref="Seconds"/> is set. One slide has no controls. The controls lie inside the banner: round glass arrows at its sides (from 900 px; a phone swipes and has the dots), the pause button (only with <see cref="Seconds"/>) and the dots in one glass pill at the bottom centre; the current dot is a longer bar that fills while it waits.
 /// </summary>
 /// <param name="id">The id of the carousel (1 to 40 characters of a-z, 0-9, dash, underscore); the slides are <c>id-1</c>, <c>id-2</c> and so on.</param>
@@ -27,7 +28,7 @@ public sealed class HeroCarousel(string id, params MediaHero[] slides) : ICompon
         {
             h.Open(Tag.Li); h.Set(Attr.Id, id + "-" + (i + 1)); h.Set(Attr.Role, "group"); h.Set(Attr.Of("aria-roledescription"), "slide");
             h.AttrT(Attr.AriaLabel, "media.hero.slide", ("n", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)), ("m", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            slides[i].Write(ref h);
+            slides[i].WriteIn(ref h, i == 0 ? MediaLoad.High : MediaLoad.Low);        // the first banner before everything else, the next ones after what is seen
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
@@ -51,7 +52,7 @@ public sealed class HeroCarousel(string id, params MediaHero[] slides) : ICompon
             }
             h.Close(Tag.Ol);
             h.Close(Tag.Div);
-            new LinkButton("#" + id + "-1", "media.hero.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true }.Write(ref h);
+            new LinkButton("#" + id + "-2", "media.hero.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true }.Write(ref h);
             h.Close(Tag.Nav);
         }
         h.Open(Tag.BHero); if (Seconds > 0 && n > 1) h.Set(Attr.Data("seconds"), Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.BHero);

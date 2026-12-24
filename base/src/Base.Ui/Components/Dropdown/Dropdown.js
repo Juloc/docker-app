@@ -2,8 +2,9 @@
 // works without it. The server writes the button in the look of a field over the select (this script only wires it); its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
 // that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
-// stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they are long, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
+// stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they are long, or "n chosen" (in a filter bar: see #paintWords). The words (search, nothing found, any, chosen) come from data- attributes written by the server.
 import { h, icon, nextId, word } from './dom.js';
+import { fitNames } from './FitNames.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const isWide = () => matchMedia('(min-width: 600px)').matches;
@@ -58,7 +59,23 @@ class BDropdown extends HTMLElement {
     return first.length <= NAMES_FIT ? first : word(this, 'chosen').replace('{n}', String(names.length));
   }
 
+  // a filter of a FilterBar (data-fit): the names that fit ("Mia, Ben, +3") or the field's name while nothing is chosen; the title and what a screen reader hears always name the field. The same as FormSelect writes it
+  #paintWords() {
+    const select = this.#select, label = this.dataset.label;
+    let options = [...select.selectedOptions];
+    if (this.#multi) options = options.sort((a, b) => a.dataset.n - b.dataset.n);
+    else if (select.value === this.dataset.neutral) options = [];
+    const names = options.map((o) => o.textContent);
+    const [head, tail] = names.length ? fitNames(names, Number(this.dataset.fit)) : [label, ''];
+    this.#valueEl.replaceChildren(h('span', { class: 'dd-v', text: head }), ...(tail ? [h('span', { class: 'dd-n', text: tail })] : []));
+    this.#valueEl.classList.remove('two');
+    this.#valueEl.classList.toggle('none', !names.length);
+    const full = names.length ? label + ': ' + names.join(', ') : label;
+    for (const name of ['title', 'aria-label']) this.#button.setAttribute(name, full);
+  }
+
   #paint() {
+    if (this.dataset.fit) { this.#paintWords(); return; }
     if (this.#multi) {
       const names = [...this.#select.selectedOptions].map((o) => o.textContent);
       this.#fill(this.#chosenText(names));
@@ -229,7 +246,9 @@ class BDropdown extends HTMLElement {
     list.addEventListener('mousedown', (e) => { if (!e.target.closest('.dd-search')) e.preventDefault(); });
     optionsEl.addEventListener('click', (e) => { const el = e.target.closest('.dd-option'); this.#choose(this.#items.find((i) => i.el === el)); });
     optionsEl.addEventListener('pointermove', (e) => { const el = e.target.closest('.dd-option'), item = this.#items.find((i) => i.el === el); if (item && item !== this.#items[this.#active]) this.#setActive(item, false); });
-    const outside = (e) => { if (!list.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    // on a phone the ground behind the list takes the whole press: gone at pointerdown, the click would fall on what lies under it (the filter sheet's own ground, which closes it and with it the choice just made)
+    const outside = (e) => { if (e.target !== scrim && !list.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    scrim?.addEventListener('click', () => this.#close(false));
     const reposition = (e) => { if (!(e?.target instanceof Node && list.contains(e.target))) this.#place(); };      // a resize comes from the window, which is no node
     document.addEventListener('pointerdown', outside, true);
     addEventListener('resize', reposition); addEventListener('scroll', reposition, true);

@@ -6,7 +6,7 @@ public sealed record Health(bool Ok, bool Db, string App, string Version, string
 /// <summary>One check of the health answer (decision 782): a fixed name, <c>ok</c>, <c>degraded</c> or <c>down</c>, and a fixed sentence that never names an address, a signal or a value.</summary>
 public sealed record HealthCheck(string Name, string Status, string Message);
 /// <summary>What an app says about itself without a session (CONTRACT-02): fixed fields, nothing private.</summary>
-public sealed record About(int Contract, string Id, string Name, Base.Core.Localized Description, string Version, string Base, string Icon, int AccentHue, string Start, Base.Accounts.AppRole[] Roles, EmbedInfo Embed, Base.Web.Desk.WidgetAbout[]? Widgets = null, ConnectInfo? Connect = null);
+public sealed record About(int Contract, string Id, string Name, Base.Core.Localized Description, string Version, string Base, string Icon, int AccentHue, string Start, Base.Accounts.AppRole[] Roles, EmbedInfo Embed, Base.Web.Desk.WidgetAbout[]? Widgets = null, ConnectInfo? Connect = null, Base.Core.Localized? Names = null);
 
 /// <summary>Whether a hub may show the app in a window of its own (contract: <c>about.embed.hub</c>).</summary>
 public sealed record EmbedInfo(bool Hub);

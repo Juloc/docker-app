@@ -265,7 +265,7 @@ public sealed class FormControl : IComponent
         var error = _state.Error(_name);
         var value = _echo ? _state.ValueIn(h.FormId, _name, _start) : "";
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (_labelHidden) h.Class("sr-only"u8); h.Set(Attr.For, _id); h.T(_labelKey); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (h.TakeRowLabel(_labelKey) || _labelHidden) h.Class("sr-only"u8); h.Set(Attr.For, _id); h.T(_labelKey); h.Close(Tag.Label);
         var focus = _autofocus || (error is not null && _state.ClaimFocus());
         if (_kind is ControlKind.Multiline or ControlKind.Code)
         {
@@ -395,7 +395,7 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -433,6 +433,9 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
 
     /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
     public string? PlainLabel { get; init; }
+
+    /// <summary>A field of a filter bar (<see cref="FilterBar"/>): the field says its symbol and which names are chosen, as many as fit, or its own name.</summary>
+    internal FieldWords? Words { get; init; }
 
     // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
     private Choice[] Shown => Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
@@ -483,6 +486,26 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         h.Close(Tag.Button);
     }
 
+    // the button of a filter bar's field, the same as Dropdown.js (#paintWords): the symbol, then the names that fit, or the field's name while nothing is chosen; the title and what a screen reader hears always name the field
+    private void WriteWords(ref Html h, FieldWords words, string id, string chosen)
+    {
+        var label = PlainLabel ?? h.Plain(labelKey);
+        List<string> names = [];
+        foreach (var c in choices)
+            if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen && chosen != words.Neutral) names.Add(c.Text ?? h.Plain(c.TextKey));
+        var (head, tail) = names.Count > 0 ? FitNames.Fit(names, words.Fit) : (label, "");
+        var full = names.Count > 0 ? label + ": " + string.Join(", ", names) : label;
+        h.Open(Tag.Button); h.Class("dd-button"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Title, full); h.Set(Attr.AriaLabel, full);
+        FieldFrame.Described(ref h, id, _hintKey, null);
+        h.Open(Tag.Span); h.Class("fb-sign"u8); Icon.WriteSmall(ref h, words.IconName); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dd-value"u8); if (names.Count == 0) h.Class("none"u8);
+        h.Open(Tag.Span); h.Class("dd-v"u8); h.Text(head); h.Close(Tag.Span);
+        if (tail.Length > 0) { h.Open(Tag.Span); h.Class("dd-n"u8); h.Text(tail); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Button);
+    }
+
     public void Write(ref Html h)
     {
         var id = Id ?? "f-" + name;
@@ -490,17 +513,23 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel || !LabelInside && PlainLabel is null && h.TakeRowLabel(labelKey)) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
             h.Open(Tag.BDropdown); h.Class("dd"u8); h.Set(DataIcons, h.Icons.File);
-            if (LabelInside) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
+            if (LabelInside && Words is null) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
+            if (Words is { } w)
+            {
+                if (PlainLabel is null) h.AttrT(DataLabel, labelKey); else h.Set(DataLabel, PlainLabel);
+                h.Set(DataFit, w.Fit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (!Multiple) h.Set(DataNeutral, w.Neutral);
+            }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
-            if (Multiple) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
-            WriteButton(ref h, id, chosen, error);
+            if (Multiple && Words is null) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
+            if (Words is { } words) WriteWords(ref h, words, id, chosen); else WriteButton(ref h, id, chosen, error);
         }
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
         if (Multiple) h.Flag(Attr.Multiple);
@@ -517,6 +546,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
                 if (group is not null) { h.Open(Tag.Optgroup); h.Set(Attr.Label, group); }
             }
             h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen) h.Flag(Attr.Selected);
+            if (Words is not null && Multiple) h.Set(DataN, Array.IndexOf(choices, c).ToString(System.Globalization.CultureInfo.InvariantCulture));
             state.WhenAttr(ref h, name, c.Value);
             if (c.Sub is not null) h.Set(DataSub, c.Sub);
             if (c.Badge is not null) h.Set(DataBadge, c.Badge);
@@ -577,7 +607,7 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
 }
 
 /// <summary>
-/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; with script (<c>Range.js</c>) its bar fills up to the knob. The label stands above
+/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; its bar is a groove filled up to the knob from the first byte, and with script (<c>kit.js</c>) while the knob moves. The label stands above
 /// (FORM-01). The value is what was entered, else <paramref name="start"/>; the browser keeps it inside the range.
 /// </summary>
 public sealed class FormSlider(string name, string labelKey, FormState state, int min, int max, int start, int step = 1) : IComponent
@@ -590,7 +620,8 @@ public sealed class FormSlider(string name, string labelKey, FormState state, in
         h.Use("kit.js");
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Label); h.Set(Attr.For, id); h.T(labelKey); h.Open(Tag.B); h.Class("rv"u8); h.Text(value); h.Close(Tag.B); h.Close(Tag.Label);
-        h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
+        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, max > min && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var at) && double.IsFinite(at) ? (int)Math.Round((Math.Clamp(at, min, max) - min) * 100 / (max - min)) : 0);
+        h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
         h.Set(Attr.Min, min.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Max, max.ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Set(Attr.Step, step.ToString(System.Globalization.CultureInfo.InvariantCulture));
         FieldFrame.Described(ref h, id, null, error);

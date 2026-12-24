@@ -10,6 +10,8 @@
     <EmbeddedResource Include="Kit\tokens.css" LogicalName="assets/tokens.css" />
     <EmbeddedResource Include="Kit\kit.js" LogicalName="assets/kit.js" />
     <EmbeddedResource Include="Kit\dock.js" LogicalName="assets/dock.js" />
+    <!-- the look of a printed page (decision 951), linked with media="print" on every page; it is no part of kit.css and unlayered, so it wins -->
+    <EmbeddedResource Include="Theme\print.css" LogicalName="assets/print.css" />
     <!-- the font of the look: Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md); its licence stands beside it -->
     <EmbeddedResource Include="Kit\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
     <!-- the flags of the countries (the 4x3 SVG set of flag-icons, MIT, THIRD-PARTY.md), served as flags/xx.svg under the build id; the licence text lies beside them -->

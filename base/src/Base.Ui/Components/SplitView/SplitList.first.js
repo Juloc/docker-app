@@ -11,7 +11,7 @@
       const box = this.closest('.split-scroll');
       if (!box || !box.clientHeight) return;     // a narrow screen does not display the list
       box.scrollTop = read(this.dataset.list);
-      const row = box.querySelector('[aria-current]')?.closest('li');
+      const row = box.querySelector('.split-list [aria-current]')?.closest('li');
       if (!row) return;
       const at = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       if (at < box.scrollTop || at + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = at - (box.clientHeight - row.offsetHeight) / 2;

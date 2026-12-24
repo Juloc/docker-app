@@ -31,7 +31,8 @@ a.row:active, button.row:active, .row.link:active { background: var(--accent-sof
 a.row:focus-visible, button.row:focus-visible, .row.link:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .dot:not(.nav-badge):where(:not(.btn)) { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--r-m); --own: var(--tile); background: var(--own); color: var(--cat-0); box-shadow: var(--raised); }
 .dot:not(.nav-badge) .icon { width: 16px; height: 16px; }
-.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 18%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 48%, var(--text)); }
+.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }
+.avatar.cat-soft:has(> .icon) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }     /* a symbol carries the colour itself (decision 1029); a letter stays dark, it is text */
 .dot.f { color: var(--cat-6); background: color-mix(in oklab, var(--cat-6) 14%, var(--surface)); }
 .dot.c { color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, var(--surface)); }
 .dot.d { color: var(--danger); background: var(--tile-danger); }
@@ -63,6 +64,8 @@ a.row:hover > .chev { transform: translateX(3px); }
 
 /* ---- the slider (class "rng", kit.js keeps --p, the share in percent): the filled part is the colour (without the script the bar is the soft track); the knob is white with a soft shadow of the colour and a slight dent
  * in its centre; at rest and in use it looks the same, only a soft ring in the colour shows the focus on the knob ---- */
+.pt-0 { --pt: 0; } .pt-1 { --pt: 1; } .pt-2 { --pt: 2; } .pt-3 { --pt: 3; } .pt-4 { --pt: 4; } .pt-5 { --pt: 5; } .pt-6 { --pt: 6; } .pt-7 { --pt: 7; } .pt-8 { --pt: 8; } .pt-9 { --pt: 9; } .pt-10 { --pt: 10; }     /* a whole percent as its tens and its ones (PercentClass) */
+.po-0 { --po: 0; } .po-1 { --po: 1; } .po-2 { --po: 2; } .po-3 { --po: 3; } .po-4 { --po: 4; } .po-5 { --po: 5; } .po-6 { --po: 6; } .po-7 { --po: 7; } .po-8 { --po: 8; } .po-9 { --po: 9; }
 .rng {
   -webkit-appearance: none;
   appearance: none;
@@ -75,7 +78,7 @@ a.row:hover > .chev { transform: translateX(3px); }
   border-radius: 4px;
   outline: none;
   cursor: pointer;
-  --p: 0%;
+  --p: calc((var(--pt, 0) * 10 + var(--po, 0)) * 1%);
   background: linear-gradient(90deg, var(--accent) var(--p), var(--accent-soft) var(--p));
   transition: box-shadow 0.25s, background 0.25s, transform 0.25s var(--spring);
 }

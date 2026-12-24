@@ -5,3 +5,63 @@
   .calbar > .calbar-today, .calbar summary.btn { padding: 0 8px; }
   .calbar-step .btn.icon-only { width: 32px; height: 40px; }
 }
+/* the views as a track of words (CalendarBar.Segments) from 900 px, the menu below */
+.calbar.segs .calbar-extra { gap: var(--s2); }
+.calbar-segs { display: none; }
+span.calbar-date:hover { background: none; }
+@media (min-width: 900px) { .calbar.segs .calbar-segs { display: inline-flex; } .calbar-segs > .capsule { min-width: 0; width: auto; } .calbar.segs .calbar-end > b-menu { display: none; } }
+/* with the views beside it the range stands in large type; between 900 and 1399 px its short wording */
+@media (min-width: 900px) { .calbar.segs > .calbar-date { font-size: 22px; } }
+@media (min-width: 900px) and (max-width: 1399px) { .calbar.segs > .calbar-date > .calbar-long { display: none; } .calbar.segs > .calbar-date > .calbar-short { display: inline; } }
+/* a phone whose view is swiped (CalendarBar.PhoneSwipes): the date first, then Today as a round key, the views, the forms */
+.calbar.swipes > .calbar-today > .icon { display: none; }
+@media (max-width: 599px) {
+  .calbar.swipes > .calbar-today { width: 40px; min-width: 0; padding: 0; border-radius: 50%; }
+  .calbar.swipes > .calbar-today > .icon { display: block; width: 19px; height: 19px; }
+  .calbar.swipes > .calbar-today > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 1200px) and (max-width: 1399px) { .calbar.segs.swipes > .calbar-date > .calbar-long { display: inline; } .calbar.segs.swipes > .calbar-date > .calbar-short { display: none; } .calbar.segs.swipes > .calbar-date { font-size: 19px; } }
+@media (max-width: 599px) {
+  .calbar.swipes { gap: var(--s2); }
+  .calbar.swipes > .calbar-step { display: none; }
+  .calbar.swipes > .calbar-date { order: -1; flex: 1 1 auto; font-size: var(--text-l); font-weight: 650; }
+}
+/* the forms of the view (CalendarBar.Forms, a Capsule of icons): the same set-in track, each part as wide as a key */
+.calbar .capsule.icons { display: inline-flex; flex: none; align-self: center; width: auto; min-width: 0; margin: 0; padding: 3px; -webkit-mask-image: none; mask-image: none; }
+.calbar .capsule.icons > .capsule-item { flex: none; width: 40px; height: 38px; min-height: 0; padding: 0; justify-content: center; }
+.calbar .capsule.icons > .capsule-item > .icon { width: 20px; height: 20px; margin: 0; }
+/* a bar of keys (CalendarBar.Keys): Today, the arrows and the choice beside the date are raised keys; on a phone Today and the choice are round ones of their icons */
+.calbar.keys > .calbar-today, .calbar.keys .calbar-toggle { flex: none; height: 42px; min-height: 42px; gap: var(--s2); border-radius: var(--r-full); font-size: 14px; font-weight: 600; }
+.calbar.keys > .calbar-today > .icon { display: none; }
+.calbar.keys .calbar-step .btn.icon-only { width: 42px; height: 42px; min-width: 0; min-height: 42px; border-radius: 50%; --own: var(--btn-fill); background: var(--own); box-shadow: var(--raised); }
+.calbar.keys .calbar-toggle[aria-current] { color: var(--accent-ink); }
+@media (max-width: 699px) {
+  .calbar.keys > .calbar-today, .calbar.keys .calbar-toggle { order: 4; width: 40px; min-width: 0; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+  .calbar.keys > .calbar-today > .icon { display: block; width: 19px; height: 19px; }
+  .calbar.keys > .calbar-today > span, .calbar.keys .calbar-toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .calbar.keys .calbar-step .btn.icon-only { width: 40px; height: 40px; min-height: 40px; }
+}
+/* a bar of keys (CalendarBar.Keys): the views as a track of words at every width; on a phone back, date, forward, Today and the choice on the first line and the views on a line of their own */
+.calbar.keys { flex-wrap: wrap; gap: 10px; }
+.calbar.keys > .calbar-date { margin: 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.calbar.keys > .calbar-date > .calbar-long { display: inline; }
+.calbar.keys > .calbar-date > .calbar-short { display: none; }
+.calbar.keys .calbar-end { gap: 10px; }
+.calbar.keys .calbar-extra { display: inline-flex; }
+.calbar.keys .calbar-segs { display: inline-flex; }
+.calbar.keys .calbar-segs > .capsule { width: auto; min-width: 0; margin: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.calbar.keys .calbar-segs > .capsule > b-swipe { display: none; }
+.calbar.keys .capsule > .capsule-item { min-height: 34px; font-size: 14px; font-weight: 600; }
+.calbar.keys .calbar-step .icon { width: 18px; height: 18px; }
+@media (max-width: 699px) {
+  .calbar.keys { gap: 6px; }
+  .calbar.keys > .calbar-step, .calbar.keys > .calbar-end { display: contents; }
+  .calbar.keys .calbar-step > :first-child { order: 1; }
+  .calbar.keys > .calbar-date { order: 2; flex: 1 1 0; justify-content: flex-start; margin: 0; padding-inline: 2px; font-size: 17px; }
+  .calbar.keys > .calbar-date > .calbar-long { display: none; }
+  .calbar.keys > .calbar-date > .calbar-short { display: inline; }
+  .calbar.keys .calbar-step > :last-child { order: 3; }
+  .calbar.keys .calbar-extra { order: 5; }
+  .calbar.keys .calbar-segs { order: 6; flex: 1 0 100%; margin-top: 4px; }
+  .calbar.keys .calbar-segs > .capsule { display: grid; flex: 1; }
+}

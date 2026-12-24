@@ -110,7 +110,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Calendar bar", "The one-line bar of a calendar: Today, back, forward, the date (which opens a date choice, here as a dialog) and a menu of views. The date has a long wording from 900 px and a short one below; a search button stands before the menu on a wide screen only. Everything stays on one line on a narrow phone, where only the date is cut. Every button is a link, so it works without script.", typeof(CalendarBar))]
+    [Example("Calendar", "Calendar bar", "The one-line bar of a calendar: Today, back, forward, the date (which opens a date choice, here as a dialog) and a menu of views. The date has a long wording from 900 px and a short one below; a search button stands before the menu on a wide screen only. Everything stays on one line on a narrow phone, where only the date is cut. Every button is a link, so it works without script.", typeof(CalendarBar), typeof(CalendarToggle))]
     private static IComponent KitCalendarBarExample()
     {
         // show
@@ -125,7 +125,60 @@ internal static partial class CatalogueExamples
             new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-14", "/base/catalog?day=2026-12-28",
                 "21–27 December 2026 · week 52", "Week 52", "/base/catalog?pick=1", "catalog.calbar.week", Views("week")) { DateDialog = true, Trailing = Search() },
             new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-21", "/base/catalog?day=2027-01-04",
-                "28 December 2026 – 3 January 2027 · week 53", "28 Dec – 3 Jan", "/base/catalog?pick=1", "catalog.calbar.overview", Views("overview")) { Trailing = Search() }).Class("stack");
+                "28 December 2026 – 3 January 2027 · week 53", "28 Dec – 3 Jan", "/base/catalog?pick=1", "catalog.calbar.overview", Views("overview")) { Trailing = Search() },
+            new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-14", "/base/catalog?day=2026-12-28", "21–27 December", "21–27 Dec", null, "catalog.calbar.week")
+            {
+                Keys = true, Segments = [new NavLink("/base/catalog?view=day", "catalog.calbar.day"), new NavLink("/base/catalog?view=week", "catalog.calbar.week", true), new NavLink("/base/catalog?view=month", "catalog.calbar.month")],
+                Trailing = new CalendarToggle("/base/catalog?family=1", "catalog.calbar.family", Ic.HeartLine, true),
+            }).Class("stack");
+        // end
+    }
+
+    [Example("Calendar", "View without an end", "A view that goes on in both directions (Endless), here down with one box for each week; what comes in beside it is a part of its own (EndlessMore). A card with forms of its own swaps itself (SwapCard).", typeof(Endless), typeof(EndlessItem), typeof(EndlessMore), typeof(Stretch), typeof(SwapCard))]
+    private static IComponent KitEndlessExample()
+    {
+        // show
+        var week = new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog");
+        return new Endless("catalog-endless", "catalog.kp2.week", new EndlessItem(week, new SwapCard(new MediaCard("The Lighthouse", "/base/catalog") { Id = "cat-endless" })));
+        // end
+    }
+
+    // the releases of the three examples below
+    private static ReleaseCard KitRelease(string title, string line, MediaAvailability state, TimeOnly? time = null) => new(title, "/base/catalog") { Line = line, State = state, Time = time };
+
+    private static ReleaseDate KitDate(DateOnly day, params ReleaseCard[] releases) => new(day, releases) { Href = "/base/catalog?view=day", PickHref = "/base/catalog?view=week" };
+
+    [Example("Calendar", "Releases, a week", "A week of releases as a board: those without a time first, then one row per hour, so the same time stands at the same height on every day; a cell shows three cards or two and \"+n more\". On a phone the strip of the seven days with the chosen day below. Every card is one link.", typeof(ReleaseHours), typeof(ReleaseStrip), typeof(ReleaseCard), typeof(ReleaseDate))]
+    private static IComponent KitReleaseWeekExample()
+    {
+        // show
+        var monday = new DateOnly(2026, 12, 21);
+        ReleaseDate[] week = [
+            KitDate(monday, KitRelease("The Lighthouse", "S1 · E5", MediaAvailability.Have, new(17, 30))), KitDate(monday.AddDays(1), KitRelease("Night Train", "Film", MediaAvailability.Searching)),
+            KitDate(monday.AddDays(2), KitRelease("Paper Garden", "S2 · E1", MediaAvailability.Requested, new(17, 0))), KitDate(monday.AddDays(3)), KitDate(monday.AddDays(4)), KitDate(monday.AddDays(5)), KitDate(monday.AddDays(6))];
+        return new ReleaseHours(week, monday.AddDays(2), monday.AddDays(2));
+        // end
+    }
+
+    [Example("Calendar", "Releases, a day", "Everything that comes out on one day: what has no time in a tray on top, then the hours in their order, with the line of now on today.", typeof(ReleaseDay))]
+    private static IComponent KitReleaseDayExample()
+    {
+        // show
+        var day = new DateOnly(2026, 12, 23);
+        var date = KitDate(day, KitRelease("Night Train", "Film", MediaAvailability.Upcoming), KitRelease("Paper Garden", "S2 · E1", MediaAvailability.Have, new(15, 0)), KitRelease("The Lighthouse", "S1 · E5", MediaAvailability.Missing, new(19, 30)));
+        return new ReleaseDay(date, day) { Now = new(17, 5) };
+        // end
+    }
+
+    [Example("Calendar", "Releases, a month", "A month of releases: raised days on a set-in board with up to three small tiles each and \"+n more\"; on a phone the first cover of a day, and the chosen day below.", typeof(ReleaseMonthBoard))]
+    private static IComponent KitReleaseMonthExample()
+    {
+        // show
+        var first = new DateOnly(2026, 12, 1);
+        var month = Enumerable.Range(0, 31).Select(i => first.AddDays(i)).Select(d => d.Day == 4
+            ? KitDate(d, KitRelease("Paper Garden", "S2 · E1", MediaAvailability.Have, new(15, 0)), KitRelease("Night Train", "Film", MediaAvailability.Missing), KitRelease("The Lighthouse", "S1 · E5", MediaAvailability.Requested, new(19, 30)), KitRelease("The Orchard", "Volume 3", MediaAvailability.Have))
+            : KitDate(d)).ToArray();
+        return new ReleaseMonthBoard(month, first.AddDays(3), first.AddDays(3));
         // end
     }
 

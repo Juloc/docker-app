@@ -1,0 +1,118 @@
+/* The printed page (decision 951), linked with media="print" on every page: paper or PDF, A4 and Letter. No layer, so it wins over the look of the screen. Sizes are fixed lengths that fit both papers
+   (the smaller height of a landscape page is A4's, of a portrait page Letter's), never the window's: a page of paper has no scrolling. */
+@page { margin: 10mm; }
+@page base-wide { size: landscape; margin: 10mm; }
+
+/* black on white whatever the scheme: every colour of the look is a light-dark() pair */
+:root, :root[data-scheme] { color-scheme: light !important; --pr-line: color-mix(in oklab, var(--text) 30%, var(--surface)); --pr-faint: color-mix(in oklab, var(--text) 18%, var(--surface)); --pr-edge: color-mix(in oklab, var(--text) 50%, transparent); }
+html, body { background: var(--surface) !important; min-height: 0 !important; height: auto !important; }
+*, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; backdrop-filter: none !important; }
+
+/* no frame: side menu, top bar, bottom bar, action pill, toasts, dialogs and sheets (a card that IS the page stays), and the controls of a page */
+.side, .shell-head, .pill, .skip, .toasts, b-notify, b-sheet, [popover], dialog:not(.as-page), .sheet-scrim, .cw, .d-win ~ .d-dock, .frame-bar,
+.action-bar, .float-bar, .selection-bar, .foot-bar, .foot-bar-space, .action-pill, .page-actions, .page-actions-wide, .page-acts, .page-back, .page-title, .setup-banner,
+.list-bar, .table-bar, .c-sel, .c-act, .t-select, .filter-bar, .pager, .add-bar, .calbar-today, .calbar-step, .calbar-end, .calbar-date .icon, .row-keys, .autosave-save, b-print, .menu-wrap, .head-more { display: none !important; }
+.shell, .shell-body, .shell-main { display: block !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
+.shell-main > .page, .page { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+.page-head { margin: 0 !important; padding: 0 !important; min-height: 0 !important; }
+/* blocks, not flex: paper breaks a column of blocks well and a flex column badly */
+.shell-main > .page, .page.stack { display: block !important; }
+.page > * + * { margin-top: 3mm !important; }
+.page-head:not(:has(.page-sub)) { display: none !important; }
+.row { min-height: 0 !important; padding-block: 1.5mm !important; }
+/* a card's title stands above its box on screen, taken out of the flow (CardTitle.css): on paper it is in the box, so the two break together */
+.card:has(> :is(.ct, .card-head):first-child) > :is(.ct, .card-head):first-child { position: static !important; padding: 2mm var(--pad-card-x, 4mm) 0 !important; }
+.card-head { break-after: avoid; }
+.card-head + * { break-before: avoid; }
+.empty { padding: 3mm !important; gap: 1mm !important; }
+.empty-mark { display: none !important; }
+
+/* one line on top: the page's name, the app and the date */
+.print-head { display: flex !important; align-items: baseline; gap: 4mm; margin: 0 0 3mm; padding: 0 0 1.5mm; border-bottom: 1px solid var(--pr-line); font: 400 10pt/1.3 var(--font); color: var(--text); break-after: avoid; }
+.print-head b { margin-right: auto; font: 600 14pt/1.2 var(--font-head); }
+.calbar { margin: 0 0 2mm !important; }
+.shell-main > .page > .calbar.in-top { display: flex !important; }     /* a sheet of paper is narrower than 900 px, and it has no top bar that names the days */
+.calbar-date { min-height: 0 !important; padding: 0 !important; font-size: 13pt !important; color: var(--text); }
+.calbar-date > .calbar-long { display: inline !important; }
+.calbar-date > .calbar-short { display: none !important; }
+
+/* cards: no shadow, a thin edge, not cut across pages; a table repeats its head and keeps a row whole */
+.card { background: var(--surface) !important; border: 1px solid var(--pr-line) !important; break-inside: avoid; }
+thead { display: table-header-group; }
+.table-foot, .table-foot-row, .table-wrap, .table-wrap table, .table-wrap thead, .table-wrap tr, .table-wrap th, .table-wrap td { background: var(--surface) !important; }
+tr, li, .keys-row { break-inside: avoid; }
+h1, h2, h3, .sm-title { break-after: avoid; }
+
+/* colour stays where it carries a meaning, and an edge separates the plates where a printer has no colour */
+.tg-block, .ad-chip, .ad-tick, .mg-chip, .se, .se::before, .tag, .badge, .chip, .gd-n, .sd-n, .ym-d::before, .ym-d::after, .mg-num, .tg-track, .tg-now, .tg-now::before, .sw, .swatch-dot, [class*="cat-"], svg, progress, meter, .bar, .ring {
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tg-block, .ad-chip[class*="cat-"], .mg-chip[class*="cat-"], .tag, .chip { border: 1px solid var(--pr-edge) !important; }
+.ad-task { border: 1px solid var(--pr-line); }
+.se::before { border: 1px solid var(--pr-edge); }
+
+/* a time grid: the whole window of the day on one page, landscape for more than one day */
+body:has(.calgrid:not(.tg-cols-1)) { page: base-wide; }
+.calgrid { display: flex !important; flex-direction: column; min-height: 0 !important; height: 224mm; break-inside: avoid; }
+.calgrid:not(.tg-cols-1) { height: 158mm; }
+.calgrid .gh, .calgrid .ad { flex: none; }
+.calgrid .ad { max-height: 30mm; overflow: hidden; }
+.calgrid .tg { flex: 1 1 0; min-height: 0; contain: size !important; grid-template-rows: repeat(var(--tg-n, 40), minmax(0, 1fr)) !important; grid-auto-rows: 0 !important; }
+.calgrid .tg-hour { font-size: 8pt; color: var(--text-2); }
+.calgrid .tg-track, .calgrid .tg-track.today { background: linear-gradient(var(--pr-line) 0 0) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(to bottom, var(--pr-faint) 0 1px, transparent 1px calc(100% / var(--tg-n, 40) * 4)) !important; border-left: 1px solid var(--pr-faint); }
+.calgrid .gd-n { width: 7mm; height: 7mm; font-size: 13pt; }
+.calgrid.tg-cols-1 .tg-block, .calgrid .tg-block { min-height: 0 !important; margin: 0 1px 1px !important; padding-block: 0 !important; font-size: 8pt !important; line-height: 1.15 !important; }
+.calgrid .tg-block > b, .calgrid .tg-block > span { font-size: 8pt !important; }
+.calgrid .tg-block::after, .calgrid .tg-block > i { display: none !important; }
+.calgrid .tg-block { flex-wrap: nowrap !important; row-gap: 0 !important; }
+/* a quarter of an hour is under 2 mm on paper (several days: a half hour too): one line of a smaller type, at least as high as it (as the screen does, decision 893) */
+.calgrid .tg-block.tg-s-1, .calgrid:not(.tg-cols-1) .tg-block.tg-s-2 { min-height: 3mm !important; line-height: 1 !important; align-content: center; align-items: center; }
+.calgrid .tg-block.tg-s-1 > b, .calgrid:not(.tg-cols-1) .tg-block.tg-s-2 > b { font-size: 6.5pt !important; line-height: 1.05 !important; }
+/* a time stands only when it fits whole (decision 909): the narrow columns of several days have no room for a second line up to an hour */
+.calgrid:not(.tg-cols-1) .tg-block:is(.tg-s-1, .tg-s-2, .tg-s-3, .tg-s-4) > span { display: none !important; }
+.calgrid .ad-chip { min-height: 0; font-size: 8pt; }
+.tg-block.is-busy { background: repeating-linear-gradient(135deg, var(--pr-faint) 0 4px, var(--surface) 4px 8px) !important; }
+
+/* a month: one landscape page, as many chips as a day has room for */
+body:has(.mgrid:not(.pick)) { page: base-wide; }
+.mg-split { display: block !important; }
+.mgrid:not(.pick) { --mg-weeks: 5; height: auto; border-spacing: 2px !important; break-inside: avoid; }
+.mgrid:not(.pick):has(tbody tr:nth-child(6)) { --mg-weeks: 6; }
+.mgrid:not(.pick):not(:has(tbody tr:nth-child(5))) { --mg-weeks: 4; }
+.mgrid:not(.pick) th { text-align: left !important; color: var(--text); }
+.mgrid:not(.pick) .mg-cell { height: calc(154mm / var(--mg-weeks)) !important; }
+.mgrid:not(.pick) .mg-day { height: 100% !important; min-height: 0 !important; container: mgday / size; overflow: hidden; align-items: stretch !important; gap: 2px; padding: 1mm !important; border: 1px solid var(--pr-line); background: var(--surface) !important; color: var(--text); }
+.mgrid:not(.pick) .mg-cell.out .mg-day { border-color: var(--pr-faint); color: var(--text-3); }
+.mgrid:not(.pick) .mg-num { align-self: flex-start !important; height: auto !important; line-height: 1.2 !important; font-size: 9pt !important; margin: 0 !important; }
+.mgrid:not(.pick) .mg-cell.today .mg-num { display: inline-block; width: auto !important; min-width: 0; padding: 0 1.5mm; border-radius: 99px; border: 1.5px solid var(--text); background: transparent; color: var(--text); }
+.mgrid:not(.pick) .mg-chips { display: flex !important; gap: 2px !important; }
+.mgrid:not(.pick) .mg-chip { height: auto !important; padding: 0 1mm !important; font-size: 8pt !important; line-height: 14px !important; text-overflow: ellipsis !important; }
+.mgrid:not(.pick) .mg-chip::after { display: none !important; }
+.mgrid:not(.pick) .mg-more { font-size: 8pt !important; line-height: 14px !important; padding: 0 1mm !important; text-align: left !important; }
+.mgrid:not(.pick) .mg-count { display: none !important; }
+/* a chip of a day is 16px and its gap 2px; the number above them and the "+n" below them take 30px more */
+@container mgday (min-height: 86px) { .mgrid:not(.pick) .mg-chip.mg-x3 { display: block !important; } .mgrid:not(.pick) .mg-more.mg-m2 { display: none !important; } .mgrid:not(.pick) .mg-more.mg-m3 { display: block !important; } }
+@container mgday (min-height: 104px) { .mgrid:not(.pick) .mg-chip.mg-x4 { display: block !important; } .mgrid:not(.pick) .mg-more.mg-m3 { display: none !important; } .mgrid:not(.pick) .mg-more.mg-m4 { display: block !important; } }
+@container mgday (min-height: 122px) { .mgrid:not(.pick) .mg-chip.mg-x5 { display: block !important; } .mgrid:not(.pick) .mg-more.mg-m4 { display: none !important; } .mgrid:not(.pick) .mg-more.mg-m5 { display: block !important; } }
+@container mgday (min-height: 140px) { .mgrid:not(.pick) .mg-chip.mg-x6 { display: block !important; } .mgrid:not(.pick) .mg-more.mg-m5 { display: none !important; } .mgrid:not(.pick) .mg-more.mg-m6 { display: block !important; } }
+@container mgday (min-height: 158px) { .mgrid:not(.pick) .mg-chip.mg-x7 { display: block !important; } .mgrid:not(.pick) .mg-more.mg-m6 { display: none !important; } .mgrid:not(.pick) .mg-more.mg-m7 { display: block !important; } }
+
+/* a year: twelve months on one portrait page, three across */
+.ygrid12 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; grid-template-rows: none !important; min-height: 0 !important; gap: 3mm !important; }
+.ygrid12 .ym { display: block !important; padding: 2mm !important; }
+.ygrid12 .ym-t { font-size: 11pt !important; margin: 0 0 1mm; }
+.ygrid12 .ym-g { grid-template-rows: none !important; gap: 0 !important; }
+.ygrid12 .ym-d { --yd: 5.5mm !important; height: 7.2mm !important; padding-bottom: 1.7mm !important; font-size: 8.5pt !important; align-self: start !important; }
+.ygrid12 .ym-w { font-size: 7pt !important; line-height: 1.6 !important; }
+.ygrid12 .ym-d.busy::after { bottom: 0 !important; background: var(--text) !important; }
+.ygrid12 .ym-d.today { color: var(--text) !important; }
+.ygrid12 .ym-d.today::before { background: transparent !important; border: 1.5px solid var(--text); box-sizing: border-box; }
+
+/* a schedule flows: the list of a computer (dot, time, title), in one column */
+.sched { columns: auto !important; }
+.card.sched, .sched { break-inside: auto; }
+.srow { break-inside: avoid; }
+.se, .se.is-done, .se.is-skipped, .se.is-busy { display: grid !important; grid-template-columns: 4mm 38mm minmax(0, 1fr); align-items: center; column-gap: 3mm; padding: 1mm 0 !important; background: transparent !important; color: var(--text) !important; }
+.se::before { content: ""; grid-column: 1; grid-row: 1; width: 3mm; height: 3mm; border-radius: 50%; background: var(--cat); }
+.se.is-busy::before { background: var(--pr-faint); }
+.se > span { grid-column: 2; grid-row: 1; color: var(--text-2) !important; }
+.se > b { grid-column: 3; grid-row: 1; white-space: normal !important; }

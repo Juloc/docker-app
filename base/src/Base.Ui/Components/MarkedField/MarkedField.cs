@@ -27,6 +27,12 @@ public sealed class MarkedField(string name, string labelKey, FormState? state =
     /// <summary>The lines of the field: 1 (default) is an <c>input</c>, more is a <c>textarea</c> of that many lines.</summary>
     public int Rows { get; init; } = 1;
 
+    /// <summary>One line that grows with what is written, also over several lines (a <c>textarea</c>); <see cref="Rows"/> does not count (decision 1031).</summary>
+    public bool Grows { get; init; }
+
+    /// <summary>The key that sends, at the end of the line beside the field (an icon-only <see cref="Button"/>), or null: it stands elsewhere in the form (decision 1031).</summary>
+    public IComponent? Send { get; init; }
+
     /// <summary>The id of the field (the label points at it); default <c>f-&lt;name&gt;</c>. Give each field its own on a page that holds two (a sheet and a row).</summary>
     public string Id { get => _id ?? "f-" + name; init => _id = value; }
 
@@ -43,15 +49,16 @@ public sealed class MarkedField(string name, string labelKey, FormState? state =
 
     public void Write(ref Html h)
     {
-        var area = Rows > 1;
+        var area = Rows > 1 || Grows;
         var error = _state.Error(name);
         h.Use("c/MarkedField.js");
         h.Open(Tag.BMarked); h.Class("marked-field"u8); h.Class("field"u8); if (error is not null) h.Class("invalid"u8);
         h.Open(Tag.Label); h.Class("sr-only"u8); h.Set(Attr.For, Id); h.T(labelKey); h.Close(Tag.Label);
-        h.Open(Tag.Div); h.Class("mf-box"u8);
+        if (Send is not null) { h.Open(Tag.Div); h.Class("mf-line"u8); }
+        h.Open(Tag.Div); h.Class("mf-box"u8); if (Grows) h.Class("grows"u8);
         h.Open(area ? Tag.Textarea : Tag.Input); h.Class("mf-input"u8);
         h.Set(Attr.Id, Id); h.Set(Attr.NameOf, name);
-        if (area) h.Set(Attr.Rows, Rows.ToString(System.Globalization.CultureInfo.InvariantCulture)); else h.Set(Attr.Type, "text");
+        if (area) h.Set(Attr.Rows, (Grows ? 1 : Rows).ToString(System.Globalization.CultureInfo.InvariantCulture)); else h.Set(Attr.Type, "text");
         if (PlaceholderKey is not null) h.AttrT(Attr.Placeholder, PlaceholderKey);
         h.Set(Attr.Autocomplete, "off");
         if (Required) h.Flag(Attr.Required);
@@ -62,6 +69,7 @@ public sealed class MarkedField(string name, string labelKey, FormState? state =
         if (area) { h.Text("\n"); h.Text(value); } else if (value.Length > 0) h.Set(Attr.Value, value);
         h.Close(area ? Tag.Textarea : Tag.Input);
         h.Close(Tag.Div);
+        if (Send is not null) { Send.Write(ref h); h.Close(Tag.Div); }
         if (error is not null)
         {
             var key = "form.error." + error;

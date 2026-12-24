@@ -1,2 +1,2 @@
-/* The search field of a media list's bar (MediaListBar): a pill. Served on its own as c/MediaSearch.css; the field's looks stand in its folder. */
-.media-bar-search .input { width: 100%; border-radius: var(--r-full); }
+/* The search field of a media list bar (MediaListBar): one height and one roundness with the keys beside it (the owner, 23 Dec: search fields are as round as the keys, not egg-shaped). Served on its own as c/MediaSearch.css and linked by the bar; on dev it was part of Media.css. */
+.media-bar-search .input { box-sizing: border-box; width: 100%; height: var(--bar-key); min-height: 0; padding-block: 0; border-radius: var(--r-btn); }

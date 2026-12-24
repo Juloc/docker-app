@@ -37,8 +37,9 @@ b-filter:has(> .filter-sections) { display: flex; flex: 1 1 auto; flex-direction
 @media (scripting: enabled) { b-filter .chip-pair > .chip-not { display: none; } }     /* with script the pair is ONE chip: with, without, off */
 .filter-legend { display: none; margin: 0; color: var(--text-2); }
 @media (scripting: enabled) { b-filter .filter-legend { display: flex; gap: var(--s3); } }
-.filter-legend > span::before { content: ""; display: inline-block; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); margin-inline-end: var(--s1); border-radius: 50%; background: var(--accent); }
-.filter-legend > .filter-legend-without::before { background: var(--danger); }
+.filter-legend > span { display: inline-flex; align-items: center; gap: var(--s1); }
+.filter-legend .icon { width: 1em; height: 1em; color: var(--accent-ink); --icon-area: currentColor; }
+.filter-legend > .filter-legend-without .icon { color: var(--danger); }
 .filter-sections > .filter-foot { grid-area: foot; position: static; display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--s2); margin: 0; padding: var(--s3) var(--fpad) calc(var(--s3) + env(safe-area-inset-bottom)); }
 .filter-sections > .filter-foot .btn { width: auto; min-width: 0; }
 @media (min-width: 600px) {

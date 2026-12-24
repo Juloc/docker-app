@@ -31,6 +31,15 @@ export function replaceTarget(answerUrl, pageUrl) {
   } catch { return null; }
 }
 
+/** The page a post led to when it is another page than the one shown (a redirect to another path of this server that answered well), else null. */
+export function ledTo({ redirected, ok, answerUrl, pageUrl }) {
+  if (!redirected || !ok) return null;
+  try {
+    const a = new URL(answerUrl), p = new URL(pageUrl);
+    return a.origin === p.origin && a.pathname !== p.pathname ? a.href : null;
+  } catch { return null; }
+}
+
 /** Whether the form may be posted in the background at all: a post to this origin that a script can send as it stands (no file inside). */
 export function postable({ method, action, pageUrl, enctype, hasFile }) {
   if (String(method).toLowerCase() !== 'post' || hasFile) return false;

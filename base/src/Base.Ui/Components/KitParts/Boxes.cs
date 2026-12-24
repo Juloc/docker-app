@@ -32,13 +32,25 @@ public sealed class ValuesBox(params ValueLine[] lines) : IComponent
 /// </summary>
 public sealed class Facts(params (string KeyText, IComponent Value)[] facts) : IComponent
 {
+    /// <summary>The facts stand in two columns at every width, read row by row: on a phone the name over its value, on a wide screen beside it. For short values ("2026", "Japan"); the default is one column.</summary>
+    public bool TwoColumns { get; init; }
+
+    /// <summary>
+    /// The facts of one thing as ONE calm block that fills its width: every fact a cell, its small name over its value, as many beside each other as fit (two on a phone, five or six on a computer), so no name is ever broken and no value stands alone at an edge.
+    /// It wins over <see cref="TwoColumns"/>.
+    /// </summary>
+    public bool Cells { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Dl); h.Class("facts"u8);
+        if (Cells) h.Use("c/FactCells.css");
+        h.Open(Tag.Dl); h.Class("facts"u8); if (Cells) h.Class("cells"u8); else if (TwoColumns) h.Class("pairs"u8);
         foreach (var (k, v) in facts)
         {
+            if (TwoColumns || Cells) h.Open(Tag.Div);
             h.Open(Tag.Dt); h.T(k); h.Close(Tag.Dt);
             h.Open(Tag.Dd); v.Write(ref h); h.Close(Tag.Dd);
+            if (TwoColumns || Cells) h.Close(Tag.Div);
         }
         h.Close(Tag.Dl);
     }

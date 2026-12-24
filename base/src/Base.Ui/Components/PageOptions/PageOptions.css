@@ -7,14 +7,22 @@
 @media (min-width: 900px) {
   /* the menu frame writes a page's title in its first row; a page with tabs has title and tabs in its own head instead, so they stand on one line */
   .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head { display: none; }
-  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s5); }
-  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-head-text > .page-title.page-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main { --main-pad: var(--s5); padding: 11px var(--main-pad) var(--s6); }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main > .page-head.with-tabs { margin-bottom: 15px; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main > .page { gap: var(--s4); }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-head-text > .page-title.page-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font: 650 var(--text-xl)/1.2 var(--font-head); letter-spacing: normal; white-space: nowrap; }
   .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-actions.page-tabs.page-tabs { margin-left: 0; }
 }
 @media (max-width: 899px) {
   .page-head.with-tabs > .page-tabs { flex: 1 1 100%; }
   .page-tabs > .capsule.swipe { width: 100%; padding-inline-end: 3px; --fade-r: 0px; }
   .page-tabs > .capsule > .capsule-item { flex: 1 1 0; }
+  /* one line after another, 10 px apart, from 10 px under the bar; the search of the bar (FilterBar.Strip) opens above the tabs */
+  .shell.head-tabs > .shell-body > .shell-main { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+  .shell.head-tabs > .shell-body > .shell-main > .page-head.with-tabs { min-height: 0; margin: 0; padding: 0; gap: 0; }
+  .shell.head-tabs .page-tabs > .capsule.capsule { margin: 0; }
+  .shell.head-tabs > .shell-body > .shell-main > .page { display: contents; }
+  .shell.head-tabs .fbar.strip > .fb-form { order: -1; margin-top: 4px; }
 }
 /* a phone: the list's search is a line of the page, not a key of the bar */
 @media (max-width: 899px) {

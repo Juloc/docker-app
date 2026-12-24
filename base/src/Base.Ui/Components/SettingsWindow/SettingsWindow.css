@@ -3,7 +3,8 @@
 .win-side { display: none; }
 @media (min-width: 640px) {
   .shell.in-desk:has(> .win-side) { flex-direction: row; }
-  .win-side { position: sticky; top: 0; box-sizing: border-box; flex: none; display: flex; flex-direction: column; width: 264px; height: 100dvh; padding: var(--s3); background: var(--side-fill); }
+  :root:has(.shell.in-desk > .win-side) { --win-side-w: 264px; }     /* the floating bars start at its right edge (legacy-late-3.css) */
+  .win-side { position: sticky; top: 0; box-sizing: border-box; flex: none; display: flex; flex-direction: column; width: var(--win-side-w); height: 100dvh; padding: var(--s3); background: var(--side-fill); }
   .win-side > b-setfind { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; flex: 1; }
   .win-side .search { flex: none; }
   .win-side.places .nav-settings { padding-top: 0; }

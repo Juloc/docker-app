@@ -32,6 +32,15 @@ internal sealed record ShownPages(BasePageSet Set);
 public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 {
     /// <summary>
+    /// The name a person reads, per language (decision 994), e.g. <c>new Localized("Machines", "Rechner")</c>. Null (the default): <see cref="Name"/> everywhere, nothing changes. <see cref="Name"/> stays the one name of the app where it is an identity or no person's language
+    /// is known (authenticator and passkey issuer, logs, history, the tool door, the connect ask, the service worker, file names). Each text is checked at start like <see cref="Name"/>.
+    /// </summary>
+    public Localized? LocalName { get; init; }
+
+    /// <summary>The name in a language (the page's): the local name of that language, else <see cref="Name"/>.</summary>
+    public string NameFor(string lang) => lang switch { "en" => LocalName?.En, "de" => LocalName?.De, _ => null } ?? Name;
+
+    /// <summary>
     /// The languages of the app (decision 561): German and English, which stay complete in every texts file. An app adds one (<c>"id"</c>) here and ships <c>texts/id.txt</c> with the keys it has a translation for: a key that file lacks reads as English, and
     /// the app stops at start when it lists a language without that file. The person's choice, the language cookie and the browser's <c>Accept-Language</c> pick only among these. Each language needs the text <c>lang.&lt;code&gt;</c> (its own name) in de and en.
     /// </summary>
@@ -60,6 +69,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// Null (the default): no step.
     /// </summary>
     public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
+
+    /// <summary>
+    /// A step of the app that runs at every start right after the migrations, before the base looks whether anybody can sign in: an app brings its people in here, so the first setup code is logged only when there is still nobody.
+    /// It runs outside the lock of the migrations and before the emergency access is looked at. An exception stops the start, so a step that always throws closes that way back too. Null (the default): no step.
+    /// </summary>
+    public Func<Task>? AfterMigrations { get; init; }
 
     /// <summary>
     /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).

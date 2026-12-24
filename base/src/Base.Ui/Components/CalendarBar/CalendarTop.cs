@@ -21,6 +21,12 @@ public sealed partial class CalendarBar
 
     internal IComponent Top => new TopForm(this);
 
+    // the date and the view's key in one line on a phone. The same for every view, so the page's keys do not come and go with the view; what has no room beside them stands behind the "⋮"
+    private const int Room = 190;
+
+    /// <summary>The room a part in the phone's bar asks for (<see cref="BarFit"/>); 0 for a part that is no calendar bar.</summary>
+    internal static int RoomOf(IComponent? slot) => slot is TopForm ? Room : 0;
+
     private sealed class TopForm(CalendarBar bar) : IComponent
     {
         public void Write(ref Html h) => bar.WriteTop(ref h);
@@ -32,12 +38,14 @@ public sealed partial class CalendarBar
         if (Month is not null) h.Use("c/CalendarTop.js");
         h.Open(Tag.BCalTop); h.Class("slot-phone"u8); h.Class("cal-top"u8);
 
-        h.Open(Tag.A); h.Class("cal-date"u8); h.Set(Attr.Href, dateHref); h.AttrT(Attr.Title, "calbar.date");
+        // without an address to choose a date (dateHref null) the date is plain text, unless the bar has its own small month to open
+        var link = dateHref is not null || Month is not null;
+        h.Open(link ? Tag.A : Tag.Span); h.Class("cal-date"u8); if (link) { h.Set(Attr.Href, dateHref ?? "#" + DateSheet); h.AttrT(Attr.Title, "calbar.date"); }
         if (Month is not null) h.Set(Sheet, DateSheet);
-        else if (DateDialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+        else if (DateDialog && link) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         h.Open(Tag.Span); h.Text(dateShort); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down);
-        h.Close(Tag.A);
+        if (link) Icon.Write(ref h, Ic.Down);
+        h.Close(link ? Tag.A : Tag.Span);
 
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("cal-view"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, ViewSheet); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.Title, "calbar.view");
         h.T(viewKey);

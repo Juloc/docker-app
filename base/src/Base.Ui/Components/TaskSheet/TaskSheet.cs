@@ -12,6 +12,24 @@ public sealed record TaskFact(string IconName, string TextKey, IComponent Value,
 {
     /// <summary>The address opens as a dialog over the page (<c>data-dialog</c>). Default true.</summary>
     public bool Dialog { get; init; } = true;
+
+    /// <summary>The value is in the danger ink (a day that has passed).</summary>
+    public bool Danger { get; init; }
+}
+
+/// <summary>
+/// Words of an opened task that are changed where they stand (decision 1031): its title, its note. The field looks like the text; leaving it saves (<see cref="AutoSave"/>: the form posts to <paramref name="Action"/> and the page answers a saved
+/// post with a redirect). Without script the form has a save key.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Name">The name the words are posted under.</param>
+/// <param name="Value">The words as they are now.</param>
+/// <param name="LabelKey">The text key that names the field for a screen reader; an empty field shows it as its placeholder.</param>
+/// <param name="MaxLength">The most characters.</param>
+public sealed record TaskWords(string Action, string Name, string Value, string LabelKey, int MaxLength)
+{
+    /// <summary>The hidden fields of the post.</summary>
+    public (string Name, string Value)[] Fields { get; init; } = [];
 }
 
 /// <summary>One step or line of an opened task: its tick, its words and the key that takes it away.</summary>
@@ -30,20 +48,44 @@ public sealed record TaskStep(string Title, bool Done = false, string? Action = 
 
 /// <summary>
 /// The body of an opened task (in a <see cref="DialogCard"/> or a page): what it is at the left, its facts in a set-in box at the right from 640 px of its own width, one under the other below. <see cref="Steps"/> is the compact list of its
-/// steps, 44 px a line. Everything works without script.
+/// steps, 44 px a line. With <see cref="Acts"/> the keys stand in one line above it, with <see cref="Title"/> and <see cref="Note"/> its words are changed where they stand (decision 1031). Everything works without script.
 /// </summary>
 /// <param name="main">The note, the steps, the field for a new step.</param>
 /// <param name="facts">The facts, in the page's order.</param>
 public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<TaskFact> facts) : IComponent
 {
+    /// <summary>What one does with the task, in one line above it (done, move): buttons with an icon, the main one first.</summary>
+    public IReadOnlyList<IComponent> Acts { get; init; } = [];
+
+    /// <summary>The act that stands alone at the right end of that line (delete); on a phone its icon alone.</summary>
+    public IComponent? LastAct { get; init; }
+
+    /// <summary>The task's title as a field; null: the page or the dialog shows it.</summary>
+    public TaskWords? Title { get; init; }
+
+    /// <summary>The note as a field, also when there is none yet; null: a note stands in <c>main</c>.</summary>
+    public TaskWords? Note { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/TaskSheet.css");
-        h.Open(Tag.Div); h.Class("task-sheet"u8);
+        var words = Title is not null || Note is not null;
+        var root = words ? Tag.BTaskSheet : Tag.Div;
+        h.Open(root); h.Class("task-sheet"u8);
+        if (words) { h.Use("c/TaskSheet.js"); h.Class("words"u8); h.Set(Attr.Data("rest"), ""); }      // opened to be read: no field takes the focus (DialogHost.js)
+        if (Acts.Count > 0 || LastAct is not null)
+        {
+            h.Open(Tag.Div); h.Class("ts-acts"u8);
+            foreach (var a in Acts) a.Write(ref h);
+            if (LastAct is not null) { h.Open(Tag.Span); h.Class("ts-last"u8); SheetFoot.Key(ref h, LastAct, start: true); h.Close(Tag.Span); }
+            h.Close(Tag.Div);
+        }
         h.Open(Tag.Div); h.Class("ts-body"u8);
-        if (main.Count > 0)
+        if (main.Count > 0 || Title is not null || Note is not null)
         {
             h.Open(Tag.Div); h.Class("ts-main"u8);
+            if (Title is not null) Words(ref h, Title, "ts-title"u8);
+            if (Note is not null) Words(ref h, Note, "ts-note"u8);
             foreach (var part in main) part.Write(ref h);
             h.Close(Tag.Div);
         }
@@ -51,7 +93,41 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         foreach (var f in facts) Fact(ref h, f);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
-        h.Close(Tag.Div);
+        h.Close(root);
+    }
+
+    private static void Words(ref Html h, TaskWords w, ReadOnlySpan<byte> look)
+    {
+        Form.Begin(ref h, w.Action, "ts-edit", autosave: "");
+        foreach (var (name, value) in w.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
+        h.Open(Tag.Textarea); h.Class(look); h.Set(Attr.NameOf, w.Name); h.Set(Attr.Rows, "1"); h.Set(Attr.Maxlength, w.MaxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        h.AttrT(Attr.AriaLabel, w.LabelKey); h.AttrT(Attr.Placeholder, w.LabelKey); h.Text("\n"); h.Text(w.Value); h.Close(Tag.Textarea);
+        AutoSave.Tail(ref h, small: true);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>The field for a new step at the end of the steps, for <c>main</c>: one line, Enter adds it. <paramref name="focus"/>: the cursor stands in it when the card comes back after a step was added, so the next one can be typed.</summary>
+    public static IComponent NewStep(string action, string name, string labelKey, int maxLength, bool focus = false, params (string Name, string Value)[] fields) => new StepField(action, name, labelKey, maxLength, focus, fields);
+
+    private sealed class StepField(string action, string name, string labelKey, int maxLength, bool focus, (string Name, string Value)[] fields) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Use("c/TaskSheet.css");
+            Form.Begin(ref h, action, "ts-new");
+            foreach (var (n, v) in fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, n); h.Set(Attr.Value, v); }
+            h.Open(Tag.Input); h.Set(Attr.Type, "text"); h.Set(Attr.NameOf, name); h.Set(Attr.Maxlength, maxLength.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Autocomplete, "off"); h.Flag(Attr.Required);
+            h.AttrT(Attr.Placeholder, labelKey); h.AttrT(Attr.AriaLabel, labelKey); if (focus) h.Flag(Attr.Autofocus);
+            h.Close(Tag.Form);
+        }
+    }
+
+    /// <summary>The small heading over the steps, for <c>main</c>.</summary>
+    public static IComponent Heading(string textKey) => new StepHeading(textKey);
+
+    private sealed class StepHeading(string textKey) : IComponent
+    {
+        public void Write(ref Html h) { h.Open(Tag.H3); h.Class("ts-heading"u8); h.T(textKey); h.Close(Tag.H3); }
     }
 
     private static void Fact(ref Html h, TaskFact f)
@@ -65,7 +141,7 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         }
         Icon.WriteSmall(ref h, f.IconName);
         h.Open(Tag.Span); h.Class("ts-name"u8); h.T(f.TextKey); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("ts-value"u8); f.Value.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("ts-value"u8); if (f.Danger) h.Class("late-text"u8); f.Value.Write(ref h); h.Close(Tag.Span);
         h.Close(key ? Tag.A : Tag.Div);
     }
 

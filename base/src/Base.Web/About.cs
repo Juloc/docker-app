@@ -20,6 +20,7 @@ internal static partial class Describe
     {
         if (!Slug().IsMatch(o.Id)) throw new InvalidOperationException($"The id '{o.Id}' of the app is not a slug (a-z, 0-9, dash).");
         if (string.IsNullOrWhiteSpace(o.Name) || o.Name.Length > 60) throw new InvalidOperationException("The name of the app is empty or longer than 60 characters.");
+        if (o.LocalName is { } local && (BadName(local.En) || (local.De is not null && BadName(local.De)))) throw new InvalidOperationException("A local name of the app (LocalName) is empty or longer than 60 characters.");
         if (o.Dock && !o.Embeddable) throw new InvalidOperationException("Dock needs Embeddable: the pills go to the desk of the connected hub that frames the app.");
         if (o.AccentHue is < 0 or > 359) throw new InvalidOperationException("AccentHue is an angle from 0 to 359.");
         if (!o.Start.StartsWith('/') || o.Start.StartsWith("//", StringComparison.Ordinal)) throw new InvalidOperationException("Start is a path on the app's own address (it begins with one slash).");
@@ -36,13 +37,16 @@ internal static partial class Describe
         _ = new AppRoles(o.Roles);                  // throws when the roles are not valid
     }
 
+    private static bool BadName(string? name) => string.IsNullOrWhiteSpace(name) || name.Length > 60;
+
     public static void MapAbout(this IEndpointRouteBuilder app, AppInfo info, BaseAppOptions options)
     {
         var about = new About(AppInfo.ContractVersion, info.Id, info.Name, options.Description ?? new Base.Core.Localized(info.Name), info.Version, info.BaseVersion,
             options.Icon, options.AccentHue, options.Start, [.. options.Roles], new EmbedInfo(false),
             options.Widgets.Count == 0 ? null : [.. options.Widgets.Select(w => new Desk.WidgetAbout(w.Id, w.Name, [.. w.Sizes], w.Path))],
             // how this app wants to be connected: the same return path, roles (signin_roles) and rights the connect page of the app sends and shows, so a hub's store asks exactly that and a reconnect asks nothing extra
-            new ConnectInfo(BeginConnectAsk.ReturnPath, [.. options.Roles.Select(r => r.Key)], [.. AskRules.HubAllowed(options)]));
+            new ConnectInfo(BeginConnectAsk.ReturnPath, [.. options.Roles.Select(r => r.Key)], [.. AskRules.HubAllowed(options)]),
+            options.LocalName is null ? null : new Base.Core.Localized(options.NameFor("en"), options.NameFor("de")));
         app.MapGet(RawDoors.About, (HttpContext ctx, RateLimit limit) =>
         {
             // a host without the hub's store says the app cannot be shown in the hub's window

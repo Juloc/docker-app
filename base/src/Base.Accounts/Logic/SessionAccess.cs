@@ -31,7 +31,8 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'density'),
                (select count(*) from notifications n where n.user_id = u.id and n.read_at is null),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools'),
-               s.oidc_hint is not null, u.entitlements::text, u.quotas::text
+               s.oidc_hint is not null, u.entitlements::text, u.quotas::text,
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'page_keys')
         from sessions s join users u on u.id = s.user_id
         where (s.hash = $1 or (s.prev_hash = $1 and s.prev_until > now())) and {SessionStore.Valid}
         """;
@@ -45,7 +46,7 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
 
     private static (Caller Caller, bool Due, bool Stale) Read(NpgsqlDataReader r) =>
         (new Caller(r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(6) ?? Caller.DefaultLanguage, r.TextOrNull(7) ?? Caller.DefaultTheme, r.TextOrNull(8),
-            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16), ViaOidc = r.GetBoolean(17), Entitlements = OidcClaims.ReadList(r.TextOrNull(18)), Quotas = OidcClaims.ReadMap(r.TextOrNull(19)) },
+            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16), ViaOidc = r.GetBoolean(17), KeysOff = r.TextOrNull(20) == "false", Entitlements = OidcClaims.ReadList(r.TextOrNull(18)), Quotas = OidcClaims.ReadMap(r.TextOrNull(19)) },
          r.GetBoolean(9), r.GetBoolean(10));
 
     public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, bool renew, CancellationToken ct)

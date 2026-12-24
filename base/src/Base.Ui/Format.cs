@@ -51,6 +51,8 @@ public sealed class FormatSpec
     public string ShortDateYear { get; init; } = "{wd} {d} {mon} {yyyy}";
     /// <summary>A date for a chart's axis: the short date without the weekday, <c>{d}</c> and <c>{mon}</c>.</summary>
     public string Axis { get; init; } = "{d} {mon}";
+    /// <summary>A day beside the name of its column (decision 1031): <c>{wd}</c>, <c>{d}</c> and <c>{mon}</c>, the short names without their full stops and no year ("Do, 24. Dez").</summary>
+    public string Column { get; init; } = "{wd}, {d} {mon}";
     /// <summary>A moment (decision 522): <c>{d}</c>, <c>{mon}</c>, <c>{yyyy}</c> and <c>{t}</c> (the clock, <c>17:37</c>); the year is always there.</summary>
     public string Stamp { get; init; } = "{d} {mon} {yyyy}, {t}";
     /// <summary>A moment of today and one of yesterday: only <c>{t}</c> and the word.</summary>
@@ -86,6 +88,7 @@ public sealed class FormatSpec
             ShortDate = Of(set, "fmt.short", d.ShortDate),
             ShortDateYear = Of(set, "fmt.short_year", d.ShortDateYear),
             Axis = Of(set, "fmt.axis", d.Axis),
+            Column = Of(set, "fmt.column", d.Column),
             Stamp = Of(set, "fmt.stamp", d.Stamp),
             StampToday = Of(set, "fmt.stamp_today", d.StampToday),
             StampYesterday = Of(set, "fmt.stamp_yesterday", d.StampYesterday),
@@ -315,6 +318,15 @@ public static class Format
 
     /// <summary>A date for a chart's axis (<c>19 Oct</c>, German <c>19. Okt.</c>): the short date without the weekday (decision 522).</summary>
     public static int Axis(Span<char> dest, DateOnly date, FormatSpec s) => Fill(dest, s.Axis, date.ToDateTime(TimeOnly.MinValue), s, "fmt.axis");
+
+    /// <summary>A day beside the name of its column (decision 1031): German <c>Do, 24. Dez</c>, English <c>Thu, 24 Dec</c>: the weekday, the day and the month, no full stop after a short name and no year.</summary>
+    public static int Column(Span<char> dest, DateOnly date, FormatSpec s)
+    {
+        var n = Fill(dest, s.Column, date.ToDateTime(TimeOnly.MinValue), s, "fmt.column");
+        var to = 0;
+        for (var i = 0; i < n; i++) if (dest[i] != '.' || i == 0 || !char.IsLetter(dest[i - 1])) dest[to++] = dest[i];
+        return to;
+    }
 
     /// <summary>
     /// A moment as the family writes it (decision 522): <c>2 Dec 2026, 17:37</c> (German <c>2. Dez. 2026, 17:37</c>), and near now only the word and the clock: <c>today 17:37</c> (<c>heute 17:37</c>),

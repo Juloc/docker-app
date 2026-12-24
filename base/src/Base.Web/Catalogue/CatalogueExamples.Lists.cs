@@ -119,11 +119,13 @@ internal sealed class CatalogueLongEntryPage : Page
 internal sealed class CatalogueLongSplitPage : Page
 {
     private int _after, _entry;
+    private SplitDivider? _divider;
 
     public override ValueTask Load(PageContext c)
     {
         _after = Math.Clamp(c.QueryInt("after") ?? 0, 0, CatalogueExamples.LongTotal);
         _entry = Math.Clamp(c.QueryInt("entry") ?? 0, 0, CatalogueExamples.LongTotal);
+        _divider = c.Query("divider") switch { "side" => SplitDivider.Side, "below" => SplitDivider.Below, _ => null };
         return ValueTask.CompletedTask;
     }
 
@@ -134,7 +136,7 @@ internal sealed class CatalogueLongSplitPage : Page
         var rows = Enumerable.Range(_after + 1, shown - _after).Select(n => new SplitRow("s" + n, "/base/catalog/long-split?entry=" + n, "Entry " + n, "Mon") { Current = n == _entry });
         page.Add(new SplitView(
             new SplitPane(new SplitList("/base/catalog/long-split", "catalog.split.list", rows) { MoreHref = shown < CatalogueExamples.LongTotal ? "/base/catalog/long-split?after=" + shown : null }) { TitleKey = "catalog.split.list" },
-            new SplitPane(new El(Tag.P, new Text(_entry == 0 ? "Choose an entry." : "Entry " + _entry))) { Title = "Entry" }));
+            new SplitPane(new El(Tag.P, new Text(_entry == 0 ? "Choose an entry." : "Entry " + _entry))) { Title = "Entry" }) { Divider = _divider });
     }
 }
 

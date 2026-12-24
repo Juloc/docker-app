@@ -45,7 +45,14 @@ function scheme(value) {
 }
 const shown = (form) => form.querySelector('input[name=scheme]:checked')?.value ?? null;
 
-async function save(form, name) {
+// a dialog over the page hears that something is being saved (DialogHost.js): it waits for it before it loads the page again
+function save(form, name) {
+  const going = store(form, name);
+  form.dispatchEvent(new CustomEvent('base:saving', { bubbles: true, detail: going }));
+  return going;
+}
+
+async function store(form, name) {
   const s = of(form);
   if (s.busy) { s.again = s.again && s.again !== name ? '*' : name; return; }
   s.busy = true;
@@ -69,7 +76,7 @@ async function save(form, name) {
     if (said) said.textContent = said.dataset.autosaveSaid;
     const again = s.again;
     s.again = null;
-    if (again) { await save(form, again); return; }
+    if (again) { await store(form, again); return; }
     const reload = (form.dataset.autosave || '').split(' ').filter(Boolean);
     if (reload.includes(name) || (name === '*' && reload.length)) location.reload();
     return;
@@ -86,6 +93,8 @@ async function save(form, name) {
 
 function start() {
   onPage(() => { for (const form of document.querySelectorAll('form[data-autosave]')) of(form); });      // also the forms a soft page change brings (decision 880)
+  // a form that came later (a card in a dialog): what it holds before the first change is what a failed save puts back
+  document.addEventListener('focusin', (e) => { const form = e.target?.form; if (form?.hasAttribute('data-autosave')) of(form); });
   document.addEventListener('change', (e) => {
     const form = e.target?.form;
     if (restoring || !form?.hasAttribute('data-autosave') || !e.target.name) return;

@@ -20,3 +20,6 @@ i.fr-dot { display: block; background: var(--cat); }
 @media (prefers-reduced-motion: no-preference) { .fr > summary > .fr-c { transition: transform .2s; } }
 .fr-b { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 4px 14px 14px; }
 .fr-b > .btn { align-self: flex-start; }
+.fr-s { display: flex; align-items: center; gap: 12px; min-height: 54px; box-sizing: border-box; padding: 6px 14px; }
+.fr-fixed .fr-v { white-space: pre-line; overflow-wrap: anywhere; }
+.fr-s > .btn { flex: none; }

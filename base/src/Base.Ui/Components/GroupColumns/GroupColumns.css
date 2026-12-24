@@ -15,6 +15,7 @@ b-groupcols { display: none; }
 .gc-head > :is(.gc-title, .gc-sub) + .gc-chev { margin-left: auto; }
 .gc-fold:not([open]) > .gc-head > .gc-chev { rotate: -90deg; }
 .gc-add { position: absolute; top: 8px; right: 8px; height: 40px; display: flex; align-items: center; }
+.gc-add .btn > .icon { width: 20px; height: 20px; }
 .ur-list.gc-list { margin: 6px 0 0; }
 .ur-list > li.gc-none { padding: var(--s2) var(--s3) var(--s3); color: var(--text-2); font-size: var(--text-m); }
 /* a task: the raised row; the link lies over the whole row, the ring over the link */
@@ -31,7 +32,8 @@ b-groupcols { display: none; }
 .task-row .tick-title { font-weight: 550; }
 .task-end { flex: none; display: flex; align-items: center; }
 @media (max-width: 899px) {
-  .gc-add { top: 0; right: 0; }
+  .gc-add { top: 0; right: 0; height: 44px; }
+  .has-add .gc-head { min-height: 44px; }
 }
 @media (min-width: 900px) {
   .gcols { flex-direction: row; align-items: flex-start; overflow-x: auto; padding-bottom: 4px; }
@@ -41,7 +43,7 @@ b-groupcols { display: none; }
   .gcols .gc-fold:not([open]) > .gc-head > .gc-sub { display: none; }
   /* what stands under the columns is quiet: a small title, the count beside it */
   .gc-foot .gc-title { font-size: var(--text-m); font-weight: 600; color: var(--text-2); }
-  .gc-foot .gc-count { margin-left: 0; }
+  .gc-foot .gc-count { margin-left: 10px; }
   .gc-foot .gc-head > .gc-chev { margin-left: auto; }
   .gc-foot .ur-list.gc-list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
 }

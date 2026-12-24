@@ -8,6 +8,7 @@ public sealed class TaskRow(TickCell cell, IComponent? end = null) : IComponent
 {
     public void Write(ref Html h)
     {
+        if (cell.Dialog) h.Use("c/TaskSheet.js");      // the task opens over this page
         h.Use("c/UpdateRow.css");
         h.Use("c/GroupColumns.css");
         h.Open(Tag.Li); h.Class("task-li"u8);

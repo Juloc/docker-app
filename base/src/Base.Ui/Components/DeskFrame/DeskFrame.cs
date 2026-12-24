@@ -535,7 +535,6 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         var panel = new AnchoredPopover(NoticesId, new Inline((ref Html p) =>
         {
             WritePhoneHead(ref p, caller, settings);
-            p.Open(Tag.H2); p.Class("grid-title"u8); p.T("notif.title"); p.Close(Tag.H2);
             if (Notices is { } n) n.Write(ref p);
             else DeskPanel.Write(ref p, unread);
             DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
