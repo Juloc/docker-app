@@ -159,7 +159,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
     private static List<ServiceFacts>? Facts(Running running, IReadOnlyList<ServiceFacts> stored)
     {
         var found = running.Services.Select(s => DriftRules.FromRunning(s, stored)).ToList();
-        return found.Any(f => f is null) ? null : found!;
+        return found.Any(f => f is null) ? null : [.. found.Select(f => f!)];
     }
 
     private static bool ImageOrEnvironment(string difference) => difference.EndsWith(" image", StringComparison.Ordinal) || difference.Contains(" env ", StringComparison.Ordinal);
