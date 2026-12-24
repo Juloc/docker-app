@@ -5,8 +5,8 @@ namespace DockerApp.Tests;
 /// <summary>The three-way comparison before a file is written anew from its recipe (decision 226), pure.</summary>
 public sealed class OwnChangesTests
 {
-    private const string Base = "services:\n  web:\n    image: registry.example.com/a/web@sha256:1\n    environment:\n      - KEEP=1\n      - OLD=x\n    ports:\n      - \"8080:80\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n";
-    private const string Recipe = "services:\n  web:\n    image: registry.example.com/a/web@sha256:2\n    environment:\n      - KEEP=1\n      - NEW=n\n    ports:\n      - \"8080:80\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n";
+    private const string Base = "services:\n  web:\n    image: registry.example.com/a/web:1.0\n    environment:\n      - KEEP=1\n      - OLD=x\n    ports:\n      - \"8080:80\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n";
+    private const string Recipe = "services:\n  web:\n    image: registry.example.com/a/web:2.0\n    environment:\n      - KEEP=1\n      - NEW=n\n    ports:\n      - \"8080:80\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n";
 
     private static FileSet Files(string compose, string env = "") => new(compose, env);
 
@@ -27,7 +27,7 @@ public sealed class OwnChangesTests
         Assert.Contains("KEEP=2", made.Compose);
         Assert.Contains("NEW=n", made.Compose);
         Assert.DoesNotContain("OLD", made.Compose);
-        Assert.Contains("@sha256:2", made.Compose);
+        Assert.Contains("a/web:2.0", made.Compose);
         // the next comparison still knows that these are the person's, though the installer wrote them last
         Assert.Equal(" | web KEEP; web TZ", Words(Compare(made.Compose, made.Compose)));
     }
@@ -44,6 +44,7 @@ public sealed class OwnChangesTests
     [InlineData("      - data:/data\n", "      - data:/data\n      - /srv/media:/media\n", "web: volumes")]
     [InlineData("    ports:\n", "    mem_limit: 1g\n    ports:\n", "web: mem_limit")]
     [InlineData("    ports:\n", "    user: \"1000\"\n    ports:\n", "web: user")]
+    [InlineData("registry.example.com/a/web:1.0", "registry.example.com/fork/web:1.0", "web: image")]
     [InlineData("volumes:\n  data:\n", "  cache:\n    image: redis:8\nvolumes:\n  data:\n", "service cache (added)")]
     public void Anything_else_of_its_own_is_not_merged_and_is_named(string from, string to, string where)
     {
@@ -62,7 +63,7 @@ public sealed class OwnChangesTests
     [Fact]
     public void The_long_forms_of_a_file_written_out_from_what_runs_are_no_change()
     {
-        const string running = "services:\n  web:\n    image: \"registry.example.com/a/web@sha256:1\"\n    environment:\n      KEEP: \"${KEEP}\"\n      OLD: \"x\"\n    ports:\n      - mode: \"ingress\"\n        target: 80\n        published: \"8080\"\n        protocol: \"tcp\"\n"
+        const string running = "services:\n  web:\n    image: \"registry.example.com/a/web:1.0\"\n    environment:\n      KEEP: \"${KEEP}\"\n      OLD: \"x\"\n    ports:\n      - mode: \"ingress\"\n        target: 80\n        published: \"8080\"\n        protocol: \"tcp\"\n"
             + "    volumes:\n      - type: \"volume\"\n        source: \"data\"\n        target: \"/data\"\nvolumes:\n  data:\n    name: \"demo_data\"\n";
         var compared = OwnChanges.Compare("demo", Files(Base), Files(running, "KEEP=1\n"), Files(Recipe));
         Assert.Empty(compared.Own);

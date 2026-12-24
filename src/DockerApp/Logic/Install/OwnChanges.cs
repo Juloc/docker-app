@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DockerApp.Stacks;
+using DockerApp.Updates;
 
 namespace DockerApp.Install;
 
@@ -22,8 +23,8 @@ public sealed record Compared(IReadOnlyList<string> Own, IReadOnlyList<KeptEntry
 
 /// <summary>
 /// The three-way comparison before a file is written anew from its recipe (decision 226), pure. BASE is what the installer wrote last, MINE what runs now, THEIRS the new recipe rendered. An environment entry that MINE added or changed against BASE is
-/// carried; anything else MINE changed (a service, a port, a volume, a network, a label, a limit, a command, a health check, a user) is not merged and is named. With no BASE everything MINE has that THEIRS lacks counts as its own. The image lines are the
-/// recipe's and the updates', and <c>BASE_PROXY_TRUSTED</c> has a rule of its own (decision 198): neither is compared. What a merge carried is named in a comment line of the written file, so the next comparison still knows it is the person's.
+/// carried; anything else MINE changed (a service, a port, a volume, a network, a label, a limit, a command, a health check, a user, another image in a service's place) is not merged and is named. With no BASE everything MINE has that THEIRS lacks counts as its own. A newer tag or fingerprint of an image
+/// is the recipe's and the updates', and <c>BASE_PROXY_TRUSTED</c> has a rule of its own (decision 198): neither is compared. What a merge carried is named in a comment line of the written file, so the next comparison still knows it is the person's.
 /// </summary>
 public static partial class OwnChanges
 {
@@ -159,6 +160,9 @@ public static partial class OwnChanges
 
     private static Tree Env(Tree service) => service.GetValueOrDefault("environment") as Tree ?? new Tree();
 
+    /// <summary>The image of a service without its tag and fingerprint (null: none, or no reference that can be read).</summary>
+    private static string? Image(Tree service) => ImageRef.Parse(service.GetValueOrDefault("image") as string) is { } found ? found.Registry + "/" + found.Repository : null;
+
     /// <summary>The same as written, or the same with the settings put in: a file that names a setting where the other writes the value is no change.</summary>
     private static bool Same(Tree a, Tree aFilled, Tree b, Tree bFilled, string key) =>
         a.ContainsKey(key) == b.ContainsKey(key) && (Text(a.GetValueOrDefault(key)) == Text(b.GetValueOrDefault(key)) || Text(aFilled.GetValueOrDefault(key)) == Text(bFilled.GetValueOrDefault(key)));
@@ -229,6 +233,9 @@ public static partial class OwnChanges
                     : !Same(mine1, mine2, base1, base2!, key) && !Same(mine1, mine2, theirs1, theirs2, key);
                 if (change) own.Add(name + ": " + key);
             }
+            // a newer tag or fingerprint of the same image is the updates' and the recipe's; another image in the service's place is somebody's own
+            var image = Image(mine2);
+            if (image is not null && image != Image(theirs2) && (base2 is null || image != Image(base2))) own.Add(name + ": image");
             var (me, mf, te, tf) = (Env(mine1), Env(mine2), Env(theirs1), Env(theirs2));
             var be = base1 is null ? null : Env(base1);
             var bf = base2 is null ? null : Env(base2);
