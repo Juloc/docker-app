@@ -119,7 +119,7 @@ internal static class InstallBodies
             if (v.Question is { } q)
                 body.Add(new Notice("warn", new T("install.question." + q.Key), new Text(" "), canWrite ? new LinkButton("/installs/" + v.Id + "/answer", "install.answer", ButtonKind.Primary) { IconName = "right" } : new Text("")));
             body.Add(steps);
-            body.Add(new Meter(v.Percent, 100) { LabelKey = "act.progress" });
+            body.Add(new Meter(v.Percent ?? 0, 100) { LabelKey = "act.progress" });
             body.Add(new LinkButton("/", "act.background", ButtonKind.Tonal) { Wide = true });
             return body;
         }

@@ -37,6 +37,8 @@ public static class DockerServices
         services.AddSingleton<SourceStore>();
         services.AddSingleton<SourceFetcher>();
         services.AddSingleton<SourceDesk>();
+        services.AddHttpContextAccessor();          // the store's source doors read the person JulOS names (decision 237)
+        services.AddSingleton<DoorPerson>();
         services.AddHostedService<SourceWatcher>();
         services.AddSingleton<MachineSnapshot>();
         services.AddHostedService<MachineWatcher>();

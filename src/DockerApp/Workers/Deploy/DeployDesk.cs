@@ -63,6 +63,7 @@ public sealed partial class DeployDesk(
         /// <summary>What the job was asked to do, to start the same roll-out again without the point (a person's "go on without a backup" after <c>backup_failed</c>).</summary>
         public Again? Repeat;
         public volatile bool Continued;
+        public readonly PullProgress Pulled = new();
         public DateTimeOffset? Finished { get; private set; }
         public string? Code { get; private set; }
         private readonly List<string> _log = [];
@@ -452,7 +453,7 @@ public sealed partial class DeployDesk(
                 // the files of the version, written before every call (0600), then pull and up
                 var paths = files.Write(stack, target.Compose, target.Env);
                 var pulled = databases.NotPulled.Count == 0
-                    ? await compose.PullAsync(stack, paths.Compose, paths.Env, null, stop)
+                    ? await compose.PullAsync(stack, paths.Compose, paths.Env, state.Pulled.Line, stop)
                     : await compose.PullServicesAsync(stack, paths.Compose, paths.Env, [.. images.Keys.Where(s => !databases.NotPulled.Contains(s)).Order(StringComparer.Ordinal)], stop);
                 if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
                 state.Step("pull", StepState.Done);
@@ -767,6 +768,15 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>How a deploy stands: <c>running</c> and then <c>ok</c> or <c>failed</c> (a plain one; the code says why), for a guarded one <c>ok</c>, <c>rolled_back</c>, <c>rollback_failed</c> or <c>guard_error</c> (<c>failed</c> when the pull or <c>up</c> did not work), with the steps (pull, up, wait: <c>wait</c>, <c>running</c>, <c>done</c>, <c>failed</c>) and the lines of the watch. Without a job id, the last job started here.</summary>
+    /// <summary>How far the running deploy of a stack is, 0 to 1 (the pull weighs most); null when none runs.</summary>
+    public double? ProgressOf(string stack)
+    {
+        if (_jobs.Values.FirstOrDefault(j => j.Stack == stack && j.State == "running") is not { } job) return null;
+        var steps = job.Steps();
+        bool Done(string key) => steps.Any(s => s.Key == key && s.State == StepState.Done);
+        return Done("wait") ? 1 : Done("up") ? 0.85 : Done("pull") ? 0.7 : 0.7 * job.Pulled.Value;
+    }
+
     public Result<DeployState> Status(string? job)
     {
         job ??= _last;
