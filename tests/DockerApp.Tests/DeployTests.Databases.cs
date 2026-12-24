@@ -104,9 +104,10 @@ public partial class DeployTests
         Assert.Contains(rig.Compose.Calls(), a => a[0] == "exec" && a.Contains("-i"));      // the dump from before the update was restored
         var view = rig.Desk.View(job)!;
         Assert.NotNull(view.BackAt);
+        Assert.NotNull(view.Kept);
         Assert.Contains("db-demo-db-", view.Kept);
         Assert.Contains("vol-", view.Kept);
-        Assert.Equal(view.Kept![..Math.Min(200, view.Kept.Length)], await rig.ScalarAsync("select target from history where action = 'stack.data_kept'"));
+        Assert.Equal(view.Kept[..Math.Min(200, view.Kept.Length)], await rig.ScalarAsync("select target from history where action = 'stack.data_kept'"));
         Assert.Equal("2", await rig.ScalarAsync("select count(*) from update_points"));          // the present state was kept first, and nothing was removed
     }
 
