@@ -140,7 +140,7 @@ public static class UpdatesBodies
         var hand = v.Rows.Where(NeedsHand).ToList();
         var all = new El(Tag.Div).Class("stack");
         if (ready.Count > 0) all.Add(Rows(ready, "updates", canWrite ? MenuWrite : MenuRead, open, selection, new Say("upd.count", ("n", N(Count(v))))));
-        if (hand.Count > 0) all.Add(Rows(hand, "updates-hand", canWrite ? MenuHand : MenuRead, open, null, new Counted("upd.n_stacks", hand.Select(r => r.Candidate.Stack).Distinct().Count()));
+        if (hand.Count > 0) all.Add(Rows(hand, "updates-hand", canWrite ? MenuHand : MenuRead, open, null, new Counted("upd.n_stacks", hand.Select(r => r.Candidate.Stack).Distinct().Count())));
         return all;
     }
 
