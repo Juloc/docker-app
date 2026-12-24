@@ -122,7 +122,7 @@
 .tg-foreign { color: var(--text-2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 22%, transparent); }
 .tg-update { background: var(--warn-soft); color: var(--on-warn-soft); }
 .stk-card { container: stk / inline-size; background: var(--surface); border-radius: 20px; overflow: hidden; }
-.stk { --stk-cols: minmax(190px, 1.7fr) minmax(104px, 1.1fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(100px, 1fr) minmax(88px, 0.9fr) 156px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stk { --stk-cols: minmax(190px, 1.7fr) minmax(104px, 1.1fr) 104px 104px 60px 68px minmax(96px, 0.9fr) minmax(100px, 1fr) minmax(88px, 0.9fr) 156px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .stk .num { text-align: right; }
 .stk .mut, .stk-card .mut { color: var(--text-3); }
 .stk-head, .stk-row { display: grid; grid-template-columns: var(--stk-cols); align-items: center; column-gap: 8px; padding: 0 10px; }
@@ -144,11 +144,6 @@
 .stk-chev .icon { width: 16px; height: 16px; transition: transform var(--dur-m) var(--ease-out); }
 .stk-s.open > .stk-row .stk-chev .icon { transform: rotate(90deg); }
 .stk-row.s > .c-name { grid-column: 1; grid-row: 1; padding-left: 28px; }
-.stk-row .st { font: 600 11.5px/1 var(--font); padding: 4px 8px; border-radius: 8px; display: inline-block; }
-.stk-row .st.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
-.stk-row .st.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
-.stk-row .st.bad { background: var(--danger-soft); color: var(--on-danger-soft); }
-.stk-row .st.neu { background: var(--surface-2); color: var(--text-2); }
 .stk-row .c-cpu { display: grid; justify-items: end; }
 .stk-bar { display: block; height: 3px; border-radius: 2px; background: var(--surface-3); width: 30px; margin-top: 3px; position: relative; overflow: hidden; }
 .stk-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--w, 0) * 5%); background: var(--text-2); border-radius: 2px; }
@@ -182,8 +177,8 @@
 .stk-foot-line p { margin: 0; }
 .stk-foot-line .muted { color: var(--text-3); }
 /* in between: a narrower card gives up the columns that tell the least */
-@container stk (max-width: 1159px) { .stk { --stk-cols: minmax(170px, 1.7fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
-@container stk (max-width: 859px) { .stk { --stk-cols: minmax(150px, 1.7fr) 84px 68px minmax(96px, 0.9fr) 156px; } .stk .c-health, .stk .c-net, .stk .c-ports { display: none; } }
+@container stk (max-width: 1159px) { .stk { --stk-cols: minmax(170px, 1.7fr) 104px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
+@container stk (max-width: 859px) { .stk { --stk-cols: minmax(150px, 1.7fr) 104px 68px minmax(96px, 0.9fr) 156px; } .stk .c-health, .stk .c-net, .stk .c-ports { display: none; } }
 .stk-facts { margin: 12px 0 0; background: var(--surface-1); border-radius: 16px; padding: 2px 14px; }
 .stk-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--hair); }
 .stk-facts > div:last-child { border: 0; }
@@ -215,7 +210,6 @@
   .stk-row.s > .c-name, .stk-row.k > .c-name { grid-column: auto; grid-row: auto; grid-area: name; padding: 0; overflow: hidden; }
   .stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports { display: none; }
   .stk-row .c-line { display: block; grid-area: line; font-size: 12.5px; color: var(--text-2); }
-  .stk-row .c-line .st { background: none; padding: 0; color: inherit; font-weight: 400; font-size: inherit; }
   .stk-row .c-line.l3 { grid-area: l3; }
   .stk-row .c-act { grid-area: acts; }
   .stk-row .stk-chev { grid-column: auto; grid-row: auto; grid-area: chev; width: 30px; height: 36px; justify-self: end; }

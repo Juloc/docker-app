@@ -76,9 +76,11 @@ public static class UpdatesBodies
 
     private static void State(ref Html h, UpdateRow r)
     {
-        if (r.State != "runs_other") { StackTags.Write(ref h, TagOf(r)); return; }
+        var tag = TagOf(r);
+        h.Open(Tag.Span); StackTags.Badge(ref h, tag.Kind == "danger" ? "blocked" : tag.Kind);
         // a short word that fits a phone; the whole sentence is its title
-        h.Open(Tag.Span); h.AttrT(Attr.Title, "upd.state.runs_other_full"); StackTags.Write(ref h, TagOf(r)); h.Close(Tag.Span);
+        if (r.State == "runs_other") h.AttrT(Attr.Title, "upd.state.runs_other_full");
+        h.T(tag.TextKey); h.Close(Tag.Span);
     }
 
     // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
@@ -122,9 +124,9 @@ public static class UpdatesBodies
     {
         if (v.Rows.Count == 0)
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
-        return new Table<UpdateRow>(v.Rows, canWrite ? WithKeys(v) : Columns, "upd.none")
+        return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
         {
-            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = Count(v) > 0 ? new TableStatus(new Say("upd.count", ("n", N(Count(v))))) : null,
+            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Actions = canWrite ? Keys(v) : null,
             Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
@@ -143,48 +145,42 @@ public static class UpdatesBodies
     {
         null => JobKeyState.Ready,
         { State: StepState.Wait } => JobKeyState.Waiting,
-        { State: StepState.Run } => JobKeyState.Running(textKey: "upd.doing." + (item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key switch { "copy" => "copy", "check" => "check", "back" => "back", _ => "update" })),
+        { State: StepState.Run } => JobKeyState.Running(ActionPlan.Percent(item.Steps, false), "upd.doing." + (item.Steps.FirstOrDefault(s => s.State == StepState.Run)?.Key switch { "copy" => "copy", "check" => "check", "back" => "back", _ => "update" })),
         { State: StepState.Done } => JobKeyState.Done(),
         _ => JobKeyState.Failed("upd.err." + (item.Code is { } code && HasText(code) ? code : "other")),
     };
 
     /// <summary>The key of one stack's update (base <c>JobKey</c>): it starts the run and says in itself where it is; it asks the part below while the run goes.</summary>
-    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null, bool second = false) => new("/updates/run", "upd.go")
+    public static JobKey Key(string stack, UpdateRunView? run, string? failed = null) => new("/updates/run", "upd.go")
     {
-        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N") + (second ? "-2" : ""), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
+        Id = "job-" + RowIds.Of("/stacks/" + stack).ToString("N"), State = Job(run?.Items.FirstOrDefault(i => i.Stack == stack) ?? (failed is null ? null : new UpdateItem(stack, stack, StepState.Failed, failed, []))), Fields = [("t", stack)], Source = UpdateKeysPart.Address,
         RunningKey = "upd.doing.update", Steps = ["upd.doing.copy", "upd.doing.check", "upd.doing.back"], Kind = ButtonKind.Tonal, PhoneRound = true,
     };
 
     /// <summary>
-    /// The columns with the key in the state's place: one per stack, on the first of its rows that is ready or has failed, or that a run works on. Any other row keeps its tag: it says why a person decides (a new major, auto-update off).
+    /// The key at the end of a row (on a phone beside its "⋯"): one per stack, on the first of its rows that is ready or has failed, or that a run works on. Null when no row has one. A row without it says why in its tag (a new major, auto-update off).
     /// </summary>
-    private static Column<UpdateRow>[] WithKeys(UpdatesView v)
+    private static Cell<UpdateRow>? Keys(UpdatesView v)
     {
         var keyed = new HashSet<UpdateRow>();
         var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows)
             if ((May(r) && r.State is "ready" or "failed" || v.Run?.Items.Any(i => i.Stack == r.Candidate.Stack) == true) && stacks.Add(r.Candidate.Stack)) keyed.Add(r);
-        if (keyed.Count == 0) return Columns;
+        if (keyed.Count == 0) return null;
         var run = v.Run;
-        // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
-        var written = new HashSet<UpdateRow>();
-        var columns = (Column<UpdateRow>[])Columns.Clone();
-        columns[1] = new("col.state", (ref Html h, UpdateRow r) =>
-        {
-            if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null, !written.Add(r)).Write(ref h); else State(ref h, r);
-        }) { Width = ColumnWidth.Medium, OwnLine = true };       // a phone: the key is taller than a line of words
-        return columns;
+        return (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, r.State == "failed" ? r.Code ?? "other" : null).Write(ref h); };
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
     public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate);
 
-    /// <summary>The ticks of the updates: only an update that may be started from here, and one per stack; none of a stack that runs another version than stored (nothing of it would roll out).</summary>
-    public static TableSelection<UpdateRow> Selection(UpdatesView v)
+    /// <summary>The ticks of the updates, when there are two or more to choose from: only an update that may be started from here, and one per stack; none of a stack that runs another version than stored (nothing of it would roll out).</summary>
+    public static TableSelection<UpdateRow>? Selection(UpdatesView v)
     {
         var chosen = new HashSet<UpdateRow>();
         var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows) if (May(r) && stacks.Add(r.Candidate.Stack)) chosen.Add(r);
+        if (chosen.Count < 2) return null;      // one row has its own key: nothing to choose between
         return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "refresh")) { Choosable = r => chosen.Contains(r) };
     }
 

@@ -10,8 +10,8 @@ const list = document.querySelector('.stk');
   const u = new URL(location.href);
   if (u.searchParams.has('ran')) { for (const k of ['ran', 'res', 'job', 'stack']) u.searchParams.delete(k); history.replaceState(null, '', u); }
 }
-const STATES = { ok: 'ok', warn: 'warn', blocked: 'bad', hidden: 'neu' };
-const KINDS = ['ok', 'warn', 'bad', 'neu'];
+const STATES = { ok: 'ok', warn: 'warn', blocked: 'danger', hidden: 'tertiary' };      // the tones of base's badge
+const KINDS = ['ok', 'warn', 'danger', 'tertiary'];
 
 // --- the address keeps which stacks are open: ?open=a,b, replaced in place (no step in the history)
 const openNames = () => [...list.querySelectorAll('.stk-s.open')].map((s) => s.dataset.name).sort();
@@ -68,7 +68,7 @@ if (list?.dataset.stream) {
     for (const row of list.querySelectorAll(`.stk-row[data-id="${CSS.escape(v.row)}"]`)) {
       for (const cell of row.querySelectorAll(`[data-live="${CSS.escape(v.col)}"]`)) {
         if (cell.textContent !== v.text) cell.textContent = v.text;
-        if (typeof v.state === 'string' && STATES[v.state]) { cell.classList.remove(...KINDS); cell.classList.add('st', STATES[v.state]); }
+        if (typeof v.state === 'string' && STATES[v.state]) { cell.classList.remove(...KINDS); cell.classList.add('badge', STATES[v.state]); }
       }
       if (v.col === 'state') for (const word of row.querySelectorAll('[data-trouble]')) word.textContent = v.state === 'ok' ? '' : v.text + ' · ';
       if (v.col === 'cpu') for (const b of row.querySelectorAll('[data-live="bar"]')) b.className = 'stk-bar w' + bar(v.text);

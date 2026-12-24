@@ -73,11 +73,13 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
 
     public override void Define(PageBody page)
     {
-        page.Title("upd.title").Sub("upd.sub");
+        page.Title("upd.title").WithoutHead();
+        var count = UpdatesBodies.Count(_view);
+        page.Add(new Raw((ref Html h) => { StacksPage.Head(ref h, "upd.title", count); h.Close(Tag.Div); }));
         // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
         if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(UpdatesBodies.Count(_view)))) : new T("upd.checked_none")));
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
-        var selection = _canWrite && UpdatesBodies.Count(_view) > 0 ? UpdatesBodies.Selection(_view) : null;
+        var selection = _canWrite ? UpdatesBodies.Selection(_view) : null;
         if (_view.Running is { } going) page.Add(new Notice("info", new T(going.Window ? "upd.running_window" : "upd.running"), new Text(" "), new El(Tag.A, new T("upd.see_run")).Set(Attr.Href, "/updates/runs/" + going.Id)));
         var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
         IComponent? editor = _edit ? new SettingsGroup("upd.settings.card", WindowFields, _stored, Form, "/updates?edit=" + WindowForm) { Id = WindowForm } : null;
@@ -127,7 +129,7 @@ public sealed class UpdateKeysPart(ReadUpdates read) : Part
     public override IComponent Define()
     {
         var keys = new Sequence();
-        foreach (var stack in _view.Rows.Select(r => r.Candidate.Stack).Concat(_view.Run?.Items.Select(i => i.Stack) ?? []).Distinct(StringComparer.Ordinal)) keys.Add(UpdatesBodies.Key(stack, _view.Run)).Add(UpdatesBodies.Key(stack, _view.Run, second: true));
+        foreach (var stack in _view.Rows.Select(r => r.Candidate.Stack).Concat(_view.Run?.Items.Select(i => i.Stack) ?? []).Distinct(StringComparer.Ordinal)) keys.Add(UpdatesBodies.Key(stack, _view.Run));
         return keys;
     }
 }

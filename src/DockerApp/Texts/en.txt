@@ -1171,7 +1171,6 @@ history.action.install.step.stop = Remove: containers
 history.action.install.step.forget = Remove: stack
 upd.title = Updates
 upd.sub = What has a newer image, with the notes. Copies first, a way back after.
-upd.count = Updates available: {n}
 upd.label = Updates available
 upd.fetch = Check for updates now
 upd.checked_n = The check is done: {n} updates found. Look at them below.

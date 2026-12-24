@@ -1171,7 +1171,6 @@ history.action.install.step.stop = Entfernen: Container
 history.action.install.step.forget = Entfernen: Stack
 upd.title = Updates
 upd.sub = Was ein neueres Image hat, mit den Hinweisen. Erst eine Kopie, danach ein Weg zurück.
-upd.count = Verfügbare Updates: {n}
 upd.label = Verfügbare Updates
 upd.fetch = Jetzt nach Updates suchen
 upd.checked_n = Die Prüfung ist fertig: {n} Updates gefunden. Du siehst sie unten.

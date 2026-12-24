@@ -15,6 +15,7 @@ public class UpdateKeyTests
         Assert.Equal("waiting", UpdatesBodies.Job(Item(StepState.Wait)).Name);
         var running = UpdatesBodies.Job(Item(StepState.Run, null, new StepView("copy", StepState.Done, ""), new StepView("check", StepState.Run, "")));
         Assert.Equal(("running", "upd.doing.check"), (running.Name, running.TextKey));
+        Assert.Equal(75, running.Percent);                       // one step done, one half done, of the two here
         Assert.Equal("upd.doing.update", UpdatesBodies.Job(Item(StepState.Run)).TextKey);
         Assert.Equal("done", UpdatesBodies.Job(Item(StepState.Done)).Name);
         var failed = UpdatesBodies.Job(Item(StepState.Failed, "not_healthy"));

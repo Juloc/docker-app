@@ -22,14 +22,11 @@ public static class StacksMarkup
 
     // ------------------------------------------------------------------ small parts
 
-    /// <summary>The look of a state word: the class a live cell gets for the state the watcher sends (the script has the same table).</summary>
-    public static string StateClass(string state) => state switch { "ok" => "ok", "warn" => "warn", "blocked" => "bad", _ => "neu" };
-
     private static void Live(ref Html h, string key, StackEntry e, string? cls = null)
     {
         var cell = StackCells.Cell(ref h, key, e);
         h.Open(Tag.Span); if (cls is not null) h.Class(cls); h.Set(DataLive, key);
-        if (cell.State is { } state) { h.Class("st"); h.Class(StateClass(state)); }
+        if (cell.State is { } state) StackTags.Badge(ref h, state);
         h.Text(cell.Text);
         h.Close(Tag.Span);
     }
@@ -419,7 +416,7 @@ public static class StacksMarkup
             h.Open(Tag.H1); h.Class("stk-h1"); if (name == StackMath.Apps) h.T("stack.apps"); else h.Text(name); h.Close(Tag.H1);
             TagsOf(ref h, s);
             var state = StackCells.Cell(ref h, "state", e);
-            h.Open(Tag.Span); h.Class("st"); h.Class(StateClass(state.State ?? "hidden")); h.Text(state.Text); h.Close(Tag.Span);
+            h.Open(Tag.Span); StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("mut"); h.Text(StackRules.Ready(s)); h.Text(" "); h.T("sk.ready"); h.Close(Tag.Span);
         }
         else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }

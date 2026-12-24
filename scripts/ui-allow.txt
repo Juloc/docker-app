@@ -107,8 +107,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	ab
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
@@ -168,8 +166,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
 class	src/DockerApp/Pages/Machine/StacksList.cs	sm
-class	src/DockerApp/Pages/Machine/StacksList.cs	st
-class	src/DockerApp/Pages/Machine/StacksList.cs	st
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-acts
@@ -427,17 +423,11 @@ css	src/DockerApp/Assets/app.css	.stk-row .c-cpu
 css	src/DockerApp/Assets/app.css	.stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports
 css	src/DockerApp/Assets/app.css	.stk-row .c-line
 css	src/DockerApp/Assets/app.css	.stk-row .c-line
-css	src/DockerApp/Assets/app.css	.stk-row .c-line .st
 css	src/DockerApp/Assets/app.css	.stk-row .c-line.l3
 css	src/DockerApp/Assets/app.css	.stk-row .c-name
 css	src/DockerApp/Assets/app.css	.stk-row .c-name > .stk-tag
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
-css	src/DockerApp/Assets/app.css	.stk-row .st
-css	src/DockerApp/Assets/app.css	.stk-row .st.bad
-css	src/DockerApp/Assets/app.css	.stk-row .st.neu
-css	src/DockerApp/Assets/app.css	.stk-row .st.ok
-css	src/DockerApp/Assets/app.css	.stk-row .st.warn
 css	src/DockerApp/Assets/app.css	.stk-row .stk-chev
 css	src/DockerApp/Assets/app.css	.stk-row .stk-chev .icon
 css	src/DockerApp/Assets/app.css	.stk-row > *
