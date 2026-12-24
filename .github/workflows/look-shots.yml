@@ -1,0 +1,95 @@
+# TEMPORARY, only on the lift branch, taken out before the merge: the demonstration is built, started and pictured; the pictures are an artifact. Nothing is published.
+name: look-shots
+on:
+  push:
+    branches: ['lift/**']
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The demonstration starts, with a throwaway account
+        run: |
+          docker compose -f demo/compose.yml up -d --build
+          for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:8099/api/health && break; sleep 2; done
+          docker compose -f demo/compose.yml exec -T -w /app demo dotnet DockerApp.dll seed-person mia 'walk-throwaway-pw-1' JBSWY3DPEHPK3PXP walkwalkwalk 3
+          sleep 20
+          mkdir -p out
+      - name: Pictures
+        run: |
+          npm install --no-save --no-package-lock playwright >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cat > shots.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const at = 'http://127.0.0.1:8099';
+          const browser = await chromium.launch();
+          const first = await browser.newContext({ locale: 'de-DE' });
+          const sign = await first.newPage();
+          await sign.goto(at + '/sign-in');
+          await sign.fill('input[name=user]', 'mia');
+          await sign.fill('input[name=password]', 'walk-throwaway-pw-1');
+          await Promise.all([sign.waitForNavigation(), sign.click('main form button[type=submit]')]);
+          await sign.goto(at + '/sign-in/code?recovery=1');
+          await sign.fill('input[name=code]', 'walkwalkwalk-0001');
+          await Promise.all([sign.waitForNavigation(), sign.click('main form button[type=submit]')]);
+          const state = await first.storageState();
+          const open = async (width, height, scheme) => {
+            const context = await browser.newContext({ locale: 'de-DE', colorScheme: scheme, viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600, storageState: state });
+            return { context, page: await context.newPage() };
+          };
+          const measure = (page) => page.evaluate(() => ({
+            cut: [...document.querySelectorAll('.badge, .ur-sub, .ur-now, .ur-name')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()),
+            wide: document.documentElement.scrollWidth - innerWidth, rows: document.querySelectorAll('.ur-row').length }));
+          for (const [width, height] of [[390, 844], [1440, 900]]) {
+            const { context, page } = await open(width, height, 'light');
+            await page.goto(at + '/updates');
+            await page.waitForTimeout(2000);
+            await page.screenshot({ path: `out/updates-${width}-light.png`, fullPage: true });
+            await page.screenshot({ path: `out/updates-head-${width}.png` });
+            console.log(`updates ${width}: ${JSON.stringify(await measure(page))}; all keys ${await page.locator('a[href="/updates/all"]:visible').count()}`);
+            await context.close();
+          }
+          const states = (page) => page.evaluate(() => [...document.querySelectorAll('.ur-row')].map((r) => r.dataset.id + ':' + r.dataset.state).join(' '));
+          const { context, page } = await open(1440, 900, 'light');
+          await page.goto(at + '/updates');
+          await page.waitForTimeout(2000);
+          await page.locator('a[href="/updates/all"]:visible').first().click();
+          await page.waitForSelector('dialog[open]');
+          console.log('question: ' + (await page.locator('dialog[open]').innerText()).replace(/\s+/g, ' '));
+          await page.screenshot({ path: 'out/updates-all-question-1440.png' });
+          await Promise.all([page.waitForNavigation(), page.locator('dialog[open] button[form=confirm-form]').click()]);
+          const phone = await open(390, 844, 'light');
+          await phone.page.goto(at + '/updates');
+          await page.waitForTimeout(9000);
+          await page.screenshot({ path: 'out/updates-all-running-1440.png', fullPage: true });
+          await phone.page.screenshot({ path: 'out/updates-all-running-390.png', fullPage: true });
+          console.log('while: ' + await states(page) + '; all keys ' + await page.locator('a[href="/updates/all"]:visible').count());
+          for (let i = 0; i < 150 && (await states(page)).includes('running'); i++) await page.waitForTimeout(1000);
+          console.log('after: ' + await states(page));
+          await page.screenshot({ path: 'out/updates-all-after-1440.png', fullPage: true });
+          for (const [width, height] of [[390, 844], [1440, 900]]) {
+            const look = await open(width, height, 'light');
+            await look.page.goto(at + '/stacks/hausarchiv');
+            await look.page.waitForTimeout(2000);
+            await look.page.screenshot({ path: `out/stack-hausarchiv-${width}.png`, fullPage: true });
+            console.log(`stack page ${width} says the reason: ${(await look.page.locator('main').innerText()).includes('Adressbereich')}`);
+            await look.context.close();
+          }
+          await phone.context.close();
+          await context.close();
+          await browser.close();
+          JS
+          node shots.mjs | tee out/report.txt
+      - if: always()
+        run: |
+          mkdir -p out
+          docker compose -f demo/compose.yml logs --no-color demo > out/demo.log 2>&1 || true
+          docker compose -f demo/compose.yml exec -T demo cat /tmp/docker-demo-machine/fake.log > out/fake.log 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: out
+          retention-days: 3
