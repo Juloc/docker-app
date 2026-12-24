@@ -44,7 +44,7 @@ public sealed class InstallListPage(ReadCatalogApps read, PublishCatalog publish
 
     public override void Define(PageBody page)
     {
-        page.Title("install.heading").Sub("install.sub").Back("/stacks");
+        page.Title("install.heading").Sub("install.page_sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));               // why a check or a publish was refused
         if (Form.Problem is { Code: "catalog_refused" or "would_lose", Message.Length: > 0 } why) page.Add(new Muted(new Text(why.Message)));      // the build's own words: which app or address
         if (_report is { } r)

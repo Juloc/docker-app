@@ -19,6 +19,7 @@ public static class UpdatesBodies
         "manual" => new("warn", "upd.state.manual", "alert"),
         "core" => new("ok", "upd.state.core", "shield"),
         "failed" => new("danger", "upd.state.failed", "alert"),
+        "runs_other" => new("warn", "upd.state.runs_other", "alert"),
         _ => new("off", "upd.state.held", "pause"),
     };
 
@@ -30,9 +31,15 @@ public static class UpdatesBodies
         else if (r.State == "failed" && r.Code is { } code) parts.Add(new T("upd.err." + (HasText(code) ? code : "other")));
         else if (r.Core is { } ask) parts.Add(new SayAt(ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, "when", ask.AskedAt));
         else if (r.State == "core") parts.Add(new T("upd.core.by_night"));
-        else if (r.State == "manual") parts.Add(new T("upd.manual_text"));
+        else if (r.State == "manual") parts.Add(new T(r.Code is { } why ? "upd.err." + why : "upd.manual_text"));
         else if (r.State == "major") parts.Add(new T("upd.major_text"));
         else if (r.State == "held") parts.Add(new T("upd.held_text"));
+        else if (r.State == "runs_other")
+        {
+            parts.Add(new Say("upd.runs_other_text", ("stored", r.Candidate.Image), ("runs", r.Candidate.Runs ?? "")));
+            parts.Add(new Text(" "));
+            parts.Add(new El(Tag.A, new T("upd.edit_link")).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack) + "/edit"));
+        }
         return parts;
     }
 
@@ -42,7 +49,7 @@ public static class UpdatesBodies
     [
         "copy_failed", "disk_full", "no_backup_dir", "rolled_back", "rollback_failed", "guard_error", "not_running", "stop_failed", "text_only", "unsafe_compose", "needs_dump", "not_healthy", "unpinned", "nothing_to_do", "busy", "update_busy",
         "registry_unreachable", "registry_not_found", "registry_denied", "registry_rate_limited", "registry_bad_answer", "tool_failed", "compose_unavailable", "compose_unreadable", "too_many", "deploy_busy", "stale_base", "failed", "cancelled", "not_found",
-        "no_space", "julos_in_use", "no_request_folder", "other",
+        "no_space", "julos_in_use", "no_request_folder", "running_newer", "database_major", "cold_copy_failed", "other",
     ];
 
     private static IComponent NotesCell(UpdateCandidate c)
@@ -54,6 +61,9 @@ public static class UpdatesBodies
     }
 
     private static IComponent Change(UpdateCandidate c) => new T("upd.change." + c.Change);
+
+    // a row that is no update does not show a way from one to the other
+    private static string FromTo(UpdateRow r) => r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
 
     private static string Path(UpdateRow r) => "/stacks/" + r.Candidate.Stack;
 
@@ -67,8 +77,8 @@ public static class UpdatesBodies
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)), Width = ColumnWidth.Medium },
         new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
-        new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(r.Candidate.From + " → " + r.Candidate.To).Write(ref h); }) { OwnLine = false },
-        new("col.change", static (ref Html h, UpdateRow r) => h.T("upd.change." + r.Candidate.Change)) { From = ColumnFrom.M, PhoneHide = true },
+        new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
+        new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
         new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
     ];
@@ -89,10 +99,10 @@ public static class UpdatesBodies
         var facts = new List<(string, IComponent)>
         {
             ("col.state", new Sequence().Add(StackTags.Of(TagOf(r))).Add(new Text(" ")).Add(Note(r))),
-            ("col.from_to", new MonoText(c.From + " → " + c.To)),
-            ("col.change", Change(c)),
+            ("col.from_to", new MonoText(FromTo(r))),
             ("col.kind", new T("kind." + c.Kind)),
         };
+        if (c.Change.Length > 0) facts.Insert(2, ("col.change", Change(c)));
         if (!string.IsNullOrEmpty(c.Notes) || c.NotesUrl is not null) facts.Add(("col.notes", NotesCell(c)));
         var buttons = new List<IComponent> { new LinkButton("/stacks/" + c.Stack, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye } };
         if (canWrite && May(r)) buttons.Insert(0, new PostButton("/updates/run", "upd.now_one") { Kind = ButtonKind.Primary, Mini = false, IconName = "upload", Fields = [("t", c.Stack)] });
@@ -105,17 +115,20 @@ public static class UpdatesBodies
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
         return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
         {
-            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = new TableStatus(new Say("upd.count", ("n", N(v.Rows.Count)))),
+            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = new TableStatus(new Say("upd.count", ("n", N(Count(v))))),
             Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
     }
 
-    /// <summary>The ticks of the updates: only an update that may be started from here, and one per stack.</summary>
+    /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
+    public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate);
+
+    /// <summary>The ticks of the updates: only an update that may be started from here, and one per stack; none of a stack that runs another version than stored (nothing of it would roll out).</summary>
     public static TableSelection<UpdateRow> Selection(UpdatesView v)
     {
         var chosen = new HashSet<UpdateRow>();
-        var stacks = new HashSet<string>(StringComparer.Ordinal);
+        var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows) if (May(r) && stacks.Add(r.Candidate.Stack)) chosen.Add(r);
         return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "upload")) { Choosable = r => chosen.Contains(r) };
     }

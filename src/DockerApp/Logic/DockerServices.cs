@@ -88,6 +88,7 @@ public static class DockerServices
         services.AddSingleton<EventFollower>();
         services.AddHostedService<EventWatcher>();
         services.TryAddSingleton(GuardTiming.Default);
+        services.TryAddSingleton(new MajorWall());                       // decision 221: only a test sets it off
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
         services.AddSingleton<DriftDesk>();

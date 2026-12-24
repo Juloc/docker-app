@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DockerApp.Install;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DockerApp.Tests;
@@ -62,6 +64,37 @@ public class CatalogWatcherTests : IDisposable
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DOCKER_CATALOG"] = file }).Build();
         var catalogFile = new CatalogFile(config);
         return (new Watcher(new CatalogPublisher(build, catalogFile, clock) { SourcesPath = sources }, catalogFile, config, clock), file, clock);
+    }
+
+    /// <summary>The app's services with this catalog build in place of the one that asks the network.</summary>
+    private sealed class WithBuild(CatalogBuild build, string sources) : IServiceProviderFactory<IServiceCollection>
+    {
+        public IServiceCollection CreateBuilder(IServiceCollection services) => services;
+
+        // the sources file lies next to the app only in the image, so the publisher of a test names its own
+        public IServiceProvider CreateServiceProvider(IServiceCollection services) => new DefaultServiceProviderFactory().CreateServiceProvider(services.AddSingleton(build)
+            .AddSingleton(sp => new CatalogPublisher(build, sp.GetRequiredService<CatalogFile>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<CatalogPictures>()) { SourcesPath = sources }));
+    }
+
+    [Fact]
+    public async Task The_publish_button_answers_with_the_page_and_leaves_one_line_in_the_history()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = Path.Combine(_dir, "button.json");
+        File.WriteAllText(file, CatalogBuild.Text(Catalog("0.1.0")));
+        var sources = Path.Combine(_dir, "button-sources.json");
+        File.WriteAllText(sources, "{\"apps\":[]}");
+        await using var kit = await AppKit.StartAsync(more: b =>
+        {
+            b.Configuration["DOCKER_CATALOG"] = file;
+            b.Host.UseServiceProviderFactory(new WithBuild(new Counting(() => Catalog("0.1.0", "0.2.0")), sources));
+        });
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        var answer = await kit.Client.SendAsync(kit.Post("/install", owner.Token, ("do", "publish")), ct);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("0.2.0", await answer.Content.ReadAsStringAsync(ct));
+        Assert.Contains("0.2.0", File.ReadAllText(file));
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from history where action = 'catalog.publish'"));
     }
 
     [Fact]

@@ -69,7 +69,7 @@ public sealed partial class DeployDesk
     /// roll-out then does not start, the version stays saved (it is in the list and can be rolled out again) and the result says why. The roll-out is a job that answers at once (decision 159). A text and settings that equal the newest version exactly save nothing
     /// (a retry after a timeout is safe): when that version does not run it is rolled out (<c>existing_version</c>), when it runs the answer is <c>nothing_changed</c>; <paramref name="again"/> (a reinstall) saves anyway. <paramref name="wait"/> is for the app's own jobs.
     /// </summary>
-    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool byClick, string action, CancellationToken ct, bool rollOut = true, bool wait = false, bool again = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false)
+    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool byClick, string action, CancellationToken ct, bool rollOut = true, bool wait = false, bool again = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false, int? putBack = null)
     {
         // without a roll-out (the take-over into the store rolls out by itself, decision 117) no guard is needed to save
         var guarded = !rollOut || Health().ContainsKey(stack);
@@ -93,6 +93,14 @@ public sealed partial class DeployDesk
         var (check, images, error) = await CheckFileAsync(stack, composeText, basisEnv, ct, wayBack: wayBack);
         if (error is not null) return error;
         if (!check!.Ok) return Unsafe(check.Refusals, byClick);
+        // (decision 221) the take-over into the store takes the app down and brings this file up itself, so the wall stands before it saves: a block with another major of a database never takes the app down
+        if (action == "app.take_over")
+        {
+            var there = await RunningAsync(stack, ct);
+            if (there.Error is { } docked) return docked;
+            var (kept, runs) = await CurrentAsync(stack, ct);
+            if ((await LookAtDatabasesAsync(stack, images!, composeText, there.Rows, kept, runs, false, false, ct)).Moved is not null) return DatabaseMajor;
+        }
         // (decision 214) what runs cannot be read and an image differs: a roll-out of a text that does not name the running image would start an older program. The app's own update run and way back are not edits.
         if (rollOut && !wayBack && !again && action != "update.version" && drifted.Gaps?.Any(g => images!.TryGetValue(g.Service, out var next) && !DriftRules.SameImage(next, g.Runs)) == true)
             return Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the text, then save.");
@@ -118,13 +126,36 @@ public sealed partial class DeployDesk
         if (same is { } old)
         {
             if (sameRuns) return new SaveResult(old, null, null, "nothing_changed");
-            var again0 = await RollOutAsync(actor, address, stack, old, byClick, ct, wait, dataPoint, noPoint, wayBack);
+            var again0 = await RollOutSavedAsync(actor, address, stack, old, byClick, wait, dataPoint, noPoint, wayBack, putBack);
             return again0.Ok ? new SaveResult(old, again0.Value, null, "existing_version") : new SaveResult(old, null, again0.Error!.Code, "existing_version");
         }
         await NoteAsync(actor.Id, address, "deploy.version_saved", stack + " v" + number);
         if (!rollOut) return new SaveResult(number, null, null);
-        var rolled = await RollOutAsync(actor, address, stack, number, byClick, ct, wait, dataPoint, noPoint, wayBack);
+        var rolled = await RollOutSavedAsync(actor, address, stack, number, byClick, wait, dataPoint, noPoint, wayBack, putBack);
         return rolled.Ok ? new SaveResult(number, rolled.Value, null) : new SaveResult(number, null, rolled.Error!.Code);
+    }
+
+    /// <summary>
+    /// The roll-out of a version that is stored already (decision 225): from here on everything runs on the application's own token, so a caller that left (a tool that waited for a person's approval) does not leave a saved version that nothing rolls out. A
+    /// roll-out that does not start says so in the history: <c>stack.update</c> with <c>failed:&lt;code&gt;</c> and the version.
+    /// </summary>
+    private async Task<Result<DeployStarted>> RollOutSavedAsync(Actor actor, string? address, string stack, int version, bool byClick, bool wait, Guid? dataPoint, bool noPoint, bool wayBack, int? putBack)
+    {
+        var noted = new Rolled();
+        string? code = "error";
+        try
+        {
+            var result = await RollOutAsync(actor, address, stack, version, byClick, lifetime.ApplicationStopping, wait, dataPoint, noPoint, wayBack, putBack, noted);
+            code = result.Ok ? null : result.Error!.Code;
+            return result;
+        }
+        catch (OperationCanceledException) { code = "cancelled"; throw; }
+        finally
+        {
+            if (code is not null && !noted.Noted)
+                try { await InTxAsync(async tx => await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.update", stack, "version " + version, "failed:" + code), CancellationToken.None)); }
+                catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { log.LogError(e, "The line of a roll-out that did not start could not be written"); }
+        }
     }
 
     /// <summary>Puts an old version back as a NEW version (its file and its settings), checked again as today's rules see it, and rolls it out. Nothing is deleted.</summary>
@@ -153,7 +184,7 @@ public sealed partial class DeployDesk
             if (error is not null) return error;
             dataPoint = id;
         }
-        return await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, byClick, "stack.version_restore", ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint, wayBack: wayBack);
+        return await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, byClick, "stack.version_restore", ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint, wayBack: wayBack, putBack: version);
     }
 
     /// <summary>

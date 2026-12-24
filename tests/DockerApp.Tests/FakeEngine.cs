@@ -433,8 +433,20 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The image a container runs now, from a test.</summary>
     public string ImageNow(string container) => ImageOf(_boxes.Values.First(b => b.Name == container));
 
-    /// <summary>The same, from a test.</summary>
-    public void SetImage(string container, string image) { lock (_images) _images[container] = image; }
+    /// <summary>The same, from a test. A container that gets a <see cref="BrokenImages"/> image restarts again and again; one that restarted and gets another image runs.</summary>
+    public void SetImage(string container, string image)
+    {
+        lock (_images) _images[container] = image;
+        var box = _boxes.Values.FirstOrDefault(b => b.Name == container);
+        if (box is null) return;
+        if (BrokenImages.Contains(image)) SetState(container, "restarting");
+        else if (StateNow(box) == "restarting") SetState(container, "running");
+    }
+
+    /// <summary>Images that never start.</summary>
+    public HashSet<string> BrokenImages { get; } = [];
+
+    public void SetState(string container, string state) { lock (_state) _state[_boxes.Values.First(b => b.Name == container).N] = state; }
 
     private object Summary(Box b) => new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), Image = ImageOf(b), ImageID = ImageId(b.ImageN) };
 

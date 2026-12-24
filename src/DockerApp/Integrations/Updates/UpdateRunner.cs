@@ -18,7 +18,7 @@ namespace DockerApp.Updates;
 /// ready, once, then asks for ONE core update a night (decision 63): never while JulOS is in use or does not say that it is not (no word counts as in use), and not again on a day it already decided. A stack whose update failed and was taken back is held
 /// for three days (<see cref="UpdateStore"/>; for a core stack the mark is written when the core program answers <c>put_back</c>, <c>needs_person</c> or <c>refused</c>), a code that did nothing (<see cref="UpdateRules.Transient"/>) is tried again ten minutes later.
 /// </summary>
-public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateStore store, NpgsqlDataSource db, CoreRequests core, SettingsStore settings, Zones zones, JobHistory history, LiveHub hub, TimeProvider time, ILogger<UpdateRunner> log, IHostApplicationLifetime lifetime)
+public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateStore store, StackStore stacks, NpgsqlDataSource db, CoreRequests core, SettingsStore settings, Zones zones, JobHistory history, LiveHub hub, TimeProvider time, ILogger<UpdateRunner> log, IHostApplicationLifetime lifetime)
 {
     private const int KeepRuns = 10, MaxStacks = 50;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1), RetryAfter = TimeSpan.FromMinutes(10);
@@ -157,18 +157,20 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
         bool Held(UpdateCandidate c) => UpdateRules.Held(scanner.Failures, c, now);
 
         var candidates = scanner.Current.Candidates;
-        var due = candidates.Where(c => !c.Core).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
-            .Where(s => UpdateDesk.Applicable(candidates, s, true).Where(c => !Held(c)).Any() && !(_retry.TryGetValue(s, out var again) && again > now)).Order(StringComparer.Ordinal).ToList();
+        // (decision 219) a stack that runs another version than stored is left to a person: nothing of it would roll out
+        var apart = scanner.Current.Others.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
+        var due = candidates.Where(c => !c.Core && !apart.Contains(c.Stack)).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
+            .Where(s => UpdateRules.Together(UpdateDesk.Applicable(candidates, s, true), c => !Held(c)).Count > 0 && !(_retry.TryGetValue(s, out var again) && again > now)).Order(StringComparer.Ordinal).ToList();
         if (due.Count > 0)
         {
             var (id, _) = Start(UpdateDesk.Window, null, due, true);
             return (id, null);
         }
-        return (null, await CoreAsync(day, candidates, Held, now));
+        return (null, await CoreAsync(day, candidates, Held, now, ct));
     }
 
     /// <summary>One core update a night: the stacks with a request that is answered are settled first; then, once for each day of the window, JulOS's use decides.</summary>
-    private async Task<string?> CoreAsync(DateOnly day, IReadOnlyList<UpdateCandidate> candidates, Func<UpdateCandidate, bool> held, DateTimeOffset now)
+    private async Task<string?> CoreAsync(DateOnly day, IReadOnlyList<UpdateCandidate> candidates, Func<UpdateCandidate, bool> held, DateTimeOffset now, CancellationToken ct)
     {
         foreach (var stack in candidates.Where(c => c.Core).Select(c => c.Stack).Distinct())
         {
@@ -178,7 +180,12 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateS
             core.Settle(stack, answer);
         }
         if (_coreDay == day) return null;
-        var next = candidates.Where(c => c is { Core: true, AutoUpdate: true, Major: false, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null).OrderBy(c => c.Stack, StringComparer.Ordinal).FirstOrDefault();
+        var open = UpdateRules.Together(candidates, c => c is { Core: true, AutoUpdate: true, Major: false, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null);
+        if (open.Count == 0) return null;
+        // (decision 219) the core program is only asked while the list still fits the stored version
+        Dictionary<string, string> composes;
+        await using (var sql = new SqlScope(db)) composes = await stacks.CurrentComposesAsync(sql, ct);
+        var next = UpdateRules.Fitting(open, composes).OrderBy(c => c.Stack, StringComparer.Ordinal).FirstOrDefault();
         if (next is null) return null;
         _coreDay = day;
         var line = await history.BeginAsync(UpdateDesk.Window, "update.core_request", next.Stack, next.From + " -> " + next.To);

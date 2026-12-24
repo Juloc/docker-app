@@ -52,7 +52,7 @@ public class UpdateDeskTests
         public async ValueTask DisposeAsync() { await Kit.DisposeAsync(); Compose.Dispose(); await Engine.DisposeAsync(); await Registry.DisposeAsync(); try { Directory.Delete(Data, true); } catch (IOException) { } }
     }
 
-    internal static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null, TimeProvider? clock = null)
+    internal static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null, TimeProvider? clock = null, bool drift = false)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -77,6 +77,7 @@ public class UpdateDeskTests
             b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
             b.Configuration["DOCKER_CORE_REQUESTS"] = Path.Combine(data, "core");
             b.Services.AddSingleton<RegistryRoutes>(registry.Routes);
+            if (drift) b.Configuration["DOCKER_DRIFT"] = "on";
             if (clock is not null) b.Services.AddSingleton(clock);
         });
         var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Registry = registry, Data = data };
@@ -107,6 +108,33 @@ public class UpdateDeskTests
         Assert.True(major.Major);
         Assert.NotEmpty(UpdateDesk.Applicable([major], "demo", window: false));
         Assert.Empty(UpdateDesk.Applicable([major], "demo", window: true));
+    }
+
+    [Theory]
+    [InlineData(new[] { "18", "19" }, "18", 1)]                              // only a higher major: no candidate, no row, no count
+    [InlineData(new[] { "18.1", "18.2", "19.0" }, "18.1", 2)]                // the database's part goes to 18.2, never to 19
+    public async Task A_database_is_offered_only_a_tag_of_its_own_major_and_the_apps_part_goes_on(string[] tags, string running, int candidates)
+    {
+        await using var rig = await StartAsync();
+        rig.Registry.Tags["library/postgres"] = tags;
+        rig.Registry.Digests["library/postgres:" + running] = FakeEngine.Digest(2);
+        await rig.Db.ExecAsync("update stack_versions set compose = $1", default, ComposeOld.Replace("postgres:18", "postgres:" + running));
+        rig.Engine.SetImage("demo-db-1", "postgres:" + running);
+        var scan = (await rig.Scanner.ScanAsync(true, default))!;
+        Assert.Equal(candidates, scan.Candidates.Count);
+        Assert.Contains(scan.Candidates, c => c.NewRef == New);
+        if (candidates == 2) Assert.Equal("postgres:18.2", scan.Candidates.Single(c => c.Service == "db").NewRef);
+        Assert.Empty(scan.Others);
+    }
+
+    [Fact]
+    public async Task A_database_tag_that_names_no_major_and_moved_is_no_candidate()
+    {
+        await using var rig = await StartAsync(tags: ["1.0"]);
+        await rig.Db.ExecAsync("update stack_versions set compose = $1", default, ComposeOld.Replace("postgres:18", "postgres:latest"));
+        rig.Engine.SetImage("demo-db-1", "postgres:latest");
+        rig.Registry.Digests["library/postgres:latest"] = FakeEngine.Digest(9);
+        Assert.Empty((await rig.Scanner.ScanAsync(true, default))!.Candidates);
     }
 
     [Fact]

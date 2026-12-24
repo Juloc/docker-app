@@ -23,7 +23,7 @@ public static partial class InstallRules
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
     public static readonly string[] KnownCodes =
     [
-        "exists", "data_left", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
+        "exists", "data_left", "no_version", "own_changes", "not_newer", "database_major", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "no_baseline", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
@@ -220,7 +220,7 @@ public static partial class InstallRules
         if (host is null || !IsHost(host)) return "needs_host";
         if (!PlainOrigin(link.Hub)) return "hub";
         if (link.Hub == OriginOf(host)) return "hub";
-        if (link.Inner is not null && !InnerOk(link.Inner, link.Hub, OriginOf(host))) return "hub_inner";
+        if (link.HubInner is not null && !InnerOk(link.HubInner, link.Hub, OriginOf(host))) return "hub_inner";
         var code = link.Code;
         return code is { Length: >= 20 and <= 200 } && code.StartsWith(LinkPrefix, StringComparison.Ordinal) && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? null : "code";
     }
@@ -285,9 +285,9 @@ public static partial class InstallRules
         lines.Where(l => l.StartsWith(name + "=", StringComparison.Ordinal)).Select(l => l[(name.Length + 1)..]).LastOrDefault();
 
     /// <summary>The text of <c>install.json</c>: <c>{hub, origin, code}</c>, and <c>hubInner</c> only when it was given.</summary>
-    public static string LinkText(HubLink link, string host) => link.Inner is null
+    public static string LinkText(HubLink link, string host) => link.HubInner is null
         ? System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code })
-        : System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code, hubInner = link.Inner });
+        : System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code, hubInner = link.HubInner });
 
     /// <summary>
     /// What a failed install takes back, in the order it does (the last made goes first): the containers if the roll-out started, the database if this job made it and it holds no table (the rest of the plan decides that by looking, see

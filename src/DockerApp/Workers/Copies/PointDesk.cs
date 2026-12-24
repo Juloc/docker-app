@@ -11,8 +11,9 @@ using Npgsql;
 
 namespace DockerApp.Copies;
 
-/// <summary>A database in a container of the stack itself: its service, the container, its engine (<c>postgres</c>, <c>mariadb</c>, <c>mysql</c>) and the volume that holds its data (not copied as a volume: the dump is its copy).</summary>
-public sealed record OwnDb(string Service, string Container, string Engine, string? DataVolume);
+/// <summary>A database in a container of the stack itself: its service, the container, its engine (<c>postgres</c>, <c>mariadb</c>, <c>mysql</c>) and the volume that holds its data (not copied as a volume: the dump is its copy).
+/// <see cref="DataVolumes"/> are all of them, copied as they are when a way back cannot dump it (decision 222); <see cref="Ready"/> is false for a container that does not run now or restarts.</summary>
+public sealed record OwnDb(string Service, string Container, string Engine, string? DataVolume, IReadOnlyList<string>? DataVolumes = null, bool Ready = true);
 
 /// <summary>What a pre-update point of a stack holds (decision 187): its own databases, its database on the shared server (name and the container of the server), the named volumes that hold more than a database's data, and the room it needs.
 /// <see cref="Without"/> are the database folders a volume's copy leaves out, <see cref="LeftOut"/> what the point does not hold, with the reason (decision 207).</summary>
@@ -45,17 +46,27 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// <summary><c>DOCKER_POINTS=off</c> switches the points off (the tests of other things use it, as <c>DOCKER_DRIFT=off</c>).</summary>
     public bool Enabled => !string.Equals(configuration["DOCKER_POINTS"], "off", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The stacks that have no point: the docker app and the shared database server's own stack (their update goes through the core program later).</summary>
-    /// <summary>The running postgres container that serves the shared database: the one the connection's host names (its container name, its compose service or one of its network aliases), wherever its stack is; null when none or more than one fit.</summary>
-    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host)
+    /// <summary>
+    /// The running postgres container that serves the shared database, found by the host the connection names, wherever its stack is (decision 224). In this order: the container of exactly that name; a network alias of it on a network this app
+    /// itself is on (<paramref name="ownNetworks"/>; null: not known, then on any network); a compose service of that name. The first step with exactly one container wins; a step with two is not guessed from, and neither is anything after it.
+    /// </summary>
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host, IReadOnlySet<string>? ownNetworks = null)
     {
         if (string.IsNullOrEmpty(host)) return null;
-        var fits = all.Where(c => c.Running && EngineOf(c.Image) == "postgres"
-            && (string.Equals(c.Name, host, StringComparison.OrdinalIgnoreCase) || string.Equals(c.Service, host, StringComparison.OrdinalIgnoreCase)
-                || (c.Aliases ?? []).Contains(host, StringComparer.OrdinalIgnoreCase))).Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList();
-        return fits.Count == 1 ? fits[0] : null;
+        var running = all.Where(c => c.Running && EngineOf(c.Image) == "postgres").ToList();
+        bool Is(string? name) => string.Equals(name, host, StringComparison.OrdinalIgnoreCase);
+        bool Alias(ContainerFacts c) => ownNetworks is null
+            ? (c.Aliases ?? []).Contains(host, StringComparer.OrdinalIgnoreCase)
+            : c.Networks?.Any(n => ownNetworks.Contains(n.Key) && n.Value.Contains(host, StringComparer.OrdinalIgnoreCase)) == true;
+        foreach (var step in new Func<ContainerFacts, bool>[] { c => Is(c.Name), Alias, c => Is(c.Service) })
+        {
+            var fits = running.Where(step).Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList();
+            if (fits.Count > 0) return fits.Count == 1 ? fits[0] : null;
+        }
+        return null;
     }
 
+    /// <summary>The stacks that have no point: the docker app and the shared database server's own stack (their update goes through the core program later).</summary>
     public static bool Excluded(string stack) => stack is "docker-app" or "db";
 
     private async Task InTxAsync(Func<SqlTx, ValueTask> work)
@@ -80,18 +91,19 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     public static string? EngineOf(string? image) => Repository(image) switch { "postgres" => "postgres", "mariadb" => "mariadb", "mysql" => "mysql", _ => null };
 
     /// <summary>
-    /// What a point of this stack would hold, from the containers that run (the services as they run now). <paramref name="sharedDatabase"/> is the stack's database on the shared server (the stack's row), when it has one.
+    /// What a point of this stack would hold, from the containers that run (the services as they run now). <paramref name="sharedDatabase"/> is the stack's database on the shared server (the stack's row), when it has one. For a
+    /// <paramref name="wayBack"/> a database container of the stack counts whether it runs or not (decision 222).
     /// </summary>
-    public async Task<PointPlan> PlanAsync(string stack, string? sharedDatabase, IReadOnlyList<ContainerFacts> running, CancellationToken ct, VolumeLook? look = null)
+    public async Task<PointPlan> PlanAsync(string stack, string? sharedDatabase, IReadOnlyList<ContainerFacts> running, CancellationToken ct, VolumeLook? look = null, bool wayBack = false)
     {
-        look ??= await LookAtVolumesAsync(await EveryContainerAsync(running, ct), ct);
+        look ??= await LookAtVolumesAsync(await EveryContainerAsync(running, ct), ct, wayBack ? stack : null);
         var own = new List<OwnDb>();
         var dataVolumes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var c in running.Where(r => r.Running && r.Service is not null && EngineOf(r.Image) is not null).OrderBy(r => r.Service, StringComparer.Ordinal))
+        foreach (var c in running.Where(r => (wayBack || r.Running) && r.Service is not null && EngineOf(r.Image) is not null).OrderBy(r => r.Service, StringComparer.Ordinal))
         {
             var mine = look.DataOf(c.Name).ToList();
             dataVolumes.UnionWith(mine);
-            own.Add(new OwnDb(c.Service!, c.Name, EngineOf(c.Image)!, mine.FirstOrDefault()));
+            own.Add(new OwnDb(c.Service!, c.Name, EngineOf(c.Image)!, mine.FirstOrDefault(), mine, c.Running && c.State == "running"));
         }
         var volumes = new List<string>();
         var without = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -108,7 +120,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         if (sharedDatabase is not null && shared.Source is not null)
         {
             var all = await docker.ContainersAsync(ct);
-            container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
+            container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host, docker.OwnNetworks(all.Value!)) : null;
         }
         else sharedDatabase = null;
         var sizes = machine.Current.Storage?.Volumes.ToDictionary(v => v.Name, v => Math.Max(0, v.Size)) ?? [];
@@ -129,9 +141,10 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// What Docker says about who mounts the volumes a running database mounts: the target and, from the mounts as they were asked for, the folder of the volume (the engine's list of mounts does not say it). A container that cannot be described makes
     /// those of its volumes unreadable (nothing is guessed); one that is gone meanwhile mounts nothing.
     /// </summary>
-    public async Task<VolumeLook> LookAtVolumesAsync(IReadOnlyList<ContainerFacts> all, CancellationToken ct)
+    public async Task<VolumeLook> LookAtVolumesAsync(IReadOnlyList<ContainerFacts> all, CancellationToken ct, string? alsoStoppedOf = null)
     {
-        static bool Database(ContainerFacts c) => c.Running && EngineOf(c.Image) is not null;
+        // for a way back a stopped database of that stack is one too: its folder is what may have to be copied as it is (decision 222)
+        bool Database(ContainerFacts c) => (c.Running || alsoStoppedOf is not null && c.Stack == alsoStoppedOf) && EngineOf(c.Image) is not null;
         var wanted = all.Where(Database).SelectMany(c => c.VolumeNames ?? []).ToHashSet(StringComparer.Ordinal);
         var mounts = new List<VolumeMount>();
         var unreadable = new HashSet<string>(StringComparer.Ordinal);
@@ -225,8 +238,10 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
 
     /// <summary>
     /// Makes the point: every dump and volume copy, then one transaction that holds the rows. A failure removes what was made so far and says a fixed code (<c>backup_failed</c>, <c>no_backup_dir</c>, <c>disk_full</c>). <paramref name="note"/> tells the job what happens.
+    /// For a <paramref name="wayBack"/> a database that cannot be dumped is copied as its folder is (decision 222): the stack's containers are stopped, the volumes copied, and the containers that ran are started again; only when that fails too the answer is
+    /// <c>cold_copy_failed</c>.
     /// </summary>
-    public async Task<(PointRow? Point, string? Code)> TakeAsync(string job, string stack, int before, int after, PointPlan plan, Action<string> note, CancellationToken ct)
+    public async Task<(PointRow? Point, string? Code)> TakeAsync(string job, string stack, int before, int after, PointPlan plan, Action<string> note, CancellationToken ct, bool wayBack = false)
     {
         var said = note;
         note = line => { if (line.Contains("\"failed\"", StringComparison.Ordinal)) log.LogWarning("The backup point of {Stack} failed: {Line}", stack, line); said(line); };
@@ -244,14 +259,26 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         try
         {
+            var cold = new List<OwnDb>();
             foreach (var d in plan.Databases)
             {
+                if (wayBack && !d.Ready) { note("{\"point\": \"not_running\", \"service\": \"" + d.Service + "\"}"); cold.Add(d); continue; }
                 var path = DumpPath(dir, stack, d.Service, id);
                 var run = await compose.ExecToFileAsync(d.Container, DumpCommand(d.Engine), path, ComposeCli.ExecLimit, ct, ExecUser(d.Engine));
-                if (!run.Ok) { note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"" + d.Service + "\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); Undo(); return (null, "backup_failed"); }
+                if (!run.Ok)
+                {
+                    note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"" + d.Service + "\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}");
+                    if (wayBack) { cold.Add(d); continue; }
+                    Undo(); return (null, "backup_failed");
+                }
                 made.Add(path);
                 var (size, sha) = await FingerprintAsync(path, ct);
-                if (size == 0) { note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"" + d.Service + "\"}"); Undo(); return (null, "backup_failed"); }
+                if (size == 0)
+                {
+                    note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"" + d.Service + "\"}");
+                    if (wayBack) { cold.Add(d); continue; }
+                    Undo(); return (null, "backup_failed");
+                }
                 files.Add(new PointFile(Guid.NewGuid(), "db_own", d.Service, d.Engine, path, size, sha, null));
             }
             if (plan.SharedDatabase is { } shareddb)
@@ -265,8 +292,30 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
                 if (size == 0) { note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"shared\"}"); Undo(); return (null, "backup_failed"); }
                 files.Add(new PointFile(Guid.NewGuid(), "db_shared", shareddb, "postgres", path, size, sha, null));
             }
+            // the databases that could not be dumped, as their folders are: a volume file that names its engine is such a raw copy, and it is put back as a whole
+            var raw = cold.SelectMany(d => (d.DataVolumes ?? []).Select(v => (Volume: v, d.Engine))).DistinctBy(x => x.Volume).ToList();
+            if (cold.Count > 0)
+            {
+                async Task<string> CopyRawAsync()
+                {
+                    foreach (var (volume, engine) in raw)
+                    {
+                        var copyId = Guid.NewGuid();
+                        var backup = await copies.BackupAsync(volume, copyId, ct);
+                        if (!backup.Ok) return backup.Code;
+                        made.Add(backup.Path!);
+                        newCopies.Add(new NewCopy(copyId, "volume", volume, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume));
+                        files.Add(new PointFile(Guid.NewGuid(), "volume", volume, engine, backup.Path, backup.Size, backup.Sha256, copyId));
+                        note("{\"point\": \"raw_copy\", \"volume\": " + System.Text.Json.JsonSerializer.Serialize(volume) + "}");
+                    }
+                    return "ok";
+                }
+                // a database whose data is in no volume (a folder of the machine) cannot be copied
+                var code = cold.Any(d => d.DataVolumes is not { Count: > 0 }) ? "no_volume" : await WhileStoppedAsync(stack, CopyRawAsync, ct);
+                if (code != "ok") { note("{\"point\": \"failed\", \"step\": \"raw_copy\", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(code) + "}"); Undo(); return (null, "cold_copy_failed"); }
+            }
             foreach (var gap in plan.LeftOut ?? []) note("{\"point\": \"left_out\", \"volume\": " + System.Text.Json.JsonSerializer.Serialize(gap.Item) + ", \"reason\": \"" + gap.Reason + "\"}");
-            foreach (var volume in plan.Volumes)
+            foreach (var volume in plan.Volumes.Where(v => raw.All(r => r.Volume != v)))
             {
                 var copyId = Guid.NewGuid();
                 var keep = plan.Keep(volume);
@@ -292,6 +341,38 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             return (null, "backup_failed");
         }
         catch (OperationCanceledException) { Undo(); throw; }
+    }
+
+    /// <summary>
+    /// Stops the containers of a stack, does <paramref name="work"/> and starts again the ones that ran, whatever the work did (decision 222): a copy of a database's folder is only a copy while nothing writes into it. The code of the work, or why the
+    /// containers could not be stopped.
+    /// </summary>
+    private async Task<string> WhileStoppedAsync(string stack, Func<Task<string>> work, CancellationToken ct)
+    {
+        var all = await docker.ContainersAsync(ct);
+        if (!all.Ok) return all.Code;
+        var ran = all.Value!.Where(c => c.Stack == stack && c.Running).Select(c => c.Name).ToList();
+        // the roll-out this is a part of was allowed to change the stack already, a core one too: the stop is the app's own step
+        var by = new Asker(true);
+        async Task<string> ActAsync(string scope, string verb, string target)
+        {
+            for (var i = 0; ; i++)
+            {
+                var done = await docker.ActAsync(scope, verb, target, _ => { }, CancellationToken.None, by);
+                if (done.Code != "busy" || i >= ReadyTries) return done.Code;
+                await Task.Delay(timing.PlainEvery, time, ct);                  // another action of the app runs: it is short
+            }
+        }
+        try
+        {
+            if (ran.Count > 0 && await ActAsync("project", "stop", stack) is var code && code != "ok") return code;
+            return await work();
+        }
+        finally
+        {
+            foreach (var name in ran)
+                if (await ActAsync("container", "start", name) is var code && code != "ok") log.LogWarning("A container stopped for a copy was not started again ({Code})", code);
+        }
     }
 
     // ---- the way back
@@ -340,7 +421,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         foreach (var f in point.Files.Where(f => f.Kind == "volume"))
         {
-            IReadOnlyList<string> keep = [.. (f.Keep ?? []).Union(nowKept?.GetValueOrDefault(f.Name) ?? [], StringComparer.Ordinal)];
+            // a raw copy of a database's folder is the whole volume: nothing of the present one is kept beside it
+            IReadOnlyList<string> keep = f.Engine is not null ? [] : [.. (f.Keep ?? []).Union(nowKept?.GetValueOrDefault(f.Name) ?? [], StringComparer.Ordinal)];
             if (await PutVolumeAsync(f.Name, keep, token => copies.RestoreAsync(rows[f.Id], token), token => copies.MergeCopyAsync(rows[f.Id], keep, token), note, ct) != "ok") return "volume_failed";
         }
         if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile && await PutSharedAsync(stack, sharedFile.Name, sharedFile.Path!, note, ct) != "ok") return "db_failed";
@@ -386,7 +468,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     {
         if (shared.Source is not { } server || !DbNames.ValidId(stack)) { note("{\"data\": \"failed\", \"step\": \"shared_server\"}"); return "db_failed"; }
         var all = await docker.ContainersAsync(ct);
-        var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
+        var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host, docker.OwnNetworks(all.Value!)) : null;
         if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
         var made = await DatabaseAdmin.RecreateAsync(server, stack, database, ct, log);
         if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }

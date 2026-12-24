@@ -4,6 +4,13 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An update never moves a database to another major version: it is not offered, and any other way to it (edit, reinstall, take-over, a tool) is refused before anything is stopped. The app itself can still be updated (decision 221).
+- The way back after a bad update also works when the database no longer runs: its folder is copied as it is first. When the automatic way back after a failed update is not good either, the data from before the update is put back once. A rollback or an earlier version that a person or a tool puts back never changes the data by itself; the page and the history name the files that hold the data from before the update (decisions 222, 223).
+- A saved version is rolled out even when whoever saved it has left, and when it is not, the history says why (decision 225).
+- The inner address of the hub that the store sends (`hubInner`) arrives at the installed app again.
+- The shared database is found when several apps have a service called `db` (decision 224).
+- A reinstall keeps the environment settings a person added or changed. When the app's file has other changes of its own (a port, a volume, a service), the reinstall stops before anything is written and says what and where (decision 226).
+- The version that runs is read from the running app, an older version is never offered or installed over it, and reinstalling the same version stays possible as a repair (decision 227).
 - A stack's page shows its main actions (Logs, Restart, Stop or Start, Update) with icon and name in the action pill; Down, Uninstall, Uninstall with data and Forget stand behind the "..." from the start, in red. Nothing is removed (decision 199).
 - An installed base app behind the proxy gets `BASE_PROXY_TRUSTED: caddy` in its Compose file (install, reinstall and take-over of a catalog app; install and reinstall of an entry of a source that declares `BASE_DATA`), unless the file already sets it; without it the app saw every visitor as the proxy, built http callback addresses and lost Secure cookies (decision 198).
 - "Back up now" shows the new run at once, and the page always shows how the run ended: the run's row is written before its job ends (now and then the page stayed at "running" until it was opened again).

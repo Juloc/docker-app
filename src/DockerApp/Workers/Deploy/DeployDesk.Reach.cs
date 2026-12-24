@@ -229,6 +229,9 @@ public sealed partial class DeployDesk
             var running = await RunningAsync(stack, ct);
             if (running.Error is { } docked) return await Refused(docked);
             var changes = Differences(rendered.Images!, running.Images!);
+            // (decision 221) the same wall for a stack that is updated where its files are: the containers say what is there now
+            var databases = await LookAtDatabasesAsync(stack, rendered.Images!, null, running.Rows, null, null, false, false, ct);
+            if (databases.Moved is not null) return await Refused(DatabaseMajor);
             if (HasNoRoom()) return await Refused(Error.Conflict("no_space", "There is not enough free disk space."));
             if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait0) return await Refused(Error.TooMany(wait0));      // only a deploy that really starts uses the hour's budget
             long line = 0;
@@ -251,7 +254,8 @@ public sealed partial class DeployDesk
             {
                 var stop = lifetime.ApplicationStopping;
                 state.Step("pull", StepState.Run);
-                var pulled = await compose.PullAsync(stack, where, null, stop);
+                var pulled = databases.NotPulled.Count == 0 ? await compose.PullAsync(stack, where, null, stop)
+                    : await compose.PullServicesAsync(stack, where, [.. rendered.Images!.Keys.Where(s => !databases.NotPulled.Contains(s)).Order(StringComparer.Ordinal)], stop);
                 if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
                 state.Step("pull", StepState.Done);
                 state.Step("up", StepState.Run);

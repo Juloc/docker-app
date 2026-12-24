@@ -37,7 +37,9 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
         // the first page: what must be done and what is risky (the last lines of the history come as a part of their own, to keep the trips)
         var needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct);
         var found = scanner.Current;
-        var brief = BriefingBuild.Make(view, load.Current, needs, found.Made ? found.Candidates.Count : null, OverviewBodies.NotAdopted(built.Stacks));
+        // (decision 219) only what still fits the stored versions is counted
+        int? updates = !found.Made ? null : found.Candidates.Count == 0 ? 0 : UpdateRules.Fitting(found.Candidates, await stacks.CurrentComposesAsync(c.Sql, c.Ct)).Count;
+        var brief = BriefingBuild.Make(view, load.Current, needs, updates, OverviewBodies.NotAdopted(built.Stacks));
         return built with { Needs = needs, Brief = brief };
     }
 }

@@ -4,6 +4,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 23 Dec 2026
 
+- `fix/update-running` (decision 219, not merged, not deployed): no update sets a stack back when the stored version or the list of updates is older than what runs; an app's further images update with its main image. Not checked: a real registry, the running server, the new row in a browser. Open: a stack already left with a further image behind its main image gets no offer for it.
 - `lift/base-74` (not merged, not deployed: the owner sees the look first): base 2.0.1-dev.74 (its new look, `Table.Pinned` in the containers list); an edit that would start an older image while the running state cannot be read is refused (decision 214); the test stand-in for Compose is a link (a copy failed at random with "text file busy").
 
 ## 22 Dec 2026
@@ -13,7 +14,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 21 Dec 2026
 
-- Live: 0.2.1-dev.49 (way back dev.47) since 22 Dec. 0.2.1-dev.50 is the next tag: the catalog check goes on past one refused app (212), what runs is taken before a restore, an edit and a backup (213), the look clean-up S3 to S5 and two notices (211), base dev.70.
+- Live: 0.2.1-dev.50 (way back dev.49) since 23 Dec. 0.2.1-dev.51 is the next tag: no update sets a stack back (214, 219), no database major with an update (221), the way back copies the data when it cannot be dumped (222, 223), a saved version is rolled out or named (225), a reinstall keeps own settings (226, 227), store data, foreign pictures and the hourly list (215 to 218, 220), base dev.70.
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
 - `fix/backup-shared-volumes` (decision 207, on top of the branch below): a volume a database shares with other files is backed up without the database's folder and put back beside it. NOT tried for real: the put-back script has never run; try it on a throwaway volume before this is deployed.
 - `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.

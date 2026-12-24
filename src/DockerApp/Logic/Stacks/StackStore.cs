@@ -71,6 +71,21 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<List<StackVersion>> RanAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>
         await tx.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 and ran_at is not null order by version = (select current_version from stacks where id = $1) desc nulls last, version desc", ReadVersion, ct, stackId);
 
+    /// <summary>
+    /// The newest version the installer itself wrote that has run (decision 226): one a reinstall, a take-over into the store or an address move saved (their lines in the history say so, and only the app writes those), else version 1 when the install made it
+    /// (not one taken over from what ran). Null: no file of this stack is the installer's.
+    /// </summary>
+    public async ValueTask<StackVersion?> InstalledAsync(SqlTx tx, Guid stackId, string stack, CancellationToken ct)
+    {
+        var found = (await tx.QueryAsync("""
+            select max(v.version) from stack_versions v
+            where v.stack_id = $1 and v.ran_at is not null
+              and (v.version = 1 and v.author_kind <> 'adopt'
+                or exists (select 1 from history h where h.stack = $2 and h.action in ('app.reinstall', 'app.take_over', 'app.address') and h.target = 'version ' || v.version and h.at >= v.created_at - interval '1 minute'))
+            """, r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, stack)).FirstOrDefault();
+        return found is { } n ? await VersionAsync(tx, stackId, n, ct) : null;
+    }
+
     /// <summary>The newest version below <paramref name="below"/> that has run (it was current once): the one a way back goes to (null when there is none). A version that was saved but never rolled out, or that a guard took back, is no state to go back to.</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>
         (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2 and ran_at is not null", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();
