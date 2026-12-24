@@ -328,6 +328,7 @@ col.used_by = Genutzt von
 table.current = aktuell
 state.tag.running = Läuft
 state.tag.stopped = Gestoppt
+state.tag.finished = Fertig
 state.tag.partly = Teils gestoppt
 state.tag.unhealthy = Nicht gesund
 state.tag.crashed = Abgestürzt

@@ -160,7 +160,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         foreach (var part in StacksMarkup.PageActions(_head, _canWrite)) page.Add(part);
         if (_tab == "overview")
         {
-            if (_head is null || _head.Total == 0)
+            if (_head is null || _head.Total == 0 && _head.Kids is not { Count: > 0 })
             {
                 page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"));
                 if (_forgettable) page.Add(new PostButton("/stacks/" + Uri.EscapeDataString(_name), "sk.act.forget") { Kind = ButtonKind.Danger, Mini = false, IconName = "trash", Fields = [("do", "forget")] });

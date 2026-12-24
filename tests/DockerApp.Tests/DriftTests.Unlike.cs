@@ -99,3 +99,20 @@ public partial class DriftTests
         Assert.DoesNotContain("/updates/run?t=dr", stack);
     }
 }
+
+/// <summary>The list of stacks over the access layer with a one-time start container (decision 247).</summary>
+public partial class DriftTests
+{
+    [Fact]
+    public async Task The_list_of_stacks_leaves_a_finished_init_out_of_its_counts()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddProject("dr", "init", "exited");
+        rig.Engine.AddProject("dr", "web", "running", new() { ["com.docker.compose.depends_on"] = "init:service_completed_successfully:false" });
+        var ct = TestContext.Current.CancellationToken;
+        await rig.Kit.App.Services.GetRequiredService<DockerApp.MachineSnapshot>().RefreshAsync(ct);
+        var listed = await rig.Desk.ListAsync([], ct);
+        var stack = listed.Value!.Stacks.Single(s => s.Name == "dr");
+        Assert.Equal((1, 1, "running"), (stack.Running, stack.Containers, stack.State));
+    }
+}

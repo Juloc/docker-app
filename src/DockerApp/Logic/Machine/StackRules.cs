@@ -88,7 +88,7 @@ public static class StackRules
         // the owner (16 Dec): the same with the data, after a question that names the volumes; only when the stack has named volumes
         if (l.Uninstallable && l.Foot is { Volumes: > 0 }) r.Add(new(RowAct.UninstallData, ActMode.Link));
         // "Vergessen" (service ForgetStack, the question page once): a kept stack that has no container left
-        if (l.Adopted && l.Total == 0 && !l.Own) r.Add(new(RowAct.Forget, ActMode.Post));
+        if (l.Adopted && l.Total == 0 && l.Kids is not { Count: > 0 } && !l.Own) r.Add(new(RowAct.Forget, ActMode.Post));
         return r;
     }
 

@@ -26,7 +26,7 @@ public static class OverviewBuild
         var newer = stack.Containers.Select(c => c.Catalog).FirstOrDefault(c => c.Kind == CatalogKind.Newer)?.Latest;
         var fromStore = kind == "family" && row is not null && entry is not null && !covered && !isOwn && stack.Name != StackMath.Apps;
         var kids = stack.Containers.Select(c => { var l = load.Containers.GetValueOrDefault(c.Name); return new StackKid(c, Attention.TagOf(c), l, l is null ? 0 : StackMath.CpuShare(l, load.Host), StackHints.OfContainer(c), isOwn || own is not null && own.Contains(c.Name)); }).ToList();
-        return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
+        return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count(c => !c.Finished), StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
             StackHints.OfStack(stack, newer is not null, row is not null, covered), isOwn, FootOf(stack.Name, row, storage),
             TakeIn: !isOwn && stack.Name != StackMath.Apps && kind != "family" && (installable ?? store?.InstallNames()) is { } names && names.Contains(stack.Name),
             Catalog: fromStore, Uninstallable: (fromStore || kind == "foreign" && row is not null && !covered && !isOwn && stack.Name != StackMath.Apps) && store?.IsSystem(stack.Name) != true);
@@ -68,7 +68,7 @@ public static class OverviewBuild
             host is null ? null : load.MachineCpu,
             host is null ? null : load.Containers.Values.Sum(c => c.MemUsed), host is { MemTotal: > 0 } ? host.MemTotal : null,
             host is { DiskTotal: > 0 } ? host.DiskTotal - host.DiskFree : null, host is { DiskTotal: > 0 } ? host.DiskTotal : null,
-            all.Count(c => c.Running), all.Count, all.Count(c => c.Health == "unhealthy"),
+            all.Count(c => c.Running), all.Count(c => !c.Finished), all.Count(c => c.Health == "unhealthy"),
             view.Storage?.Images, view.Storage?.ImageBytes, view.Storage?.Volumes.Count, view.Storage?.VolumeBytes);
     }
 
