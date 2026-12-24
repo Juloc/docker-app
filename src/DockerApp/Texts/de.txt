@@ -2526,3 +2526,7 @@ aitool.update_apps.title = Apps aktualisieren
 aitool.update_apps.text = Bringt Apps auf die neueste Fassung aus derselben Quelle. Nichts Älteres, nichts von woanders und keine andere Hauptversion.
 aitool.update_unproven.title = Eine App ohne Nachweis aktualisieren
 aitool.update_unproven.text = Aktualisiert eine App, bei der sich nicht sagen lässt, ob das neue Image neuer ist.
+err.no_address_range = Auf dem Rechner ist kein Adressbereich für ein neues Netzwerk mehr frei, deshalb wurde nichts gestartet.
+upd.err.no_address_range = Auf dem Rechner ist kein Adressbereich für ein neues Netzwerk mehr frei, deshalb wurde nichts gestartet.
+act.err.no_address_range = Auf dem Rechner ist kein Adressbereich für ein neues Netzwerk mehr frei, deshalb wurde nichts gestartet.
+history.result.no_address_range = Kein Adressbereich

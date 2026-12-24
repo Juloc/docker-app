@@ -47,6 +47,9 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
     public bool Succeeded => Outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed" or "data_left";
     /// <summary>0 to 100 from the real steps and the pull, never going back (decision 238); null when the job cannot say.</summary>
     public int? Percent { get; init; }
+
+    /// <summary>The plain sentence of an outcome whose reason is known (decision 240), else null.</summary>
+    public LocalText? Reason { get; init; }
 }
 
 /// <summary>An app of the catalog that can be installed, as the list shows it. <see cref="Leftover"/> (door field <c>leftover</c>, left out when not true): a kept row without any container on the machine, which counts as not installed and which a person's install replaces.</summary>

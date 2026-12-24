@@ -28,7 +28,7 @@ namespace DockerApp.Install;
 /// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
 /// </summary>
 public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, DockerAccess docker, AdoptDesk adopt, StorageDesk storage,
-    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys, DriftDesk drift)
+    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys, DriftDesk drift, Base.Ui.TextCatalog texts)
 {
     public const int KeepJobs = 20;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
@@ -84,7 +84,14 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
     private readonly object _start = new();
 
-    public InstallView? Find(string id) => _jobs.TryGetValue(id, out var job) ? job.View() : null;
+    public InstallView? Find(string id) => _jobs.TryGetValue(id, out var job) ? Told(job.View()) : null;
+
+    /// <summary>The view with the sentence of its reason, in the two languages of the store.</summary>
+    private InstallView Told(InstallView view) => FailureReason.IsPlain(view.Outcome)
+        ? view with { Reason = new LocalText(null, Sentence("de", view.Outcome!), Sentence("en", view.Outcome!)) }
+        : view;
+
+    private string Sentence(string language, string code) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(texts.For(language).Get("err." + code)));
 
     public InstallView? Running => _jobs.Values.Select(j => j.View()).FirstOrDefault(v => !v.Done);
 

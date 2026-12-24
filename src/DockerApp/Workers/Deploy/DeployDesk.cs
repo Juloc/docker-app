@@ -96,8 +96,13 @@ public sealed partial class DeployDesk(
     /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it; the same list as the access layer's). Names that are no plain name are left out.</summary>
     public IReadOnlySet<string> Protected => docker.Protected;
 
-    private static Error ComposeFailure(ComposeResult r) =>
-        r.Code == "unavailable" ? Error.Conflict("compose_unavailable", "Docker Compose cannot be run.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
+    /// <summary>The refusal of a failed <c>docker compose</c>: a code of its own where the reason is known (decision 240). With the settings of the stack at hand the last lines go to the log, their values taken out; without them nothing of the engine's text is kept.</summary>
+    private Error ComposeFailure(ComposeResult r, string? env = null, string? composeText = null)
+    {
+        if (r.Code == "unavailable") return Error.Conflict("compose_unavailable", "Docker Compose cannot be run.");
+        if (env is not null && r.Tail.Count > 0) log.LogWarning("docker compose failed ({Code}): {Lines}", r.Code, string.Join(" | ", FailureReason.Safe(r.Tail.TakeLast(5), env, composeText)));
+        return FailureReason.Of(r.Tail) is { } reason ? Error.Conflict(reason, "There is no free address range for a new network.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
+    }
 
     private static string Safe(string? text, int max = 120) => Unsafe().Replace(text ?? "", "") is var s && s.Length > max ? s[..max] : s;
 
@@ -455,7 +460,7 @@ public sealed partial class DeployDesk(
                 var pulled = databases.NotPulled.Count == 0
                     ? await compose.PullAsync(stack, paths.Compose, paths.Env, state.Pulled.Line, stop)
                     : await compose.PullServicesAsync(stack, paths.Compose, paths.Env, [.. images.Keys.Where(s => !databases.NotPulled.Contains(s)).Order(StringComparer.Ordinal)], stop);
-                if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
+                if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled, target.Env, target.Compose))); return; }
                 state.Step("pull", StepState.Done);
                 // the pre-update point (decision 187): the data as it is now, before the new images start
                 PointRow? madePoint = null;
@@ -502,11 +507,11 @@ public sealed partial class DeployDesk(
                 {
                     state.Step("up", StepState.Failed);
                     if (beforeUpdate is not null) await NameCopiesAsync(actor, state, stack, beforeUpdate);
-                    if (mode == Mode.Plain) { early(await Fail(ComposeFailure(up))); return; }
+                    if (mode == Mode.Plain) { early(await Fail(ComposeFailure(up, target.Env, target.Compose))); return; }
                     // `up` may have changed some services: the old version is made again, as the guard does, so the stack is not left mixed
                     var undone = await WayBackUpAsync(stack, files.Write(stack, current!.Compose, current.Env), target, current, stop);
                     if (mode != Mode.Rollback) await notices.UpdateFailedAsync(stack, undone.Ok);
-                    early(await Fail(ComposeFailure(up), undone.Ok ? "rolled_back" : "rollback_failed"));
+                    early(await Fail(ComposeFailure(up, target.Env, target.Compose), undone.Ok ? "rolled_back" : "rollback_failed"));
                     return;
                 }
                 state.Step("up", up.Ok ? StepState.Done : StepState.Failed);

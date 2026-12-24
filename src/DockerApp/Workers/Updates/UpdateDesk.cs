@@ -176,7 +176,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             step("update", StepState.Failed, "");
             if (code == "not_running") return await TakeBackAsync(actor, address, stack, current.Version, step, ct);
             // the version is saved and not rolled out; if Compose had begun, the old one is made again (best effort: a stack with a guard cannot be re-upped plainly, and its guard has not started)
-            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct, wait: true, wayBack: true);
+            if (!deploy.HasHealthRow(stack) && code is "tool_failed" or FailureReason.NoAddressRange) await deploy.UpdateAsync(actor, address, stack, null, false, ct, wait: true, wayBack: true);
             return new UpdateOutcome(code, Transient: UpdateRules.IsTransient(code));
         }
         // the text equals the newest version and it runs: nothing to roll out (a retry)
