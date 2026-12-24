@@ -16,6 +16,7 @@ namespace DockerApp.Updates;
 /// whether the fingerprint behind the tag moved. A registry is asked once for each repository and tag and the answer is kept for ten minutes (two for "fetch the newest"), the check as a whole at most as often as the setting says
 /// (<see cref="UpdateRules.CheckHoursKey"/>, the worker keeps it), a registry that says "wait" is left alone for the rest of the check, and nothing here uses the network in a test (the registry stand-in is put in <see cref="RegistryRoutes"/>).
 /// The result is the last check, kept in memory (<see cref="Current"/>); a page only reads it.
+/// A database is offered nothing of another major (decision 221, <see cref="DatabaseImage"/>).
 /// Before a kept stack that is not core is looked at, what runs is taken over (decision 219): the check compares from what runs, and where that cannot be read, the service gets no candidate but a row that says so.
 /// </summary>
 public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, DeployDesk deploy, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log)
@@ -113,6 +114,8 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                     if (ImageRef.Parse(image) is { } parsed) services.Add(new Looked(service, image, parsed, editable, RunningDigests(parsed, mine.Where(f => f.Service == service))));
                 images += services.Count;
                 var (apps, stuck, known) = FromCatalog(catalog, row, core, services, now);
+                // (decision 221) the database of an app never moves to another major: its part falls away, the app's part goes on
+                apps = [.. apps.Where(c => DatabaseImage.Keeps(c.Image, c.NewRef))];
                 // a service that runs another image than stored gets no candidate, and neither does the rest of its app
                 found.AddRange(UpdateRules.Together(apps, c => !apart.Contains(c.Service)));
                 others.AddRange(stuck.Where(r => !apart.Contains(r.Candidate.Service)));
@@ -213,11 +216,13 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     {
         if (parsed.Tag is null || blocked.Contains(parsed.ApiHost)) return (null, null);
         var link = parsed.ReleasePage();
+        var database = DatabaseImage.Of(image);
         if (UpdateRules.ParseTag(parsed.Tag) is not null)
         {
             var tags = await TagsOfAsync(parsed, ttl, mayCall, now, ct);
             if (tags.Code is not null) { Note(blocked, parsed, tags.Code); return (null, tags.Code); }
-            if (UpdateRules.Newest(parsed.Tag, tags.Tags!) is { } newer)
+            // (decision 221) a database is offered a tag of its own major only; a higher major alone is no candidate
+            if (UpdateRules.Newest(parsed.Tag, database is null ? tags.Tags! : tags.Tags!.Where(t => DatabaseImage.Keeps(image, parsed.With(t, null)))) is { } newer)
             {
                 // an image that is pinned by a fingerprint keeps being pinned: the new tag comes with its own
                 string? digest = null;
@@ -231,6 +236,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             }
         }
         // a tag that is no version, or has nothing newer: has the tag itself moved? Only for the tag that runs: the tag of a version that does not run (a stored version older than what runs) says nothing (decision 219)
+        if (database is { Major: null }) return (null, null);          // (decision 221) "latest" of a database may have moved to another major
         var own = containers.Where(f => f.Running && UsesTag(f.Image, parsed)).ToList();
         if (own.Count == 0 || (parsed.Digest ?? own.SelectMany(f => f.Fingerprints).FirstOrDefault()) is not { } from) return (null, null);
         var moved = await DigestOfAsync(parsed, parsed.Tag, ttl, mayCall, now, ct);
