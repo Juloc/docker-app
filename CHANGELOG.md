@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- A version of a catalog app can be held: it is offered nowhere and no update, install or renewal starts it, and an update that was already listed is gone at once. Releasing it asks first (decisions 253 to 255). The store's list no longer promises that all apps may be renewed by themselves.
+- A version of an own app can be held: it is offered nowhere and no update, install or renewal starts it, and an update that was already listed is gone at once (decision 253). Under Settings → Updates you can also decide that new versions appear only after a release, and whether AI chats may release them without asking; both are off until you turn them on (decisions 254 to 256). The store's list no longer promises that all apps may be renewed by themselves.
 - The store may renew several apps one after another: it sees beforehand which one would be refused and why, and a new version that does not start is put back to the one that ran. A newer version is not installed over something the running app has and no file says (decision 252).
 - A setting the compose file does state (a mount with `rslave`, `deploy`'s restart rule, a `$` in a value, and more) is no longer mistaken for one it does not (decision 249).
 - A stopped app is shown as stopped, not as unhealthy (decision 250).

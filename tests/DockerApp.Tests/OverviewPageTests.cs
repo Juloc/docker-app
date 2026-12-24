@@ -234,10 +234,11 @@ public partial class OverviewPageTests
         var wrong = await kit.Client.SendAsync(kit.Post("/updates?edit=window", admin.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowStartKey, "99")), TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, wrong.StatusCode);                // a wrong value stays at its field and saves nothing
 
-        // the old address of the settings leads to the card
-        var (_, old) = await GetAsync(kit, "/settings/updates", admin.Token);
-        Assert.Equal(HttpStatusCode.SeeOther, old.StatusCode);
-        Assert.Equal("/updates?edit=window", old.Headers.Location!.OriginalString);
+        // the settings of updates: the release switch, and the way to the card of the window
+        var (settingsPage, old) = await GetAsync(kit, "/settings/updates", admin.Token);
+        Assert.Equal(HttpStatusCode.OK, old.StatusCode);
+        Assert.Contains("name=\"need\"", settingsPage);
+        Assert.Contains("/updates?edit=window", settingsPage);
 
         // a person without the settings' permission has no "Change", no form, and a post is refused (the guard is unchanged)
         var (plain, _) = await GetAsync(kit, "/updates", owner.Token);

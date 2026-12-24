@@ -9,7 +9,7 @@ public partial class InstallTests
     public async Task A_held_version_is_not_installed_and_the_list_offers_none()
     {
         await using var rig = await StartAsync(Catalog());
-        var held = await rig.CallAsync<HoldAppVersion, VersionMarkInput, VersionMarkDone>(new(App, ["1.0.0"]));
+        var held = await rig.CallAsync<HoldAppVersion, VersionMarkInput, VersionMarkDone>(new(App, ["1.0.0"], "it loses the settings"));
         Assert.True(held.Ok, held.Error?.Code);
         rig.Engine.Clear();
         var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);

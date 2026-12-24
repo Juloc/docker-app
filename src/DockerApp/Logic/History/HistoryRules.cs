@@ -42,7 +42,7 @@ public static class HistoryRules
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
         "stack.update", "stack.pull", "stack.down", "stack.forget", "stack.rollback", "stack.env", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request", "updates.check",
         "terminal.open", "terminal.close", "event.crash", "event.oom", "event.unhealthy", "event.restart_loop", "app.install", "app.reinstall", "app.uninstall", "app.connect", "app.address", "install.step.data", "install.step.restart", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.link", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
-        "backup.run", "backup.test", "catalog.publish", "app.take_over", "install.step.keep", "install.step.copy", "stack.take_over_up", "stack.data_kept", "stack.adopt_planned", "version.hold", "version.release",
+        "backup.run", "backup.test", "catalog.publish", "app.take_over", "install.step.keep", "install.step.copy", "stack.take_over_up", "stack.data_kept", "stack.adopt_planned", "version.hold", "version.release", "version.switch",
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);
@@ -57,6 +57,8 @@ public static class HistoryRules
     public static IReadOnlyList<string> Subjects(string action, string? stack, string? target)
     {
         var detail = IsReachWord(target) || string.IsNullOrEmpty(target) ? null : target;
+        // a mark of versions names its app and, as data, what, why and who
+        if (action.StartsWith("version.", StringComparison.Ordinal)) return [.. new[] { stack, detail }.OfType<string>().Where(x => x.Length > 0)];
         if (action.StartsWith("stack.", StringComparison.Ordinal))
         {
             var name = !string.IsNullOrEmpty(stack) ? stack : detail;

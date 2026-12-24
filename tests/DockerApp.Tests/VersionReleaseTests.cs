@@ -35,6 +35,8 @@ public class VersionReleaseTests
     [InlineData("1.3.0-dev.1=released", true, "", "1.2.0", "1.3.0-dev.1", "1.3.0-dev.1")]
     [InlineData("", true, "", "1.3.0-dev.1", "1.3.0-dev.1", null)]                                    // the dev version that runs counts
     [InlineData("1.3.0-dev.1=held", true, "", "1.3.0-dev.1", "1.3.0-dev.1", null)]
+    [InlineData("", true, "", "1.0.0", "1.2.0", "1.2.0")]                                              // releases count without a mark
+    [InlineData("1.2.0=held", true, "", "1.0.0", "1.1.0", "1.1.0")]
     public void The_one_rule(string marks, bool needRelease, string vetoed, string? running, string? install, string? offered)
     {
         var data = Data(marks, needRelease, vetoed);
@@ -65,18 +67,49 @@ public class VersionReleaseTests
         Assert.False(Data("1.2.0=held").Withheld("registry.example.com/demo/web@" + Print(2), [Print(2)]));   // it runs already
     }
 
-    [Fact]
-    public void A_hold_asks_nobody_and_a_release_asks_by_one_constant_of_the_code()
+    private static CatalogData Devs(string marks = "")
     {
-        Assert.True(CatalogData.ReleaseAsks);
-        Assert.Equal(DevVersions.Offered, CatalogData.NewDevVersions);
-        Assert.True(ReleaseAppVersion.Marks(true).GoesOut);
-        Assert.False(ReleaseAppVersion.Marks(false).GoesOut);                                             // written, not switched on
-        var hold = new HoldAppVersion(null!, null!, null!, null!, null!).Info;
-        var release = new ReleaseAppVersion(null!, null!, null!, null!, null!).Info;
-        Assert.False(hold.GoesOut);
-        Assert.Null(hold.Undo);                                                                           // no way back that would release without the question
-        Assert.Equal(CatalogData.ReleaseAsks, release.GoesOut);
+        string[] versions = ["1.0.0-dev.1", "1.0.0-dev.2", "1.0.0-dev.3", "1.0.0-dev.4"];
+        var list = string.Join(",", versions.Select((v, i) => "{\"version\":\"" + v + "\",\"fingerprint\":\"" + Print(i) + "\"}"));
+        var data = CatalogFile.Parse(Encoding.UTF8.GetBytes("{\"apps\":[{\"id\":\"demo\",\"versions\":[" + list + "]}]}"));
+        var found = marks.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => m.Split('=')).ToDictionary(m => "demo@" + m[0], m => m[1]);
+        return data with { Marks = found, Dev = DevVersions.NeedRelease };
+    }
+
+    [Fact]
+    public void A_running_dev_version_keeps_running_and_only_a_released_newer_one_is_offered_not_the_newest()
+    {
+        Assert.Null(Devs().Offered("demo", "1.0.0-dev.1", Now));
+        Assert.Equal("1.0.0-dev.1", Devs().InstallVersion("demo", Now, "1.0.0-dev.1")?.Version);
+        Assert.Equal("1.0.0-dev.3", Devs("1.0.0-dev.3=released").Offered("demo", "1.0.0-dev.1", Now)?.Version);
+    }
+
+    [Fact]
+    public void An_app_that_is_not_here_and_has_nothing_released_gets_the_newest_dev_that_is_not_held()
+    {
+        Assert.Equal("1.0.0-dev.4", Devs().FirstInstall("demo", Now)?.Version);
+        Assert.Equal("1.0.0-dev.3", Devs("1.0.0-dev.4=held").FirstInstall("demo", Now)?.Version);
+        Assert.Equal("1.0.0-dev.2", Devs("1.0.0-dev.2=released").FirstInstall("demo", Now)?.Version);      // one released: that one
+        Assert.Equal("1.2.0", Data("", needRelease: true).FirstInstall("demo", Now)?.Version);             // a release: that one
+    }
+
+    [Fact]
+    public void Both_switches_are_off_until_turned_on_and_the_second_needs_the_first()
+    {
+        Assert.Equal(new DockerApp.Install.VersionSwitches(false, false), DockerApp.Install.VersionSwitches.Read(new Dictionary<string, string>()));
+        Assert.Equal(new DockerApp.Install.VersionSwitches(false, false), DockerApp.Install.VersionSwitches.Read(new Dictionary<string, string> { [DockerApp.Install.VersionSwitches.AiReleaseKey] = "true" }));
+    }
+
+    [Fact]
+    public void A_reason_of_one_line_is_needed_and_a_hold_has_no_undo()
+    {
+        foreach (var bad in new[] { null, "", "  ", "ab", "two\nlines", new string('x', 201) })
+            Assert.Equal("invalid", VersionMarking.Validate(new VersionMarkInput("demo", ["1.0.0"], bad))?.Code);
+        Assert.Null(VersionMarking.Validate(new VersionMarkInput("demo", ["1.0.0"], "it starts and keeps its data")));
+        Assert.False(new HoldAppVersion(null!, null!, null!, null!, null!).Info.GoesOut);
+        Assert.Null(new HoldAppVersion(null!, null!, null!, null!, null!).Info.Undo);
+        Assert.True(new ReleaseAppVersion(null!, null!, null!, null!, null!).Info.GoesOut);
+        Assert.False(new ReleaseAppVersionByRight(null!, null!, null!, null!, null!).Info.GoesOut);
     }
 
     [Fact]

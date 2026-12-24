@@ -46,17 +46,11 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// <summary>Whether a version may run now: the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough (the first line and the catalog come from the same place, DESIGN 3).</summary>
     public static bool MayRun(CatalogVersion v, DateTimeOffset now) => v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now;
 
-    /// <summary>Whether a <c>-dev</c> version is offered as it appears (decision 220), or only once it is released. The second waits for the owner (decision 255).</summary>
-    public const DevVersions NewDevVersions = DevVersions.Offered;
-
-    /// <summary>Whether releasing a version asks the person (decision 254): only a new version of the app can say otherwise.</summary>
-    public const bool ReleaseAsks = true;
-
     /// <summary>The marks (decision 253), by <see cref="VersionMarks.Key"/>: <c>held</c> or <c>released</c>.</summary>
     public IReadOnlyDictionary<string, string> Marks { get; init; } = new Dictionary<string, string>();
 
-    /// <summary><see cref="NewDevVersions"/>; a test sets the other value.</summary>
-    public DevVersions Dev { get; init; } = NewDevVersions;
+    /// <summary>Whether a new <c>-dev</c> version is offered as it appears (decision 220), or only once it is released: the first switch of the installation (decision 255).</summary>
+    public DevVersions Dev { get; init; } = DevVersions.Offered;
 
     /// <summary>
     /// THE rule of whether a version counts (decisions 253, 255), for an app that runs <paramref name="running"/> (null: it does not run). The version that runs always counts, so a repair of it stays possible. Any other one must not be vetoed in the
@@ -75,6 +69,16 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// an install, a reinstall and a take-over take it.
     /// </summary>
     public CatalogVersion? InstallVersion(string app, DateTimeOffset now, string? running = null) => Versions.Where(v => v.AppId == app && Counts(v, running) && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version));
+
+    /// <summary>
+    /// The version for an app that is not installed here: <see cref="InstallVersion"/>, and when dev versions need a release and the app has neither a released one nor a release, the newest dev version that is not held (decision 255), or a fresh machine could
+    /// install nothing.
+    /// </summary>
+    public CatalogVersion? FirstInstall(string app, DateTimeOffset now) =>
+        InstallVersion(app, now) ?? (Dev == DevVersions.Offered || Versions.Any(v => v.AppId == app && Free(v) && (!CatalogFile.IsPreRelease(v.Version) || Marks.GetValueOrDefault(VersionMarks.Key(app, v.Version)) == "released")) ? null
+            : Versions.Where(v => v.AppId == app && Free(v) && MayRun(v, now)).MaxBy(v => CatalogFile.Order(v.Version)));
+
+    private bool Free(CatalogVersion v) => !v.Vetoed && Marks.GetValueOrDefault(VersionMarks.Key(v.AppId, v.Version)) != "held";
 
     /// <summary>Why <see cref="InstallVersion"/> found none: <c>not_released</c> when a version would be there but for a mark or the release rule, else <c>no_version</c>.</summary>
     public string NoneBecause(string app, DateTimeOffset now) => Versions.Any(v => v.AppId == app && !v.Vetoed && MayRun(v, now)) ? "not_released" : "no_version";
@@ -155,7 +159,7 @@ public sealed partial class CatalogFile(IConfiguration configuration, VersionMar
             if (info.Length > MaxBytes) return CatalogData.Refused;
             var bytes = File.ReadAllBytes(Path);
             var data = Parse(bytes);
-            return marks is null || data.State != CatalogState.Ok ? data : data with { Marks = marks.Current };
+            return marks is null || data.State != CatalogState.Ok ? data : data with { Marks = marks.Current, Dev = marks.NeedRelease ? DevVersions.NeedRelease : DevVersions.Offered };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return CatalogData.Refused; }
     }

@@ -194,7 +194,7 @@ public static partial class InstallRules
     /// <summary>The list of an app's blockers for the catalog page: what stops an install now (the first one), null when nothing does.</summary>
     public static string? Blocker(CatalogData catalog, CatalogInstall entry, bool installed, bool databaseConfigured, DateTimeOffset now) =>
         installed ? "installed"
-        : catalog.InstallVersion(entry.AppId, now) is null ? "no_version"
+        : catalog.FirstInstall(entry.AppId, now) is null ? "no_version"
         : entry.Database && !databaseConfigured ? "no_database"
         : null;
 

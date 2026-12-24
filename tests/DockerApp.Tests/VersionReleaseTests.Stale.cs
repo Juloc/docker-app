@@ -1,5 +1,6 @@
 using Base.Core;
 using Base.Service;
+using Base.Data;
 using DockerApp.Actions;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +10,7 @@ namespace DockerApp.Tests;
 /// <summary>A candidate that was found before a version was held is gone at once and is started by nobody (decision 253), by the catalog's path and by the registry's.</summary>
 public partial class UpdateStaleTests
 {
-    private static async Task<Result<VersionMarkDone>> MarkAsync<TService>(UpdateDeskTests.Rig rig, string token, string app, string version) where TService : Service<VersionMarkInput, VersionMarkDone>
+    private static async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(UpdateDeskTests.Rig rig, string token, TIn input, Via via = Via.Browser, string? access = null) where TService : Service<TIn, TOut>
     {
         Caller? person;
         await using (var first = rig.Kit.App.Services.CreateAsyncScope())
@@ -21,8 +22,66 @@ public partial class UpdateStaleTests
         await using var scope = rig.Kit.App.Services.CreateAsyncScope();
         var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
         request.Enter();
-        request.UseCaller(person! with { Via = Via.Browser });
-        return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), new VersionMarkInput(app, [version]), Ct);
+        request.UseCaller(person! with { Via = via, Client = access });
+        return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, Ct);
+    }
+
+    private static Task<Result<VersionMarkDone>> MarkAsync<TService>(UpdateDeskTests.Rig rig, string token, string app, string version, Via via = Via.Browser, string? access = null) where TService : Service<VersionMarkInput, VersionMarkDone> =>
+        CallAsync<TService, VersionMarkInput, VersionMarkDone>(rig, token, new VersionMarkInput(app, [version], "it did not start on the test machine"), via, access);
+
+    private static Task<Result<None>> SwitchAsync(UpdateDeskTests.Rig rig, string token, bool need, bool ai, Via via = Via.Browser) =>
+        CallAsync<SaveVersionSwitches, VersionSwitchesInput, None>(rig, token, new VersionSwitchesInput(need, ai), via);
+
+    [Fact]
+    public async Task The_release_rule_is_switched_by_a_person_alone_and_the_by_right_tool_follows_it_at_every_call()
+    {
+        var (rig, _, _) = await TwoAsync(further: true);
+        await using var dispose = rig;
+        var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
+        await rig.Scanner.ScanAsync(true, default);
+        Assert.Equal(2, rig.Scanner.Current.Candidates.Count);                                       // off: as before
+        Assert.False((await SwitchAsync(rig, admin.Token, true, true, Via.Token)).Ok);
+        Assert.False((await SwitchAsync(rig, admin.Token, true, true, Via.Hub)).Ok);
+        Assert.Equal("not_allowed", (await MarkAsync<ReleaseAppVersionByRight>(rig, admin.Token, "two", "1.1.0", Via.Token, "a key")).Error?.Code);
+        // the second switch alone does nothing
+        Assert.True((await SwitchAsync(rig, admin.Token, false, true)).Ok);
+        Assert.Equal("not_allowed", (await MarkAsync<ReleaseAppVersionByRight>(rig, admin.Token, "two", "1.1.0")).Error?.Code);
+        Assert.True((await SwitchAsync(rig, admin.Token, true, false)).Ok);
+        Assert.Equal(2, rig.Scanner.Current.Candidates.Count);                                       // 1.1.0 is a release, not a -dev version
+        Assert.Equal("not_allowed", (await MarkAsync<ReleaseAppVersionByRight>(rig, admin.Token, "two", "1.1.0", Via.Token, "a key")).Error?.Code);
+        Assert.True((await SwitchAsync(rig, admin.Token, true, true)).Ok);
+        var released = await MarkAsync<ReleaseAppVersionByRight>(rig, admin.Token, "two", "1.1.0", Via.Token, "nightly key");
+        Assert.True(released.Ok, released.Error?.Code);
+        Assert.Contains("(nightly key)", await rig.ScalarAsync("select target from history where action = 'version.release'"));
+        Assert.Contains("it did not start on the test machine", await rig.ScalarAsync("select target from history where action = 'version.release'"));
+        Assert.True((await SwitchAsync(rig, admin.Token, true, false)).Ok);
+        Assert.Equal("not_allowed", (await MarkAsync<ReleaseAppVersionByRight>(rig, admin.Token, "two", "1.1.0", Via.Token, "nightly key")).Error?.Code);
+        Assert.Equal("3", await rig.ScalarAsync("select count(*)::text from history where action = 'version.switch'"));
+    }
+
+    [Fact]
+    public async Task A_new_dev_version_is_hidden_only_while_the_rule_is_on_and_a_release_starts_nothing()
+    {
+        var (rig, web, store) = await TwoAsync(further: true);
+        await using var dispose = rig;
+        Catalog(rig, "two",
+            "{\"version\":\"1.0.0\",\"fingerprint\":\"" + FakeEngine.Digest(107) + "\",\"images\":{\"store\":\"" + FakeEngine.Digest(108) + "\"}}",
+            "{\"version\":\"1.1.0-dev.1\",\"fingerprint\":\"" + FakeEngine.Digest(201) + "\",\"images\":{\"store\":\"" + FakeEngine.Digest(202) + "\"}}");
+        var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
+        await rig.Scanner.ScanAsync(true, default);
+        Assert.Equal(2, rig.Scanner.Current.Candidates.Count);
+        Assert.True((await SwitchAsync(rig, admin.Token, true, false)).Ok);
+        Assert.Empty(rig.Scanner.Current.Candidates);
+        Assert.True((await SwitchAsync(rig, admin.Token, false, false)).Ok);
+        Assert.Equal(2, rig.Scanner.Current.Candidates.Count);
+        Assert.True((await SwitchAsync(rig, admin.Token, true, false)).Ok);
+        await rig.SetAsync(UpdateRules.WindowOnKey, "true");
+        rig.Engine.Clear();
+        Assert.True((await MarkAsync<ReleaseAppVersion>(rig, admin.Token, "two", "1.1.0-dev.1")).Ok);
+        Assert.Equal(2, rig.Scanner.Current.Candidates.Count);                                       // it is in the list
+        Assert.Empty(rig.Engine.Writes());                                                           // and nothing started
+        NothingRolledOut(rig);
+        await rig.Db.ExecAsync("delete from instance_settings where key like 'updates.%' or key like 'versions.%'", default);
     }
 
     private static async Task NobodyStartsItAsync(UpdateDeskTests.Rig rig, string stack)

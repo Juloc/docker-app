@@ -134,7 +134,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         // (decision 227) what runs is read from the containers that run; a version that is not newer than it is offered to nobody, and so is any while what runs cannot be told
         (string? Offered, string? Running) Versions(CatalogInstall i)
         {
-            if (!Has(i.AppId)) return (data.InstallVersion(i.AppId, now)?.Version, null);
+            if (!Has(i.AppId)) return (data.FirstInstall(i.AppId, now)?.Version, null);
             var images = (machine.Current.Stacks.FirstOrDefault(s => s.Name == i.AppId)?.Containers ?? []).Where(c => c.Running).Select(c => new RunningImage(c.Service, c.Image, c.Fingerprints)).ToList();
             var stored = installed.Contains(i.AppId) && composes is not null && composes.TryGetValue(i.AppId, out var compose) ? DockerApp.Apps.DoorReadState.MainImage(i.AppId, compose).Image : null;
             var (runs, running) = RunningApp.Of(data, i.AppId, i, images, stored);
@@ -240,7 +240,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (data.State != CatalogState.Ok) return (null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
             if (data.InstallOf(request.App) is not { } entry) return (null, Error.NotFound());
             // a reinstall is judged in its job, which knows what runs (a repair of that version stays possible)
-            if (!request.Replace && data.InstallVersion(request.App, time.GetUtcNow()) is null)
+            if (!request.Replace && data.FirstInstall(request.App, time.GetUtcNow()) is null)
                 return (null, data.NoneBecause(request.App, time.GetUtcNow()) == "not_released" ? Error.Conflict("not_released", "This version is not released yet.") : Error.Conflict("no_version", "No version of this app may run yet."));
             if (entry.Database && shared.Source is null) return (null, Error.Conflict("db_not_configured", "This machine has no shared database server set up."));
         }
@@ -402,7 +402,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 await BeginAsync(job, "catalog");
                 var data = catalog.Read();
                 entry = data.InstallOf(app) ?? throw new InstallFailure("not_found");
-                var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure(data.NoneBecause(app, time.GetUtcNow()));
+                var chosen = data.FirstInstall(app, time.GetUtcNow()) ?? throw new InstallFailure(data.NoneBecause(app, time.GetUtcNow()));
                 version = chosen.Version;
                 if (entry.Database && shared.Source is null) throw new InstallFailure("db_not_configured");
                 // what only the machine knows (a further image's fingerprint, the numbers of a network) is read now, before the question and before anything is made

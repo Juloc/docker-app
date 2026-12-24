@@ -37,6 +37,6 @@ Read the diff of `catalog.new.json` against the current file (new versions only)
 
 **The hub rights (decision 161).** `hub_scopes` is a list of 0 to 8 words (`^[a-z]{2,20}$`, no duplicate), the JulOS hub rights the app declares. `check_block` checks the form exactly as `CatalogFile` does and never the words against a list; an empty list counts as absent.
 
-## Holding a version
+## Holding and releasing versions
 
-`hold_app_version` {app, versions} holds versions without editing the file: they are offered nowhere and started by nobody (decision 253). `release_app_version` releases them and asks the person (decision 254); `read_version_marks` lists the marks. The version that runs always counts.
+`hold_app_version` {app, versions, reason} holds versions without editing the file: offered nowhere, started by nobody (decision 253). `release_app_version` releases them and asks the person; `release_app_version_by_right` does so without asking while the owner allows it (decision 254). `read_version_marks` shows what runs, what is offered and what waits. Settings → Updates has the two switches (decision 255): with "only after a release" on, a `-dev` version newer than what runs needs a release. The version that runs always counts.
