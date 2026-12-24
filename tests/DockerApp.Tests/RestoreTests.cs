@@ -351,7 +351,8 @@ public class RestoreTests
     {
         var rig = await StartAsync(config: c => c["DOCKER_DRIFT"] = "on");
         await rig.Kit.ScalarAsync("delete from stacks where name = 'demo'");
-        await SeedAsync(rig, "dr", "services:\n  web:\n    image: " + Image("1.0") + "\n");
+        // a file that says what the added container has, rendered for real by the stand-in Compose: the take-over puts the running image into it
+        await SeedAsync(rig, "dr", "# render\nservices:\n  web:\n    image: " + Image("1.0") + "\n    restart: unless-stopped\n    environment:\n      MODE: prod\n    ports:\n      - 127.0.0.1:8081:80\n    volumes:\n      - data:/data\nvolumes:\n  data:\n");
         var box = rig.Engine.AddProject("dr", "web", "running", image: Image("2.0"));
         rig.Engine.EnvOf[box] = ["MODE=prod", "PATH=/usr/bin"];
         rig.Engine.AddVolume("dr_data", "dr", "data");
