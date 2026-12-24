@@ -54,7 +54,7 @@ ENTRYPOINT ["setpriv", "--bounding-set=-all,+dac_override", "--inh-caps=-all", "
 # The app on an invented machine (demo/README.md, decision 242): built only when asked for (`--target demo`). Python is for the fake Docker.
 FROM app AS demo
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
-COPY dev/fake_docker.py dev/machine.sh demo/entry.sh scripts/walkthrough-seed.sql tests/DockerApp.Tests/fake-compose.sh /demo/
+COPY dev/fake_docker.py demo/machine.py demo/compose.sh demo/entry.sh tests/DockerApp.Tests/fake-compose.sh /demo/
 ENTRYPOINT ["bash", "/demo/entry.sh"]
 
 # the default target stays the app

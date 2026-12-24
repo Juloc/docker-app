@@ -114,10 +114,3 @@ insert into job_run_events (job_id, seq, at, kind, step, step_state, outcome) va
 -- the point the finished restore 9002 kept (its way back), so its page shows "Back to the old state"
 insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values
   ('00000000-0000-7000-8000-0000000000f8', 'restore-9002-wiki', 'wiki', 1, 1, now() - interval '8 minutes', now() + interval '7 days');
-
--- A kept stack that the made-up catalog of dev/machine.sh has a newer version for, so the list of updates has a row that can be started (without Docker it is only a stored stack).
-insert into stacks (id, name, kind, current_version) values ('00000000-0000-7000-8000-0000000000fa', 'lab', 'family', null);
-insert into stack_versions (id, stack_id, version, compose, note, author_kind, author_id, created_at) values
-  ('00000000-0000-7000-8000-0000000000fb', '00000000-0000-7000-8000-0000000000fa', 1, E'services:\n  api:\n    image: registry.example.com/lab/api:0.2.0-dev.7\n', 'taken over', 'adopt', '', now() - interval '9 days');
-update stacks set current_version = 1 where id = '00000000-0000-7000-8000-0000000000fa';
-
