@@ -51,14 +51,14 @@ public static class BriefingBuild
         {
             var danger = i.Reason is LookReason.Unhealthy or LookReason.Crashed;
             var tab = i.Reason is LookReason.Paused or LookReason.Other ? "" : "?tab=logs";
-            lines.Add(new BriefLine(Reason(i.Reason), i.Reason switch { LookReason.OutOfMemory => "memory", LookReason.Restarting => "repeat", LookReason.Paused => "pause", _ => "alert" }, danger,
+            lines.Add(new BriefLine(Reason(i.Reason), i.Reason switch { LookReason.OutOfMemory => "memory", LookReason.Restarting => "skip-back", LookReason.Paused => "pause", _ => "alert" }, danger,
                 tab.Length > 0 ? "/logs?c=" + Uri.EscapeDataString(i.Container.Name) : ContainerPage(i.Container.Name, tab), tab.Length > 0 ? "brief.btn.logs" : "brief.btn.look", i.Container.Name, ContainerPage(i.Container.Name), Where(i.Stack)));
         }
         foreach (var e in EventRules.Shown(needs.Events, look))
-            lines.Add(new BriefLine("look.ev." + EventRules.Word(e.Kind), e.Kind switch { EventKind.Oom => "memory", EventKind.RestartLoop => "repeat", _ => "alert" }, EventRules.Severity(e.Kind) == "danger",
+            lines.Add(new BriefLine("look.ev." + EventRules.Word(e.Kind), e.Kind switch { EventKind.Oom => "memory", EventKind.RestartLoop => "skip-back", _ => "alert" }, EventRules.Severity(e.Kind) == "danger",
                 "/events/" + e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/seen", "look.seen", e.Container, ContainerPage(e.Container), Where(e.Stack), e.Times > 1 ? e.Times : 0, Post: true, At: e.At));
         foreach (var u in needs.Updates)
-            lines.Add(new BriefLine("look.update_failed", "update", false, "/updates", "brief.btn.updates", u.Stack, "/stacks/" + Uri.EscapeDataString(u.Stack), null, At: u.At, Word: u.Result));
+            lines.Add(new BriefLine("look.update_failed", "refresh", false, "/updates", "brief.btn.updates", u.Stack, "/stacks/" + Uri.EscapeDataString(u.Stack), null, At: u.At, Word: u.Result));
         foreach (var (stack, c) in StoppedBesideRunning(view))
             lines.Add(new BriefLine("brief.do.stopped", "pause", false, ContainerPage(c.Name), "brief.btn.look", c.Name, ContainerPage(c.Name), Where(stack)));
         if (notAdopted > 0)

@@ -55,7 +55,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
     /// <summary>The buttons of the page: only pages that exist. On a wide screen they stand at the right of the bar; on a phone the page's bar hands them to the pill.</summary>
     private static IComponent[] ButtonList() =>
     [
-        new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "update" },
+        new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "refresh" },
         new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" },
     ];
 }

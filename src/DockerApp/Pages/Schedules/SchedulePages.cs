@@ -92,7 +92,6 @@ public static class ScheduleTable
     private static void Slots(ref Html h, ScheduleLine l, bool canWrite, string here)
     {
         var id = l.Row.Id;
-        RowAction.Link(ref h, "/schedules/", id, "", "row.open", Ic.Eye);
         if (!canWrite) return;
         RowAction.Post(ref h, "/schedules/", id, "/run", "sch.run", "play", RowKind.Quiet, "do", "1", here);
         RowAction.Link(ref h, "/schedules/", id, "/edit", "sch.edit", Ic.Edit);

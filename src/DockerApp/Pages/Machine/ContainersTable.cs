@@ -125,7 +125,7 @@ public static class ContainersTable
         RowAction.Gap(ref h);                                                                                  // Files: does not exist yet
         RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
         if (canAct && l.Adopted) RowAction.Link(ref h, "/go/", id, "/edit", "stack.tab_edit", "edit"); else RowAction.Gap(ref h);
-        if (Of(RowAct.Restart) is { } restart) { if (restart.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, restart, true); else RowAction.Post(ref h, "/go/", id, "/restart", "act.restart", Ic.Repeat, RowKind.Quiet, "do", "restart", here); } else RowAction.Gap(ref h);
+        if (Of(RowAct.Restart) is { } restart) { if (restart.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, restart, true); else RowAction.Post(ref h, "/go/", id, "/restart", "act.restart", Ic.SkipBack, RowKind.Quiet, "do", "restart", here); } else RowAction.Gap(ref h);
         // Pause: a running container is paused (or greyed with its reason), a paused one goes on with one click; the place is empty for a stopped one
         if (Of(RowAct.Pause) is { } pause) { if (pause.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, pause, true); else RowAction.Post(ref h, "/go/", id, "/pause", "act.pause", "pause", RowKind.Quiet, "do", "pause", here); }
         else if (Of(RowAct.Resume) is not null) RowAction.Post(ref h, "/go/", id, "/unpause", "act.unpause", "play", RowKind.Quiet, "do", "unpause", here);

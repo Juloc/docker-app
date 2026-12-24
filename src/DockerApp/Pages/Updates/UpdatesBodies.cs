@@ -90,7 +90,7 @@ public static class UpdatesBodies
     private static readonly TableMenu<UpdateRow> MenuWrite = new(static r => RowIds.Of(Path(r)),
         MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"),
         MenuItem.Separator(),
-        MenuItem.Post("upd.now_one", Go("run"), "update"));
+        MenuItem.Post("upd.now_one", Go("run"), "refresh"));
 
     /// <summary>The panel of an update: the facts and the way to update it now.</summary>
     public static SidePanel Panel(UpdateRow r, bool canWrite)
@@ -105,7 +105,7 @@ public static class UpdatesBodies
         if (c.Change.Length > 0) facts.Insert(2, ("col.change", Change(c)));
         if (!string.IsNullOrEmpty(c.Notes) || c.NotesUrl is not null) facts.Add(("col.notes", NotesCell(c)));
         var buttons = new List<IComponent> { new LinkButton("/stacks/" + c.Stack, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye } };
-        if (canWrite && May(r)) buttons.Insert(0, new PostButton("/updates/run", "upd.now_one") { Kind = ButtonKind.Primary, Mini = false, IconName = "update", Fields = [("t", c.Stack)] });
+        if (canWrite && May(r)) buttons.Insert(0, new PostButton("/updates/run", "upd.now_one") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh", Fields = [("t", c.Stack)] });
         return new SidePanel("/updates", new FactList(facts)) { Title = Name(c), Foot = Explorer.PanelFoot([.. buttons]) };
     }
 
@@ -130,7 +130,7 @@ public static class UpdatesBodies
         var chosen = new HashSet<UpdateRow>();
         var stacks = v.Rows.Where(r => r.State == "runs_other").Select(r => r.Candidate.Stack).ToHashSet(StringComparer.Ordinal);
         foreach (var r in v.Rows) if (May(r) && stacks.Add(r.Candidate.Stack)) chosen.Add(r);
-        return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "update")) { Choosable = r => chosen.Contains(r) };
+        return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "refresh")) { Choosable = r => chosen.Contains(r) };
     }
 
     private static readonly Column<UpdateDone>[] DoneColumns =

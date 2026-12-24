@@ -179,7 +179,7 @@ public class UpdateStaleTests
         var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
         var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/updates", admin.Token), Ct)).Content.ReadAsStringAsync(Ct);
         Assert.Contains("/stacks/gap/edit", page);
-        Assert.True(page.Contains("runs another version than stored here") || page.Contains("anders als hier"), "the state is not named");
+        Assert.True(page.Contains("runs differently") || page.Contains("läuft anders"), "the state is not named");
 
         rig.Kit.App.Configuration["DOCKER_DRIFT"] = "off";                                   // the stand-in renders one file per project, so the roll-out of "dr" is checked without it
         rig.Compose.Config(Rendered("dr", ("web", V11)), "dr");

@@ -81,7 +81,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start, StackHe
         // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
         var pill = new List<IComponent>();
         if (v.Row.State == "paused") { Add(pill, RowAct.Resume, "unpause", "act.unpause", "play", ButtonKind.Primary); Add(pill, RowAct.Stop, "stop", "act.stop", "power", ButtonKind.Quiet); }
-        else if (v.Row.Running) { Add(pill, RowAct.Restart, "restart", "act.restart", Ic.Repeat, ButtonKind.Primary); Add(pill, RowAct.Pause, "pause", "act.pause", "pause", ButtonKind.Quiet); Add(pill, RowAct.Stop, "stop", "act.stop", "power", ButtonKind.Quiet); }
+        else if (v.Row.Running) { Add(pill, RowAct.Restart, "restart", "act.restart", Ic.SkipBack, ButtonKind.Primary); Add(pill, RowAct.Pause, "pause", "act.pause", "pause", ButtonKind.Quiet); Add(pill, RowAct.Stop, "stop", "act.stop", "power", ButtonKind.Quiet); }
         else
         {
             Add(pill, RowAct.Start, "start", "act.start", "bolt", ButtonKind.Primary);

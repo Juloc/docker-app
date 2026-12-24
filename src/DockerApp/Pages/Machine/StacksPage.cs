@@ -112,7 +112,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_shown.Count == 0) page.Add(new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"));
         else page.Add(new StacksListView(StackRules.Group(_shown, _group), _ctx, _open));
         page.Add(new Raw((ref Html h) => Foot(ref h)));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "update" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true, InHeadWide = true });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "refresh" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true, InHeadWide = true });
         page.Add(new LiveRows(LiveNames.StreamStackCells, _all.Strip.Total, Here()));
     }
 
@@ -193,7 +193,6 @@ public sealed class StacksPage(ReadOverview read) : Page
     private void Foot(ref Html h)
     {
         h.Open(Tag.Div); h.Class("stk-foot-line");
-        new Muted("sk.hint").Write(ref h);
         new EngineLine(_all.At, _all.Catalog).Write(ref h);
         h.Close(Tag.Div);
     }
