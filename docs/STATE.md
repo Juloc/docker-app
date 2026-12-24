@@ -5,7 +5,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 ## 23 Dec 2026
 
 - `fix/update-running` (decision 219, not merged, not deployed): no update sets a stack back when the stored version or the list of updates is older than what runs; an app's further images update with its main image. Not checked: a real registry, the running server, the new row in a browser. Open: a stack already left with a further image behind its main image gets no offer for it.
-- `lift/base-74` (not merged, not deployed: the owner sees the look first): base 2.0.1-dev.74 (its new look, `Table.Pinned` in the containers list); an edit that would start an older image while the running state cannot be read is refused (decision 214); the test stand-in for Compose is a link (a copy failed at random with "text file busy").
+- `lift/base-74` (not merged, not deployed: the owner sees the look first): base 2.0.1-dev.87 with docker-app 0.2.1-dev.51; an edit that would start an older image while the running state cannot be read is refused (decision 214). Look: no coloured dots (a phone row says the state in words where a stack does not simply run), update is the circle arrows as in base and restart the skip-back mark, the schedules list has no eye (its name leads there) so the row menu fits. Open, for base: a greyed row button is not the size of a row button; the containers list has no row selection.
 
 ## 22 Dec 2026
 

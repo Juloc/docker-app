@@ -271,7 +271,8 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
         // the second line of a phone's card: "3/3 · CPU · RAM · :ports", with the state in words in front where the stack does not simply run
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Trouble(ref h, e); Live(ref h, "ready", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
+        Trouble(ref h, e); Live(ref h, "ready", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e);
+        if (s.Tag.Kind == "ok") PortsLine(ref h, s, null);       // the state word takes the ports' place: the line stays one line
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("stk-kids"); h.Set(DataKids, "/parts/stacks-list/" + Esc(s.Name) + "?h=" + Uri.EscapeDataString(c.Here));
