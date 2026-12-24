@@ -70,7 +70,7 @@ public static class UpdatesBodies
     private static IComponent Change(UpdateCandidate c) => new T("upd.change." + c.Change);
 
     // a row that is no update does not show a way from one to the other
-    private static string FromTo(UpdateRow r) => r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
+    private static string FromTo(UpdateRow r) => r.State is "side_file_missing" or "runs_unlike_stored" ? r.Candidate.Runs ?? "" : r.Candidate.From + (r.State == "runs_other" ? " ≠ " : " → ") + r.Candidate.To;
 
     private static string Path(UpdateRow r) => "/stacks/" + r.Candidate.Stack;
 
@@ -96,7 +96,7 @@ public static class UpdatesBodies
         new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(FromTo(r)).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => { if (r.Candidate.Change.Length > 0) h.T("upd.change." + r.Candidate.Change); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { OwnLine = true, Wrap = true },      // why a row has no key is read in the row, on a phone too
+        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, OwnLine = true, Wrap = true },      // the whole sentence where there is room (a phone, a very wide screen); a narrower table has the state's word, the detail beside it and the panel
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
@@ -131,7 +131,7 @@ public static class UpdatesBodies
         return new Table<UpdateRow>(v.Rows, canWrite ? WithKeys(v) : Columns, "upd.none")
         {
             LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection,
-            Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open, Has = static r => !NeedsHand(r) },
+            Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
             RowMenu = canWrite ? MenuWrite : MenuRead,
         };
     }
@@ -174,11 +174,11 @@ public static class UpdatesBodies
         var run = v.Run;
         // the table writes a cell twice, for the wide row and for the phone line: two keys need two ids, or the answers land on the unseen one
         var written = new HashSet<UpdateRow>();
-        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true }];
+        return [.. Columns, new("sk.col.actions", (ref Html h, UpdateRow r) => { if (keyed.Contains(r)) Key(r.Candidate.Stack, run, !written.Add(r)).Write(ref h); }) { Width = ColumnWidth.Medium, PhoneEnd = true, PhoneOrder = 3 }];
     }
 
     /// <summary>How many updates there are: a row that only says why there is none is not one.</summary>
-    public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate);
+    public static int Count(UpdatesView v) => v.Rows.Count(r => r.Candidate.IsUpdate && !NeedsHand(r));
 
     /// <summary>The ticks of the updates, when there are two or more to choose from: only an update that may be started from here, and one per stack; none of a stack with a row that needs a hand (nothing of it would roll out).</summary>
     public static TableSelection<UpdateRow>? Selection(UpdatesView v)
