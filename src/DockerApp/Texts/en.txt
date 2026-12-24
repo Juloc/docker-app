@@ -1185,7 +1185,6 @@ upd.never_checked = not yet
 upd.state.manual = By hand
 upd.state.failed = Failed
 upd.state.runs_other = runs other
-upd.state.runs_other_full = Runs another version than stored here
 upd.doing.copy = Copying
 upd.doing.update = Updating
 upd.doing.back = Way back

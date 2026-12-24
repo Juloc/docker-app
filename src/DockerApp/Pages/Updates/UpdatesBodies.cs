@@ -26,15 +26,6 @@ public static class UpdatesBodies
     /// <summary>Whether a person may start this update from here: it is ready (or held, failed, major), the app may rewrite it and it waits for nothing.</summary>
     public static bool May(UpdateRow r) => r.State is "ready" or "major" or "held" or "failed" && !r.Candidate.Core && r.Candidate.Rewritable && r.Candidate.MayRunFrom is null;
 
-    private static void State(ref Html h, UpdateRow r)
-    {
-        var tag = TagOf(r);
-        h.Open(Tag.Span); StackTags.Badge(ref h, tag.Kind == "danger" ? "blocked" : tag.Kind);
-        // a short word that fits a phone; the whole sentence is its title
-        if (r.State == "runs_other") h.AttrT(Attr.Title, "upd.state.runs_other_full");
-        h.T(tag.TextKey); h.Close(Tag.Span);
-    }
-
     /// <summary>The stacks the registries could not be asked for, as one card: their names, and the reasons when it is opened.</summary>
     public static IComponent NotChecked(IReadOnlyList<UpdateProblem> problems)
     {
