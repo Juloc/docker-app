@@ -30,8 +30,23 @@ internal static class AskRules
 
     public const int MaxScopes = 10;
 
-    /// <summary>The rights a person may ask the hub for in this app (decision 416): the built-in ones and the app's declared <see cref="BaseAppOptions.HubScopes"/>.</summary>
-    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Where(s => s != ReportScope || options.ErrorReports).Concat(ExtraScopes(options));
+    /// <summary>
+    /// The rights a person may ask the hub for in this app (decision 416): the built-in ones and the app's declared <see cref="BaseAppOptions.HubScopes"/>. <c>notify</c> (the right to SEND messages) and <c>report</c> only for an app that sends them:
+    /// a connection may still hold one of them from its install, but nothing in such an app uses it.
+    /// </summary>
+    public static IEnumerable<string> HubAllowed(BaseAppOptions options) =>
+        HubScopes.Where(s => (s != ReportScope || options.ErrorReports) && (s != ConnectScope.NotifyKey || options.SendsHubMessages)).Concat(ExtraScopes(options));
+
+    /// <summary>
+    /// The rights to ask the hub for so that a connection that holds <paramref name="held"/> gets <paramref name="more"/> as well (decision 1054): what it holds and this app may still ask for, plus the new one. <c>notify</c> stays out without the
+    /// sign-in (the hub writes only to people who sign in through it, so <see cref="BeginConnectAsk"/> takes the two only together); <c>report</c> is added by the start itself. A right that is left out here is not taken away (<see cref="Merge"/>).
+    /// </summary>
+    public static string[] AskMore(BaseAppOptions options, IEnumerable<string> held, string more)
+    {
+        var allowed = HubAllowed(options).Where(s => s != ReportScope).ToHashSet(StringComparer.Ordinal);
+        string[] scopes = [.. held.Append(more).Where(allowed.Contains).Distinct(StringComparer.Ordinal)];
+        return scopes.Contains("signin", StringComparer.Ordinal) ? scopes : [.. scopes.Where(s => s != ConnectScope.NotifyKey)];
+    }
 
     /// <summary>
     /// The extra rights of the hub this app asks for: the declared <see cref="BaseAppOptions.HubScopes"/> and <c>google</c> (when not declared already) for an app that names the google outside provider (decision 857: the app then asks for the one Google client of its hub).
@@ -117,15 +132,14 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         if (HubUrl.Normalize(input.Granter) is not { } granter || ConnectRules.UriProblem(granter) is not null) return ConnectionRules.Wrong("granter", "linkto.url", "The address must be https (http only for this machine), without path.");
         if (input.Kind == ConnectionKind.Hub)
         {
+            // only an app that sends messages (decision 404) asks for the right to send them
+            if (!options.SendsHubMessages && input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal)) return ConnectionRules.Wrong("want_notify", "linkto.want", "Ask for at least one right: AI or sign-in.");
             // the hub's rights are the built-in ones and the app's declared HubScopes (decision 416): ONE connection to the hub carries them all
             var allowed = AskRules.HubAllowed(options).ToArray();
             if (!input.Scopes.Any(s => s != ReportScopeName) || !input.Scopes.All(s => allowed.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
-            // messages (decision 404): only an app that sends them asks for the right, and the hub writes only to people who sign in through it, so the two are asked for together
-            if (input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal))
-            {
-                if (!options.SendsHubMessages) return ConnectionRules.Wrong("want_notify", "linkto.want", "Ask for at least one right: AI or sign-in.");
-                if (!input.Scopes.Contains("signin", StringComparer.Ordinal)) return ConnectionRules.Wrong("want_notify", "linkto.notify_needs_signin", "Messages go to people who sign in through the centre: ask for the sign-in as well.");
-            }
+            // the hub writes only to people who sign in through it, so the two are asked for together
+            if (input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal) && !input.Scopes.Contains("signin", StringComparer.Ordinal))
+                return ConnectionRules.Wrong("want_notify", "linkto.notify_needs_signin", "Messages go to people who sign in through the centre: ask for the sign-in as well.");
         }
         else if (input.Scopes.Length is 0 or > AskRules.MaxScopes || !input.Scopes.All(ConnectRules.ScopeNameOk)) return ConnectionRules.Wrong("scopes", "linkto.scopes", "Name one to ten rights: letters, digits, dot, dash, underscore.");
         if (ConnectRules.IssProblem(ConnectRules.OriginOf(input.Origin)) is not null) return Error.Invalid("connect.insecure", "Connect needs this app to be reached over https.");

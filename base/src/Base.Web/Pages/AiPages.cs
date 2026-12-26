@@ -49,9 +49,11 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
 internal sealed class AiPage(ReadAiState read, SaveSettings save, BaseAppOptions options, ShellInfo? shell = null) : Page
 {
     private AiState _state = new(false, false, 0, HubAi.DefaultDailyCalls);
+    private bool _allowed;          // the person comes from "Allow in JulOS" (OutsideAllowPage)
 
     public override async ValueTask Load(PageContext c)
     {
+        _allowed = c.QueryOnce("outside") == AiLink.Name && c.QueryOnce("result") == "allowed";
         var state = await c.Run(read, default);
         if (!state.Ok) { c.Fail(state.Error!); return; }
         _state = state.Value;
@@ -76,6 +78,8 @@ internal sealed class AiPage(ReadAiState read, SaveSettings save, BaseAppOptions
         page.Title("ai.title").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
         page.Add(AiTabs.Bar(options, AiCard.Address));
+        // only what is true now: a made-up address says nothing. The right is the app's; the switch below stays the person's own
+        if (_allowed && _state.Configured) page.Add(Notice.State(NoticeKind.Ok, "ai.allowed", _state.Enabled ? null : "ai.allowed_switch"));
         page.Add(new AiCard(Form, _state, Form.Value("next", AiCard.Address)) { Titled = false });
     }
 }

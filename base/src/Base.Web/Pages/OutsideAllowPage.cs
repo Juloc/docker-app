@@ -72,11 +72,11 @@ internal sealed class OutsideAllowPage(OutsideRegistry registry, ReadConnectAsk 
     {
         if (!await ReadAsync(c)) return PageResult.Fail(Error.NotFound());
         if (_hub is null) return PageResult.Redirect(ConnectAskPage.Address);
-        // what the connection holds and is still asked for in this app, plus Google or the AI (the name of the right is the name here); the right to report errors is added by the start itself
-        var allowed = AskRules.HubAllowed(options).Where(s => s != AskRules.ReportScope).ToHashSet(StringComparer.Ordinal);
-        string[] scopes = [.. _hub.Scopes.Append(_provider!.Name == AiLink.Name ? AiLink.Name : OutsideHubClient.Scope).Where(allowed.Contains).Distinct(StringComparer.Ordinal)];
+        // what the connection holds and this app may still ask for, plus Google or the AI (the name of the right is the name here)
+        var scopes = AskRules.AskMore(options, _hub.Scopes, _provider!.Name == AiLink.Name ? AiLink.Name : OutsideHubClient.Scope);
         var started = await c.Run(begin, new ConnectStartInput(_hub.Origin, ConnectionKind.Hub, scopes, c.Origin));
-        if (!started.Ok) return PageResult.Again(started.Error!);
+        // this page has no fields, so a reason that belongs to a field of the connect page would be shown nowhere: here it is the reason of the whole press
+        if (!started.Ok) return PageResult.Again(started.Error! with { Fields = null });
         OutsideAllow.Remember(c.Request.HttpContext, app, _provider!.Name, form.Get("window") == "1");
         return PageResult.GoOn(started.Value.Url);
     }
@@ -87,9 +87,11 @@ internal sealed class OutsideAllowPage(OutsideRegistry registry, ReadConnectAsk 
         page.Title("outside.allow_title").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
         var address = "/settings/outside/" + _provider.Name + "/allow";
-        page.Add(new Card(null,
-            new Muted(_provider.Name == AiLink.Name ? "outside.ai_allow_text" : "outside.allow_text"),
-            new ProblemNotice(Form.Problem),
-            _framed ? new LinkButton(address, "outside.new_tab", ButtonKind.Primary) { NewTab = true, Wide = true } : new OutsideWindow(_provider.Name, new Form(address, new Button("outside.allow", ButtonKind.Primary)) { Confirms = "connect.ask" })));
+        List<IComponent> parts = [new Muted(_provider.Name == AiLink.Name ? "outside.ai_allow_text" : "outside.allow_text")];
+        if (Form.Problem is { } problem)
+            // JulOS was not asked: say so, why, and where the connection can be looked at
+            parts.Add(Notice.State(NoticeKind.Danger, new T("outside.allow_failed"), new ProblemText(problem), new LinkButton(ConnectAskPage.Address, "outside.allow_connection", ButtonKind.Neutral)));
+        parts.Add(_framed ? new LinkButton(address, "outside.new_tab", ButtonKind.Primary) { NewTab = true, Wide = true } : new OutsideWindow(_provider.Name, new Form(address, new Button("outside.allow", ButtonKind.Primary)) { Confirms = "connect.ask" }));
+        page.Add(new Card(null, [.. parts]));
     }
 }
