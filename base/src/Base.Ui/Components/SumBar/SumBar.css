@@ -1,0 +1,25 @@
+/* SumBar (decision 990): the plate that floats at the bottom of a page of choices. Its keys are the one Button; here they are only placed. */
+.sum-bar { position: fixed; z-index: 30; left: 50%; bottom: 92px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 7px 7px 7px 16px; border-radius: 999px; background: var(--glass, var(--surface)); box-shadow: var(--shadow-float); white-space: nowrap; }
+.sum-bar > * { flex: none; }
+.sum-figure { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sum-figure b { font: 600 17px/1 var(--font-head); font-variant-numeric: tabular-nums; }
+.sum-word { font-size: 14px; color: var(--text-2); }
+.sum-track { width: 90px; height: 12px; border: 0; border-radius: 6px; background: var(--set-in-fill); box-shadow: var(--set-in); overflow: hidden; appearance: none; }
+.sum-track::-webkit-progress-bar { background: transparent; }
+.sum-track::-webkit-progress-value { border-radius: 6px; background: var(--accent); }
+.sum-track::-moz-progress-bar { border-radius: 6px; background: var(--accent); }
+.sum-bar .sum-long { display: none; }
+.sum-bar .btn { margin: 0; }
+.sum-link { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 11px; border-radius: 999px; background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text); font-size: 14px; text-decoration: none; }
+.sum-link .icon { width: 18px; height: 18px; }
+.sum-link b { font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) {
+  .sum-link { min-height: 40px; padding: 0 14px; }
+  .sum-bar { bottom: 22px; left: calc(50% + 140px); gap: 12px; max-width: calc(100vw - 320px); padding: 8px 8px 8px 24px; }
+  .sum-figure b { font-size: 19px; }
+  .sum-track { width: 190px; }
+}
+/* beside the side menu a window under 1100 px has less room than a phone's plate: the short form stays, also of the keys (.btn.short-phone in Button.css) */
+@media (min-width: 1100px) { .sum-bar .sum-long { display: inline; } }
+/* a small phone: the number is never cut, the main key keeps its word and leaves its symbol out */
+@media (max-width: 420px) { .sum-bar .btn.go .icon { display: none; } .sum-figure { flex: none; } .sum-bar { gap: 5px; max-width: calc(100vw - 8px); padding-left: 12px; } .sum-link { gap: 5px; padding: 0 9px; } }

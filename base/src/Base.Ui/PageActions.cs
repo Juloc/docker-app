@@ -1,8 +1,11 @@
+using System.Globalization;
+
 namespace Base.Ui;
 
 /// <summary>
 /// What the page's <see cref="ActionBar"/>s become in the frame (decision of 2026-12-14, "Ja, base für alle"): the top bar's actions, the same on every app and without a change in the app's code.
-/// The first primary action (a primary <see cref="LinkButton"/> or <see cref="Button"/>) is the ONE main action: an icon on a phone, a button with its text on a computer. Every other action stands behind
+/// The first primary action (a primary <see cref="LinkButton"/> or <see cref="Button"/>) is the ONE main action: an icon on a phone, a button with its text on a computer. A phone's top bar shows as many of the other actions as fit
+/// (decision 877: each with an icon, not destructive, not marked InMenu; the stylesheet chooses by the width, so nothing moves after load), the rest stands behind
 /// a "⋮" (a popover, so it opens without script, PAGE-01). The buttons of a bar that shows only on a change (<see cref="ActionBar.ShowOnChangeOf"/>, Save and Cancel) stand beside it as they are, hidden until the form
 /// changed. While rows are chosen (<see cref="ActionBar.SelectionForm"/>) the bar turns into the selection bar: clear, "n selected", the actions as icons, the rest behind "⋮".
 /// Nothing floats over the content on a phone. The frame writes this in the head (the page's own head on a computer in the menu frame, the top bar in the top bar frame).
@@ -11,10 +14,17 @@ internal sealed class PageActions
 {
     private readonly List<IComponent> _rest = [];
     private readonly List<IComponent> _change = [];
-    private IComponent? _main;
+    private IComponent? _main, _head;
+    private IComponent? _delete;      // the page's one delete key (decision 1015): from 900 px a red key of its own at the end, on a phone the last line of the "⋮"
     private string? _watched;
     private string? _textKey;
     private ActionBar? _selection;
+    /// <summary>A bar of the page says <see cref="ActionPlace.Under"/>: the dock stands in the content, not floating over it.</summary>
+    public bool Under { get; private set; }
+    /// <summary>A bar says <see cref="ActionBar.IconsWhenNarrow"/>: the pill in the content may show signs alone.</summary>
+    public bool Icons { get; private set; }
+    private bool _signs;      // while such a pill is written
+    private readonly Dictionary<IComponent, string> _fit = new(ReferenceEqualityComparer.Instance);      // the actions that may leave the bar, with the class that says from which width on they stand in it
 
     private PageActions() { }
 
@@ -26,103 +36,241 @@ internal sealed class PageActions
         foreach (var bar in bars)
         {
             if (bar is { Pill: true, SelectionForm: not null } && acts._selection is null) acts._selection = bar;
+            if (bar.Place == ActionPlace.Under) acts.Under = true;
+            if (bar.IconsWhenNarrow) acts.Icons = true;
+            var first = true;
             foreach (var a in bar.Actions)
             {
+                if (bar.FirstIsHeadKey && first && acts._head is null) { acts._head = a; first = false; continue; }
+                first = false;
                 if (bar.ShowOnChangeOf is { } changing) { acts._watched = changing; acts._change.Add(a); }
                 else if (acts._main is null && IsPrimary(a)) acts._main = a;
+                else if (acts._delete is null && IsDelete(a)) acts._delete = a;
                 else acts._rest.Add(a);
             }
         }
         return acts.Any ? acts : null;
     }
 
+    /// <summary>A destructive action the app has not marked InMenu: the first one of a page is its delete key.</summary>
+    private static bool IsDelete(IComponent a) => a is LinkButton { InMenu: false, Kind: ButtonKind.Danger or ButtonKind.QuietDanger } or Button { InMenu: false, Kind: ButtonKind.Danger or ButtonKind.QuietDanger }
+        or PostButton { Kind: ButtonKind.Danger or ButtonKind.QuietDanger } or JobKey { Kind: ButtonKind.Danger or ButtonKind.QuietDanger };
+
+    // the delete key with its word: red and filled whatever the app asked for; the stylesheet shows it only from 900 px (class bar-del)
+    private void DeleteKey(ref Html h, IComponent a, string cls, string place)
+    {
+        switch (a)
+        {
+            case JobKey j: j.WriteBar(ref h, place, ButtonKind.Danger, cls); break;
+            case LinkButton l: l.WriteSlot(ref h, false, cls, true, as_: ButtonKind.Danger); break;
+            case Button b: b.WriteSlot(ref h, false, cls, true, as_: ButtonKind.Danger); break;
+            case PostButton p: h.Open(Tag.Div); h.Class("bar-del-form"u8); p.Write(ref h, ButtonKind.Danger, false); h.Close(Tag.Div); break;
+        }
+    }
+
+    // the same action as the last line of a menu, with a gap before it; where the key stands the line is hidden
+    private void DeleteLine(ref Html h, IComponent a, string place)
+    {
+        h.Open(Tag.Div); h.Class("del-line"u8);
+        WriteMenu(ref h, [a], place, label: false);
+        h.Close(Tag.Div);
+    }
+
     /// <summary>A button or link that is not destructive and not marked <c>InMenu</c> (a rare action): the dock shows it as a key of its own.</summary>
-    private static bool IsInline(IComponent a) => a is LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
+    private static bool IsInline(IComponent a) => a is PageKey or JobKey { Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or DaySelectButton { IconName: not null } or LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
 
-    private static bool IsPrimary(IComponent a) => a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary };
+    private static bool IsKey(IComponent a) => IsInline(a) && a is LinkButton { IconName: not null } or Button { IconName: not null } or DaySelectButton or JobKey;
 
-    public bool Any => _main is not null || _change.Count > 0 || _rest.Count > 0 || _selection is not null;
-    public bool HasRest => _rest.Count > 0;
+    /// <summary>The main action and the head's own key may leave the bar for the "⋮" (an icon is what a key is).</summary>
+    private bool MainMoves => _main is LinkButton { IconName: not null } or Button { IconName: not null } or JobKey;
+    private bool HeadMoves => _head is LinkButton { IconName: not null } or Button { IconName: not null } or JobKey;
+
+    /// <summary>The keys that may leave the bar, in the order they keep their place: the main action, the head's key, the page's filters (<paramref name="filters"/>), then the further actions.</summary>
+    public int Movable(int filters) => (MainMoves ? 1 : 0) + (HeadMoves ? 1 : 0) + filters + _rest.Count(IsKey);
+
+    /// <summary>What stands behind the "⋮" whatever the width.</summary>
+    public bool HasMenuOnly => _delete is not null || _rest.Any(a => !IsKey(a));
+
+    /// <summary>Gives every movable action its class (<see cref="BarFit"/>), before the bar is written; the filters take the places between the head's key and the further actions.</summary>
+    public void Plan(BarFit fit, int filters)
+    {
+        var i = 0;
+        if (MainMoves) { _fit[_main!] = fit.Main(); i++; }
+        if (HeadMoves) _fit[_head!] = fit.Key(++i);
+        i += filters;
+        foreach (var a in _rest) if (IsKey(a)) _fit[a] = fit.Key(++i);
+    }
+
+    /// <summary>The main action and the head's key as lines of the "⋮", shown while their keys are not.</summary>
+    public void WriteMovedFirst(ref Html h)
+    {
+        var moved = new List<IComponent>();
+        if (MainMoves && _fit.ContainsKey(_main!)) moved.Add(_main!);
+        if (HeadMoves && _fit.ContainsKey(_head!)) moved.Add(_head!);
+        WriteMenu(ref h, moved, "moved", label: false);
+    }
+
+    private static bool IsPrimary(IComponent a) => a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary } or JobKey { Kind: ButtonKind.Primary };
+
+    // a job key in the bar (decision 1027): filled only as the main action, so there is at most one filled key; every place it is written is a copy of its own
+    private void Job(ref Html h, JobKey k, string place, string classes) =>
+        k.WriteBar(ref h, place, ReferenceEquals(k, _main) ? ButtonKind.Primary : k.Kind is ButtonKind.Danger or ButtonKind.QuietDanger ? k.Kind : ButtonKind.Tonal, classes);
+
+    /// <summary>The further actions that may stand in the bar as keys.</summary>
+    public int Extras => _rest.Count(IsKey);
+
+    public bool Any => _main is not null || _head is not null || _change.Count > 0 || _rest.Count > 0 || _delete is not null || _selection is not null;
+    public bool HasRest => _rest.Count > 0 || _delete is not null;
     public bool HasSelection => _selection is { SelectionActions: not null };
 
     /// <summary>The bar of the page when it holds only the selection (a computer in the menu frame keeps the floating selection bar, which the page's head cannot carry while it has scrolled away).</summary>
     public ActionBar? SelectionBar => _selection;
 
-    private static void Slot(ref Html h, IComponent a, string cls)
+    private void Slot(ref Html h, IComponent a, string cls, string place)
     {
         switch (a)
         {
-            case LinkButton l: l.WriteSlot(ref h, false, l.IconName is null ? cls + " no-icon" : cls, true); break;
-            case Button b: b.WriteSlot(ref h, false, b.IconName is null ? cls + " no-icon" : cls, true); break;
+            case JobKey j: Job(ref h, j, place, cls); break;
+            case LinkButton l: l.WriteSlot(ref h, false, l.IconName is null ? cls + " no-icon" : _signs && l.IconOnly ? cls + " pill-icon" : cls, true, tip: _signs && l.IconName is not null); break;
+            case Button b: b.WriteSlot(ref h, false, b.IconName is null ? cls + " no-icon" : _signs && b.IconOnly ? cls + " pill-icon" : cls, true, tip: _signs && b.IconName is not null); break;
+            case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, cls, true); break;
+            case PageKey k: k.WriteKey(ref h, cls); break;
             default: a.Write(ref h); break;
         }
     }
 
-    private static void IconOnly(ref Html h, IComponent a, string cls)
+    private void IconOnly(ref Html h, IComponent a, string cls, string place)
     {
         switch (a)
         {
+            case JobKey j: Job(ref h, j, place, cls + " jk-icon"); break;
             case LinkButton l when l.IconName is not null: l.WriteSlot(ref h, true, cls); break;
             case Button b when b.IconName is not null: b.WriteSlot(ref h, true, cls); break;
+            case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, true, cls); break;
             default: a.Write(ref h); break;
         }
     }
 
     /// <summary>The main action (and the buttons of a change), then the "⋮" of the rest. <paramref name="menuId"/> is the id of that popover.</summary>
-    public void WriteButtons(ref Html h, string menuId, string cls, bool dock = false)
+    public void WriteButtons(ref Html h, string menuId, string cls, bool dock = false, bool round = false, BarFit? fit = null)
     {
-        if (_main is null && _change.Count == 0 && _rest.Count == 0) return;
+        if (_main is null && _head is null && _change.Count == 0 && _rest.Count == 0 && _delete is null) return;
+        // the key's own classes: top-act (the size of a bar's key), dock-act in the dock, round where the head keeps the icon at every width
+        var act = dock ? "top-act dock-act" : round ? "top-act round" : "top-act";
         h.Open(Tag.Div); h.Class(cls); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
         if (_change.Count > 0)
         {
             h.Use("c/ActionPill.js");
             h.Open(Tag.Span); h.Class("top-change"u8);
-            foreach (var a in _change) Slot(ref h, a, a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary } ? "top-act top-main" : "top-act");
+            foreach (var a in _change) Slot(ref h, a, a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary } ? act + " top-main" : act, cls);
             h.Open(Tag.BChanged); h.Set(Attr.DataSelectForm, _watched!); h.Close(Tag.BChanged);
             h.Close(Tag.Span);
         }
-        if (_main is not null) Slot(ref h, _main, "top-act top-main");
+        // the main action has its word on a computer everywhere, also in the menu frame's head, whose other keys are round icons (decision 1015)
+        var mainAct = dock ? act : "top-act";
+        if (_main is not null) Slot(ref h, _main, _fit.TryGetValue(_main, out var mc) ? mainAct + " top-main top-key " + mc : mainAct + " top-main", cls);
+        if (_head is not null) { if (dock) Slot(ref h, _head, act, cls); else IconOnly(ref h, _head, _fit.TryGetValue(_head, out var hc) ? act + " top-key " + hc : act, cls); }       // a phone: an icon in the bar; a computer: a key in the dock
+        if (fit is not null)
+            foreach (var a in _rest)
+                if (_fit.TryGetValue(a, out var kw)) IconOnly(ref h, a, "top-act round top-x top-key " + kw, cls);
         // the dock (owner, 20 Dec: "Why is Import in the dots? There is room."): the other actions stand as keys beside the main one; only the destructive ones, the ones marked InMenu (and what is no button) stay behind the "⋮" from the start,
         // and ActionPill.js moves the last keys into it when the room is short. Without script every key stays (the bar may wrap).
-        if (dock) foreach (var a in _rest) if (IsInline(a)) Slot(ref h, a, "top-act");
+        if (dock) foreach (var a in _rest) if (IsInline(a)) Slot(ref h, a, act, cls);
         var menu = dock ? _rest.Where(a => !IsInline(a)).ToList() : _rest;
-        if (_rest.Count > 0)
+        // the delete key is a line of this menu only where the key itself is not drawn (below 900 px; the dock is not drawn there at all)
+        var lines = dock ? null : _delete;
+        if (_rest.Count > 0 || _delete is not null)
         {
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("page-more-btn"u8); h.Set(Attr.Type, "button");
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("page-more-btn"u8); if (dock) h.Class("dock-act"u8); else if (menu.Count == 0) h.Class("del-only"u8); h.Set(Attr.Type, "button");
             if (dock && menu.Count == 0) h.Set(Attr.Hidden, "");
             h.Set(Attr.PopoverTarget, menuId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
             Icon.Write(ref h, Ic.More);
             h.Close(Tag.Button);
             h.Open(Tag.Div); h.Class("menu"u8); h.Class("act-menu"u8); h.Set(Attr.Id, menuId); h.Set(Attr.Popover, "");
-            WriteMenu(ref h, menu);
+            WriteMenu(ref h, menu, cls + "-more");
+            if (lines is not null) DeleteLine(ref h, lines, cls + "-del");
             h.Close(Tag.Div);
         }
+        if (_delete is not null) DeleteKey(ref h, _delete, dock ? "top-act dock-act bar-del" : "top-act bar-del", cls + "-key");
         h.Close(Tag.Div);
     }
+
+    /// <summary>Whether the bars hold an action of their own (else the dock is only the selection bar).</summary>
+    public bool HasActions => _main is not null || _head is not null || _change.Count > 0 || _rest.Count > 0 || _delete is not null;
+
+    /// <summary>Whether the selection bar written after the page holds buttons of its own.</summary>
+    public bool HasBulk => _selection is { SelectionForm: not null, SelectionActions.Count: > 0 };
 
     /// <summary>
     /// The dock of a wide screen (<c>BaseAppOptions.ActionsDock</c>): ONE floating bar at the bottom with the page's main action and "⋮" (<see cref="WriteButtons"/>), which the selection pill of the page's ActionBar replaces while rows are chosen
     /// (the script marks the bar <c>selecting</c>). Without actions of its own it is only the selection bar. Drawn from 900 px; a phone keeps the top bar.
     /// </summary>
-    public void WriteDock(ref Html h, string menuId)
+    public void WriteDock(ref Html h, string menuId, bool under = false)
     {
-        var acts = _main is not null || _change.Count > 0 || _rest.Count > 0;
+        var acts = HasActions;
         h.Use("c/ActionPill.js");      // fits the dock: names beside the icons, or icons only when the names do not fit
-        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (!acts) h.Class("sel-only"u8);
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (under) h.Class("under"u8); if (!acts) h.Class("sel-only"u8);
+        if (under && Icons) { h.Class("pill-icons"u8); h.Class(WordSteps[(WordsStep(ref h) - StepFirst) / StepSize]); }
         h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
+        _signs = under && Icons;
         WriteButtons(ref h, menuId, "dock-acts", dock: true);
+        _signs = false;
         _selection?.WriteSelection(ref h);
         h.Close(Tag.Div);
     }
 
-    /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
-    public void WriteRest(ref Html h) => WriteMenu(ref h, _rest);
+    // the widths of the pill's keys in px (Button.css: 68 for the sign and the paddings of a key, then its letters), a little generous so the words never overflow into the "⋮" where signs would have fitted; PillIcons.css has one rule per step
+    private const int KeySign = 50, KeyRoom = 68, Letter = 8, KeyGap = 4, PillEdges = 18, StepFirst = 320, StepSize = 40, StepLast = 1600;
+    private static readonly string[] WordSteps = [.. Enumerable.Range(0, (StepLast - StepFirst) / StepSize + 1).Select(i => "pn-" + (StepFirst + i * StepSize).ToString(CultureInfo.InvariantCulture))];
 
-    private void WriteMenu(ref Html h, List<IComponent> items)
+    /// <summary>The column width, rounded up to a step, from which on every key of the pill has its word.</summary>
+    private int WordsStep(ref Html h)
+    {
+        var need = PillEdges;
+        var keys = new List<IComponent>(_change);
+        if (_main is not null) keys.Add(_main);
+        if (_head is not null) keys.Add(_head);
+        foreach (var a in _rest) if (IsInline(a)) keys.Add(a);
+        foreach (var a in keys)
+            need += KeyGap + a switch
+            {
+                LinkButton { IconName: not null, IconOnly: true } or Button { IconName: not null, IconOnly: true } => KeySign,
+                LinkButton l => KeyRoom + h.Plain(l.LabelKey).Length * Letter,
+                Button b => KeyRoom + h.Plain(b.LabelKey).Length * Letter,
+                _ => KeyRoom * 2,
+            };
+        if (_rest.Any(a => !IsInline(a))) need += KeyGap + KeySign;
+        if (_delete is LinkButton or Button) need += KeyGap + KeyRoom + 10 + h.Plain(_delete is LinkButton d ? d.LabelKey : ((Button)_delete).LabelKey).Length * Letter;
+        else if (_delete is not null) need += KeyGap + KeyRoom * 3;
+        return Math.Clamp((need + StepSize - 1) / StepSize * StepSize, StepFirst, StepLast);
+    }
+
+    /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
+    public void WriteRest(ref Html h) => WriteMenu(ref h, _rest, "lines");
+
+    /// <summary>The delete action as the very last line of the phone's "⋮", after the page's own lines (decision 1015).</summary>
+    public void WriteDelete(ref Html h) { if (_delete is not null) DeleteLine(ref h, _delete, "lines-del"); }
+
+    private void WriteMenu(ref Html h, List<IComponent> items, string place, bool label = true)
     {
         if (items.Count == 0) return;
-        if (_textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
-        foreach (var a in items) a.Write(ref h);
+        if (label && _textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
+        // a button of the menu is a line of the menu (the existing menu item), not a button in a list
+        foreach (var a in items)
+        {
+            var twin = _fit.TryGetValue(a, out var n) ? "fit-twin " + n : null;
+            switch (a)
+            {
+                case JobKey j: Job(ref h, j, place, twin ?? ""); break;
+                case LinkButton l: l.WriteSlot(ref h, false, twin, menu: true); break;
+                case Button b: b.WriteSlot(ref h, false, twin, menu: true); break;
+                case PostButton p: p.WriteAsMenuItem(ref h); break;
+                case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, twin, menu: true); break;
+                case PageKey k: k.WriteMenu(ref h); break;
+                case PrintButton p: p.WriteAsMenuItem(ref h); break;
+                default: a.Write(ref h); break;
+            }
+        }
     }
 
     /// <summary>The selection bar, written hidden: the script (<c>b-pillsel</c>) shows it while a check box of the form is ticked and the head hides what it holds. Up to three actions stand as icons, more: two and a "⋮".</summary>
@@ -138,18 +286,32 @@ internal sealed class PageActions
         h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
         h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
         h.Close(Tag.Span);
-        var direct = actions.Count <= 3 ? actions.Count : 2;
-        for (var i = 0; i < direct; i++) IconOnly(ref h, actions[i], "top-act");
-        if (actions.Count > direct)
+        // the delete key stands apart (decision 1015): from 900 px a red key with its word at the end, below that the last line of the "⋮"
+        IComponent? delete = null;
+        var others = new List<IComponent>(actions.Count);
+        foreach (var a in actions) if (delete is null && IsDelete(a)) delete = a; else others.Add(a);
+        var direct = actions.Count <= 3 ? others.Count : 2;
+        direct = Math.Min(direct, others.Count);
+        for (var i = 0; i < direct; i++) IconOnly(ref h, others[i], "top-act bare", "sel");
+        if (others.Count > direct || delete is not null)
         {
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("page-more-btn"u8); h.Set(Attr.Type, "button");
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("page-more-btn"u8); if (others.Count == direct) h.Class("del-only"u8); h.Set(Attr.Type, "button");
             h.Set(Attr.PopoverTarget, menuId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
             Icon.Write(ref h, Ic.More);
             h.Close(Tag.Button);
             h.Open(Tag.Div); h.Class("menu"u8); h.Class("act-menu"u8); h.Set(Attr.Id, menuId); h.Set(Attr.Popover, "");
-            for (var i = direct; i < actions.Count; i++) actions[i].Write(ref h);
+            for (var i = direct; i < others.Count; i++)
+                switch (others[i])
+                {
+                    case LinkButton l: l.WriteSlot(ref h, false, null, menu: true); break;
+                    case Button b: b.WriteSlot(ref h, false, null, menu: true); break;
+                    case PostButton p: p.WriteAsMenuItem(ref h); break;
+                    default: others[i].Write(ref h); break;
+                }
+            if (delete is not null) DeleteLine(ref h, delete, "sel-del");
             h.Close(Tag.Div);
         }
+        if (delete is not null) DeleteKey(ref h, delete, "top-act bar-del", "sel-key");
         h.Close(Tag.BPillSel);
     }
 }

@@ -1,0 +1,5 @@
+/* The page's part of the side menu (decision 910): places and part are one scroll area between the app's name and the foot. 4 px of room on each side and on top keep the tray of an open group and a raised current place whole. */
+.side > .side-scroll { flex: 1 1 0; min-height: 0; margin: -4px -4px 0; padding: 4px 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, black calc(100% - 16px), transparent); }
+.side > .side-scroll::-webkit-scrollbar { display: none; }
+.side > .side-scroll > .nav:not(.nav-foot) { flex: none; overflow: visible; }
+.side-slot { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) 0 var(--s4); }

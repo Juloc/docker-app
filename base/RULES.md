@@ -50,7 +50,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **AUTH-10 (MUST)** Changing the password or authenticator needs the current password, signs out other devices and forgets remembered ones (AUTH-18); the account's history records sign-ins, failures and changes, never a password, code or key. *Why:* a stolen session must not keep it. *Test:* `AccountServiceTests.A_new_authenticator_replaces_the_old_one_and_the_recovery_codes` and 3 more (in the history)
 - **AUTH-11 (MUST)** An invitation is a link with 256 random bits (`/invite/<token>`), stored only as SHA-256, valid 24 hours and once; a new link replaces the old; a passkey registration is bound to it, and link, person, passkey and recovery codes are written in ONE step. *Why:* a leaked link is dead. *Test:* `PeopleTests.The_link_is_stored_only_as_a_hash_and_guessing_links_locks` and 14 more (in the history)
 - **AUTH-12 (MUST)** The last active administrator can neither lose the role nor be blocked or deleted, even when two ask at once; nobody blocks or deletes themselves. *Why:* else nobody can administer. *Test:* `PeopleTests.Two_admins_stepping_down_at_the_same_moment_leave_one` and 6 more (in the history)
-- **AUTH-13 (MUST)** Hub sign-in is the plain flow: authorization code with PKCE `S256`, cookie-bound random `state`, a `nonce`; only an ES256 signature from the hub's keys counts. *Why:* a foreign token never becomes a session. *Test:* `PeoplePageTests.The_role_of_a_person_of_the_hub_is_not_changed_here_and_the_list_says_where_they_come_from` and 10 more (in the history)
+- **AUTH-13 (MUST)** Hub sign-in is the plain flow: authorization code with PKCE `S256`, cookie-bound random `state`, a `nonce`; only an ES256 signature from the hub's keys counts. A person of the hub is joined to an existing account only with a proof of that account in this browser and a hub sign-in finished there, by one press; never by name or mail. *Why:* a foreign token never becomes a session. *Test:* `HubPageTests.The_same_name_never_joins_and_no_address_names_an_account` and `PeoplePageTests.The_role_of_a_person_of_the_hub_is_not_changed_here_and_the_list_says_where_they_come_from` and 10 more (in the history)
 - **AUTH-14 (MUST)** The hub's back-channel logout ends the sessions of its `sid` (and `sub`) only if the token has a valid signature, issuer, audience, lifetime, `iat` (at most five minutes old), the logout event, a `jti` and no `nonce`; each `jti` works once. *Why:* a forged token reaches nobody. *Test:* `HubPageTests.Signing_out_goes_on_to_the_sign_out_of_the_hub_for_its_people_only` and 2 more (in the history)
 - **AUTH-15 (MUST)** A critical step (`ServiceInfo.StepUp`) runs only after "Really?" on the same page: the post carries `_confirms` and the form token, else the page asks and changes nothing; a token, hub statement or the JSON door never press. `WidenConnect` is one tap, never an AI tool. *Why:* a left-open or stolen session must not do the worst with one click. *Test:* `ToolMarksTests.A_never_tool_marked_Tool_stops_the_start` and 8 more (in the history)
 - **AUTH-16 (MUST)** Every app has an emergency access: somebody WITH ACCESS TO THE SERVER can make a new local administrator when nobody can administer it. *Why:* it needs neither hub nor insider. *Test:* `EmergencyTests.Without_the_file_the_page_is_not_there_for_a_visit_and_for_a_post` and 6 more (in the history)
@@ -67,7 +67,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **SEC-05 (MUST)** Text from a person or server enters a page through the writer, which encodes it (`h.Text`, `h.T`), never as markup. *Why:* a name must never become code. *Test:* `RuleFileTests.Markup_is_parsed_in_one_place_only` and 1 more (in the history)
 - **SEC-06 (MUST)** Nothing private in a repository or its history: no domains, real addresses (use documentation ranges), host names, keys, tokens, passwords, `.env` files or personal paths. *Why:* what was pushed stays. *Test:* `RuleFileTests.Nothing_private_is_in_the_repository`
 - **SEC-07 (MUST)** An own door (`BaseAppOptions.Doors`) under `/api` answers 401 for every method without a passing check of its own and never falls back to the session. *Why:* session and device key never mix. *Test:* `DoorTests.A_door_answers_401_without_a_passing_check_for_every_method` and 27 more (in the history)
-- **SEC-08 (MUST)** The service worker keeps only files under `/a/<build id>/...` and `/offline.html`, never a page or an answer that needs a session. *Why:* nothing signed-in shows after sign-out. *Test:* `ContractPwaTests.The_page_without_a_network_is_static_in_both_languages_with_the_look_under_the_build_id` and 2 more (in the history)
+- **SEC-08 (MUST)** The service worker keeps only `/offline.html` and the files under `/a/<build id>/...` that page needs, never a page or an answer that needs a session. *Why:* nothing signed-in shows after sign-out. *Test:* `ContractPwaTests.The_page_without_a_network_is_static_in_both_languages_with_the_look_under_the_build_id` and 2 more (in the history)
 - **SEC-09 (MUST)** Every connection to an address a person or hub names goes through `Base.Web.Net.Outbound` (`CheckAddress`), never an own check; `BlockOwn` also refuses the server itself and its networks. *Why:* typed addresses reach the private network. *Test:* `OutboundTests.Some_addresses_are_refused_by_every_set_of_rules` and 7 more (in the history)
 
 ## PAGE: pages
@@ -108,7 +108,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 ## SHELL: the frame of an app
 
 - **SHELL-01 (GUIDE)** Every app uses the base `Shell`: on a phone a head and ONE floating pill (fixed, round, frosted) that holds every place.
-- **SHELL-02 (GUIDE)** A page shows at once and does not jump: frame and title first, a late part holds its final room (`Deferred`, fixed-height skeleton).
+- **SHELL-02 (GUIDE)** A page shows finished and does not change by itself: nothing appears, goes, moves or arrives after the load; live regions and running media are the exceptions (decision 878).
 - **SHELL-03 (GUIDE)** A page with `Workspace.Desktop` gets the `DeskFrame` instead of the SHELL-01 frame; a phone shows a launcher.
 - **SHELL-04 (GUIDE)** A widget tile has a fixed size (1x1, 2x1, 2x2 cells; 172 px a cell on a desk, 160 on a phone).
 - **SHELL-05 (GUIDE)** An app notifies only through `Notifier.SendAsync(person, NotificationDraft)`, stored in the person's own rows (`notifications`).
@@ -124,7 +124,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## OCR: reading text from pictures and PDFs
 
-- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`); one render at a time, cancelled after 20 seconds.
+- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`, or one page per call with `ReadPageAsync`); one render at a time, cancelled after 20 seconds.
 
 ## FORM: forms
 
@@ -133,7 +133,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## LIST: lists
 
-- **LIST-01 (GUIDE)** More rows load by a next link after the last row (`?after=`, `Pager`), never by page number; search and filter stay.
+- **LIST-01 (GUIDE)** A long list goes on by itself as it is scrolled (`Pager`, script; without it a link with a cursor or page number), with "Page x of y" and a jump where the total is known; search and filter stay.
 - **LIST-02 (GUIDE)** An empty list says what belongs here and offers the first step (`EmptyState`).
 
 ## DIALOG: dialogs
@@ -160,10 +160,10 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## KIT: the parts of the look
 
-- **KIT-01 (GUIDE)** Icons come from the base's one icon file (`Icon`), one pack per app (`BaseAppOptions.IconPack`: `outline`, `filled`); no icon font or pasted SVG.
+- **KIT-01 (GUIDE)** Icons come from the base's icon files (`Icon`: `icons.svg`, and `icons-16.svg` for 18 px and less), one motif per name; no icon font or pasted SVG.
 - **KIT-02 (GUIDE)** Every part of the look has an entry in the catalogue `/base/catalog` (example and C# code).
 - **KIT-03 (GUIDE)** Text buttons in an action row (`.form-actions`), a sheet foot and a split button start with an icon (Cancel a cross, Save a tick).
-- **KIT-04 (GUIDE)** An app's icon on the desk is one kit symbol (`AppEntry.Symbol`) in the theme's tint, never a foreign picture. A picture is allowed only from the app's own origin, through the kit's parts (`AppEntry.ImageHref`, `AppLead.Image`, `Gallery`: a local path, no `//`, scheme, backslash or `..`), and only as the host re-encoded it (`IconImage`, a square WebP of at most 128 px, served with `nosniff`); the symbol or letter stays as the fallback.
+- **KIT-04 (GUIDE)** An app's icon on the desk, in the dock, the launcher, the window title, the store tiles and `AppLead` is the app's own 3D picture (decision 843, the owner, 21 Dec: "Ja, 3D-Icons überall"): an `img` of THIS server (`AppEntry.ImageHref`, else, for an entry without a known symbol, `AppEntry.IconHref`; a local path: no `//`, scheme, backslash or `..`) that is the tile itself, with no plate or border behind it; never a picture of another origin (SEC-02; a connected app's picture is only the host's re-encoded `IconImage`, a square WebP of at most 128 px, served with `nosniff`). An app without a picture keeps the themed kit symbol (`AppEntry.Symbol`) or the first letter. In dark mode a picture shows its built-in dark form.
 - **KIT-05 (GUIDE)** A list entry's state (active, attention, blocked, hidden, waiting) is a `StateTag`: soft tag with icon, never colour alone.
 - **KIT-06 (GUIDE)** Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (`h.Gap()`).
 - **KIT-07 (MUST)** No selector of the kit is redefined in the same context (the count in `tests/Base.Tests/css-overrides.txt` only goes down: change the one rule at its place); an app's CSS sets only its tokens on `:root` (colours and logo); an app uses no free class beyond the layout helpers (`stack`, `cluster`, `line`, `between`, `end`, `center`, `grow`, `page`, `narrow`, `columns`, `section-title`); today's hits stand on `scripts/ui-allow.txt`, a list that only shrinks; a missing part or variant is built in base on its own branch (CODE-07). *Why:* overrides kept breaking pages (the owner's decision of 16 December). *Test:* `CssOverrideTests.The_kit_gains_no_redefined_selector_and_the_count_only_falls` and the `check.sh` steps "ui guard" (`tools/ui-guard.sh`, `scripts/test-ui-guard.sh`) and "test count" (`tools/test-count.sh`: fewer tests than the target branch fail)
@@ -188,7 +188,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **UI-09 (GUIDE)** A page has its title and at most three text sizes; monospace only for addresses and technical values.
 - **UI-10 (GUIDE)** The menu is a text side menu on a computer, the pill on a phone.
 - **UI-11 (GUIDE)** Sub-parts are tabs at the top, not menu entries.
-- **UI-12 (GUIDE)** Settings are one page listing the areas; on a wide screen the side menu swaps to "‹ app name" and the areas, or, with `BaseAppOptions.SettingsBeside` (decision 808), the areas stand beside the section inside the page and the side menu stays the app's; there the settings page itself, from 900 px, shows its first area (decision 830).
+- **UI-12 (GUIDE)** Settings and administration are each a list page of areas (phone) and, on a wide screen, swap the side menu to "‹ Back" and their areas, each with icon, name, one line and an arrow (decision 859); "Administration" and "Settings" stand at the foot of the side menu; the list page itself goes to its first area from 900 px.
 - **UI-13 (GUIDE)** One way back at one fixed place (menu top, or top bar left on a phone).
 - **UI-14 (GUIDE)** The foot of the side menu holds only Settings and the person (Account, Look, Sign out); the bell is top right.
 - **UI-15 (GUIDE)** Settings areas: the app's own, System (people, connections, installation), Me (account, appearance, AI).

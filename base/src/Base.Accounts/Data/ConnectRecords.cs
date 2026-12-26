@@ -30,6 +30,22 @@ public sealed record ConnectScope(string Key, string TextKey)
     public static ConnectScope Jobs { get; } = new(JobsKey, "connect.scope.jobs");
 }
 
+/// <summary>
+/// Why a granter cannot give a right NOW (<see cref="ConnectOptions.CannotGive"/>, decision 1057): a short fixed <see cref="Code"/> (a to z, digits, underscore, at most 40) that the asking app is told, and the key of the one sentence the consent page shows under the right
+/// (the texts of the granter, German and English). Two common reasons come with the base's own sentences; an app of the base knows their codes and says them in its own words.
+/// </summary>
+public sealed record ConnectUnavailable(string Code, string TextKey)
+{
+    /// <summary>No AI app is connected (code <c>no_ai</c>).</summary>
+    public static ConnectUnavailable NoAi { get; } = new("no_ai", "connect.off.no_ai");
+
+    /// <summary>The centre has no address yet (code <c>no_address</c>).</summary>
+    public static ConnectUnavailable NoAddress { get; } = new("no_address", "connect.off.no_address");
+}
+
+/// <summary>A right that was asked for and not given because the granter could not give it (<c>missing</c> of the token answer, decision 1057): the right and the granter's short code, never a text of the granter.</summary>
+public sealed record ConnectMissing(string Scope, string Code);
+
 /// <summary>How an extra request parameter of connect is checked (decision 405): an address on the same origin as <c>return</c> (https, http only to this machine, no fragment), or a comma list of role keys.</summary>
 public enum ConnectExtraKind { Address, Roles }
 
@@ -132,6 +148,24 @@ public sealed record ConnectOptions
     /// </summary>
     public Func<Base.Data.SqlTx, ConnectInstallCall, CancellationToken, ValueTask<ConnectInstallResult>>? Install { get; init; }
 
+    /// <summary>
+    /// Says per right whether it cannot be given NOW (decision 1057): <c>(scope, origin of the asking app, token)</c>, null: it can. Asked for the consent page, at Allow and again inside the exchange (and for an install). A right that cannot be given is written
+    /// without a tick and is never granted, whatever a post claims; the exchange leaves it out, names it in <c>missing</c> and gives the rest. It must be quick, must not write and should not throw. A right the key already HOLDS stays on a reconnect (a reconnect
+    /// never takes one away): <see cref="OnGranted"/> and the extra hooks then leave out what they cannot make for it instead of throwing. Null: everything as without it.
+    /// </summary>
+    public Func<string, string, CancellationToken, ValueTask<ConnectUnavailable?>>? CannotGive { get; init; }
+
+    /// <summary>The ones of <paramref name="scopes"/> that cannot be given now to the app of <paramref name="origin"/>, each with why; empty without <see cref="CannotGive"/>. A code that is not of the fixed shape becomes <c>unavailable</c>.</summary>
+    public async ValueTask<IReadOnlyDictionary<string, ConnectUnavailable>> UnavailableAsync(IEnumerable<string> scopes, string origin, CancellationToken ct)
+    {
+        var off = new Dictionary<string, ConnectUnavailable>(StringComparer.Ordinal);
+        if (CannotGive is null) return off;
+        foreach (var scope in scopes)
+            if (await CannotGive(scope, origin, ct) is { } why)
+                off[scope] = ConnectRules.MissingCodeOk(why.Code) ? why : why with { Code = "unavailable" };
+        return off;
+    }
+
     public bool Enabled => Scopes.Count > 0;
 
     /// <summary>The value of an app that does not offer connect.</summary>
@@ -202,7 +236,7 @@ public sealed record ConnectRedeemInput(string Code, string Verifier, string Ret
 /// What the exchange gives. <see cref="Key"/> is the key, once, in here and nowhere else (the database keeps only its hash), when this exchange MADE one; it is null when the app's live key was KEPT (a reconnect, decision 369): a key is never
 /// given twice. <see cref="Scopes"/> are all the rights the key holds now (what was kept and what was added).
 /// </summary>
-public sealed record ConnectRedeemed(Guid AppId, string[] Scopes, string? Key, string Base, ConnectedApp App, IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>? Extra = null)
+public sealed record ConnectRedeemed(Guid AppId, string[] Scopes, string? Key, string Base, ConnectedApp App, IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>? Extra = null, IReadOnlyList<ConnectMissing>? Missing = null)
 {
     public bool KeyKept => Key is null;
 }

@@ -43,6 +43,10 @@ public sealed record SettingRule(string Key, SettingScope Scope, Func<JsonElemen
     public static SettingRule Colour(string key, SettingScope scope) => new(key, scope, v =>
         v.ValueKind == JsonValueKind.String && v.GetString() is { Length: 7 } s && s[0] == '#' && s.Skip(1).All(char.IsAsciiHexDigit) ? Write(w => w.WriteStringValue(s.ToLowerInvariant())) : null);
 
+    /// <summary>The name of a zone the system knows, or the one other word <paramref name="other"/>.</summary>
+    public static SettingRule ZoneOr(string key, SettingScope scope, string other) => new(key, scope, v =>
+        v.ValueKind == JsonValueKind.String && v.GetString() is { } s && (s == other || Zones.IsKnown(s)) ? Write(w => w.WriteStringValue(s)) : null);
+
     /// <summary>The name of a time zone the system knows (<see cref="Zones.IsKnown"/>), stored as it is written.</summary>
     public static SettingRule Zone(string key, SettingScope scope) => new(key, scope, v =>
         v.ValueKind == JsonValueKind.String && v.GetString() is { } s && Zones.IsKnown(s) ? Write(w => w.WriteStringValue(s)) : null);
@@ -101,9 +105,10 @@ public sealed class SettingRules
         SettingRule.OneOf("lang", SettingScope.Person, [.. languages, "system"]),
         SettingRule.OneOf(DefaultLanguageKey, SettingScope.Instance, [.. languages]),       // the installation's language for whoever has no choice and whose browser says none the app offers (decision 802); the first start's welcome step sets it
         SettingRule.OneOf("scheme", SettingScope.Person, "auto", "light", "dark"),
+        SettingRule.Bool(Base.Ui.PageKeys.Setting, SettingScope.Person),       // single-key shortcuts of the pages, on unless the person turned them off (decision 950)
         SettingRule.Colour("accent", SettingScope.Person),
         SettingRule.OneOf("density", SettingScope.Person, "app", "compact", "normal", "airy"),     // the person's density wins over the app's; "app" gives it back (COLOR-01)
-        SettingRule.OneOf(Zones.Key, SettingScope.Person, [Zones.Device, .. Zones.Offered]),
+        SettingRule.ZoneOr(Zones.Key, SettingScope.Person, Zones.Device),     // any zone the system knows, or "as this device"
         SettingRule.Zone(Zones.DeviceKey, SettingScope.Person),
         SettingRule.Zone(Zones.Key, SettingScope.Instance),
         new(PasskeySite.SettingKey, SettingScope.Instance, PasskeySite.NormalizeSetting),       // the address of the app, the one thing passkeys are bound to (AUTH-17): an origin with a host name, nothing else

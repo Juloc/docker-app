@@ -12,8 +12,8 @@ class BContext extends HTMLElement {
 
   get #details() { return this.querySelector(':scope > b-menu > details'); }
 
-  // is the event for this element and not for a context inside it (a dock item inside the dock), nor for the open list itself
-  #mine(e) { return e.target.closest('b-context') === this && !e.target.closest('.menu'); }
+  // is the event for this element and not for a context inside it (a dock item inside the dock), nor for the open list itself (the element may stand in a sheet that is a .menu of its own: the calendar list on a phone)
+  #mine(e) { const list = e.target.closest('.menu'); return e.target.closest('b-context, [data-no-context]') === this && !(list && this.contains(list)); }
 
   #open(x, y) { openMenuAt(this.#details, x, y); }
 

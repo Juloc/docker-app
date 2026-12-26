@@ -1,0 +1,8 @@
+/* Choice tiles as tiles of a kind (decision 948): the icon in its colour over the name, the chosen one the raised key in a tint of its colour. Only a page with icons, colours or more than four tiles links it.
+   As many in a row as have room (four at a 375 px phone with short names); a long name breaks, nothing is cut off. */
+.choices.kinds { grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr)); gap: var(--s1); }
+.choices.kinds > .choice { align-items: center; justify-content: flex-start; gap: var(--s1); min-width: 0; padding: var(--s2) 2px; text-align: center; overflow-wrap: anywhere; hyphens: auto; }
+.choices.kinds > .choice > .choice-title { font-size: var(--text-xs); }
+.choices.kinds > .choice > .dot { color: var(--cat, var(--accent-ink)); }
+.choices.kinds > .choice:not(:has(input:checked), :has(input:focus-visible)) { background: transparent; box-shadow: none; }
+.choices.kinds > .choice:has(input:checked) { --own: color-mix(in oklab, var(--cat, var(--accent)) 18%, var(--surface)); color: var(--text); }

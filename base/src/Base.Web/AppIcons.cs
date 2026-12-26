@@ -20,13 +20,15 @@ internal static class AppIcons
 
     private static string Resource(string id, string path) => $"appicons/{id}{path}";
 
+    /// <summary>The ids of the sets this build embedded, in order.</summary>
+    public static IReadOnlyList<string> Ids { get; } = [.. Home.GetManifestResourceNames().Where(n => n.StartsWith("appicons/", StringComparison.Ordinal)).Select(n => n.Split('/')[1]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     public static void Check(BaseAppOptions o)
     {
         if (o.AppIcon is not { } id) return;
         if (Home.GetManifestResourceStream(Resource(id, "/icon-512.png")) is null)
         {
-            var have = Home.GetManifestResourceNames().Where(n => n.StartsWith("appicons/", StringComparison.Ordinal)).Select(n => n.Split('/')[1]).Distinct().Order().ToArray();
-            throw new InvalidOperationException($"AppIcon \"{id}\" is not an embedded icon set (embedded: {(have.Length == 0 ? "none" : string.Join(", ", have))}). Name the id of the app in its Directory.Build.props as <BaseAppIcon>{id}</BaseAppIcon> (ids: the folders of src/Base.Web/AppIcons).");
+            throw new InvalidOperationException($"AppIcon \"{id}\" is not an embedded icon set (embedded: {(Ids.Count == 0 ? "none" : string.Join(", ", Ids))}). Name the id of the app in its Directory.Build.props as <BaseAppIcon>{id}</BaseAppIcon> (ids: the folders of src/Base.Web/AppIcons).");
         }
     }
 
@@ -36,5 +38,33 @@ internal static class AppIcons
         using var m = new MemoryStream();
         s.CopyTo(m);
         return m.ToArray();
+    }
+
+    /// <summary>The route of the family's pictures (decision 843): GET, public like the app's own icon, an <c>img</c> source for <c>AppEntry.ImageHref</c> of this server.</summary>
+    public const string FamilyPattern = "/base/app-icons/{name}.svg";
+
+    /// <summary>The address of a family picture of THIS server, for <c>AppEntry.ImageHref</c>; the name is an id of <c>src/Base.Web/AppIcons</c>.</summary>
+    /// None when this server has no such picture (an app's copy of an older base), so the entry keeps its symbol and no <c>img</c> points at a 404.
+    public static string? FamilyPath(string name) => Family.Value.ContainsKey(name) ? "/base/app-icons/" + name + ".svg" : null;
+
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> Family = new(() => Home.GetManifestResourceNames()
+        .Where(n => n.StartsWith("familyicons/", StringComparison.Ordinal))
+        .ToDictionary(n => n["familyicons/".Length..].Replace('\\', '/').Split('/')[0], n => n, StringComparer.Ordinal));
+
+    /// <summary>The names that exist (a request for any other name is a 404, never a read by a path).</summary>
+    internal static IReadOnlyCollection<string> FamilyNames => Family.Value.Keys.ToArray();
+
+    internal static void MapFamily(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
+    {
+        app.MapGet(FamilyPattern, (string name, HttpContext ctx) =>
+        {
+            if (!Family.Value.TryGetValue(name, out var resource)) return Results.NotFound();
+            using var s = Home.GetManifestResourceStream(resource)!;
+            using var m = new MemoryStream();
+            s.CopyTo(m);
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers.CacheControl = "public, max-age=86400";       // a day: the picture changes only with a new base
+            return Results.Bytes(m.ToArray(), "image/svg+xml");
+        }).ExcludeFromDescription();
     }
 }

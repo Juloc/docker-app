@@ -18,6 +18,9 @@ public static partial class ConnectRules
 
     public const string KeyPrefix = "cak_";
 
+    /// <summary>The one path every app of base answers on (the asking half builds its return address with it). A known origin whose new return address has exactly this path (no query, nothing after it) needs no tick at the consent page (decision 1055).</summary>
+    public const string OwnReturnPath = "/connect/back";
+
     /// <summary>The longest return address: the one given and, since non-ASCII is percent-encoded, the canonical form that is stored and checked again at Allow.</summary>
     public const int MaxReturn = 300;
 
@@ -47,6 +50,9 @@ public static partial class ConnectRules
 
     /// <summary>The id an asking app says the hub knows it by (<c>client_id</c> of the connect request): the plain id of an app (kebab-case, C-18), at most 64 characters. A claim only, see <see cref="ConnectedApp.ClientId"/>.</summary>
     public static bool ClientIdOk(string? id) => id is { Length: >= 1 and <= 64 } && id[0] != '-' && id[^1] != '-' && !id.Contains("--", StringComparison.Ordinal) && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
+    /// <summary>The shape of the code of a right that could not be given (decision 1057): a to z, digits and underscore, at most 40. The asking app reads nothing else.</summary>
+    public static bool MissingCodeOk(string? code) => code is { Length: >= 1 and <= 40 } && code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_');
 
     public static bool ScopeNameOk(string? name) => name is { Length: >= 1 and <= 40 } && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
 
@@ -102,6 +108,9 @@ public static partial class ConnectRules
 
     /// <summary>Path and query of a canonical return address (shown under the origin).</summary>
     public static string ReturnPath(string canonical) => Uri.TryCreate(canonical, UriKind.Absolute, out var u) ? u.PathAndQuery : "";
+
+    /// <summary>A stored return address that differs from the one of this request needs the person's tick, unless the new one is the family's own fixed path (<see cref="OwnReturnPath"/>, compared exactly).</summary>
+    public static bool ReturnNeedsTick(string stored, string now) => stored != now && !string.Equals(ReturnPath(now), OwnReturnPath, StringComparison.Ordinal);
 
     /// <summary>The name an app gives itself: 1 to 60 characters, no control character and none that reorders or hides text (Unicode format characters such as U+202E and U+200B, line and paragraph separators).</summary>
     public static string? NameProblem(string? name) => string.IsNullOrWhiteSpace(name) || name.Trim().Length > 60 || name.Any(IsHidden) ? "app: 1 to 60 characters, no control or format character." : null;

@@ -8,8 +8,10 @@ namespace Base.Ui;
 /// </summary>
 /// <param name="closeHref">The address that closes the panel: the page without the panel's query.</param>
 /// <param name="body">What the panel holds.</param>
-public sealed class SidePanel(string closeHref, params IComponent[] body) : IComponent
+public sealed class SidePanel(string closeHref, params IComponent[] body) : IComponent, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => Held ? PageMarks.None : PageMarks.Panel;
+
     /// <summary>The title as a text key; or <see cref="Title"/> as text. A panel may have none (a coach): then <see cref="LabelKey"/> names it for a screen reader.</summary>
     public string? TitleKey { get; init; }
     public string? Title { get; init; }

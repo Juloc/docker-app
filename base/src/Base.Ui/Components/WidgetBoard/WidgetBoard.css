@@ -1,0 +1,132 @@
+/* WidgetBoard (decision 1066, 1073): the cards of a start page. One markup for both devices: which cards stand is the window's (900 px), how many columns there are is the board's own room (wb-room), the width by the class wb-w (computer) and wb-n (phone), the phone's own order by wb-b. No style attribute. */
+.wb-room, .wb-root { container: wb-board / inline-size; }
+.wb-board { display: grid; gap: var(--s4); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; align-items: stretch; }
+.wb-board > .wb-card { display: grid; grid-template-columns: minmax(0, 1fr); position: relative; min-width: 0; }
+.wb-board > .wb-card > * { min-width: 0; }
+.wb-board > .wb-card:empty { display: none; }
+.wb-board > .wb-w2 { grid-column: span 2; }
+.wb-board > .wb-w3 { grid-column: span 3; }
+.wb-board > .wb-w4 { grid-column: span 4; }
+@media (min-width: 900px) {
+  @container wb-board (max-width: 999.98px) {
+    .wb-board:not(.wb-as-phone) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wb-board:not(.wb-as-phone) > .wb-card { grid-column: span 1; }
+    .wb-board:not(.wb-as-phone) > :is(.wb-w3, .wb-w4) { grid-column: span 2; }
+  }
+}
+@media (min-width: 900px) {
+  .wb-board > .wb-card.wb-nowide { display: none; }
+}
+@media (max-width: 899px) {
+  .wb-board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .wb-board > .wb-card { grid-column: span 1; }
+  .wb-board > .wb-card.wb-n2 { grid-column: span 2; }
+  .wb-board > .wb-card.wb-nophone { display: none; }
+  .wb-board > .wb-b1 { order: 1; }
+  .wb-board > .wb-b2 { order: 2; }
+  .wb-board > .wb-b3 { order: 3; }
+  .wb-board > .wb-b4 { order: 4; }
+  .wb-board > .wb-b5 { order: 5; }
+  .wb-board > .wb-b6 { order: 6; }
+  .wb-board > .wb-b7 { order: 7; }
+  .wb-board > .wb-b8 { order: 8; }
+  .wb-board > .wb-b9 { order: 9; }
+  .wb-board > .wb-b10 { order: 10; }
+  .wb-board > .wb-b11 { order: 11; }
+  .wb-board > .wb-b12 { order: 12; }
+  .wb-board > .wb-b13 { order: 13; }
+  .wb-board > .wb-b14 { order: 14; }
+  .wb-board > .wb-b15 { order: 15; }
+  .wb-board > .wb-b16 { order: 16; }
+  .wb-board > .wb-b17 { order: 17; }
+  .wb-board > .wb-b18 { order: 18; }
+  .wb-board > .wb-b19 { order: 19; }
+  .wb-board > .wb-b20 { order: 20; }
+  .wb-board > .wb-b21 { order: 21; }
+  .wb-board > .wb-b22 { order: 22; }
+  .wb-board > .wb-b23 { order: 23; }
+  .wb-board > .wb-b24 { order: 24; }
+  .wb-board > .wb-b25 { order: 25; }
+  .wb-board > .wb-b26 { order: 26; }
+  .wb-board > .wb-b27 { order: 27; }
+  .wb-board > .wb-b28 { order: 28; }
+  .wb-board > .wb-b29 { order: 29; }
+  .wb-board > .wb-b30 { order: 30; }
+  .wb-board > .wb-b31 { order: 31; }
+  .wb-board > .wb-b32 { order: 32; }
+  .wb-board > .wb-b33 { order: 33; }
+  .wb-board > .wb-b34 { order: 34; }
+  .wb-board > .wb-b35 { order: 35; }
+  .wb-board > .wb-b36 { order: 36; }
+  .wb-board > .wb-b37 { order: 37; }
+  .wb-board > .wb-b38 { order: 38; }
+  .wb-board > .wb-b39 { order: 39; }
+  .wb-board > .wb-b40 { order: 40; }
+  .wb-board > .wb-b41 { order: 41; }
+  .wb-board > .wb-b42 { order: 42; }
+  .wb-board > .wb-b43 { order: 43; }
+  .wb-board > .wb-b44 { order: 44; }
+  .wb-board > .wb-b45 { order: 45; }
+  .wb-board > .wb-b46 { order: 46; }
+  .wb-board > .wb-b47 { order: 47; }
+  .wb-board > .wb-b48 { order: 48; }
+}
+
+/* less room than a small phone gives: one column */
+@container wb-board (max-width: 329.98px) {
+  .wb-board.wb-board { grid-template-columns: minmax(0, 1fr); }
+  .wb-board.wb-board > .wb-card.wb-card { grid-column: span 1; }
+}
+
+/* arranging (WidgetBoardEdit): the bar stays, every card of the chosen device stands in a dashed frame, its content out of reach, the keys in a row of their own at the top of each card (never on its content). Without script the keys "back" and "forward" replace dragging. */
+.wb-bar { position: sticky; top: var(--sticky-top, var(--s3)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s3); border-radius: calc(28px * var(--r-k)); background: var(--surface); box-shadow: var(--sh); }
+.wb-bar > .wb-devices { flex: 0 0 auto; width: auto; margin: 0; }
+.wb-devices > .capsule-item { min-width: 96px; border: 0; font: inherit; }
+.wb-devices > .capsule-item:not([aria-current]) { background: none; color: inherit; }
+.wb-devices > .capsule-item[aria-current] { font-weight: 700; }
+.wb-hint { color: var(--text-2); font-size: var(--text-s); }
+.wb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-inline-start: auto; }
+.wb-board.wb-edit > .wb-card:empty { display: grid; }
+.wb-edit > .wb-card { grid-template-rows: auto 1fr; row-gap: var(--s2); cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.wb-edit > .wb-card > .wb-body { display: grid; min-width: 0; pointer-events: none; }
+.wb-edit > .wb-card > .wb-body:empty { display: none; }
+.wb-edit > .wb-card > .wb-body > * { min-width: 0; }
+.wb-edit > .wb-card > .wb-body > .card { outline: 2px dashed var(--line-strong); outline-offset: 2px; }
+.wb-edit > .wb-card > .wb-body:not(:has(> .card)) { border-radius: var(--r-card); outline: 2px dashed var(--line-strong); outline-offset: 2px; }
+.wb-name { display: grid; place-items: center; min-height: 96px; padding: var(--s4); overflow-wrap: anywhere; text-align: center; border-radius: var(--r-card); color: var(--text-2); outline: 2px dashed var(--line-strong); outline-offset: 2px; }
+.wb-body:not(:empty) + .wb-name { display: none; }
+.wb-edit > .wb-card:focus-visible { border-radius: var(--r-card); outline: 2px solid var(--accent-ink); outline-offset: 6px; }
+.wb-edit > .wb-card.wb-lifted { opacity: .45; cursor: grabbing; }
+.wb-edit > .wb-card[hidden] { display: none; }
+.wb-tools { display: flex; order: -1; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: 10px; min-width: 0; }
+.wb-key { position: relative; display: grid; place-items: center; flex: none; width: 34px; height: 34px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--r-full); background: var(--surface); box-shadow: var(--sh); color: var(--text); cursor: pointer; }
+.wb-key .icon { width: 18px; height: 18px; }
+.wb-key:disabled { opacity: .4; cursor: default; }
+.wb-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.wb-hidden { display: none; }
+.wb-pool { margin-top: var(--s5); }
+.wb-pool-title { margin: 0; font: 700 var(--text-s)/1.4 var(--font); color: var(--text-2); }
+.wb-pool-in { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); margin-top: var(--s3); }
+.wb-pool-in > form { display: grid; min-width: 0; }
+.wb-pool-in .btn { justify-content: flex-start; width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+/* the computer's frame of the phone's board */
+.wb-board.wb-as-phone { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); width: 375px; max-width: 100%; box-sizing: border-box; margin-inline: auto; padding: var(--s3); border-radius: calc(36px * var(--r-k)); outline: 6px solid var(--surface-2); box-shadow: var(--sh); }
+.wb-board.wb-as-phone > .wb-card { grid-column: span 1; }
+.wb-board.wb-as-phone > .wb-card.wb-n2 { grid-column: span 2; }
+@media (max-width: 899px) {
+  .wb-board.wb-as-phone { width: auto; padding: 0; border-radius: 0; outline: 0; box-shadow: none; }
+}
+@media (max-width: 599px) {
+  .wb-acts { margin-inline-start: 0; }
+}
+/* a finger gets 44 px round a key of 34 */
+@media (pointer: coarse), (max-width: 899px) {
+  .wb-key::after { content: ""; position: absolute; inset: -5px; }
+}
+@media (scripting: enabled) {
+  .wb-tools > .wb-move { display: none; }
+}
+@media (scripting: none) {
+  .wb-hint { display: none; }
+  .wb-edit > .wb-card { cursor: auto; }
+}

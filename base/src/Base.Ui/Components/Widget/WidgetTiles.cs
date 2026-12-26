@@ -28,20 +28,25 @@ internal static class WidgetTiles
 
     private static readonly Attr Sandboxed = Attr.Of("sandbox"), Referrer = Attr.Of("referrerpolicy"), Loading = Attr.Of("loading");
 
-    public static void WriteAll(ref Html h, List<(WidgetEntry Entry, string Size)> tiles, IReadOnlyCollection<string> origins, string action)
+    public static void WriteAll(ref Html h, List<(WidgetEntry Entry, string Size)> tiles, IReadOnlyCollection<string> origins, string action, IReadOnlyList<DeskIcon>? icons = null)
     {
-        foreach (var (entry, size) in tiles) Write(ref h, entry, size, origins, action);
+        foreach (var (entry, size) in tiles) Write(ref h, entry, size, origins, action, icons?.FirstOrDefault(i => i.Widget == entry.Id && i.App == entry.AppId));
     }
 
-    internal static void Write(ref Html h, WidgetEntry entry, string size, IReadOnlyCollection<string> origins, string action)
+    /// <summary>One tile. <paramref name="place"/> is the cells the person gave it in the free grid (decision 900): written as classes (<c>ic-c</c>, <c>ic-r</c>, <c>ic-w</c>, <c>ic-h</c>); without it the tile has the cells of its preset size and the script places it.</summary>
+    internal static void Write(ref Html h, WidgetEntry entry, string size, IReadOnlyCollection<string> origins, string action, DeskIcon? place = null)
     {
+        h.Use("c/DeskFrame.css");
+        var (w, hh) = place is null ? WidgetSize.Cells(size) : (place.W, place.H);
+        var asks = WidgetSize.Query(w, hh);
+        var cells = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{w}x{hh}");
         var host = new Inline((ref Html w) =>
         {
             w.Open(Tag.Div); w.Class("wg-skel"u8); w.Close(Tag.Div);
             if (entry.Content is { } own) { w.Open(Tag.Div); w.Class("wg-inline"u8); own.Write(ref w); w.Close(Tag.Div); }
             else if (entry.IsOwn || DeskFrames.Framable(entry.Src, origins))
             {
-                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + "?size=" + size); w.Set(Attr.Title, entry.Name);
+                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + asks); w.Set(Attr.Title, entry.Name);
                 w.Set(Sandboxed, Sandbox); w.Set(Referrer, "no-referrer"); w.Set(Loading, "lazy");
                 w.Close(Tag.Iframe);
             }
@@ -53,12 +58,14 @@ internal static class WidgetTiles
                 w.Open(Tag.Span); w.Text(entry.AppName); w.Close(Tag.Span);
                 w.Close(Tag.A);
             }
-            // the grip: a handle for dragging, which only the script shows (b-widgets:defined); the frame itself takes every press, so a tile cannot be dragged by its body
-            w.Open(Tag.Button); w.Class("wg-grip"u8); w.Set(Attr.Type, "button"); w.Set(Attr.Data("act"), "grip"); w.AttrT(Attr.AriaLabel, "desk.widget_grip"); w.AttrT(Attr.Title, "desk.widget_grip");
-            Icon.Write(ref w, Ic.Sliders);
+            // the pencil that starts the editing of the widgets (Widgets.js; only the script shows it): the frame itself takes every press, so a tile is moved and sized in the editing, where a cover lies over it (the owner, 21 Dec)
+            w.Open(Tag.Button); w.Class("wg-grip"u8); w.Set(Attr.Type, "button"); w.Set(Attr.Data("act"), "edit"); w.AttrT(Attr.AriaLabel, "desk.widgets_edit"); w.AttrT(Attr.Title, "desk.widgets_edit");
+            Icon.WriteSmall(ref w, Ic.Edit);
             w.Close(Tag.Button);
+            // what the editing needs to keep a change: the app, the widget and the sizes it has
+            w.Open(Tag.Span); w.Class("wg-meta"u8); w.Flag(Attr.Hidden); w.Set(Attr.Data("app"), entry.AppId); w.Set(Attr.Data("wid"), entry.Id); w.Set(Attr.Data("sizes"), string.Join(' ', entry.Sizes)); w.Set(Attr.Data("cells"), cells); if (place is { Page: > 0 }) w.Set(Attr.Data("p"), place.Page.ToString(System.Globalization.CultureInfo.InvariantCulture)); w.Set(Attr.Data("src"), entry.IsOwn || DeskFrames.Framable(entry.Src, origins) ? entry.Src : ""); w.Close(Tag.Span);
         });
-        new ContextMenu("widget", TileMenu(entry, size, action), host) { Class = "wg wg-" + size, Mark = ("widget", entry.Key) }.Write(ref h);
+        new ContextMenu("widget", TileMenu(entry, size, action), host) { Class = "wg" + (place is null ? "" : " ic-c" + place.Col + " ic-r" + place.Row) + " ic-w" + w + " ic-h" + hh, Mark = ("widget", entry.Key) }.Write(ref h);
     }
 
     private static string SizeText(string size) => size switch { WidgetSize.Wide => "desk.widget_2x1", WidgetSize.Large => "desk.widget_2x2", _ => "desk.widget_1x1" };
@@ -68,9 +75,9 @@ internal static class WidgetTiles
         var items = new List<MenuItem> { MenuItem.Heading("desk.widget_size") };
         foreach (var s in e.Sizes)
             items.Add(MenuItem.Post(SizeText(s), action, Ic.Monitor, false, ("kind", "widget"), ("value", e.AppId), ("widget", e.Id), ("size", s)) with { Current = s == size });
+        // no "earlier" and "later" (the owner, 21 Dec: unclear): the order is changed by dragging in the editing
         items.Add(MenuItem.Separator());
-        items.Add(MenuItem.Post("desk.widget_earlier", action, Ic.Left, false, ("kind", "widget_move"), ("value", e.AppId), ("widget", e.Id), ("name", "earlier")));
-        items.Add(MenuItem.Post("desk.widget_later", action, Ic.Right, false, ("kind", "widget_move"), ("value", e.AppId), ("widget", e.Id), ("name", "later")));
+        items.Add(MenuItem.Link("desk.widgets_edit", "#wedit", Ic.Edit));
         items.Add(MenuItem.Separator());
         items.Add(MenuItem.Post("desk.widget_remove", action, Ic.Trash, true, ("kind", "widget"), ("value", e.AppId), ("widget", e.Id), ("on", "0")));
         return new Menu("desk.widget_menu", [.. items]);
@@ -82,6 +89,7 @@ internal static class WidgetTiles
     /// </summary>
     public static void WritePicker(ref Html h, DeskState state, IReadOnlyList<WidgetEntry> catalog, string action, bool open)
     {
+        h.Use("c/DeskFrame.css");
         DeskFrame.OpenPanel(ref h, PickerId, "d-wadd", "d-shown", open);
         if (open) new LinkButton(action, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
         h.Open(Tag.H2); h.Class("grid-title"u8); h.T("desk.widgets"); h.Close(Tag.H2);

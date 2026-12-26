@@ -1,0 +1,231 @@
+/* Field: the ONE definition of its look (layer parts.field); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Styles/legacy.css */
+/* ---------- field, input, dropdown, textarea ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+/* the input of the family (0.4): 48 px, radius 14, a white surface with a faint edge and a soft shadow; focus is a soft ring in the ink of the accent.
+ * The label stays above (FORM-01); what a field wants is said in its placeholder. The dropdown button and the old native select look the same. */
+.input {
+  width: 100%; min-height: var(--input-h); padding: 0 var(--s4); border: 1px solid var(--line-2); border-radius: var(--r-field);
+  background: var(--surface); color: var(--text); font-size: var(--text-m); font-weight: 500; line-height: 1.4; box-shadow: none;
+  transition: border-color var(--dur) linear, box-shadow var(--dur) linear;
+}
+
+
+.input:focus-visible { outline: none; border-color: transparent; box-shadow: var(--field-focus); }
+
+
+.field.invalid .input { border-color: var(--danger); }
+
+
+.input.code { font-family: var(--font-mono); letter-spacing: 0.12em; }
+
+
+.search > .input[type="search"] { padding-left: 46px; }
+
+
+.input[type="search"] { border-radius: var(--r-btn); padding-inline: var(--s4); -webkit-appearance: none; appearance: none; }
+
+
+.input[type="search"]::-webkit-search-cancel-button { display: none; }
+
+
+.input-group .input { padding-right: calc(var(--control-h) + 4px); }
+
+/* FormControl.Amount: the amount a form is about, 30 px high figures at the end, the currency beside the field */
+.amount-field { display: flex; align-items: center; gap: var(--s3); }
+.amount-field > .input { flex: 1; min-width: 0; min-height: 64px; font-size: calc(var(--text-m) * 2); font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
+.amount-unit { flex: none; font-weight: 700; }
+
+
+
+/* dropdown: a button with the value and a chevron; the list is ours, fixed above everything, a sheet from below on a phone */
+.dd { position: relative; }
+
+.dd-button { width: 100%; min-height: var(--input-h); padding: 0 var(--s4); border: 1px solid var(--line-2); border-radius: var(--r-field); background: var(--surface); color: var(--text); font-size: var(--text-m); font-weight: 500; line-height: 1.4; box-shadow: none; transition: border-color var(--dur) linear, box-shadow var(--dur) linear; display: flex; align-items: center; gap: var(--s2); text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; }
+
+
+.input.code:not(:placeholder-shown) { text-align: center; font-size: 1.2rem; }
+
+      /* the typed code is big and in the middle; the placeholder stays plain text */
+.input.code:placeholder-shown { font-family: var(--font); letter-spacing: normal; }
+
+
+.list-bar-search .input { width: 100%; min-height: var(--input-h); background: var(--field); }
+/* beside keys a search is exactly as high as they are (40 px with a mouse; a finger has 44 for both) */
+@media (pointer: fine) and (min-width: 900px) { .list-bar-row > .list-bar-search > .input, :is(.grid-search, .cp-search) > .search > .input { min-height: 40px; height: 40px; } }
+
+.t-choice .dd-button { min-height: 40px; }
+
+
+.input::placeholder { color: var(--text-2); opacity: 0.75; font-weight: 400; }
+/* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
+@media (forced-colors: active) {
+
+
+.input { border: 1px solid CanvasText; }
+}
+
+
+.input:disabled, .select:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+
+.dd-button:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+/* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
+@media (forced-colors: active) {
+
+.dd-button { border: 1px solid CanvasText; }
+}
+
+/* from Components/DatePicker/DatePicker.css */
+.bd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--input-h); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
+/* the calendar key lies in the end of the (last) text */
+.input.bd-text:not(:has(~ .bd-text)) { padding-right: calc(var(--touch) + var(--s1)); }
+.input.bd-text { font-variant-numeric: tabular-nums; }
+.input.bd-text:read-only { cursor: pointer; }
+
+b-date[data-range] > .bd-button { flex: 1 1 auto; }
+
+/* from Components/Dropdown/Dropdown.css */
+b-dropdown:has(> .dd-button) > select[multiple] { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
+b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
+
+/* from Components/FilterBar/FilterBar.css */
+.fb-form .field, .fb-stack .field { gap: var(--s1); justify-content: center; min-height: var(--input-h); }
+
+
+/* a field of the bar says its symbol and the chosen names: ONE fixed width, so nothing moves when something is chosen (FilterBar.WordsFit counts the characters that fit it; FilterBar.cs adds the widths up) */
+.fb-filters > :is(.field, .fb-f) { flex: none; width: 11rem; min-width: 0; max-width: none; }
+.fb-filters > :is(.field:has(.check), .fb-c) { flex: none; width: auto; min-width: 0; max-width: none; }
+/* a range of days needs more: one fixed width of its own, wide enough to read two days with their years whole */
+.fb-filters > :is(.field, .fb-f):has(b-date[data-range]) { width: 16.5rem; }
+/* every pixel of the fixed width goes to the words */
+.fb-row > .fb-filters > .fb-f :is(.dd-button, .bd-button):is(.dd-button, .bd-button) { gap: var(--s1); padding-right: var(--s2); }
+/* with the filter's symbol in front of the days there is no second calendar at the end, and the cross keeps its room */
+.bd-button:has(> .fb-sign) > .icon { display: none; }
+.fb-form .fb-f:has(.fb-x) .bd-button:has(> .fb-sign) { padding-right: calc(var(--s2) + var(--s4) + var(--s1)); }
+.fb-stack > :is(.field, .fb-f):has(b-date[data-range]) { max-width: none; }
+     /* the tick's press animation grows past its box: nothing around it (row, field, label) may clip it */
+
+/* the controls are white and raised on the page; the search and the buttons have the height of the fields */
+.fb-form :is(.dd-button, .bd-button), .fb-stack :is(.dd-button, .bd-button) { border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); font-weight: 500; padding-inline: var(--s3); }
+
+
+/* in the strip: one size and one inner padding for the text of every control (search, choices, dates, the tick box) */
+.fb-form :is(.dd-button, .bd-button, .list-bar-search .input) { font-size: var(--text-s); line-height: 1.3; }
+
+     /* block: an inline select leaves a line gap that made the field 2 px taller (its label stood higher) */
+:is(.t-explorer .table-bar, .fbar.strip) .fb-form .list-bar-search .input { min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+
+
+.fb-f > .field { flex: 1 1 auto; }
+
+
+/* the search of a filter bar is as round as the keys beside it (decision 956) */
+.fbar .fb-search .list-bar-search .input { border-radius: var(--r-btn); }
+.fb-search:has(.fb-x) .list-bar-search .input { padding-right: var(--s6); }
+
+
+.fb-search .input::-webkit-search-cancel-button { appearance: none; }
+
+
+.fb-form .field:focus-within:has(:focus-visible) { outline: none; }
+
+/* from Styles/legacy-late-2.css */
+/* ---- fields: a soft tint with no edge, the same at rest and in use; only a clear ring shows the focus ---- */
+.field { gap: 6px; }
+
+.input { min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-btn); background: var(--field); box-shadow: var(--shadow-field); font-size: inherit; font-weight: 400; transition: box-shadow 0.25s, background 0.25s; }
+
+
+.input:focus-visible { outline: none; background: var(--field); box-shadow: var(--field-focus); }
+
+.dd.open .dd-button { border-color: transparent; outline: none; background: var(--field); box-shadow: var(--field-focus); }
+
+
+.field.invalid .input, .bd-type > .input[aria-invalid="true"] { background: var(--field-error-fill); box-shadow: var(--field-error); }
+
+.field.invalid .dd-button { border-color: var(--danger); background: var(--field-error-fill); box-shadow: var(--field-error); }
+
+
+.field.invalid .select { border-color: var(--danger); background: var(--field-error-fill); box-shadow: var(--field-error); }
+
+.field.invalid .dd-button:focus-visible { box-shadow: var(--field-error-focus); }
+
+
+.field.invalid .input:focus-visible, .bd-type > .input[aria-invalid="true"]:focus-visible { box-shadow: var(--field-error-focus); }
+
+
+.input { line-height: 1.45; background: var(--field); }
+
+.dd-button { min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-btn); box-shadow: var(--shadow-field); font-size: inherit; font-weight: 400; transition: box-shadow 0.25s, background 0.25s; line-height: 1.45; background: var(--field); }
+
+.dd-button:focus-visible { border-color: transparent; outline: none; box-shadow: var(--field-focus); background: var(--field); }
+
+
+.select:focus-visible { border-color: transparent; outline: none; box-shadow: var(--field-focus); background: var(--field); }
+
+
+/* the date, month and time fields are the browser's own pickers in the look of a field: the same height, the same soft fill, the icon of the picker follows light and dark by color-scheme */
+.input[type="date"], .input[type="month"], .input[type="time"] { min-width: 0; min-height: 44px; font-variant-numeric: tabular-nums; appearance: none; -webkit-appearance: none; }
+
+
+.input[type="date"]::-webkit-date-and-time-value, .input[type="month"]::-webkit-date-and-time-value, .input[type="time"]::-webkit-date-and-time-value { text-align: start; min-height: 1.45em; }
+
+
+.input[type="date"]::-webkit-calendar-picker-indicator, .input[type="month"]::-webkit-calendar-picker-indicator, .input[type="time"]::-webkit-calendar-picker-indicator { padding: 4px; border-radius: calc(8px * var(--r-k)); opacity: 0.7; cursor: pointer; }
+
+
+.input[type="date"]::-webkit-calendar-picker-indicator:hover, .input[type="month"]::-webkit-calendar-picker-indicator:hover, .input[type="time"]::-webkit-calendar-picker-indicator:hover { opacity: 1; background: var(--accent-soft); }
+
+
+/* the old native select, kept for markup written by hand; field({ type: 'select' }) makes a dropdown() instead */
+.select { width: 100%; color: var(--text); appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-btn); box-shadow: var(--shadow-field); font-size: inherit; font-weight: 400; transition: box-shadow 0.25s, background 0.25s; line-height: 1.45; background: var(--field); }
+
+
+.input:focus-visible { background: var(--field); }
+
+.dd.open .dd-button { background: var(--field); }
+
+/* from Styles/legacy-late-3.css */
+/* a form in one line (Layout = "line", UI-RULES D7): the field takes the room, and a button beside it is exactly as high as the field, so top and bottom are level */
+form.line > .field { flex: 1 1 auto; min-width: 0; }
+
+/* from Styles/legacy-late-6.css */
+.t-explorer .table-bar .list-bar-search .input { min-height: var(--bar-h); height: var(--bar-h); border-radius: var(--r-full); }
+
+/* 8. Caddy 7: a page that keeps its title on a phone (PageBody.KeepTitle): the title and the sub stay in the page, the bar's own title steps aside */
+/* Docker F4: the native select kept its room for the chevron but a later rule's background shorthand took the glyph away; it is drawn again (a mid grey that reads on light and dark) */
+.select:not([multiple]) { background-image: var(--select-arrow-dd); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; padding-right: calc(var(--s6) + var(--s3)); }
+
+/* from Components/SettingsLayout/SettingsLayout.css */
+/* ---------- decision 423: one way back, the person is a link to the settings, the bell in the head, the sign-out last (UI-RULES B3 to B7, D5) ---------- */
+@media (min-width: 900px) {
+
+.settings-page .field { max-width: 640px; }
+}
+
+/* from Components/FormRange/FormRange.css */
+.rr-n > .input { width: 100%; min-width: 0; }
+
+/* from Components/MarkedField/MarkedField.css: the marked field is a field too, so its box stays a block here and not the grid or flex of .field above */
+b-marked.marked-field { display: block; min-width: 0; }
+
+/* the search of a filter bar is round like the keys beside it on every width (the owner, 23 Dec): their corner in a wide bar, the full round beside the round keys of the phone (FilterBar.css, container fb) */
+.fbar .fb-form .fb-search .list-bar-search .input { height: var(--input-h); min-height: var(--input-h); border-radius: var(--r-btn); }
+@container fb (max-width: 639px) { .fbar .fb-form .fb-row .fb-search .list-bar-search .input { border-radius: var(--r-full); } }
+
+/* a finger: an iPhone zooms the page when a field with text under 16 px gets the focus, and does not zoom back. So the words in a field are 16 px there; its height is a minimum and stays, and the words of an
+ * empty search stay small. A field that is larger on purpose (a code, the value in a head) and an app's own rule keep their size */
+@media (pointer: coarse) {
+  :root:root:root:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .code, .head-field-input), select, textarea, [contenteditable]:not([contenteditable="false"]), .mf-mirror, .dd-button:not(.fb-form *), .bd-button:not(.fb-form *)) { font-size: 1rem; }
+  .fb-form .list-bar-search .input::placeholder { font-size: var(--text-s); }
+}
+
+/* the fields of a short entry (EntryFields): digits of one width, and closer edges where two stand beside each other on a phone or the number is beside its slider */
+.score-field .input { font-variant-numeric: tabular-nums; }
+@container entry (max-width: 33.99rem) {
+  .entry-grid :is(.input, .dd-button, .select) { padding-inline: 10px; }
+  .pulled > .input { padding-inline: var(--s2); text-align: center; }
+}

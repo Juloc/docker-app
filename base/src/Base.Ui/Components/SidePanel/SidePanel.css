@@ -6,7 +6,7 @@
  * script to narrow the page beside it; here the stylesheet asks for the panel itself with :has(), so the page is narrow from the first paint and nothing moves (SHELL-02). */
 b-panel { display: contents; }
 @media (min-width: 900px) {
-  body:has(.side-panel:not(.held)) .shell-body { margin-right: calc(var(--panel-w) + var(--panel-gap)); }
+  body:has(.side-panel:not(.held)) .shell-body, .shell.with-panel > .shell-body { margin-right: calc(var(--panel-w) + var(--panel-gap)); }
   body:has(.side-panel:not(.held)) :is(.action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
 }
 /* the inside of a panel (decision 421, the owner's mockup): a title that may wrap, the facts as rows tinted every second one (no line), and the buttons of the foot side by side */

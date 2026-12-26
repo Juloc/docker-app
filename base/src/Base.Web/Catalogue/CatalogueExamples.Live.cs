@@ -82,6 +82,25 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Job key", "A key that starts a job and shows it in itself (JobKey, decision 995): ready, waiting, running with or without a percent, done (or the link to the result), taken back, failed with a short sentence and \"try again\", locked with the reason as its title. All words of all states lie in one cell, so the key has one width and nothing jumps; on a phone PhoneRound makes a row's key round. Without script the form posts and the page leads back; with script the press posts in the background and the key asks its Source when the stream names its Region, or is updated by the live region around it. These examples are still pictures of the states.", typeof(JobKey), typeof(JobKeyState))]
+    private static IComponent JobKeys()
+    {
+        // show
+        JobKey Key(JobKeyState state, bool round = false) => new("/base/catalog", "catalog.live.jobkey.update") { State = state, PhoneRound = round };
+        JobKey Round(JobKeyState state) => Key(state, round: true);
+        return new El(Tag.Div,
+            new LinkButton("/base/catalog/jobs", "catalog.jobs.title"),
+            new LinkButton("/base/catalog/jobs/panel", "catalog.jobs.panel"),
+            new El(Tag.Div, Round(JobKeyState.Ready), Round(JobKeyState.Waiting), Round(JobKeyState.Running(42)), Round(JobKeyState.Running()), Round(JobKeyState.Done()),
+                Round(JobKeyState.Done(href: "/base/catalog")), Round(JobKeyState.RolledBack()), Round(JobKeyState.Failed("err.failed")), Round(JobKeyState.Locked("catalog.live.jobkey.locked"))).Class("cluster"),
+            Key(JobKeyState.Ready), Key(JobKeyState.Waiting), Key(JobKeyState.Running(42)), Key(JobKeyState.Running()),
+            Key(JobKeyState.Done()), Key(JobKeyState.Done(href: "/base/catalog")), Key(JobKeyState.RolledBack()),
+            Key(JobKeyState.Failed("err.failed")), Key(JobKeyState.Locked("catalog.live.jobkey.locked")),
+            new JobKey("/base/catalog", "catalog.live.jobkey.all") { Counts = true, State = JobKeyState.Running(38, step: 3, of: 7) }).Class("stack");
+        // a key that follows its job: new JobKey("/apps/x/update", "apps.update") { Id = "job-x", Source = "/parts/jobs", Stream = "/api/live/jobs", Region = "jobs", Parts = ["head"] }, and hub.PublishRegion(topic, "jobs") when a job moves
+        // end
+    }
+
     [Example("Parts with script", "Job with steps", "A job with steps that survives a restart (JobPanel with a StepJobView, decision 785): the steps with their state, ONE bar from the real part-progress of the steps (a step that has done 40 of 100 counts 40 %, a step that took longer weighs more), and, while the app is away, the line \"{what} – back in about N s\" with a running clock while the bar stands still. With script the panel asks the app's part by itself from its last seq (long poll, every 2 seconds again during a gap or after a lost connection) and continues exactly where the job is; when the job ended the page reads itself again: green when it is ok, the reason when it failed (the app adds its own way-back button below). The store is JobRuns (steps, progress, gap, end; all in the database) and the hub follows the same runs at GET /api/jobs/v1 with the scope jobs. The panels below are made-up states (Live = false) and do not poll.", typeof(JobPanel), typeof(StepJobView), typeof(JobEvent), typeof(JobStepDef))]
     private static IComponent JobWithSteps()
     {
@@ -193,7 +212,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Category picker", "A page: a search field, the latest used as chips, then the tree (a root and its children, each with its round mark), 'No category' first, 'New category' last as a link. Every row is a real radio button (one choice) or check box (several) in a plain form, so it works without script; the search is a plain GET, and its answer is the flat list of matches with the parent in grey (the second one). With script the tree narrows as you type, a single choice is finished by choosing, a root ticks its children and can be folded. The latest used come from the app, not from the browser.", typeof(CategoryPicker), typeof(PickerItem))]
+    [Example("Parts with script", "Category picker", "A page: search, the latest used as chips, then the tree, No category first and New category last. Rows are real radio buttons or check boxes in a plain form, the search a plain GET with a flat list of matches. With script the tree narrows as you type, one choice finishes by choosing and a root can be folded.", typeof(CategoryPicker), typeof(PickerItem))]
     private static IComponent CategoryPickerExample()
     {
         // show
@@ -211,7 +230,9 @@ internal static partial class CatalogueExamples
         ];
         return new El(Tag.Div,
             new CategoryPicker("/base/catalog", "category", items) { SearchAction = "/base/catalog", Fields = [("tx", "42")], Value = "bakery", Recent = ["bakery", "fuel", "rent"], NewHref = "/base/catalog", CancelHref = "/base/catalog" },
-            new CategoryPicker("/base/catalog", "several", items) { SearchAction = "/base/catalog", Query = "ba", Multiple = true, Selected = ["bakery"], AlwaysKey = "catalog.live.picker.always" }).Class("stack");
+            new CategoryPicker("/base/catalog", "several", items) { SearchAction = "/base/catalog", Query = "ba", Multiple = true, Selected = ["bakery"], AlwaysKey = "catalog.live.picker.always" },
+            // no address to ask: from 8 items on the same field narrows them on the page
+            new CategoryPicker("/base/catalog", "local", items) { NewHref = "/base/catalog" }).Class("stack");
         // end
     }
 
@@ -241,6 +262,31 @@ internal static partial class CatalogueExamples
             new FileDrop("/base/catalog", "pack") { FilesAndFolder = true, Zip = true, Id = "drop-zip" },
             // Capture: a phone opens its camera (the back one) for a picture instead of the file chooser
             new FileDrop("/base/catalog", "photo") { Accept = "image/*", Capture = "environment", Id = "drop-camera", HintKey = "catalog.live.drop.camera_hint" }).Class("stack");
+        // end
+    }
+
+    [Example("Parts with script", "File pick", "The one \"choose a file\" of every app (decision 886): FilePick.Field in a multipart form is a plain file input without script; with script its button opens the dialog behind /base/pick (an app that sets BaseAppOptions.FilePick) with the sources of the person: this device (a drop field and the browser's own chooser; on a phone the camera, the photos and the files), the Files app and, through it, Google Drive when the Files app is connected. What was chosen shows as chips with a cross; the files of the device stay in the real input, a file of another source becomes a hidden value {name}.pick (files:{ticket}). The page that takes the post reads every source with PickedFiles.ReadAsync, through the intake of the files. A form that already has files passes them as HeldFile: chips with a cross, what stays comes back as {name}.keep.", typeof(FilePick), typeof(FilePickDialog))]
+    private static IComponent FilePickExample()
+    {
+        // show
+        return new Form("/base/catalog", FilePick.Field("attach", "catalog.live.pick.label", [new HeldFile("1", "Agenda.pdf", 86_016)], multiple: true, accept: "image/*,.pdf"), Button.Primary("common.save")) { Multipart = true };
+        // end
+    }
+
+    [Example("Dialogs", "File pick dialog", "The card behind FilePick.Field (the page /base/pick): the switch of the sources on top when the Files app is connected too (then also Google Drive; short names on a phone), the pane of the chosen source, and in the foot Cancel and Attach (n). Shown here as the card alone; its field is on the page that opens it.", typeof(FilePickDialog))]
+    private static IComponent FilePickDialogExample()
+    {
+        // show
+        return FilePickDialog.Card("pick-attach", true, "image/*,.pdf", "/base/catalog");          // no Files app connected here: the pane of this device alone, without a switch
+        // end
+    }
+
+    [Example("Dialogs", "Save in Files dialog", "The card behind the menu line FilePick.SaveLine (decision 888; the page /base/pick/save): the Files app's own save page in a frame (the file, its name, the folders, \"Save here\", \"Cancel\"). The script waits for the slot the Files app sends, posts it to /base/files/save with the app's id of the file, and says in a toast that the file is saved, with a link that opens it there. The line itself is written only in an app that is connected to the Files app with files.save and has an IFileSaveSource.", typeof(FileSaveDialog))]
+    private static IComponent FileSaveDialogExample()
+    {
+        // show
+        // the address and origin of the Files app's save page come from the connection; none here, so the catalogue makes no frame
+        return FileSaveDialog.Card("doc-7", "", "", "", "token", "/base/catalog");
         // end
     }
 }

@@ -91,7 +91,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         if (Zip) { h.Open(Tag.P); h.Class("drop-hint"u8); h.T("drop.zip_hint"); h.Close(Tag.P); }
         // with script the label is the button (it opens the chooser by itself); without script the input shows as the browser draws it (FileDrop.css)
         h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Set(Attr.For, Id);
-        Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T(FilesAndFolder ? "drop.choose_many" : Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, "upload"); h.Open(Tag.Span); h.T(FilesAndFolder ? "drop.choose_many" : Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
         h.Close(Tag.Label);
         h.Open(Tag.Input); h.Class("drop-input"u8); h.Set(Attr.Id, Id); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
         if (accept.Length > 0) h.Set(AcceptAttr, accept);
@@ -102,14 +102,14 @@ public sealed class FileDrop(string action, string name) : IComponent
         {
             // the second chooser: a folder, under the same field name (the browser puts each file's path inside the folder into its name, as Folder does)
             h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Class("drop-pick-folder"u8); h.Set(Attr.For, Id + "-folder");
-            Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T("drop.choose_folder"); h.Close(Tag.Span);
+            Icon.WriteSmall(ref h, "upload"); h.Open(Tag.Span); h.T("drop.choose_folder"); h.Close(Tag.Span);
             h.Close(Tag.Label);
             h.Open(Tag.Input); h.Class("drop-input"u8); h.Class("drop-input-folder"u8); h.Set(Attr.Id, Id + "-folder"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
             if (accept.Length > 0) h.Set(AcceptAttr, accept);
             h.Flag(MultipleAttr); h.Flag(DirectoryAttr);
         }
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);
-        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.Write(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-send"u8); h.Set(Attr.Type, "submit"); h.T(SubmitKey); h.Close(Tag.Button);
         h.Close(Tag.BDrop);
         h.Close(Tag.Form);

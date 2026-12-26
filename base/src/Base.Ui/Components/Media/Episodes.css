@@ -1,0 +1,184 @@
+/* The episodes of a details page (EpisodeGrid, EpisodeHead). Served on its own as c/Episodes.css, linked by them after Media.css. */
+/* the episode tile (EpisodeGrid), decision 925: large pictures on a computer (four to six to a row), 2 to a row on a phone; under the picture the bar of a started one over its whole width, then number and title in full, length and date, two lines of what it is about. In a row (pic-side) the picture is 220 px and the bar stands in the column of the words. The columns follow the room of the grid (a container), not the window */
+.episode-wrap { container-type: inline-size; }
+.episode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }     /* a phone: 2 to a row */
+.episode-grid.pic-side { grid-template-columns: minmax(0, 1fr); }     /* List: ONE column at every width */
+.episode-grid.posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }     /* covers: 3 on a phone */
+.episode-grid > li { display: grid; min-width: 0; }     /* the tiles of ONE row are equally high; one long title does not stretch the others */
+.episode-tile { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s1); padding-block-end: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); scroll-margin-top: calc(var(--head-h) + 4.5rem); transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.episode-tile.current { box-shadow: var(--raised-current); }
+.episode-tile.missing > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.45; }     /* not there: the picture is faint, the words stay as they read */
+.episode-pic { position: relative; flex: none; }
+.episode-pic > .media-pic, .episode-pic > .media-pic::after { border-radius: var(--r-m); }
+.episode-tile.seen > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.55; }     /* seen is quiet: a dimmed picture and a small tick */
+.episode-tile.seen .episode-text strong { color: var(--text-2); }
+/* the sign for seen, read or heard, the same everywhere: a raised disc in the accent with the relief tick (a green disc says "is there"). On a picture it stands exactly as far from the lower edge as from the side */
+.seen-sign { flex: none; display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; --own: var(--accent); background: var(--own); color: var(--on-accent-mark); box-shadow: var(--raised); }
+.seen-sign > .icon { width: 1rem; height: 1rem; }
+.seen-sign.small { width: 1.125rem; height: 1.125rem; box-shadow: var(--raised-small); }
+.seen-sign.small > .icon { width: 0.75rem; height: 0.75rem; }
+button.seen-sign { padding: 0; border: 0; cursor: pointer; transition: opacity 0.15s, background 0.2s var(--ease), color 0.2s var(--ease); }
+button.seen-sign::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+button.seen-sign.open { --own: var(--btn-fill); color: var(--text-3); }
+button.seen-sign:hover { --own: var(--accent); color: var(--on-accent-mark); }
+button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.episode-tick { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-end: var(--s2); }
+/* the sign of the key the tile is (play, read), in the lower corner at the start as on every media card; it answers the pointer */
+.episode-play { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-start: var(--s2); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; --own: var(--btn-fill); background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); pointer-events: none; transition: opacity 0.15s, scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
+.episode-play > .icon { width: 1.125rem; height: 1.125rem; }
+.episode-pic-link { position: absolute; inset: 0; border-radius: var(--r-m); }
+.episode-bar { flex: none; }
+.episode-bar .meter-row { gap: 0; }
+.episode-bar .meter { height: 6px; margin: 0; border-radius: var(--r-full); }
+.episode-bar .mfill { border-radius: var(--r-full); }
+.episode-tile > .episode-bar { margin-block: calc(var(--s1) * -1 + 2px) 0; padding-inline: var(--s1); }
+.episode-text { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--s1); min-width: 0; padding-inline: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
+.episode-text strong { overflow-wrap: anywhere; color: var(--text); font: 600 var(--text-s)/1.3 var(--font); }
+.episode-name { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s1); }
+.episode-name > strong { flex: 1 1 auto; min-width: 0; }
+.episode-menu { position: relative; z-index: 3; flex: none; margin: -8px -6px -10px 0; }
+.episode-menu .icon { width: 1.125rem; height: 1.125rem; color: var(--text-2); }
+.episode-link { color: inherit; text-decoration: none; }
+.episode-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
+.episode-link:focus-visible { outline: none; }
+.episode-row .episode-link:focus-visible::after, .episode-tile:has(.episode-link:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }     /* the whole row, the whole tile with its picture */
+.episode-facts > .episode-langs { float: inline-end; display: inline-flex; align-items: center; min-height: 1.4em; margin-inline-start: var(--s2); }
+.episode-facts > .episode-langs::before { content: none !important; }
+.episode-facts > * { display: inline-block; }     /* a date is never broken */
+.episode-facts > :not(:first-child)::before { content: "\00b7"; margin-inline: 0.4em; color: var(--text-3); font-weight: 400; }
+.episode-here { color: var(--accent-ink); font-weight: 650; }
+.episode-about { margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.episode-more { display: none; }
+.episode-keys { position: absolute; z-index: 2; top: calc(var(--s1) + var(--s2)); inset-inline: calc(var(--s1) + var(--s2)); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s1); pointer-events: none; transition: opacity 0.15s; }
+.episode-keys > form { display: contents; }
+.episode-keys .btn { pointer-events: auto; }
+.episode-form, .episode-acts { display: none; }
+.episode-tile .media-corner { --tool-gap: var(--s2); }
+.episode-tile .media-mark { --mark: 1.625rem; font-size: 0.75rem; }
+@media (min-width: 600px) {     /* the rule is the width, as for the keys of a media card: a browser that reports no hover has them too */
+  /* a computer: the tile answers the pointer and the keyboard: it lifts, the play key comes and fills, the labelled keys stand in one line along the upper edge of the picture, so its middle stays free. Nothing empty stands there otherwise */
+  .episode-tile:is(:hover, :focus-within) { translate: 0 -3px; box-shadow: var(--plate); }
+  .episode-tile:is(:hover, :focus-within) .media-mark-words { max-width: 14rem; padding-inline-end: 0.75em; opacity: 1; }
+  .episode-tile.current:is(:hover, :focus-within) { box-shadow: var(--raised-current), var(--plate); }
+  .episode-play, .episode-keys, button.seen-sign.open { opacity: 0; }
+  .episode-tile:is(:hover, :focus-within) :is(.episode-play, .episode-keys, button.seen-sign.open) { opacity: 1; }
+  .episode-pic:hover > .episode-play, .episode-tile:has(.episode-link:is(:hover, :focus-visible)) .episode-play { --own: var(--accent); color: var(--on-accent); scale: 1.08; }
+  .episode-tile:has(.episode-pic-link:hover) .episode-link, .episode-link:hover { color: var(--accent-ink); }
+}
+@media (prefers-reduced-motion: reduce) { .episode-tile:is(:hover, :focus-within) { translate: none; } .episode-play { scale: none !important; } }
+/* the link stretched over the tile lies under the keys, and inside its row the text stays below it */
+@container (min-width: 560px) {
+  .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, 15.5rem); justify-content: start; gap: var(--s3); }     /* a tile has ONE width (the owner, 23 Dec): a wider window shows more of them */
+  .episode-grid.posters { grid-template-columns: repeat(auto-fill, 9.5rem); justify-content: space-between; gap: var(--s3); }
+  .episode-grid.posters .episode-facts > * { display: block; }     /* a narrow cover: what is left and the date one below the other, no dot at the start of a line */
+  .episode-grid.posters .episode-facts > ::before { content: none !important; }
+  .episode-grid .episode-text strong { font-size: var(--text-m); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .episode-grid .episode-text { font-size: var(--text-s); }
+  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; gap: var(--s4); padding: var(--s2); }
+  .episode-grid.pic-side .episode-pic { width: 13.75rem; }
+  .episode-grid.pic-side .episode-tile:not(:has(.episode-menu)) .episode-text { padding-inline-end: 7.5rem; }     /* room at the end for the keys, so they never stand on the words */
+  .episode-grid.pic-side .episode-tile:has(.episode-menu) .episode-keys { position: relative; inset: auto; translate: none; flex: none; min-width: 6.75rem; }
+  .episode-grid.pic-side .episode-tile:has(.episode-acts) .episode-menu { display: none; }     /* a computer has the room for keys (owner, 23 Dec) */
+  .episode-grid.pic-side .episode-acts { position: relative; z-index: 2; flex: none; display: grid; grid-auto-rows: 1fr; gap: 6px; width: 10.25rem; margin-inline-end: var(--s1); }
+  .episode-grid.pic-side .episode-info { position: relative; }     /* the words of what it is about lead to its page, the rest of the row plays */
+  .episode-grid.pic-side .episode-info:has(.episode-about) > .episode-more { position: absolute; z-index: 2; inset: 0; display: block; border-radius: var(--r-s); }
+  .episode-grid.pic-side .episode-info:hover > .episode-about { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  .episode-grid.pic-side .episode-info > .episode-more:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+  .episode-grid.pic-side .episode-facts > .episode-langs { float: none; }
+  .episode-grid.pic-side .episode-bar { max-width: 24rem; }
+  .episode-grid.pic-side .episode-about { -webkit-line-clamp: 3; max-width: 60rem; }
+  .episode-grid.pic-side .episode-keys { top: 50%; inset-inline: auto var(--s3); translate: 0 -50%; flex-flow: column nowrap; align-items: stretch; }
+}
+@container (min-width: 1040px) { .episode-grid.pic-top { justify-content: space-between; } }     /* from four tiles up the room left over goes between them; with two or three it would tear them apart */
+@container (min-width: 1500px) { .episode-grid.pic-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }     /* a very wide window: two rows beside each other, so nothing is stretched */
+@container (max-width: 559.9px) {
+  .episode-about, .episode-date { display: none; }     /* a phone: number, title and length; the rest stands on the episode's sheet */
+  .episode-text strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .episode-tick { bottom: var(--s1); inset-inline-end: var(--s1); }
+  .episode-play { bottom: var(--s1); inset-inline-start: var(--s1); width: 1.75rem; height: 1.75rem; }
+  .episode-play > .icon { width: 0.9375rem; height: 0.9375rem; }
+  .episode-tile.seen .episode-play { display: none; }
+  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; gap: var(--s2); padding-block-end: var(--s1); }
+  .episode-grid.pic-side .episode-pic { width: 7.5rem; }
+  .episode-grid.pic-side .episode-menu { margin: 0; }     /* the "⋮" away from the edge: its press area stays inside the row */
+  .episode-grid.pic-side .episode-facts > .episode-langs { float: none; }
+  .episode-tile .media-mark { --mark: 1.25rem; }
+  .episode-tile .media-corner { --tool-gap: var(--s1); }
+  button.seen-sign.open { display: none; }
+}
+/* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
+@media (hover: none) and (pointer: coarse), (max-width: 599px) {
+  .episode-tile:has(.episode-more) :is(.episode-keys) { display: none; }
+  .episode-tile:not(:has(.episode-more)) .episode-keys { position: relative; top: auto; inset-inline-end: auto; flex-flow: row wrap; align-items: center; padding-inline: var(--s1); }
+  .episode-tile:not(:has(.episode-menu)) .episode-text:has(.episode-more) { z-index: 2; padding-inline-end: var(--s6); }
+  .episode-tile:has(.episode-menu) .episode-keys { display: none; }
+  .episode-more { position: absolute; z-index: 2; inset: 0; display: grid; justify-content: end; align-content: start; color: var(--text-3); border-radius: var(--r-s); }
+  .episode-more .icon { width: 1.25rem; height: 1.25rem; }
+  .episode-more:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+}
+/* the head over a long list: the season at the left, the view at the right, in view while the list scrolls under it */
+.episode-head { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s2); background: var(--episode-ground, var(--bg)); }
+.episode-choice { display: grid; gap: var(--s2); flex: 1 1 0; min-width: 0; }
+.episode-head > .capsule { flex: none; width: auto; min-width: 0; margin: 0; }
+@media (min-width: 900px) { .episode-head { top: 0; } }
+@media (max-width: 599px) { .episode-head { position: static; gap: var(--s2); } }
+.tab-panel-body > .episode-head { margin-block-start: calc(var(--s2) * -1); }
+/* the seasons (SeasonTabs): the set-in track of the family with a raised white key for the chosen one, each with its name and how far the person is in it. ONE row at every width: it scrolls sideways under a soft edge, with a round key at each end for a mouse */
+.season-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.season-track { position: relative; min-width: 0; border-radius: calc(var(--r-l) + 4px); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.season-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; padding: 4px 4px 6px; border-radius: inherit; scroll-padding-inline: 52px; }     /* a season that is brought into view (by the keyboard) never ends under the key at the end */
+.season-tab { flex: none; display: grid; align-content: center; gap: 3px; min-width: 7.25rem; min-height: 50px; padding: var(--s1) var(--s3); border-radius: var(--r-l); color: var(--text-2); text-decoration: none; }
+.season-tab > strong { color: var(--text); font: 600 var(--text-s)/1.25 var(--font); white-space: nowrap; }
+.season-tab[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+.season-tab[aria-current] > strong { color: var(--accent-ink); }
+.season-tab:not([aria-current]):hover { background: color-mix(in oklab, var(--key-fill) 60%, transparent); }
+.season-tab:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.season-state { display: flex; align-items: center; gap: 6px; min-height: 1.125rem; font: 500 var(--text-xs)/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.season-state .meter-row { flex: 1 1 3rem; min-width: 3rem; }
+.season-state .meter { height: 5px; }
+.season-word { flex: none; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); }
+.season-tabs.many .season-tab { min-width: 2.875rem; padding-inline: 6px; justify-items: center; }
+.season-tabs.many .season-tab > strong { font-size: var(--text-m); }
+.season-tabs.many .season-state { width: 1.75rem; justify-content: center; }
+.season-tabs.many .season-state .meter-row { flex: 1 1 auto; min-width: 0; }
+.season-track > .media-arrow { position: absolute; z-index: 1; top: 50%; translate: 0 -50%; }
+.season-track > .media-arrow[data-step="-1"] { inset-inline-start: 6px; }
+.season-track > .media-arrow[data-step="1"] { inset-inline-end: 6px; }
+@media (min-width: 780px) { .season-tabs.swipe.more-left { --fade-l: 88px; } .season-tabs.swipe.more-right { --fade-r: 88px; } }     /* nothing is read under the key at the end */
+b-seasons { display: none; }
+.episode-choice .season-row + .season-row .season-tab { min-height: 42px; }
+/* the switch of the view as two signs, beside the seasons at every width */
+.episode-head > .capsule.icons { align-self: center; padding: 3px; -webkit-mask-image: none; mask-image: none; }
+.episode-head > .capsule.icons > .capsule-item { width: 42px; height: 38px; min-height: 38px; padding: 0; }
+.episode-head > .capsule.icons .icon { width: 18px; height: 18px; }
+@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } .season-track > .media-arrow { display: none; } }
+/* a slim row (EpisodeLayout.Rows): a track, a chapter. A small raised card like a row of the explorer table; two columns where there is room, read down and then across like the back of a record */
+.episode-grid.slim { display: block; }
+.episode-grid.slim > li { display: block; break-inside: avoid; padding-block-end: 5px; }
+.episode-row { position: relative; display: flex; align-items: center; gap: var(--s3); min-height: 50px; padding-inline: var(--s3); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised-small); color: var(--text-2); font-size: var(--text-s); scroll-margin-top: calc(var(--head-h) + 4.5rem); transition: box-shadow var(--dur) var(--ease); }
+.episode-row.current { box-shadow: var(--raised-current); }
+.episode-row.missing { opacity: 0.65; }
+.episode-row > .episode-text { flex: 1 1 auto; position: static; gap: 0; padding: 0; }
+.episode-row > .episode-text > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--text-m)/1.35 var(--font); }
+.episode-row.seen > .episode-text > strong { color: var(--text-2); }
+.episode-no { flex: none; display: grid; place-items: center; width: 2.125rem; height: 2.125rem; border-radius: 50%; color: var(--text-2); }
+.episode-no > * { grid-area: 1 / 1; }
+.episode-no > b { font: 600 var(--text-m)/1 var(--font); font-variant-numeric: tabular-nums; }
+.episode-no > .icon { width: 1.125rem; height: 1.125rem; }
+.episode-no > b + .icon { opacity: 0; }
+.episode-row.current > .episode-no { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
+.episode-row.current > .episode-no > b { opacity: 0; } .episode-row.current > .episode-no > .icon { opacity: 1; }
+.episode-row > :is(.episode-facts, .episode-date) { flex: none; font-variant-numeric: tabular-nums; }
+.episode-row > .episode-menu { margin: 0; }
+.episode-row:has(> .episode-bar) { min-height: 58px; padding-block-end: 6px; }
+.episode-row > .episode-bar { position: absolute; inset: auto var(--s4) 7px 3.75rem; }     /* never on the edge: a row's own ground has air round everything in it (the owner, 24 Dec) */
+.episode-row > .episode-bar .meter { height: 3px; }
+@media (hover: hover) {
+  .episode-row:not(.missing):is(:hover, :focus-within) { box-shadow: var(--raised); }
+  .episode-row.current:is(:hover, :focus-within) { box-shadow: var(--raised-current); }
+  .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
+  .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > b { opacity: 0; }
+  .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > .icon { opacity: 1; }
+}
+@container (min-width: 860px) { .episode-grid.slim { columns: 2; column-gap: var(--s4); } }
+@container (max-width: 559.9px) { .episode-row { gap: var(--s2); } }

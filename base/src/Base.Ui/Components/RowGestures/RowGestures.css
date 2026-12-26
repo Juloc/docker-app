@@ -1,0 +1,27 @@
+/* RowGestures: rows that are swiped and held. The check box of a row is the selection's own: seen without script, with script only while the keyboard is on it. */
+.rg-tick { flex: none; margin: 0; }
+@media (scripting: none) {
+  [data-gestures] > li:has(> .rg-tick) { display: flex; align-items: center; gap: var(--s2); }
+  [data-gestures] > li > .row { flex: 1 1 auto; min-width: 0; }
+}
+@media (scripting: enabled) {
+  [data-gestures] > li { position: relative; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  [data-gestures] > li > .row { position: relative; -webkit-touch-callout: none; }
+  [data-gestures] > li > .rg-tick { position: absolute; z-index: 2; inset: 0 auto auto 0; opacity: 0; pointer-events: none; }
+  [data-gestures] > li > .rg-tick:focus-visible { opacity: 1; }
+}
+[data-gestures] > li:has(> .rg-tick:checked) > .row { background: var(--accent-soft); }
+[data-gestures] > li:has(> .rg-tick:checked) > .row > .avatar { background: var(--accent); color: var(--on-accent); }
+
+/* while swiped: the word of the action on its ground behind the row */
+[data-gestures] > li.rg-swiping { clip-path: inset(0 -10px); }
+[data-gestures] > li.rg-swiping > .row { background: var(--surface); }
+[data-gestures] > li > .row.rg-spring { transition: translate .2s ease-out; }
+.rg-under { position: absolute; inset: 0 -10px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s5); border-radius: var(--r-l); font: 600 var(--text-s)/1 var(--font); }
+.rg-right { justify-content: flex-start; }
+.rg-left { justify-content: flex-end; }
+.rg-accent { background: var(--accent-soft); color: var(--on-accent-soft); }
+.rg-danger { background: var(--danger-soft); color: var(--danger); }
+.rg-under.rg-far.rg-accent { background: var(--accent); color: var(--on-accent); }
+.rg-under.rg-far.rg-danger { background: var(--danger); color: var(--on-danger); }
+@media (prefers-reduced-motion: reduce) { [data-gestures] > li > .row.rg-spring { transition: none; } }

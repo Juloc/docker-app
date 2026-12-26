@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Decision 916: an optional module. Base.Web and the start app do not reference it, so an app without Paperless neither builds nor ships it. No package of its own. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Base.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/paperless/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Base.Web\Base.Web.csproj" />
+  </ItemGroup>
+</Project>

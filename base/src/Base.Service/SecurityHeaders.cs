@@ -114,6 +114,21 @@ public static class SecurityHeaders
 
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
+    /// <summary>Set by the middleware from <c>BaseAppOptions.Microphone</c>, never from a request: the app's own pages may ask for the microphone (the browser still asks the person). Camera and the rest stay forbidden.</summary>
+    public const string MicrophoneKey = "base.microphone";
+
+    /// <summary>The origins of programs in a window that may ask for the microphone (decision 966): a list only the desktop's own code writes from what the owner connected, never from a request. Each is an https origin (or this machine's own, for a try on localhost), or it is left out.</summary>
+    public const string MicrophoneForKey = "base.microphone-for";
+
+    /// <summary>The policy with the microphone for this app's own pages (<paramref name="self"/>) and for <paramref name="origins"/>.</summary>
+    internal static string PermissionsFor(bool self, IReadOnlyList<string>? origins)
+    {
+        List<string> who = self ? ["self"] : [];
+        foreach (var o in origins ?? []) if (Uri.TryCreate(o, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.IsLoopback) && u.GetLeftPart(UriPartial.Authority) == o) who.Add("\"" + o + "\"");
+        if (who.Count > 0 && !self) who.Insert(0, "self");          // a page can only hand on to a frame what it may use itself: without self the browser refuses the frame too
+        return Permissions.Replace("microphone=()", "microphone=(" + string.Join(' ', who) + ")", StringComparison.Ordinal);
+    }
+
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
     public const string FrameKey = "base.frame-ancestor";
 
@@ -150,7 +165,7 @@ public static class SecurityHeaders
         if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
-        h["Permissions-Policy"] = Permissions;
+        h["Permissions-Policy"] = PermissionsFor(ctx.Items.ContainsKey(MicrophoneKey), ctx.Items.TryGetValue(MicrophoneForKey, out var mic) ? mic as IReadOnlyList<string> : null);
         h["Cross-Origin-Opener-Policy"] = ctx.Items.TryGetValue(OpenerKey, out var opener) && opener is string o && OpenerAllowed(o) ? o : "same-origin";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";

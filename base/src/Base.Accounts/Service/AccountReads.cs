@@ -5,7 +5,7 @@ using Base.Service;
 namespace Base.Accounts;
 
 /// <summary>What the page of the account shows: how many recovery codes are left (a number, never the codes, AUTH-07), the devices (this one marked), the newest entries of the security history, the passkeys (never the keys, AUTH-17) and whether the account is local (a person of the hub has no passkeys here).</summary>
-public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History, IReadOnlyList<PasskeyRow> Passkeys, bool Local, IReadOnlyList<PushDevice> Push, IReadOnlyList<RememberedDevice> Remembered, bool NoAuthenticator = false, bool HasPassword = true);
+public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History, IReadOnlyList<PasskeyRow> Passkeys, bool Local, IReadOnlyList<PushDevice> Push, IReadOnlyList<RememberedDevice> Remembered, bool NoAuthenticator = false, bool HasPassword = true, bool HubLinked = false, bool CanConnectHub = false, string? HubPerson = null);
 
 /// <summary>
 /// The one read of the page of the account (design 6, "one page read"): the recovery codes left, the devices, the passkeys and the newest entries of the person's own security history (AUTH-10) travel to the database as ONE batch, so the page is one call and,
@@ -24,11 +24,11 @@ public sealed class ReadAccount : Service<int, AccountView>
         var devices = batch.Add(SessionStore.ListSql, r => SessionStore.ReadItem(r, current), c.UserId);
         var history = batch.Add(AuditStore.ListForUserSql, AuditStore.Read, c.UserId, Math.Clamp(c.In, 1, 200));
         var passkeys = batch.Add(PasskeyStore.ListSql, PasskeyStore.ReadRow, c.UserId);
-        var local = batch.Add("select not outside, no_totp, password_hash <> '' from users where id = $1", static r => (Local: r.GetBoolean(0), NoTotp: r.GetBoolean(1), HasPassword: r.GetBoolean(2)), c.UserId);
+        var local = batch.Add("select not outside, no_totp, password_hash <> '', hub_linked, hub_sub is null and oidc_sub is null, hub_name from users where id = $1", static r => (Local: r.GetBoolean(0), NoTotp: r.GetBoolean(1), HasPassword: r.GetBoolean(2), Linked: r.GetBoolean(3), CanConnect: r.GetBoolean(4), Person: r.TextOrNull(5)), c.UserId);
         var push = batch.Add(PushStore.ListSql, PushStore.ReadDevice, c.UserId);
         var remembered = batch.Add(RememberedDeviceStore.ListSql, RememberedDeviceStore.ReadRow, c.UserId);
         await batch.RunAsync(c.Ct);
-        return new AccountView((int)recovery.Items[0], devices.Items, history.Items, passkeys.Items, local.Items is [{ Local: true }], push.Items, remembered.Items, local.Items is [{ NoTotp: true }], local.Items is not [{ HasPassword: false }]);
+        return new AccountView((int)recovery.Items[0], devices.Items, history.Items, passkeys.Items, local.Items is [{ Local: true }], push.Items, remembered.Items, local.Items is [{ NoTotp: true }], local.Items is not [{ HasPassword: false }], local.Items is [{ Linked: true }], local.Items is [{ CanConnect: true }], local.Items is [{ Person: var person }] ? person : null);
     }
 }
 

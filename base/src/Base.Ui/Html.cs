@@ -13,6 +13,21 @@ public sealed class PageUses
 
     /// <summary>The workspace the page being written names in its attribute (zero for a page that names none). Set by the pipeline; a part of a test has no collector and checks nothing.</summary>
     internal Workspace Workspace { get; set; }
+
+    /// <summary>What the file pick can use in this app (decision 886); set by the pipeline from the app's service, null where the app has none: <c>FilePick.Field</c> is then a plain file input.</summary>
+    internal IFilePickView? FilePick { get; set; }
+
+    /// <summary>A component of this page may show a frame of the Files app (the dialog of the pick or of the save): the answer then allows that origin, and only that one, in <c>frame-src</c> (SEC-02, decision 887).</summary>
+    internal bool FramesFiles { get; set; }
+
+    /// <summary>The person turned single-key shortcuts off (decision 950); set by the pipeline from the caller.</summary>
+    internal bool KeysOff { get; set; }
+
+    /// <summary>The path and query of the page being written, so a form of a part can lead back to it; "/" where nothing set it.</summary>
+    internal string Here { get; set; } = "/";
+
+    /// <summary>The addresses of the parts this page writes into itself (<see cref="Deferred"/>), in the order of their first place.</summary>
+    internal List<string> Parts { get; } = [];
 }
 
 /// <summary>
@@ -44,12 +59,27 @@ public ref struct Html
         FormToken = formToken;
         Icons = icons ?? IconSet.Default;
         Posted = posted;
+        Forms = PartForms.Default;
     }
 
     public readonly string? FormToken { get; }
 
+    /// <summary>The app's default forms of charts and small measures (<see cref="Look.Forms"/>, decision 953); the pipeline sets it, a part of a test has <see cref="PartForms.Default"/>.</summary>
+    internal PartForms Forms { readonly get; set; }
+
     /// <summary>The id of the form being written (<see cref="Form.Id"/>), so a control knows whether the post that is answered was its own form's; null outside a form or in one without an id.</summary>
     internal string? FormId;
+
+    /// <summary>Set by an opened <see cref="FoldRow"/>: the label key of the row, so its first field does not show the same words again (<see cref="TakeRowLabel"/>).</summary>
+    internal string? RowLabel;
+
+    /// <summary>For the label of a field: true when it repeats the label of the row it is the first field of. The row's label is asked once.</summary>
+    internal bool TakeRowLabel(string key)
+    {
+        if (RowLabel is not { } row) return false;
+        RowLabel = null;
+        return row == key || Texts.Has(key) && Texts.Has(row) && Plain(row) == Plain(key);
+    }
 
     /// <summary>How many linked list rows this writer has written: each takes an id for its title from it (<see cref="ListRow"/>).</summary>
     internal int RowSeq;
@@ -72,6 +102,33 @@ public ref struct Html
         if (_uses is { } u && u.Workspace != workspace)
             throw new InvalidOperationException($"This page shows the {workspace} workspace without naming it: [Page(route, permission) {{ Workspace = Workspace.{workspace} }}] (PAGE-01).");
     }
+
+    /// <summary>The mark of a part's place in the buffer; no text of a person can make it (a <c>&lt;</c> is always written as an entity).</summary>
+    internal const string PartMark = "<!--part:";
+
+    /// <summary>Marks the place of the part at <paramref name="address"/> (<see cref="Deferred"/>): the pipeline loads it and writes it there. A writer without a collector (a test of a part) writes the mark alone.</summary>
+    internal void Part(string address)
+    {
+        var n = 0;
+        if (_uses is { } u)
+        {
+            n = u.Parts.IndexOf(address);
+            if (n < 0) { n = u.Parts.Count; u.Parts.Add(address); }
+        }
+        Raw(System.Text.Encoding.ASCII.GetBytes(PartMark + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-->"));
+    }
+
+    /// <summary>What the file pick can use in this app, or null (a writer without a collector, an app without the pick).</summary>
+    internal readonly IFilePickView? FilePick => _uses?.FilePick;
+
+    /// <summary>Says that this page may show a frame of the Files app: the pipeline then writes its origin into <c>frame-src</c> (and no other page gets one). A writer without a collector ignores it.</summary>
+    internal readonly void UseFilesFrame() { if (_uses is { } u) u.FramesFiles = true; }
+
+    /// <summary>The person turned single-key shortcuts off (decision 950).</summary>
+    internal readonly bool KeysOff => _uses?.KeysOff ?? false;
+
+    /// <summary>The path and query of the page being written.</summary>
+    internal readonly string Here => _uses?.Here ?? "/";
 
     /// <summary>The icon file and the pack of the app (KIT-01).</summary>
     public readonly IconSet Icons { get; }
@@ -192,17 +249,16 @@ public ref struct Html
     }
 
     /// <summary>
-    /// The address of one icon of the sprite: the file, <c>#</c>, the name (and <c>-filled</c> in the filled pack). Written piece by piece, so an icon in a row of a list allocates nothing.
+    /// The address of one icon of the sprite: the file (the small drawing when asked), <c>#</c>, the id of the name (<see cref="IconSprite.IdOf"/>). Written piece by piece, so an icon in a row of a list allocates nothing.
     /// The name must be one of the sprite (the icons of the components are constants, the places of the app are checked at start).
     /// </summary>
-    internal void IconHref(IconSet icons, string name)
+    internal void IconHref(IconSet icons, string name, bool small = false)
     {
         BeforeAttr();
         Put(Attr.Href.Prefix);
-        EncodeText(icons.File);
+        EncodeText(small ? icons.Small : icons.File);
         Put("#"u8);
-        EncodeText(name);
-        if (icons.Filled) Put("-filled"u8);
+        EncodeText(IconSprite.IdOf(name, icons.Filled));
         Put("\""u8);
     }
 
@@ -408,6 +464,13 @@ public ref struct Html
     {
         Span<char> b = stackalloc char[Format.BufferSize];
         return new string(b[..Format.Stamp(b, value, Context.Now, Context.Zone, Texts.Format)]);
+    }
+
+    /// <summary>A notice's time as a string, short (<see cref="Format.Notice"/>): <c>Vor 2 Std.</c>, <c>Gestern, 18:30</c>, <c>Montag, 14:05</c>, <c>17. Dez.</c>.</summary>
+    public readonly string NoticeText(DateTimeOffset value)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Notice(b, value, Context.Now, Context.Zone, Texts.Format)]);
     }
 
     /// <summary>A moment as <c>yyyy-MM-dd HH:mm</c> in UTC, whoever reads it. A page uses <see cref="When"/>, which is in the person's zone.</summary>

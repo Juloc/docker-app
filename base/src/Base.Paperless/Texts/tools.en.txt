@@ -1,0 +1,6 @@
+read_paperless_state = State of the person's Paperless reader: connected or not, each search with last run, counts and failed documents. Never holds the token or the address.
+fetch_paperless_now = Run the person's switched-on Paperless searches at once. Optional kind limits it to one search. It only reads Paperless.
+fetch_paperless_now.kind = The id of one search; leave out for all.
+retry_paperless_document = Ask for one Paperless document again (a failed one, or one already taken or rejected). Use the ids from read_paperless_state.
+retry_paperless_document.kind = The id of the search.
+retry_paperless_document.documentId = The id of the document in Paperless.

@@ -124,7 +124,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
         private void WriteSections(ref Html h)
         {
             // the list of the groups is written hidden and FilterSheet.js shows it: a link to a place in the sheet would close the sheet, whose address is its :target
-            h.Open(Tag.Nav); h.Class("filter-nav"u8); h.Flag(Attr.Hidden); h.AttrT(Attr.AriaLabel, "filtersheet.groups");
+            h.Open(Tag.Nav); h.Class("filter-nav"u8); h.AttrT(Attr.AriaLabel, "filtersheet.groups");
             foreach (var sec in s.Sections)
             {
                 h.Open(Tag.Button); h.Class("filter-nav-item"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("to"), id + "-" + sec.Id);
@@ -183,10 +183,10 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
         h.Close(Tag.Div);
         if (g.Tri)
         {
-            // the legend of the two states a chip can have besides off
+            // the legend of the two states a chip can have besides off, each with its sign (the owner, 23 Dec: no dots)
             h.Open(Tag.P); h.Class("filter-legend"u8);
-            h.Open(Tag.Span); h.Class("filter-legend-with"u8); h.T("filtersheet.legend_with"); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("filter-legend-without"u8); h.T("filtersheet.legend_without"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("filter-legend-with"u8); Icon.WriteSmall(ref h, Ic.Check); h.T("filtersheet.legend_with"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("filter-legend-without"u8); Icon.WriteSmall(ref h, Ic.X); h.T("filtersheet.legend_without"); h.Close(Tag.Span);
             h.Close(Tag.P);
         }
         h.Close(Tag.Div);
@@ -206,7 +206,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
             var words = o.Text ?? h.Plain(o.TextKey ?? "");
             h.Gap(); h.Open(Tag.Label); h.Class("chip"u8); h.Class("chip-not"u8); if (o.Not) h.Class("on"u8);
             h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, FilterGroup.NotName(g.Name)); h.Set(Attr.Value, o.Value); if (o.Not) h.Flag(Attr.Checked); h.Close(Tag.Input);
-            Icon.Write(ref h, Ic.X);
+            Icon.WriteSmall(ref h, Ic.X);
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("filtersheet.without", ("name", words)); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }

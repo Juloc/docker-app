@@ -1,0 +1,12 @@
+/* A tag that fits its room (Badge.Fit): one line, the whole tag in view, dots at the end of the words. A flex box cannot end its words in dots, so it is an inline block here.
+   Served on its own as c/BadgeFit.css, linked by Badge.Fit (a row writer that writes the class itself links it). */
+.badge.fit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 24px; vertical-align: middle; }
+.badge.fit:not(.cat-soft)::before { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.badge.fit > .icon { margin-right: 6px; vertical-align: middle; }
+.t-sub-m .badge.fit { line-height: inherit; }
+/* the second line of a phone row: only the fitting tag gets shorter; the date and the marks beside it stay whole (all of them shrank together, down to dots alone) */
+@container t-table (max-width: 639px) {
+  .t-explorer .t-sub-m:has(> span > .badge.fit) > span:not(:has(> .badge.fit)) { flex: none; }
+  .t-explorer .t-sub-m > span:has(> .badge.fit) { display: flex; }
+  .t-sub-m > span > .badge.fit { display: block; flex: 0 1 auto; min-width: 0; }
+}

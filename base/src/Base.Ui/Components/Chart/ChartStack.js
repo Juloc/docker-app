@@ -40,9 +40,34 @@ export function layerPath(top, bottom) {
   return d + 'Z';
 }
 
+// one half of a cubic cut at t (de Casteljau), as ChartMath.Cut
+const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const cut = (p, t, keepRight) => {
+  const q0 = mid(p[0], p[1], t), q1 = mid(p[1], p[2], t), q2 = mid(p[2], p[3], t), r0 = mid(q0, q1, t), r1 = mid(q1, q2, t), s = mid(r0, r1, t);
+  return keepRight ? [s, r1, q2, p[3]] : [p[0], q0, r0, s];
+};
+
+// a plate of an area chart: the top curve with a rounded shoulder at both ends, down to the floor (100) with rounded corners (ChartMath.PlatePath)
+export function platePath(top, ry) {
+  const rx = 2.5, low = 1.2, first = top[0], last = top[top.length - 1];
+  let from = top[0];
+  const segs = curve(top).map((c) => { const g = [from, [c[0], c[1]], [c[2], c[3]], [c[4], c[5]]]; from = [c[4], c[5]]; return g; });
+  segs[0] = cut(segs[0], Math.min(0.5, rx / (segs[0][3][0] - segs[0][0][0])), true);
+  const end = segs.length - 1;
+  segs[end] = cut(segs[end], 1 - Math.min(0.5, rx / (segs[end][3][0] - segs[end][0][0])), false);
+  const down = Math.max(0, Math.min(ry, 100 - first[1])), downEnd = Math.max(0, Math.min(ry, 100 - last[1]));
+  const round = Math.max(0, Math.min(ry / 2, 100 - first[1] - down)), roundEnd = Math.max(0, Math.min(ry / 2, 100 - last[1] - downEnd));
+  let d = 'M' + num(first[0]) + ' ' + num(first[1] + down) + 'Q' + [first[0], first[1], segs[0][0][0], segs[0][0][1]].map(num).join(' ');
+  for (const g of segs) d += 'C' + [...g[1], ...g[2], ...g[3]].map(num).join(' ');
+  d += 'Q' + [last[0], last[1], last[0], last[1] + downEnd].map(num).join(' ');
+  d += 'L' + num(last[0]) + ' ' + num(100 - roundEnd) + 'Q' + num(last[0]) + ' 100 ' + num(last[0] - low) + ' 100';
+  return d + 'L' + num(first[0] + low) + ' 100Q' + num(first[0]) + ' 100 ' + num(first[0]) + ' ' + num(100 - round) + 'Z';
+}
+
 // values: one array per series (bottom first), one number per point; top: the highest value of the scale; visible: a series that is not hidden.
 // Returns the path of every visible series (null for a hidden one), stacked from 0 in the order of the series.
-export function stackPaths(values, top, visible) {
+// With ry (the plates of an area) every path goes down to the floor, with rounded shoulders.
+export function stackPaths(values, top, visible, ry = null) {
   const n = values[0]?.length ?? 0;
   if (!n) return values.map(() => null);
   const baseline = new Array(n).fill(0);
@@ -56,6 +81,6 @@ export function stackPaths(values, top, visible) {
       if (n === 1) { lower.push([0, y0], [100, y0]); upper.push([0, y1], [100, y1]); }
       else { lower.push([x, y0]); upper.push([x, y1]); }
     }
-    return layerPath(upper, lower);
+    return ry === null ? layerPath(upper, lower) : platePath(upper, ry);
   });
 }

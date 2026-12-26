@@ -1,0 +1,12 @@
+/* RuleCards (decision 990): a rule as a card: symbol, name and line, the week's small chart, the choice and keys, a note of new names. */
+.rule-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: var(--s4); align-items: start; }
+.rule-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 18px 20px; border-radius: var(--r-card); background: var(--glass, var(--surface)); box-shadow: var(--raised); }
+.rule-name b { display: block; font-weight: 600; font-size: 17px; overflow-wrap: break-word; }
+.rule-name span { color: var(--text-2); }
+.rule-week { width: 130px; }
+.rule-card > .dot { width: 40px; height: 40px; }
+.rule-week:empty { width: 0; }
+.rule-keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rule-keys > form { display: contents; }     /* a form without a control of its own takes no place in the row */
+.rule-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
+@media (max-width: 899px) { .rule-card { padding: 16px; } .rule-week { width: 88px; } .rule-week .spark-x { display: none; } .rule-keys { flex-wrap: nowrap; } .rule-keys > .seg-post { min-width: 0; } .rule-keys .seg-post .icon { display: none; } }

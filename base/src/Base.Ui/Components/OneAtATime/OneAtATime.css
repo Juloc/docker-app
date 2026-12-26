@@ -1,0 +1,9 @@
+/* OneAtATime (decision 1044): every part has its place, so the next one moves nothing; the look of its keys is BigKeys.css */
+.one-at { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.oa-what { box-sizing: border-box; height: 190px; overflow: hidden; display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); }
+.oa-what > * { flex: none; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.oa-title { font: 650 24px/1.25 var(--font-head); }
+.oa-facts { height: 2.8em; color: var(--text-2); font-size: var(--text-m); line-height: 1.4; }
+.oa-note { line-height: 1.4; }
+.oa-at { display: grid; gap: var(--s1); color: var(--text-2); font-size: var(--text-s); }
+.oa-under { display: flex; justify-content: space-between; }

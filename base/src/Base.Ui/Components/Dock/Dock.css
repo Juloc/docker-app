@@ -1,0 +1,73 @@
+/* ---- the phone's bottom bar, the whole look (decisions 862, 1028): a raised key round the chosen sign, the number at the sign's corner. Up to five places share the plate, from six on four and a half are in sight
+   and the row swipes, soft only where something is left. No script sizes anything. A wide screen has the side list instead. ---- */
+.pill { -webkit-user-select: none; user-select: none; position: fixed; z-index: 30; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 24px); height: auto; margin: 0; display: flex; gap: 4px; border: 0; border-radius: var(--r-btn); background: var(--plate-fill); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--plate); align-items: center; padding: 7px; box-sizing: border-box; }
+.pill.inline { position: relative; z-index: auto; bottom: auto; left: auto; transform: none; margin-inline: auto; width: fit-content; display: flex; }
+.pill > a { display: grid; place-items: center; flex: none; width: 50px; height: 46px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-btn); color: var(--text-2); text-decoration: none; cursor: pointer; transition: color 0.25s, background 0.35s var(--spring), transform 0.3s var(--spring); font: inherit; letter-spacing: normal; flex-direction: row; gap: 0; }
+.pill .ic { width: 20px; height: 20px; }
+
+/* a wide screen: no plate (the places stand in the side list); the bar is only a frame there */
+@media (min-width: 900px) {
+  .pill:not(.inline) { display: contents; }
+  .shell-tabs { display: none; }
+}
+/* a phone: the keyboard is open (a text field has the focus), the settings are open, a sheet is a page of its own: the bar steps aside */
+@media (max-width: 899px) {
+  body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])):focus) .pill { display: none; }
+  .settings-mode .shell-tabs { display: none; }
+  .settings-mode .pill { display: none; }
+  .pill:has(.shell-tabs):not(.inline) { width: min(calc(100vw - 16px), 440px); max-width: calc(100vw - 16px); padding-inline: 12px; }
+  .pill:has(> .frame-bar:not([hidden])) { flex-direction: column; align-items: stretch; width: min(calc(100vw - 16px), 440px); border-radius: min(var(--r-btn), calc(var(--pill-h) / 2)); }     /* the app's bar at the bottom of the frame (FrameBar.css): the plate takes it as its first line */
+}
+body:has(.sheet.as-page) :is(.pill:not(.inline)) { display: none; }
+.pillbox { display: flex; justify-content: center; padding: 12px 0; }
+html body .pillbox > nav.pill { display: flex !important; }
+
+/* the row of places */
+.shell-tabs { -webkit-user-select: none; user-select: none; height: auto; }
+.pill .shell-tabs { flex: 1 1 auto; min-width: 0; align-items: center; }
+.pill.inline .shell-tabs { display: block; flex: 0 1 auto; }
+.cat-demo .shell-tabs { position: static; margin-inline: 0; }
+@property --fade-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes fade-l { to { --fade-l: var(--s5); } }
+@keyframes fade-r { from { --fade-r: var(--s5); } }
+.tabs-scroll { position: relative; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; height: auto; display: flex; align-items: center; gap: 0; padding-inline: 0; }
+/* a browser that cannot follow the row's own scroll place shows no soft edge at all (a still one would stay pale with nothing left) */
+@supports (animation-timeline: scroll()) {
+  .tabs-scroll { -webkit-mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); animation: fade-l linear both, fade-r linear both; animation-timeline: scroll(self inline), scroll(self inline); animation-range: 0 var(--s5), calc(100% - var(--s5)) 100%; }
+}
+.tabs-scroll::-webkit-scrollbar { display: none; }
+
+/* a place: the sign in its key, the name under it */
+.pill .tab { -webkit-user-select: none; user-select: none; box-sizing: border-box; align-self: center; margin: 0; flex: 1 1 0; min-width: max-content; min-height: 46px; border: 0; border-radius: var(--r-btn); color: var(--text-2); text-decoration: none; cursor: pointer; transition: color 0.25s, transform 0.3s var(--spring); font: inherit; letter-spacing: normal; position: relative; isolation: isolate; width: auto; height: auto; padding: 6px 3px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; scroll-snap-align: center; }
+.pill .tabs-scroll:has(> .tab:nth-child(6)) > .tab { flex: 0 0 calc((100vw - 40px) / 4.5); }
+.pill .tab .icon { width: 20px; height: 20px; stroke-width: 2; }
+.pill .tab-pill { position: relative; display: grid; place-items: center; width: 56px; height: 32px; border-radius: var(--r-btn); }
+.pill .tab-pill::before { content: none; }
+.pill .tab-pill > .icon { position: relative; display: block; flex: none; margin: 0; }
+.pill .tab > span:last-child { white-space: nowrap; position: static; width: auto; height: auto; margin: 0; overflow: hidden; max-width: 100%; text-overflow: ellipsis; clip-path: none; font-size: 11.5px; line-height: 14px; font-weight: 500; }
+/* one number at the sign's corner; the quiet one without the red */
+.pill .tab .nav-badge.count { position: absolute; z-index: 2; top: calc(50% - 21px); left: calc(50% + 1px); box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font: 700 12px/18px var(--font); --cut: var(--plate-fill); box-shadow: var(--cut-own); }
+.pill .tab .nav-badge.count:not(.nv-accent, .nv-amber, .nv-quiet) { background: light-dark(var(--danger), color-mix(in oklab, var(--danger) 78%, black)); color: var(--chart-white); }
+.pill .tab .nav-badge.count.nv-quiet { background: var(--plate-fill); color: var(--text-2); box-shadow: none; }
+.pill .tab:active, .pill > a:active { transform: translateY(1px); }
+.pill .tab.tab:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -3px; }
+.pill > a.on:focus-visible, .pill > a:focus-visible { outline-offset: -3px; }
+
+/* the chosen place: a key round the sign, never a line */
+.pill .tab[aria-current="page"], .pill > a.on { border: 0; background: none; color: var(--accent-ink); box-shadow: none; }
+.pill .tab[aria-current="page"] { scroll-initial-target: nearest; }
+.pill .tab[aria-current="page"] > span:last-child { font-weight: 700; }
+.pill .tab[aria-current="page"] .tab-pill { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+.pill .tab[aria-current="page"]:active .tab-pill { box-shadow: var(--raised-down); }
+.pill > a::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: calc(100% - 8px); transform: translateX(-50%); z-index: -1; border-radius: var(--r-btn); transition: box-shadow 0.08s; }
+.pill > a.on::before { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+.pill > a.on:active::before { box-shadow: var(--raised-down); }
+
+/* in a frame of the PHONE shell (Dock.js sets in-phone-shell from the frame's name; a computer's window keeps its bar at any width) the shell's three buttons are the navigation (decision 851): the page keeps its head and its page actions, not a second bar of places at the bottom */
+@media (max-width: 599px) { html.in-phone-shell .shell.hub-framed .pill { display: none; } }
+
+@media (forced-colors: active) {
+  .pill { border: 1px solid CanvasText; }
+  .tab[aria-current="page"] .tab-pill { outline: 2px solid Highlight; }
+}

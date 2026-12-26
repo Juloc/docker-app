@@ -25,6 +25,11 @@ export function reloadOnce(store, key, now = Date.now()) {
   } catch { return false; }
 }
 
+/** The job of this key is seen running: it is a new run, so its end is shown again, however soon after the last one. */
+export function runsAgain(store, key) {
+  try { store.removeItem('base.job.reloaded:' + String(key)); } catch { /* no storage: nothing is remembered */ }
+}
+
 /** A page shown in a frame of a desk of the same origin: the desk shows the notices and keeps the connection, so the page opens no bell stream of its own. <paramref name="win"/> is the window of the page. */
 export function inDeskFrame(win) {
   try {

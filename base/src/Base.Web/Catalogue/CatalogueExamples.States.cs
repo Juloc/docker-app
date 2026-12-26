@@ -14,14 +14,14 @@ internal static partial class CatalogueExamples
         return disabled ? e.Flag(Attr.Disabled) : e;
     }
 
-    private static El StateSkeleton(bool box) => new El(Tag.Div,
+    private static El StateSkeleton() => new El(Tag.Div,
         new El(Tag.Span).Class("skeleton").Class("title").Set(Attr.AriaHidden, "true"),
         new El(Tag.Span).Class("skeleton").Set(Attr.AriaHidden, "true"),
-        new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class(box ? "deferred-box" : "loading");
+        new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class("loading");
 
     private static El Cap(string text) => new El(Tag.P, new Text(text)).Class("muted");
 
-    [Example("Messages", "State loading", "Whatever waits looks the same: a button shows its spinner, a place that waits for content is a skeleton (never a pulsing line of text or a bare spinner), and anything busy, a form being sent or a list fetching more, fades and takes no tap.", typeof(Deferred))]
+    [Example("Messages", "State loading", "Whatever waits looks the same: a button shows its spinner, a place that waits for content is a skeleton (never a pulsing line of text or a bare spinner), and anything busy, a form being sent or a list fetching more, fades and takes no tap.", typeof(Button))]
     private static IComponent StateLoadingExample()
     {
         // show
@@ -29,21 +29,19 @@ internal static partial class CatalogueExamples
             new El(Tag.Div,
                 Cap("Button that is sending"),
                 new El(Tag.Div, StateButton("go", "common.save", busy: true), StateButton("", "common.save", busy: true), StateButton("danger", "common.delete", busy: true)).Class("cluster"),
-                Cap("Part that arrives later (Deferred)"),
-                StateSkeleton(box: true),
                 Cap("Notification panel while it fetches (dimmed)"),
                 new El(Tag.Div, new El(Tag.Div, new El(Tag.Span, new Text("Loading")).Class("sr-only"),
                     new El(Tag.Span).Class("skeleton").Class("title").Set(Attr.AriaHidden, "true"),
                     new El(Tag.Span).Class("skeleton").Set(Attr.AriaHidden, "true"),
                     new El(Tag.Span).Class("skeleton").Class("short").Set(Attr.AriaHidden, "true")).Class("notice-loading")).Class("notice-panel").Set(Attr.Of("aria-busy"), "true"),
                 Cap("Page or list that waits"),
-                StateSkeleton(box: false),
+                StateSkeleton(),
                 Cap("Form being sent (the fields stay)"),
                 new El(Tag.Div, new El(Tag.Input).Class("input").Set(Attr.Type, "text").Set(Attr.Of("value"), "Water the plants")).Class("field").Set(Attr.Of("aria-busy"), "true")).Class("stack")) { Id = "st-loading" };
         // end
     }
 
-    [Example("Messages", "State empty", "Every empty place is the same EmptyState: an icon, one sentence, an action when it helps. A table, a day list, a live feed, a chart and a spark without data write it, in a smaller size where the place is small.", typeof(EmptyState), typeof(Table<>), typeof(LiveFeed), typeof(Chart), typeof(Spark))]
+    [Example("Messages", "State empty", "Every empty place is the same EmptyState: an icon, one sentence, an action when it helps. A table, a day list, a live feed, a chart and a spark without data write it, in a smaller size where the place is small. A search or filter that finds nothing writes NoMatches instead: the bar stays, with a way to reset the filters.", typeof(EmptyState), typeof(NoMatches), typeof(Table<>), typeof(LiveFeed), typeof(Chart), typeof(Spark))]
     private static IComponent StateEmptyExample()
     {
         // show
@@ -52,6 +50,8 @@ internal static partial class CatalogueExamples
             new El(Tag.Div,
                 Cap("Empty state (list card)"),
                 new EmptyState(Ic.Bookmark, "catalog.empty.title", "catalog.empty.text", "/base/catalog", "catalog.page.action"),
+                Cap("No matches (a filter is on)"),
+                new NoMatches("/base/catalog"),
                 Cap("Table without rows"),
                 new Table<Row>([], columns, "catalog.empty.title"),
                 Cap("Day list without entries"),

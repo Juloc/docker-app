@@ -1,0 +1,7 @@
+/* The keys of a "needs you" row (NeedsList.cs, decision 1033): two of one size. In the two columns each key has its sign and word in its middle; in the list they stand under one another in every row, one column of signs and
+   one of words as wide as the longest word (NeedsList.js measures it; without script 86 px or the word itself). The place of the keys is in Components/NeedsList/NeedsList.css. */
+.nl .nl-keys .btn { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; margin: 0; padding-inline: 8px; justify-content: center; white-space: nowrap; }
+.nl-listform .nl-keys .btn:not(.jk-key, .jk-link):has(> .icon), .nl-listform .nl-keys .jk .jk-l:not(.jk-running) { display: grid; grid-template-columns: 18px minmax(var(--nl-word, 86px), max-content); align-items: center; gap: 8px; text-align: start; }
+.nl-listform .nl-keys .btn .icon { width: 18px; height: 18px; margin: 0; }
+.nl .nl-tight .nl-keys .btn { height: 38px; }
+b-needs.nl-listform .nl-keys .btn { height: 40px; padding-inline: 6px; }

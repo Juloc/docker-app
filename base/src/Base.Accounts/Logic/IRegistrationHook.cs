@@ -3,8 +3,8 @@ using Base.Data;
 
 namespace Base.Accounts;
 
-/// <summary>How a person came into the app (decision 401): the invitation was finished, the registration was finished (and, in the mode "approval", waits), or an administrator approved it.</summary>
-public enum JoinKind { InviteFinished, Registered, Approved }
+/// <summary>How a person came into the app (decision 401): the invitation was finished, the registration was finished (and, in the mode "approval", waits), an administrator approved it, or a person of the hub signed in for the first time and was made (<see cref="Hub"/>).</summary>
+public enum JoinKind { InviteFinished, Registered, Approved, Hub }
 
 /// <summary>
 /// What the hook is told. <paramref name="Hint"/> is the short text the registration page carried (<c>/register?for=calendar</c>), checked only for its shape; the base gives it no meaning. <paramref name="InvitedBy"/> is the name of the person who made the invitation

@@ -21,7 +21,7 @@ public sealed record ConnectAiLink(string Base, string? Key)
 /// What the exchange of a code gave, checked: the key (once; null when the granter KEPT the key this app already holds and only added rights, <c>keyKept: true</c>, decision 369), the public address of the granter to send it to, what the key holds now,
 /// and the optional sign-in client and AI connection.
 /// </summary>
-public sealed record ConnectAnswer(string AppId, string[] Scopes, string? Key, string Base, ConnectSignIn? SignIn, ConnectAiLink? Ai)
+public sealed record ConnectAnswer(string AppId, string[] Scopes, string? Key, string Base, ConnectSignIn? SignIn, ConnectAiLink? Ai, IReadOnlyList<ConnectMissing>? Missing = null)
 {
     public bool KeyKept => Key is null;
 }
@@ -31,14 +31,14 @@ public static class ConnectOutcome
 {
     public const string Ok = "ok", Denied = "denied", Expired = "expired", Mixup = "mixup", Origin = "origin", Invalid = "invalid", InvalidGrant = "invalid_grant", InvalidRequest = "invalid_request", RateLimited = "rate_limited",
         Unreachable = "unreachable", GranterError = "granter_error", BadAnswer = "bad_answer", OtherHub = "other_hub", Unlinked = "unlinked", Forgotten = "forgotten",
-        KeyMissing = "key_missing", OtherKind = "other_kind";
+        KeyMissing = "key_missing", OtherKind = "other_kind", Unavailable = "unavailable";
 
     /// <summary>The start of the code of an error of the asking half: <c>connect.&lt;word&gt;</c>, with its text <c>err.connect.&lt;word&gt;</c>.</summary>
     public const string Prefix = "connect.";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        Ok, Denied, Expired, Mixup, Origin, Invalid, InvalidGrant, InvalidRequest, RateLimited, Unreachable, GranterError, BadAnswer, OtherHub, Unlinked, Forgotten, KeyMissing, OtherKind,
+        Ok, Denied, Expired, Mixup, Origin, Invalid, InvalidGrant, InvalidRequest, RateLimited, Unreachable, GranterError, BadAnswer, OtherHub, Unlinked, Forgotten, KeyMissing, OtherKind, Unavailable,
     };
 
     /// <summary>The outcome word of an error of the asking half (<c>connect.&lt;word&gt;</c>), or <c>granter_error</c> for anything else.</summary>
@@ -93,6 +93,7 @@ public sealed class ConnectClient : IDisposable
         {
             "invalid_grant" => Fail(ConnectOutcome.InvalidGrant, "The code is not valid (anymore).", ErrorKind.Invalid),
             "invalid_request" => Fail(ConnectOutcome.InvalidRequest, "The other app did not understand the request.", ErrorKind.Invalid),
+            "unavailable" => Fail(ConnectOutcome.Unavailable, "The other app can give none of the rights now.", ErrorKind.Invalid),
             "rate_limited" => Fail(ConnectOutcome.RateLimited, "The other app asks to wait.", ErrorKind.TooMany, response.Headers.RetryAfter?.Delta is { } d ? (int)Math.Clamp(d.TotalSeconds, 1, 3600) : 60),
             _ => Fail(ConnectOutcome.GranterError, $"The other app answered {(int)status}."),
         };
@@ -191,13 +192,24 @@ public sealed class ConnectClient : IDisposable
         return key is not null && HubKeyStore.KeyOk(key);
     }
 
+    /// <summary>What the granter could not give now (<c>missing: [{scope, code}]</c>, decision 1057): only entries whose right and code have the fixed shapes, anything else is passed over (the field is an addition and never fails a connect). Never a text of the granter.</summary>
+    private static List<ConnectMissing>? MissingOf(JsonElement root)
+    {
+        if (!root.TryGetProperty("missing", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        var missing = new List<ConnectMissing>();
+        foreach (var m in list.EnumerateArray().Take(ConnectOptions.MaxScopes))
+            if (Str(m, "scope", 40) is { } scope && Str(m, "code", 40) is { } code && ConnectRules.ScopeNameOk(scope) && ConnectRules.MissingCodeOk(code))
+                missing.Add(new ConnectMissing(scope, code));
+        return missing.Count == 0 ? null : missing;
+    }
+
     private static string? Str(JsonElement o, string name, int max) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s && s.Length <= max ? s : null;
 
     /// <summary>
     /// Checks the answer of the exchange: <c>{appId, scopes, key, base, signin: {issuer, clientId, clientSecret} | null}</c> and optionally <c>ai: {base, key}</c>; a granter that kept the key this app holds sends <c>keyKept: true</c> instead of <c>key</c>
     /// (and <c>ai: {base, keyKept: true}</c> instead of the AI's key), never both (decision 369). The key is a key as the family gives it, the base an address of the shape of an origin
-    /// (https, http only for this machine), the sign-in client has a plain client id and a secret; fields that are not known are ignored. Anything that is not like this is <c>bad_answer</c>: nothing of it is stored.
+    /// (https, http only for this machine), the sign-in client has a plain client id and a secret; fields that are not known are ignored, <c>missing</c> (decision 1057) is read leniently. Anything that is not like this is <c>bad_answer</c>: nothing of it is stored.
     /// </summary>
     internal static Result<ConnectAnswer> Parse(string body)
     {
@@ -234,7 +246,7 @@ public sealed class ConnectClient : IDisposable
                 if (aiBase is null || !KeyOrKept(a, out var aiKey)) return bad;
                 ai = new ConnectAiLink(aiBase, aiKey);
             }
-            return new ConnectAnswer(appId, [.. scopes], key, baseUrl, signin, ai);
+            return new ConnectAnswer(appId, [.. scopes], key, baseUrl, signin, ai, MissingOf(root));
         }
         catch (JsonException) { return bad; }
     }

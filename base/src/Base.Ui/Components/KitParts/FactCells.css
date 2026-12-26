@@ -1,0 +1,6 @@
+/* Facts.Cells: the facts of one thing as one calm block. A name is small and stands over its value, so no name is broken; the cells fill the width of the card. */
+.facts.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 42%), 1fr)); gap: var(--s4) var(--s4); margin: 0; }
+.facts.cells > div { min-width: 0; }
+.facts.cells dt { margin: 0 0 2px; color: var(--text-3); font: 550 var(--text-xs)/1.35 var(--font); }
+.facts.cells dd { margin: 0; color: var(--text); font: 550 var(--text-m)/1.35 var(--font); overflow-wrap: break-word; hyphens: auto; }
+.facts.cells dd .lang-flags { margin-inline-end: var(--s2); vertical-align: -1px; }

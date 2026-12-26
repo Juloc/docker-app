@@ -23,6 +23,8 @@
     <EmbeddedResource Include="..\..\VERSION" LogicalName="base/VERSION" />
     <!-- the catalogue shows the C# of its examples, read from the very file that runs them (KIT-02) -->
     <EmbeddedResource Include="Catalogue\CatalogueExamples*.cs" LogicalName="catalogue/%(Filename)%(Extension)" />
+    <!-- the script and the look of the catalogue's demo bar (/base/catalog/bar) -->
+    <EmbeddedResource Include="Catalogue\FrameBarDemo.js;Catalogue\FrameBarDemo.css" LogicalName="assets/c/%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- the designed icons of the app's own id (BaseAppOptions.AppIcon): only the folder(s) named by the property BaseAppIcon (";" separates ids) are embedded, so no app carries the other sets.
        A target, because a glob made from an item's name cannot be written in a plain item group. -->
@@ -33,6 +35,10 @@
       <EmbeddedResource Include="@(AppIconFile)" LogicalName="appicons/%(AppIconFile.Set)/%(AppIconFile.Filename)%(AppIconFile.Extension)" />
     </ItemGroup>
   </Target>
+  <!-- the family's 3D pictures, served once at /base/app-icons/<id>.svg (decision 843): only the icon.svg of each set (small), whatever BaseAppIcon names -->
+  <ItemGroup>
+    <EmbeddedResource Include="AppIcons\*\icon.svg" LogicalName="familyicons/%(RecursiveDir)icon.svg" />
+  </ItemGroup>
   <ItemGroup>
     <!-- checks the signed tokens of the central sign-in (CODE-03: signatures are never checked by our own code) -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />

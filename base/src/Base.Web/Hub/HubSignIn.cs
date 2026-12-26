@@ -15,7 +15,7 @@ namespace Base.Web;
 ///  logout   the back-channel logout of the hub ends the matching sessions (a signed token, seen once).
 /// Failures go back to the page as a fixed code (<c>?hub_error=</c>) and are explained in the log, never to the person.
 /// </summary>
-public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory, HubTokens tokens, HubFlowStore flows, HubAccounts accounts, SessionCookie cookie,
+public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory, HubTokens tokens, HubFlowStore flows, HubAccounts accounts, HubJoinStore joins, SessionCookie cookie,
     AppInfo app, HealthState health, RateLimit limit, ILogger<HubSignIn> log)
 {
     public const string Scope = "openid profile";
@@ -32,7 +32,8 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
     /// <param name="back">where the page goes after the sign-in (a path of this server, checked by the caller)</param>
     /// <param name="silent">the silent sign-in (decision 758): the hub is asked with <c>prompt=none</c>, so it answers at once, with a code or with an error that says the person has to be asked (OpenID Connect Core, the authentication request). State, PKCE, nonce and the cookie of the flow are
     /// the same.</param>
-    public async Task<Result<string>> BeginAsync(HttpContext ctx, string? back = null, bool silent = false)
+    /// <param name="join">the signed-in person who connects from their settings: only their account may be joined by the answer</param>
+    public async Task<Result<string>> BeginAsync(HttpContext ctx, string? back = null, bool silent = false, Guid? join = null)
     {
         if (!limit.Allow("hub-begin", ctx.ClientIp(), 20, out var wait)) return Error.TooMany(wait);
         var cfg = await settings.GetAsync(ctx.RequestAborted);
@@ -44,7 +45,7 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
 
         var state = Ids.Token(32); var nonce = Ids.Token(32); var verifier = Ids.Token(32); var browser = Ids.Token(32);
         var redirect = RedirectUri(ctx);
-        await flows.CreateAsync(state, browser, nonce, verifier, redirect, ctx.RequestAborted, back, silent);
+        await flows.CreateAsync(state, browser, nonce, verifier, redirect, ctx.RequestAborted, back, silent, join);
         // Lax, not Strict: the hub sends the person back with a top-level GET from another site, and the cookie must come with it
         ctx.Response.Cookies.Append(FlowCookie(ctx.Request.IsHttps), browser, new CookieOptions
         {
@@ -66,6 +67,7 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
     public async Task<string> CompleteAsync(HttpContext ctx)
     {
         var done = await CompleteCoreAsync(ctx);
+        if (done.Pending) return HubPaths.Continue;
         if (done.Code == NoSession) return "/" + (done.Flow?.Back ?? "");
         if (done.Code is { } code) return "/?hub_error=" + code + (done.Flow?.Back ?? "");
         return "/";
@@ -73,9 +75,9 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
 
     /// <summary>
     /// What came of the hub's answer. <see cref="Code"/> is null when it worked (a session was made and its cookie set) and else the fixed code that names the text of the failure (it is in the log, with its reason, never
-    /// to the person). <see cref="Flow"/> is the flow this browser began (state and cookie matched), or null when it was not found, used up or belonged to another browser: only then may its <c>Back</c> be used.
+    /// to the person). <see cref="HubResult.Pending"/>: no session yet, a question comes first (<see cref="HubPaths.Continue"/>). <see cref="Flow"/> is the flow this browser began (state and cookie matched), or null when it was not found, used up or belonged to another browser: only then may its <c>Back</c> be used.
     /// </summary>
-    public sealed record HubResult(string? Code, HubFlow? Flow);
+    public sealed record HubResult(string? Code, HubFlow? Flow, bool Pending = false);
 
     /// <summary>
     /// The code of a SILENT flow that the hub answered with "the person has to be asked" (decision 758): <c>login_required</c>, <c>interaction_required</c>, <c>consent_required</c> or <c>account_selection_required</c>. It is no failure and no text is shown: the page goes on
@@ -127,10 +129,20 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
         var id = await tokens.ValidateIdTokenAsync(exchanged.Value, meta.Value, cfg.ClientId!, flow.Nonce, ctx.RequestAborted);
         if (!id.Ok) return Fail("hub.failed", id.Error!.Message, ip, flow);
 
-        var signedIn = await accounts.SignInAsync(new HubIdentity(id.Value.Sub, id.Value.Sid, id.Value.Name, id.Value.Role, exchanged.Value, id.Value.AuthTime), ip, ctx.Request.Headers.UserAgent, ctx.RequestAborted);
-        if (!signedIn.Ok) return Fail(signedIn.Error!.Code, signedIn.Error.Message, ip, flow);
-        cookie.Write(ctx, signedIn.Value.Token);
-        return new HubResult(null, flow);
+        var who = new HubIdentity(id.Value.Sub, id.Value.Sid, id.Value.Name, id.Value.Role, exchanged.Value, id.Value.AuthTime);
+        var arrived = await accounts.ArriveAsync(who, flow.JoinUser, ip, ctx.Request.Headers.UserAgent, ctx.RequestAborted);
+        if (!arrived.Ok) return Fail(arrived.Error!.Code, arrived.Error.Message, ip, flow);
+        if (arrived.Value is { } signedIn)
+        {
+            cookie.Write(ctx, signedIn.Token);
+            return new HubResult(null, flow);
+        }
+        // a question comes first: what the hub said waits in a row that only this browser can go on with. The proof of an account is looked for on the next page: its cookie is SameSite=Strict and does not come with a request from the hub
+        var token = await joins.CreateAsync(who, cfg.Url!, HubAccounts.WantedName(who), flow.JoinUser, flow.Back, ctx.RequestAborted);
+        var joinCookies = new HubJoinCookies(new Base.Service.AppId(app.Id));
+        joinCookies.Write(ctx, token);
+        if (HubDoors.IsFrameWindow(SafePath(flow.Back))) joinCookies.MarkWindow(ctx);
+        return new HubResult(null, flow, Pending: true);
     }
 
     /// <summary>
@@ -140,7 +152,7 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
     public static string? SafePath(string? path) =>
         path is { Length: <= 200 } && Base.Service.RequestChecks.IsLocalPath(path) && path.All(c => char.IsAsciiLetterOrDigit(c) || "/-_.~=&%?:".Contains(c)) ? path : null;
 
-    private static readonly HashSet<string> Shown = ["hub.off", "hub.state", "hub.denied", "hub.no_access", "hub.unreachable"];
+    private static readonly HashSet<string> Shown = ["hub.off", "hub.state", "hub.denied", "hub.no_access", "hub.unreachable", "hub.taken"];
 
     private HubResult Fail(string code, string why, string ip, HubFlow? flow = null)
     {

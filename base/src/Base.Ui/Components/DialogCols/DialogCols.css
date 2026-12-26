@@ -1,0 +1,3 @@
+/* DialogCols with LateColumns (decision 946): one column up to 899 px; the rows of the two columns follow each other with the gap of the rows. */
+@media (max-width: 899px) { .sheet-cols.late { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sheet-cols.late > .sheet-col { gap: 8px; } }
+.sheet-cols.late > .sheet-col { align-content: start; }

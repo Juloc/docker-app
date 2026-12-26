@@ -12,18 +12,20 @@ namespace Base.Web.Pages;
 [Page("/account/password", Permissions.Session, MaxBody = 4096)]
 internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadHasPassword readHas) : Page
 {
-    private bool _hasPassword = true;
+    private bool _hasPassword = true, _hubConnected;
 
     public override async ValueTask Load(PageContext c)
     {
         if (c.Caller!.ViaHub || c.Caller.ViaOidc) { c.Redirect("/account"); return; }
         // a person who signed in with a passkey and has no password adds one (decision 788); everybody else changes theirs
-        if (await c.Run(readHas, default) is { Ok: true } has) _hasPassword = has.Value;
+        if (await c.Run(readHas, default) is { Ok: true } has) (_hasPassword, _hubConnected) = (has.Value.HasPassword, has.Value.HubConnected);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (await c.Run(readHas, default) is { Ok: true, Value: false })
+        var facts = await c.Run(readHas, default);
+        if (facts.Ok) _hubConnected = facts.Value.HubConnected;
+        if (facts is { Ok: true, Value.HasPassword: false })
         {
             _hasPassword = false;
             var added = await c.Run(add, new AddPasswordInput(form.Get("next")));
@@ -32,6 +34,9 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
         var result = await c.Run(change, new ChangePasswordInput(form.Get("current"), form.Get("next")));
         return result.Ok ? PageResult.Redirect("/account", "account.password_done") : PageResult.Again(result.Error!);
     }
+
+    /// <summary>A password change does not end the connection to the hub (as it removes no passkey): the page says so and leads to where it is ended.</summary>
+    private IComponent[] HubStays() => _hubConnected ? [new Muted("account.password_hub"), new LinkButton("/account/hub", "hub.unlink", ButtonKind.Quiet)] : [];
 
     public override void Define(PageBody page)
     {
@@ -45,6 +50,7 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
                         new Muted("account.password_add_intro"),
                         new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho().Autofocus(),
                         Notice.Info("account.password_note")) { Id = id },
+                    .. HubStays(),
                 ],
                 [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_add", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
             return;
@@ -56,6 +62,7 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
                     new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus(),
                     new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho(),
                     Notice.Info("account.password_note")) { Id = id },
+                .. HubStays(),
             ],
             [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }

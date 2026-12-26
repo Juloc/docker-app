@@ -1,0 +1,21 @@
+/* a side list in a window of the desk: the settings (decision 928) and a place with its own list (decision 956, .places: no search, the page keeps its way back).
+ * The settings: a side list with a search and the open area beside it, from 640 px of the window on; a narrower window and a phone keep the list of areas, an area and the way back */
+.win-side { display: none; }
+@media (min-width: 640px) {
+  .shell.in-desk:has(> .win-side) { flex-direction: row; }
+  :root:has(.shell.in-desk > .win-side) { --win-side-w: 264px; }     /* the floating bars start at its right edge (legacy-late-3.css) */
+  .win-side { position: sticky; top: 0; box-sizing: border-box; flex: none; display: flex; flex-direction: column; width: var(--win-side-w); height: 100dvh; padding: var(--s3); background: var(--side-fill); }
+  .win-side > b-setfind { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; flex: 1; }
+  .win-side .search { flex: none; }
+  .win-side.places .nav-settings { padding-top: 0; }
+  .win-side .nav-settings { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .win-side .nav-label { padding: var(--s3) var(--s3) 0; }
+  .win-side .nav-area { box-sizing: border-box; width: 100%; height: auto; min-height: 44px; padding-block: 8px; }
+  .win-side .nav-area-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+  .win-side .nav-area-name { font: 500 var(--text-m)/1.3 var(--font); }
+  .win-side .nav-area-sub { overflow: hidden; color: var(--text-2); font: 400 var(--text-xs)/1.3 var(--font); white-space: nowrap; text-overflow: ellipsis; }
+  .win-side .nav-area > .icon:last-child, .win-side [hidden] { display: none; }
+  .shell.in-desk:has(> .win-side) > .shell-body { flex: 1 1 0; min-width: 0; }
+  .shell.in-desk:has(> .win-side:not(.places)) > .shell-body > .shell-head.has-back { padding-left: var(--s4); }      /* its way back is not drawn here, so the title keeps the bar's own edge */
+  .shell.in-desk:has(> .win-side:not(.places)) .shell-head > .btn:first-child:not(.top-search), .shell.in-desk:has(> .win-side:not(.places)) .page-back.page-back-list { display: none; }      /* the list is beside the area */
+}

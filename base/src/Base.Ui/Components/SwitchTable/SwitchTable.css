@@ -1,0 +1,19 @@
+/* A list of things with a few switches each (decision 1070): placing only. The widths are base's own for a table (the container t-table), so a narrow window is narrow too. */
+.switch-thing { display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 3rem; }
+.switch-name { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.switch-red { color: var(--danger); }
+.switch-cell { display: flex; align-items: center; min-height: 2rem; }
+.switch-word { display: none; }
+@container t-table (min-width: 640px) {
+  .switch-table .table th:nth-child(n+2) { width: 11rem; }
+  .switch-table .table.rich .switch { justify-content: flex-start; }
+}
+/* narrow there are no column heads: each switch says its own word, the switch at the right edge, the rows close */
+@container t-table (max-width: 639px) {
+  .switch-table .table.rich .t-sub-m, .switch-table .table.rich .t-sub-m > span, .switch-table .table.rich .t-sub-m b-swap, .switch-table .table.rich .t-sub-m form, .switch-table .table.rich .t-sub-m .switch-cell:not(.switch-key) > :not(.switch) { display: block; width: 100%; }
+  .switch-table .table.rich .switch { justify-content: space-between; gap: var(--s3); width: 100%; }
+  .switch-table .table.rich .switch .switch-text { display: flex; }
+  .switch-table .table.rich .t-sub-m:has(.switch-none) { display: none; }
+  .switch-table .switch-key { justify-content: space-between; gap: var(--s3); width: 100%; }
+  .switch-table .switch-word { display: inline; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.45; }     /* as the words of a switch (.switch-text) */
+}

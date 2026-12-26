@@ -1,0 +1,50 @@
+/* CalendarList (decision 910): foldable groups of calendars, a row each with a box in the calendar's colour. Rows are 36 px, 44 px on a phone and for a finger. A free colour is an SVG box (its fill and stroke are attributes). */
+.callist { display: flex; flex-direction: column; max-width: 360px; gap: var(--s1); padding: var(--s2) 0 var(--s3); }
+.cl-gw { position: relative; }
+.cl-g > summary { list-style: none; }
+.cl-g > summary::-webkit-details-marker { display: none; }
+.cl-g[open] { padding: 4px; border-radius: 18px; background: var(--accent-soft); }
+.cl-h { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s2) 0 var(--s3); border-radius: 12px; color: var(--text-2); font: 600 12.5px/1.2 var(--font); cursor: pointer; }
+.cl-h:hover { background: var(--surface-2); }
+.cl-n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-h > .cl-chev { flex: none; width: 14px; height: 14px; transition: transform var(--dur-m); }
+.cl-g[open] .cl-chev { transform: rotate(180deg); }
+.cl-l { display: flex; flex-direction: column; }
+.cl-item { display: flex; align-items: center; min-width: 0; }
+.cl-item > b-context.cl-ctx { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.cl-item b-swap { display: contents; }
+.cl-item form { display: flex; flex: 1 1 auto; min-width: 0; margin: 0; }
+.callist b-context > b-menu > .menu-wrap > summary { display: none; }
+.cl-row { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s2); width: 100%; min-width: 0; min-height: 36px; margin: 0; padding: 0 var(--s2); border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--text); font: 500 14px/1.2 var(--font); text-align: left; text-decoration: none; cursor: pointer; }
+.cl-row:hover { background: color-mix(in oklab, var(--surface) 60%, transparent); }
+.cl-row:not(.on) > .cl-n { color: var(--text-2); }
+.cl-box { flex: none; box-sizing: border-box; width: 18px; height: 18px; }
+span.cl-box { display: grid; place-items: center; border: 2px solid var(--cat); border-radius: 6px; }
+.cl-row.on > span.cl-box { background: var(--cat); }
+.cl-box > .icon { width: 14px; height: 14px; color: light-dark(var(--text), var(--surface)); stroke-width: 3.6; }
+.cl-mark { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--danger); }
+.cl-mark > .icon { width: 14px; height: 14px; }
+.cl-set { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--text-2); }
+.cl-set:hover { background: var(--surface-2); }
+.cl-set > .icon { width: 16px; height: 16px; }
+/* no dots at rest: with a mouse they come on hover and with the keyboard's focus, where they stand, so nothing moves; for a finger a long press opens the menu (without script the dots stay there) */
+@media (hover: hover) {
+  .cl-set { opacity: 0; }
+  .cl-item:hover .cl-set, .cl-item:focus-within .cl-set, .cl-gw:has(> details > summary:hover) > .cl-set, .cl-gw:focus-within > .cl-set, .cl-set:hover { opacity: 1; }
+}
+@media (hover: none) and (scripting: enabled) { b-context .cl-set.cl-set:not(:focus-visible) { opacity: 0; pointer-events: none; } }
+/* the group's "⋮" stands at the right end of its head, after the chevron */
+.cl-gw > .cl-set { position: absolute; top: 4px; right: 4px; }
+.cl-gw:has(> details[open]) > .cl-set { top: 8px; right: 8px; }
+.cl-gw.has-set > .cl-g > .cl-h { padding-right: 32px; }
+.cl-add { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s3); border-radius: 12px; color: var(--accent-ink); font: 600 13px/1.2 var(--font); text-decoration: none; }
+.cl-add > .icon { flex: none; width: 16px; height: 16px; }
+.cl-row:focus-visible, .cl-h:focus-visible, .cl-add:focus-visible, .cl-set:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 899px), (pointer: coarse) {
+  .cl-row, .cl-h, .cl-add { min-height: 44px; }
+  .cl-set { width: 40px; height: 40px; }
+  .cl-gw > .cl-set { top: 2px; right: 0; }
+  .cl-gw:has(> details[open]) > .cl-set { top: 6px; right: 4px; }
+  .cl-gw.has-set > .cl-g > .cl-h { padding-right: calc(4 * var(--s2)); }
+}
+@media (forced-colors: active) { .cl-row.on > span.cl-box { background: Highlight; border-color: Highlight; } .cl-box > .icon { color: HighlightText; } }

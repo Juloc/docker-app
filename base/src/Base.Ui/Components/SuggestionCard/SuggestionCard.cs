@@ -88,7 +88,7 @@ public sealed class SuggestionCard(string questionKey, string postAction) : ICom
     private void WriteRow(ref Html h, in Candidate c, bool best)
     {
         h.Open(Tag.Div); h.Class("sugg-row"u8); if (best) h.Class("best"u8);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, c.Icon ?? Ic.Link); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, c.Icon ?? Ic.Link); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("g"u8);
         h.Open(Tag.Span); h.Class("rn"u8); h.Text(c.Title); h.Close(Tag.Span);
         if (c.Sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(c.Sub); h.Close(Tag.Span); }

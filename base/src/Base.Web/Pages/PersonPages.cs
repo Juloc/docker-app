@@ -338,7 +338,7 @@ internal sealed class PersonHistoryPage(ReadPerson read, ReadPersonWithHistory r
             var key = "history." + e.Event;
             if (e.Event == "login.failed") Badge.Write(ref h, key, BadgeKind.Danger);
             else if (h.Texts.Has(key)) h.T(key);
-            else h.Text(e.Event);
+            else h.T("history.other");
         }),
         new("history.when", static (ref Html h, AuditEntry e) => h.Stamp(e.At)),
         new("history.from", static (ref Html h, AuditEntry e) => { if (e.Ip is not null) h.Text(e.Ip); }) { From = ColumnFrom.M },

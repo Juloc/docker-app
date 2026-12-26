@@ -1,0 +1,60 @@
+/* PickBoard (decision 990): tiles to choose from, each with a switch. Wide: all tiles on one screen (the board takes what is left under the page's head); narrow: one low row each. The switch is the one of Switch; here it is only placed. */
+.tboard { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.tboard-tile { position: relative; min-width: 0; border-radius: var(--r-card); background: var(--glass, var(--surface)); box-shadow: var(--raised); }
+.tboard-tile.off .tboard-open > :not(.tboard-top) { opacity: .5; }
+.tboard-open { display: grid; grid-template: "sym title" auto "sym mid" auto / auto minmax(0, 1fr); gap: 1px 13px; align-items: center; width: 100%; height: 100%; padding: 9px 76px 9px 12px; border: 0; border-radius: inherit; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.tboard-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.tboard-top { display: contents; }
+.tboard-top b { grid-area: title; min-width: 0; font: 600 16px/1.2 var(--font-head); overflow-wrap: normal; hyphens: manual; }
+.tboard-sym { grid-area: sym; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; background: color-mix(in oklab, var(--k, var(--accent)) 24%, var(--surface)); color: light-dark(color-mix(in oklab, var(--k, var(--accent)) 62%, black), color-mix(in oklab, var(--k, var(--accent)) 70%, white)); box-shadow: var(--raised-small); }
+.tboard-sym .icon { width: 22px; height: 22px; }
+.tboard-sym[data-cat="0"] { --k: var(--cat-0); } .tboard-sym[data-cat="1"] { --k: var(--cat-1); } .tboard-sym[data-cat="2"] { --k: var(--cat-2); } .tboard-sym[data-cat="3"] { --k: var(--cat-3); } .tboard-sym[data-cat="4"] { --k: var(--cat-4); }
+.tboard-sym[data-cat="5"] { --k: var(--cat-5); } .tboard-sym[data-cat="6"] { --k: var(--cat-6); } .tboard-sym[data-cat="7"] { --k: var(--cat-7); } .tboard-sym[data-cat="8"] { --k: var(--cat-8); } .tboard-sym[data-cat="9"] { --k: var(--cat-9); }
+.tboard-mid { grid-area: mid; display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; font-size: 13.5px; }
+.tboard-mid .tboard-figure { font: 600 15px/1.3 var(--font-head); font-variant-numeric: tabular-nums; }
+.tboard-note { margin-left: 4px; font: 500 13px/1 var(--font); color: var(--text-2); }
+.tboard-to { display: inline-flex; align-items: center; gap: 7px; color: var(--text-2); }
+.tboard-to::before { content: "·"; } .tboard-to .icon { display: none; }
+.tboard-mid.none { color: var(--text-2); } .tboard-mid.none.good { color: var(--on-ok-soft); } .tboard-mid.none .icon { width: 18px; height: 18px; }
+.tboard-room { display: none; }
+.tboard-tile > .switch.tboard-switch { position: absolute; top: 50%; right: 14px; translate: 0 -50%; margin: 0; }
+/* a tile needs about 250 px for its name beside the switch: below that the low rows stay, two beside each other */
+@media (min-width: 900px) and (max-width: 1399px) { .tboard { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+@media (min-width: 1400px) {
+  .tboard { gap: 16px; padding: 2px 2px 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .tboard.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tboard-tile { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+  .tboard-open { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-height: 0; overflow: hidden; padding: 16px; }
+  .tboard-top { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-right: 54px; }
+  .tboard-top b { flex: 1; font-size: 17px; line-height: 1.15; }
+  .tboard-mid { justify-content: space-between; }
+  .tboard-mid .tboard-figure { font-size: 34px; line-height: 1.1; letter-spacing: -.03em; }
+  .tboard-note { margin-left: 6px; font-size: 14px; letter-spacing: 0; }
+  .tboard-to { font-weight: 600; font-size: 14px; } .tboard-to::before { content: none; } .tboard-to .icon { display: block; width: 18px; height: 18px; }
+  .tboard-mid.none { min-height: 36px; justify-content: flex-start; font-size: 15px; } .tboard-mid.none .icon { width: 20px; height: 20px; }
+  a.tboard-open:hover .tboard-to { color: var(--accent-ink); }
+  .tboard-tile > .switch.tboard-switch { top: 23px; right: 16px; translate: none; }
+  /* the examples take what is left; a line that does not fit is not shown at all */
+  .tboard-room { display: block; flex: 1 1 0; min-height: 0; container-type: size; }
+  .tboard-examples { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
+  .tboard-example { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 38px; padding: 0 10px; border-radius: 13px; background: var(--glass, var(--surface)); box-shadow: var(--raised-small); font-size: 14px; }
+  .tboard-example .avatar { width: 26px; height: 26px; font-size: 12px; }
+  .tboard-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tboard-when { color: var(--text-2); font-size: 12.5px; }
+  @container (max-height: 53px) { .tboard-examples { display: none; } }
+  @container (max-height: 97px) { .tboard-example:nth-child(n+2) { display: none; } }
+  @container (max-height: 141px) { .tboard-example:nth-child(n+3) { display: none; } }
+  @container (max-height: 185px) { .tboard-example:nth-child(n+4) { display: none; } }
+  @container (max-height: 229px) { .tboard-example:nth-child(n+5) { display: none; } }
+  @container (max-height: 273px) { .tboard-example:nth-child(n+6) { display: none; } }
+  @container (max-height: 317px) { .tboard-example:nth-child(n+7) { display: none; } }
+  @container (max-height: 361px) { .tboard-example:nth-child(n+8) { display: none; } }
+  @container (max-height: 405px) { .tboard-example:nth-child(n+9) { display: none; } }
+  /* the page is the screen: the board takes what is left below its head */
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page .tboard.fill) { height: 100dvh; }
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page .tboard.fill) > .shell-body { min-height: 0; }
+  .shell:not(.topbar) > .shell-body:has(> .shell-main > .page .tboard.fill) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(> .page .tboard.fill) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 104px; }
+  .shell:not(.topbar) > .shell-body > .shell-main > .page :is(form, [data-swap]):has(.tboard.fill) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell:not(.topbar) > .shell-body > .shell-main > .page .tboard.fill { flex: 1 1 0; min-height: 0; }
+}

@@ -1,0 +1,17 @@
+/* the keys in the foot of a dialog (DialogCard links it; DialogHost.js loads it with the card), a file of its own beside the button, so that a page without a dialog does not carry it */
+/* the icon keys of a sheet's foot (delete, copy) are all alike: round, a full touch target, with the surface of the foot's quiet buttons (the foot's own width rule made them slim pills, decision 958) */
+.sheet-foot .btn.icon-only { flex: none; width: var(--touch, 44px); min-width: var(--touch, 44px); height: var(--touch, 44px); min-height: var(--touch, 44px); padding: 0; border-radius: 50%; }
+.sheet-foot .btn.ghost.icon-only { --own: var(--btn-fill); --btn-edge: var(--raised); }
+.sheet-foot form { margin: 0; display: flex; }
+/* two icon keys and the keys with words in one row of a phone (owner, 24 Dec: the words keep their icons). Only when the row is really too narrow an icon goes: first the first key's (cancel), then the last one's (save). A key that is
+   narrower than its icon and its word puts the word on a second line of its own full height, and the first line, the icon, lies above the clipped edge; a word is never cut and never breaks. No script measures. */
+@media (max-width: 599px) {
+  .sheet-foot:has(> .sheet-foot-start > :nth-child(2)) { --foot-gap: 8px; --foot-pad: 10px; gap: var(--foot-gap); }
+  .sheet-foot-start:has(> :nth-child(2)), .sheet-foot-start:has(> :nth-child(2)) + .sheet-foot-end { gap: var(--foot-gap); }
+  .sheet-foot-start:has(> :nth-child(2)) + .sheet-foot-end > .btn:not(.icon-only) { flex: 0 1 auto; flex-wrap: wrap; align-content: flex-end; min-width: min-content; height: var(--touch, 44px); padding: 0 var(--foot-pad); gap: 0 6px; line-height: var(--touch, 44px); white-space: nowrap; overflow: clip; }
+  .sheet-foot-start:has(> :nth-child(2)) + .sheet-foot-end > .btn:not(.icon-only, :last-child) { flex-shrink: 9999; }
+}
+@media (max-width: 339px) { .sheet-foot:has(> .sheet-foot-start > :nth-child(2)) { --foot-gap: 5px; --foot-pad: 6px; } }
+/* deleting is red and stands apart from the other keys of the foot */
+.sheet-foot .btn.dgo.icon-only { --btn-ink: var(--danger); }
+@media (min-width: 600px) { .sheet-foot-start > .dgo:not(:last-child), .sheet-foot-start > form:not(:last-child):has(> .dgo) { margin-inline-end: var(--s2); } }

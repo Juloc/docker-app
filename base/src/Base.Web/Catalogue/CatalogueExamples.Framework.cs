@@ -33,8 +33,8 @@ internal static partial class CatalogueExamples
                 Count = 2,
                 Actions = static (ref Html h) =>
                 {
-                    h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
-                    Icon.Write(ref h, Ic.Plus);
+                    h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
+                    Icon.WriteSmall(ref h, Ic.Plus);
                     h.Close(Tag.A);
                 },
                 Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"),
@@ -186,11 +186,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decision 460; the look of the recovery codes): the values in a fixed-width box, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). One value breaks anywhere instead of leaving the box. The page that shows it answers no-store.", typeof(ShownOnceBox))]
+    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decisions 460 and 985): the value in a field, a key in one line or on a narrow box in two clean halves, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). With GoOn the way on asks for \"I have kept it\", which a copy or a download ticks. The page that shows it answers no-store.", typeof(ShownOnceBox))]
     private static IComponent ShownOnceExample()
     {
         // show
-        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n");
+        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n") { TitleKey = "catalog.secret.title", TextKey = "catalog.secret.text", GoOn = "/base/catalog" };
         // end
     }
 
@@ -204,7 +204,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Push switch", "The switch \"Push on this device\" of the account page (decision 403): it asks the browser for the permission and makes the subscription for the phone push, then tells the app's doors. It is written only where push can work (the app has an address and the base's worker) and is shown only with script and a browser that has service workers and push; without script the account page lists the devices with a form to remove each. Here it is the real one: it subscribes this browser for the signed-in person, as on the account page.", typeof(PushSwitch))]
+    [Example("Forms", "Push switch", "The switch Push on this device of the account page (decision 403): it asks the browser for permission and tells the app. Written only where push can work, drawn only with script; without script the account page lists the devices. This one is real: it subscribes this browser.", typeof(PushSwitch))]
     private static IComponent PushSwitchExample()
     {
         // show
@@ -242,7 +242,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Menu badge", "A dot, a count or a mark on a place of the menu, given by the page from what it has already read (page.Badge). It costs no trip. This page gives a count of 3 to the first place and a dot to the second: look at the side list, or at the bar of a phone.", typeof(MenuBadge))]
+    [Example("Frame", "Menu badge", "A small icon (something new), a count or a mark on a place of the menu, given by the page from what it has already read (page.Badge). A count is red; an app can ask for the accent or amber instead (MenuBadge.Of(n, MenuBadgeTone.Amber)). It costs no trip. This page gives a count of 3 to the first place and the icon to the third (never a dot, the owner forbids a dot as a status): look at the side list, or at the bar of a phone.", typeof(MenuBadge), typeof(MenuBadgeTone), typeof(MenuBadgeSnapshot))]
     private static IComponent MenuBadgeExample()
     {
         // show
@@ -271,16 +271,13 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Settings under one form", "Several cards under ONE form and no button of their own: the page's action pill saves it (a Button with FormId = SettingsForm.DefaultId). A section may have a note under its card. SettingsForm { Save = true } puts a Save at the end instead.", typeof(SettingsForm), typeof(SettingsSection))]
+    [Example("Forms", "Settings under one form", "Several cards under ONE form. SettingsForm { Save = true } puts the Save at the end of the form, at the right. Without it the form has no button of its own and the page's action pill saves it (a Button with FormId = SettingsForm.DefaultId). A section may have a note under its card.", typeof(SettingsForm), typeof(SettingsSection))]
     private static IComponent SettingsFormExample()
     {
         // show
-        // the page's action pill holds the button that sends the form: it names it, so the form works without script (PAGE-01)
-        return new El(Tag.Div,
-            new SettingsForm(
-                [new SettingsSection("catalog.p7d.set.title", [ProxyFields[0], ProxyFields[1]]) { NoteKey = "catalog.p7d.set.warn_hint" }, new SettingsSection("catalog.p7d.set.title", [ProxyFields[2], ProxyFields[3]])],
-                new Dictionary<string, string>(), FormState.Empty, "/base/catalog"),
-            new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = SettingsForm.DefaultId, IconName = Ic.Check }) { Pill = true }).Class("stack");
+        return new SettingsForm(
+            [new SettingsSection("catalog.p7d.set.title", [ProxyFields[0], ProxyFields[1]]) { NoteKey = "catalog.p7d.set.warn_hint" }, new SettingsSection("catalog.p7d.set.title", [ProxyFields[2], ProxyFields[3]])],
+            new Dictionary<string, string>(), FormState.Empty, "/base/catalog") { Save = true };
         // end
     }
 
@@ -322,7 +319,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652, from the machine bar of Rechner): a switch between the items (Chips whose chips are links to the same page for another item, so it works without script), a line of facts (a wrapped line under the bar, hidden below 900 px), the Live mark (a dot and the word, never colour alone) and icon buttons that lead somewhere (aria-label and title from a text key, 44 px on a phone). The second bar has no switch: a bold name with an icon and one summary fact that stays on the phone. Empty parts are not written. The words are the app's own texts (here: bar.live of the base and the catalogue's own).", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
+    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652): a switch between the items (chips that are links, so it works without script), a line of facts hidden below 900 px, the Live mark with its word and icon buttons that lead somewhere. The second bar has no switch: a bold name with an icon and one fact that stays on the phone. Empty parts are not written.", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
     private static IComponent ItemBarExample()
     {
         // show
@@ -353,7 +350,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "App grid with a folder", "The apps of a desktop (decision 389, KIT-04): a search field that is a GET form (?q=, filtered on the server, case and accents folded; the name that starts with it first, then a word that starts with it, then anywhere), the favourites on top, then the person's folders and the other apps by name. An app's icon is an image of this server in one shape (AppIcon: the variable --ico-r, a rounded square, a circle on a phone). A folder is a tile whose button opens its apps in the browser's own popover, so it works without script; an app of another address opens in its own tab.", typeof(AppGrid), typeof(AppTile), typeof(AppFolder), typeof(AppIcon), typeof(AppEntry), typeof(DeskState), typeof(DeskFolder))]
+    [Example("Lists", "App grid with a folder", "The apps of a desktop (decision 389, KIT-04): a search that is a GET form filtered on the server, the favourites on top, then folders and apps by name. An app icon is an image of this server in one shape. A folder opens its apps in a popover without script; an app of another address opens in its own tab.", typeof(AppGrid), typeof(AppTile), typeof(AppFolder), typeof(AppIcon), typeof(AppEntry), typeof(DeskState), typeof(DeskFolder))]
     private static IComponent AppGridExample()
     {
         // show
@@ -367,7 +364,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Desktop shell: dock, window, launcher", "The desktop shell of a page with Workspace.Desktop (SHELL-03, decision 389; the whole thing is at /base/catalog/desk). From 600 px wide a page is framed by DeskFrame instead of the side menu and the pill: the menu bar, the wallpaper with its windows, and the dock (DeskDock) with the pinned apps at the bottom, left or right as the person chose (DeskState.Dock). A window (DeskWin) is where the desk left it, with its title bar and menu; a phone gets the launcher (Launcher): at a glance, the favourites, the search pill that opens the app drawer, and the recent apps as cards, all of it the browser's own popovers and a GET form, so it works without script. With script the switcher (b-switch, decision 395) adds Alt+Tab, the overview and the phone's swipe cards of the live windows. Here the dock and the launcher stand in the flow of the page.", typeof(DeskFrame), typeof(DeskDock), typeof(DeskWin), typeof(Launcher), typeof(DeskWindow))]
+    [Example("Frame", "Desktop shell: dock, window, launcher", "The desktop shell of a page with Workspace.Desktop (SHELL-03, decision 389; the whole thing is at /base/catalog/desk). From 600 px wide a page is framed by DeskFrame instead of the side menu and the pill: the menu bar, the wallpaper with its windows, and the dock (DeskDock) with the pinned apps at the bottom, left or right as the person chose (DeskState.Dock). A window (DeskWin) is where the desk left it, with its title bar and menu; a phone gets the launcher (Launcher): at a glance, the favourites, the search pill that opens the app drawer, and the recent apps as cards, all of it the browser's own popovers and a GET form, so it works without script. With script the switcher (b-switch, decision 395) adds Alt+` (never Alt+Tab), the overview and the phone's swipe cards of the live windows. Here the dock and the launcher stand in the flow of the page.", typeof(DeskFrame), typeof(DeskDock), typeof(DeskWin), typeof(Launcher), typeof(DeskWindow))]
     private static IComponent DeskShellExample()
     {
         // show
@@ -380,22 +377,79 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its icon in the taskbar (decision 500, D1; Desk.js): an app with several windows shows their titles, hovering or a click on the icon opens the list, a click on a title brings that window to the front. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. The markup here is what the script makes, written with the same classes; with no script the icon is the link of the app.", typeof(DeskDock))]
+    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its key in the taskbar and in its right-click menu (decisions 500 and 817; Desk.js): one WindowRow per window, its title (it activates the window) and the small round X (RoundClose, it closes only that window, without switching to it); the row of the active window is coloured; a tick for the active window (a minimised one says so), no app head, no \u22ee. The windows list on a click; the same rows with their X are in the right-click menu. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. A remote window is a row of the same shape: its X is bound to the session and the window id. The markup here is what the script makes, written with the same parts; with no script the key is the link of the app.", typeof(DeskDock), typeof(WindowRow))]
     private static IComponent TaskbarWindowsExample()
     {
         // show
-        static IComponent Row(string title, bool current)
-        {
-            var b = new El(Tag.Button, new El(Tag.Span, new Text(title))).Set(Attr.Type, "button").Set(Attr.Role, "menuitem");
-            if (current) b.Set(Attr.AriaCurrent, "true");
-            return b;
-        }
         return new El(Tag.Div,
-            new El(Tag.Div, Row("Session 1 · build", true), Row("Session 2 · logs", false), Row("Session 3 · a page with a very long title that is cut", false)).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
+            new El(Tag.Div,
+                new WindowRow("Session 1 \u00b7 build") { Current = true },
+                new WindowRow("Session 2 \u00b7 logs") { Minimised = true },
+                new WindowRow("Session 3 \u00b7 a page with a very long title that is cut")).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
         // end
     }
 
-    [Example("Frame", "Widget tiles", "The three sizes of a widget tile on the desk and on a phone's home (SHELL-04, decision 402): 1x1 (one cell), 2x1 (two cells side by side) and 2x2 (a block of four), each a box of a fixed height, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js orders the tiles by dragging) and the context menu (the sizes the widget has, earlier, later, remove; posts to the desktop page, kind widget and widget_move). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
+    [Example("Frame", "Taskbar: the list of a click and the lines of a menu", "What a click on a key of an app with several windows lists (WindowChoice: the app's icon, the window's title in bold, under it small Active, Open or Minimised, a tick for the active one; no X) and the lines of the right-click menu over a key (TaskMenuLine: an icon and a word, then the pin line). Desk.js copies both from templates and fills them with textContent; nothing opens by hovering.", typeof(WindowChoice), typeof(TaskMenuLine))]
+    private static IComponent TaskbarChoiceExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new El(Tag.Div,
+                new WindowChoice { Title = "Todo \u00b7 shopping", State = "Active", Current = true },
+                new WindowChoice { Title = "Todo", State = "Minimised" }).Class("d-wlist").Class("inline").Set(Attr.Role, "menu"),
+            new El(Tag.Div,
+                new TaskMenuLine { Icon = Ic.Minus, Text = "Minimise" },
+                new TaskMenuLine { Icon = Ic.X, Text = "Close window" },
+                new TaskMenuLine { Icon = Ic.Pin, Text = "Pin to taskbar" }).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Round close button", "The small round X (RoundClose, decision 817): an icon only, a 28 px raised circle with a 44 px hit area and an accessible name (\"Close Session 2\" when it names the thing it closes). It carries no action itself; the part that owns the row listens for data-act=\"close\". Used in the window list of the taskbar and free for a tab, a chip or a file row.", typeof(RoundClose))]
+    private static IComponent RoundCloseExample()
+    {
+        // show
+        return new El(Tag.Div, new RoundClose(), new RoundClose { Name = "Session 2" }).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Popover anchored to a button", "A popover that opens at its button (AnchoredPopover, decision 817): the browser's own popover, opened by popovertarget without script, put above (or, with Below, under) the button and aligned to its start, centre or end, kept inside the window (Anchored.js). The clock of the taskbar opens one with the notices above a calendar. A button outside the taskbar keeps the place its class gives it; give the button's box the class anchor-here to have it placed.", typeof(AnchoredPopover))]
+    private static IComponent AnchoredPopoverExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new El(Tag.Div, new El(Tag.Button, new Text("Open the panel")).Set(Attr.Type, "button").Set(Attr.PopoverTarget, "anchor-demo").Class("btn")).Class("anchor-here"),
+            new AnchoredPopover("anchor-demo", new Text("Anything small: a few lines, a list, a calendar.")) { Align = PopoverAlign.Start, Below = true, Class = "anchor-demo" }).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Taskbar key with strokes", "The key of an app in the taskbar (TaskKey, decision 817), the same for a local and a remote app: one long accent stroke for the ACTIVE app, two short ones when it has several open windows, a short grey stroke for an app that is open in the background, a number only for notices. The active app's key is filled with the accent tint. Desk.js writes the strokes from the windows; the parts here show the three states.", typeof(TaskKey))]
+    private static IComponent TaskKeyExample()
+    {
+        // show
+        AppEntry todo = new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), files = new("files", "Files", "/icon.svg", "/base/catalog", Symbol: "folder"), notes = new("notes", "Notes", "/icon.svg", "/base/catalog", Symbol: "school");
+        return new El(Tag.Div, new El(Tag.Nav, new TaskKey(todo), new TaskKey(files) { Background = true }, new TaskKey(notes) { Strokes = 3, Notices = 2 }, new TaskKey(files) { Strokes = 5 }).Class("d-dock").Class("inline").Class("bottom")).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Tray, the status area", "The status area (Tray, decision 850) at the right of the taskbar: the status the host gives (a battery or CPU load), the number of unread notices, and the time over the date; the whole key opens the notices above the calendar (Notify and the calendar of the desk). The same data (TrayData) writes the compact form for a phone's status bar: the time and date in one line, the apps that have notices as small icons with their count, and a chip for an open remote session. The number is for notices only; the clock keeps itself current (b-clock).", typeof(Tray), typeof(TrayData))]
+    private static IComponent TrayExample()
+    {
+        // show
+        AppEntry mail = new("mail", "Mail", "/icon.svg", "/base/catalog", Symbol: "check"), files = new("files", "Files", "/icon.svg", "/base/catalog", Symbol: "folder");
+        var data = new TrayData { Notices = 3, Apps = [new(mail, 2), new(files, 1)], Status = new Text(TrayText.Percent(24.4)), Remote = "Office PC" };
+        return new El(Tag.Div, new El(Tag.Nav, new Tray(data)).Class("d-dock").Class("inline").Class("bottom"), new El(Tag.Div, new Tray(data) { Compact = true })).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Drag helper", "The one drag helper of the desk (Drag.js, decision 817): a window by its title bar or edge, an icon of the wall and anything that wants a drag use dragGesture(event, { onStart, onMove, onEnd, onTap }). A mouse starts after 4 px, a finger after a long press (a swipe before that stays a scroll) with a short buzz, and a finger that lets go without moving gets onTap (the callers open their menu there); during the drag nothing is selected and no ghost picture starts, Escape cancels, onMove runs once a frame and the click after a drop is swallowed once. The chip here follows the pointer inside its box.", typeof(RoundClose))]
+    private static IComponent DragHelperExample()
+    {
+        // show
+        return new DragDemo();
+        // end
+    }
+
+    [Example("Frame", "Widget tiles", "The presets of a widget tile on the desk and on a phone's home (SHELL-04, decisions 402 and 900): small is 2x2 cells, medium 4x2 and large 4x4 (a tile may have any W x H of the free grid, from 1x1 to the whole area), each a box of a fixed size, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js moves and sizes the tiles in the free grid) and the context menu (the sizes the widget has, remove; posts to the desktop page, kind widget). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
     private static IComponent WidgetTilesExample()
     {
         // show
@@ -408,7 +462,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu))]
+    [Example("Frame", "Glance parts", "What a phone's home shows at a glance, as parts an app only fills with data (decision 852): GlanceCard is the big time, the date and \"Up next\" with the next appointment (a bar in its colour, the title, time and place; the part picks the next one from the appointments the app gives); TasksCard is a card of tasks (the title, a chip with how many are open, the first three open ones with a round tick, \"+n more\"); AgendaCard is a day's card (the number and weekday, the first two appointments, \"+n more\"). GlanceCard goes into Launcher.Glance (DeskFrame.Glance); the two cards are the content of a widget tile (WidgetEntry.Content, or the Content of an app's own Widget). They are for display: the app's own page changes the data. The colours are the ten category colours of the base.", typeof(GlanceCard), typeof(TasksCard), typeof(AgendaCard), typeof(AgendaEvent), typeof(TaskLine), typeof(GlanceText))]
+    private static IComponent GlanceExample()
+    {
+        // show
+        AgendaEvent[] Events(DateTimeOffset at) => [new("Doctor's appointment", at.AddHours(2), "15:00", "Park Clinic", 0), new("Weekly market", at.AddHours(5), "17:30", "Market square", 2), new("Training", at.AddHours(8), "20:00", "Sports hall", 5)];
+        var tasks = new WidgetEntry("todo", "Todo", "today", "Today", [WidgetSize.Small], "/base/catalog", new TasksCard("Today", [new("Tidy up"), new("Take out trash"), new("Gift for Olivia"), new("Call the dentist")]));
+        var agenda = new WidgetEntry("calendar", "Calendar", "today", "Today", [WidgetSize.Small], "/base/catalog", new ByLanguage((_, now) => new AgendaCard(DateOnly.FromDateTime(now.UtcDateTime), Events(now))));
+        return new El(Tag.Div,
+            new El(Tag.Div, new ByLanguage((_, now) => new GlanceCard(Events(now)))).Class("l-top"),
+            new El(Tag.Div, new WidgetFrame(tasks, WidgetSize.Small, "/base/catalog"), new WidgetFrame(agenda, WidgetSize.Small, "/base/catalog")).Class("wg-showcase")).Class("stack");
+        // end
+    }
+
+    [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu), Files = ["c/DeskFrame.css"])]
     private static IComponent ContextMenuExample()
     {
         // show
@@ -419,6 +486,19 @@ internal static partial class CatalogueExamples
             MenuItem.Post("desk.pin", Here, Ic.Grid, false, ("kind", "pin"), ("value", "todo"), ("on", "1")));
         return new ContextMenu("app", menu, new AppTile(app)) { Class = "d-tile" };
         // end
+    }
+}
+
+/// <summary>Loads the demo script of the drag helper (the chip of the catalogue's example).</summary>
+internal sealed class DragDemo : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/TaskParts.css");
+        h.Use("c/DragDemo.js");
+        h.Open(Tag.BDragDemo); h.Class("drag-box"u8);
+        h.Open(Tag.Span); h.Class("drag-chip"u8); h.Text("Drag me"); h.Close(Tag.Span);
+        h.Close(Tag.BDragDemo);
     }
 }
 

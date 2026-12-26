@@ -11,6 +11,9 @@ public sealed class Ring(int value, int max) : IComponent
     private static readonly string[] Share = PartWords.Steps("dial-p");
 
     public string State { get; init; } = "";
+
+    /// <summary>The form (decision 953): <c>App</c> (default) reads <see cref="Look.Forms"/>. A a set-in groove with a raised disc in the middle, B a slim open ring whose arc runs from light to full.</summary>
+    public PartForm Form { get; init; } = PartForm.App;
     public string? Text { get; init; }
     public string? Label { get; init; }
 
@@ -23,15 +26,34 @@ public sealed class Ring(int value, int max) : IComponent
     public void Write(ref Html h)
     {
         if (State is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A ring has no state '" + State + "' (empty, ok, warn or danger).", nameof(State));
-        
-        h.Open(Tag.Span); h.Class("dial"u8); if (State.Length > 0) h.Class(State); h.Class(Share[PartWords.Percent(value, max)]);
+        h.Use("c/RingForm.css");
+        var share = PartWords.Percent(value, max);
+        var formB = PartForms.Of(Form, h.Forms.Ring) == PartForm.B;
+        h.Open(Tag.Span); h.Class("dial"u8); if (State.Length > 0) h.Class(State); h.Class(Share[share]); if (formB) h.Class("f-b"u8);
         h.Set(Attr.Role, "img");
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey, ("value", value), ("max", max));
         else if (Label is not null) h.Set(Attr.AriaLabel, Label); else h.AttrT(Attr.AriaLabel, "ring.of", ("value", value), ("max", max));
+        h.Open(Tag.Svg); h.Set(Attr.Viewbox, "0 0 100 100");         // no aria-hidden: the span is one image (role img), what is in it is not read
+        if (formB) Circle(ref h, "rg-trk", "44.5", 0);
+        if (share > 0)
+        {
+            Circle(ref h, "rg-arc", formB ? "44.5" : "43", share);
+            if (formB) Circle(ref h, "rg-light", "44.5", share);
+        }
+        h.Close(Tag.Svg);
         h.Open(Tag.Span); h.Class("dial-text"u8); h.Set(Attr.AriaHidden, "true");
         if (TextKey is not null) h.T(TextKey, ("value", value), ("max", max));
         else if (Text is not null) h.Text(Text); else h.Number(value);
         h.Close(Tag.Span);
         h.Close(Tag.Span);
+    }
+
+    private static readonly Attr CenterX = Attr.Of("cx"), CenterY = Attr.Of("cy"), Radius_ = Attr.Of("r"), PathLength = Attr.Of("pathlength"), DashArray = Attr.Of("stroke-dasharray");
+
+    private static void Circle(ref Html h, string cls, string r, int share)
+    {
+        h.Open(Tag.Circle); h.Class(cls); h.Set(CenterX, "50"); h.Set(CenterY, "50"); h.Set(Radius_, r);
+        if (share > 0) { h.Set(PathLength, "100"); h.Set(DashArray, PartWords.Number(share) + " " + PartWords.Number(100 - share)); }
+        h.Close(Tag.Circle);
     }
 }

@@ -48,8 +48,8 @@ internal sealed class PlatformDocs(BaseAppOptions options, AppInfo info, Platfor
             w.WriteNumber("contract", Contract);
             w.WriteStartObject("app");
             w.WriteString("id", info.Id);
-            w.WriteString("name", info.Name);
-            w.WriteString("description", (options.Description ?? new Localized(info.Name)).For(lang));
+            w.WriteString("name", options.NameFor(lang));
+            w.WriteString("description", options.Description?.For(lang) ?? options.NameFor(lang));
             w.WriteString("version", info.Version);
             w.WriteString("icon", options.Icon);
             w.WriteString("accent", Pwa.Hex(Pwa.Colours(options).Fill));

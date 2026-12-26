@@ -1,13 +1,27 @@
-/* YearMonths: twelve small months of a year, at most four across, fewer when the room is narrower (a month is never under 200 px), two on a phone; a dot under a day with entries, today a filled circle in the accent. */
+/* YearMonths: twelve small months of a year, at most four across, fewer when the room is narrower (a month is never under 200 px), two on a phone; a dot below a day with entries, today a filled circle in the accent above where the dot stands. */
 .ygrid12 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(200px, 22%)), 1fr)); gap: var(--s3); }
 .ym { padding: var(--s3); }
 .ym-t { margin: 0 0 6px 4px; font: 600 var(--text-m, 15px)/1.3 var(--font-head); }
 .ym-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
 .ym-w { color: var(--text-3); font: 600 10px/22px var(--font); }
-.ym-d { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; color: var(--text); text-decoration: none; font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
-a.ym-d:hover { background: var(--surface-2); }
+/* a day is its number in a band as high as the circle (--yd) and, below it, the band of the dot (decision 909): the circle of today (and of hover) is a layer of its own, --yd wide and high at every width, centred on the number, and the dot never touches it */
+.ym-d { --yd: 24px; position: relative; display: grid; place-items: center; align-self: start; height: calc(var(--yd) + 8px); padding-bottom: 8px; border-radius: var(--r-s); color: var(--text); text-decoration: none; font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; isolation: isolate; }
+a.ym-d::before { content: ""; position: absolute; z-index: -1; top: 0; left: calc(50% - var(--yd) / 2); width: var(--yd); height: var(--yd); border-radius: 50%; }
+a.ym-d:hover::before { background: var(--surface-2); }
 a.ym-d:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-.ym-d.busy::after { content: ""; position: absolute; bottom: 0; width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
-.ym-d.today { --own: var(--accent); background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-small); }
-.ym-d.today::after { background: var(--on-accent); }
+.ym-d.busy::after { content: ""; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.ym-d > .day-dots { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.ym-d > .day-dots > i { flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--cat); }
+.ym-d.today { color: var(--on-accent); }
+.ym-d.today::before, a.ym-d.today:hover::before { --own: var(--accent); background: var(--accent); box-shadow: var(--raised-small); }
 @media (max-width: 899px) { .ygrid12 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); } .ym { padding: var(--s2); } .ym-d { font-size: 11px; } .ym-w { font-size: 9px; line-height: 18px; } }
+@media (max-width: 599px) { .ym-d { --yd: 18px; } }
+/* a very wide screen (decision 909): four months across and three down share the height of the window (--ym-free is what stands above and below the grid), every month with six equal weeks; the days and their circles grow with it */
+@media (min-width: 1900px) and (min-height: 900px) {
+  .ygrid12 { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); min-height: calc(100dvh - var(--ym-free, 250px)); }
+  .ym { display: flex; flex-direction: column; }
+  .ym-g { flex: 1; grid-template-rows: auto repeat(6, minmax(0, 1fr)); align-items: center; }
+  .ym-d { --yd: clamp(24px, calc((100dvh - 240px) / 18 - 24px), 40px); align-self: center; font-size: clamp(14px, 1.2dvh, 18px); }
+  .ym-w { font-size: 12px; }
+  .ym-t { font-size: 18px; }
+}

@@ -1,0 +1,19 @@
+/* ---------- Update head (UpdateHead.cs): the head of one update's page: picture, name and versions, tags, a raised ring with a set-in centre; fixed boxes, so no state changes its size ---------- */
+.ud-head { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); }
+.ud-img { flex: none; width: 72px; height: 72px; display: block; }
+.ud-sym { flex: none; width: 72px; height: 72px; border-radius: 22px; display: grid; place-items: center; background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent-ink); box-shadow: var(--raised); }
+.ud-sym .icon { width: 34px; height: 34px; }
+.ud-hl { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; overflow-wrap: anywhere; }
+.ud-name { font: 650 var(--text-xl)/1.15 var(--font-head, var(--font)); letter-spacing: -0.02em; }
+.ud-ver { color: var(--text-2); }
+.ud-ver b { color: var(--text); }
+.ud-tags { display: flex; gap: 8px; flex-wrap: wrap; }
+.ud-tags:empty { display: none; }
+/* the share is the class dial-p-N of Ring.css (--ring-p) */
+.ud-ring { --ring-c: var(--accent); flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--ring-c) calc(var(--ring-p) * 1%), color-mix(in oklab, var(--accent) 14%, transparent) 0); box-shadow: var(--raised); }
+.ud-ring.ok { --ring-c: var(--tile-ok); }
+.ud-ring.danger { --ring-c: var(--danger); }
+.ud-ring-in { width: 80px; height: 80px; border-radius: 50%; display: grid; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; gap: 4px; padding: 0 8px; background: linear-gradient(var(--set-in-fill), var(--set-in-fill)), var(--surface); box-shadow: var(--set-in); }   /* opaque: in dark the set-in fill lets the arc through */
+.ud-pct { font: 700 var(--text-l)/1 var(--font-head, var(--font)); font-variant-numeric: tabular-nums; }
+.ud-eta { max-width: 100%; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); line-height: 1.2; }
+@media (max-width: 640px) { .ud-head { gap: var(--s3); padding: var(--s4); } .ud-img, .ud-sym { width: 56px; height: 56px; } .ud-name { font-size: var(--text-l); } .ud-ring { width: 76px; height: 76px; } .ud-ring-in { width: 62px; height: 62px; padding: 0 4px; } }

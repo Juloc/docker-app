@@ -1,0 +1,36 @@
+/* TaskSheet (TaskSheet.cs): an opened task, its steps as compact lines and its facts as keys in a set-in box, beside each other where there is room */
+.task-sheet { display: block; container: task-sheet / inline-size; min-width: 0; }
+.ts-body { display: flex; flex-direction: column; gap: var(--s4); }
+.ts-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.ts-steps { list-style: none; margin: 0; padding: 0; }
+.ts-step { display: flex; align-items: center; min-height: 44px; }
+.ts-mark { flex: none; width: 44px; color: var(--text-2); }
+.ts-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ts-step.done > .ts-words { color: var(--text-3); text-decoration: line-through; }
+.ts-facts { display: flex; flex-direction: column; padding: 4px; border-radius: var(--r-l); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.ts-fact { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-m); color: var(--text); text-decoration: none; }
+a.ts-fact:hover { background: var(--accent-soft); }
+a.ts-fact:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ts-fact > .icon { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.ts-name { flex: none; color: var(--text-2); }
+.ts-value { margin-left: auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; text-align: right; }
+@container task-sheet (min-width: 640px) {
+  .ts-body { flex-direction: row; align-items: flex-start; gap: var(--s6); }
+  .ts-facts { flex: 0 0 300px; }
+}
+/* the keys above, the words as fields that look like text (decision 1031) */
+.ts-acts { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
+.ts-last { margin-left: auto; display: flex; }
+.ts-edit { margin: 0; }
+.ts-edit > textarea { display: block; width: 100%; min-height: 0; padding: var(--s1) var(--s2); border: 0; border-radius: var(--r-m); background: none; box-shadow: none; resize: none; overflow: hidden; field-sizing: content; color: var(--text); }
+.ts-title { font: 650 var(--text-xl)/1.25 var(--font-head); }
+.ts-note { font: 400 var(--text-m)/1.5 var(--font); }
+.ts-edit > textarea:focus { background: var(--field); box-shadow: var(--shadow-field); outline: none; }
+.words .ts-main { gap: 0; }
+.ts-heading { margin: var(--s3) var(--s2) 0; font: 600 var(--text-m)/1.4 var(--font); color: var(--text-2); }
+.ts-new { margin: var(--s1) var(--s2) 0; }
+.ts-new > input { width: 100%; height: 44px; }
+@media (max-width: 599px) {
+  .ts-acts { gap: 0; }
+  .ts-note { font-size: 16px; }
+}

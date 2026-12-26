@@ -1,0 +1,7 @@
+/* ViewSwitch as one key with a menu (AsMenu) and the width under which a switch is not shown (HideBelow): a file of its own, linked only by a page that has one */
+.view-menu { flex: none; margin-left: auto; }
+.view-menu .menu { min-width: 180px; }
+.fb-row:has(> .view-menu) > .fb-filters > .fb-actions { margin-left: 0; }
+@media not all and (min-width: 600px) { .view-from-600.view-from-600 { display: none; } }
+@media not all and (min-width: 900px) { .view-from-900.view-from-900 { display: none; } }
+@media not all and (min-width: 1280px) { .view-from-1280.view-from-1280 { display: none; } }

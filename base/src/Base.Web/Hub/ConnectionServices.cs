@@ -54,7 +54,7 @@ public sealed record AiConnectionInput(string? Url, string? InnerUrl, string? Ke
 
 /// <summary>What the connections page shows: the hub for signing in and the hub for the AI as the 0.x card read them (a secret or a key only as "set"), and the installation's settings of the level of the AI (as stored JSON by key).</summary>
 /// <remarks><see cref="Own"/> is the AI's own connection (1.0.3, "the AI lives at its own address"; the address is null while the AI uses the hub's), <see cref="AiHost"/> the host the AI really calls (the own one, else the hub's), <see cref="Messages"/> the state of the messages to the hub (null for an app that does not send them).</remarks>
-public sealed record ConnectionsView(HubSettingsDto Hub, HubConnectionDto Ai, IReadOnlyDictionary<string, string> Level, HubConnectionDto? Own = null, string? AiHost = null, HubMessagesState? Messages = null);
+public sealed record ConnectionsView(HubSettingsDto Hub, HubConnectionDto Ai, IReadOnlyDictionary<string, string> Level, HubConnectionDto? Own = null, string? AiHost = null, HubMessagesState? Messages = null, bool HubIsAi = false);
 
 /// <summary>The settings, the connections and the level: one read for the page of the connections. The level is only the four keys of the AI (never a key of the hub's settings).</summary>
 [NoTool("connection settings are the administrator's page")]
@@ -72,7 +72,7 @@ public sealed class ReadConnections(HubSettingsStore hub, HubKeyStore ai, BaseAp
         await batch.RunAsync(c.Ct);
         var instance = probe.Instance;
         return new ConnectionsView(HubModule.Dto(hub.From(instance)), HubAiModule.Dto(ai.From(instance)), instance.Where(kv => LevelKeys.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
-            HubAiModule.Dto(ai.OwnFrom(instance)), ai.AiFrom(instance).Host, probe.State(ai));
+            HubAiModule.Dto(ai.OwnFrom(instance)), ai.AiFrom(instance).Host, probe.State(ai), HubKeyStore.HubIsAi(instance));
     }
 }
 

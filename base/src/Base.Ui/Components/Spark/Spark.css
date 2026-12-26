@@ -1,0 +1,132 @@
+/* ---------- Spark.css: the small line in a cell or a tile, ONCE for each form (decision 953) ----------
+ * A: the line, a gradient under it that fades to nothing and a raised dot on the last value. B: one column per value in a set-in groove, the last one full, the ones before fading. */
+.spark { display: block; width: 100%; height: 32px; overflow: visible; --sp-c: var(--accent); }
+.spark[class*="cat-"] { --sp-c: var(--cat); }
+.spark.ok { --sp-c: var(--ok); } .spark.warn { --sp-c: var(--warn); } .spark.danger { --sp-c: var(--danger); }
+.spark path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark .sp-line { stroke: var(--sp-c); stroke-width: 3; }
+.spark .sp-area { fill: var(--sp-c); -webkit-mask-image: linear-gradient(color-mix(in oklab, black 50%, transparent), color-mix(in oklab, black 3%, transparent)); mask-image: linear-gradient(color-mix(in oklab, black 50%, transparent), color-mix(in oklab, black 3%, transparent)); }
+.spark .sp-halo { stroke: var(--surface); stroke-width: 16; }
+.spark .sp-dot { stroke: var(--sp-c); stroke-width: 11; filter: drop-shadow(0 1px 1px var(--chart-shade)); }
+.spark.f-b { box-sizing: border-box; display: flex; align-items: flex-end; gap: 3px; height: 40px; padding: 4px; border-radius: 12px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.spark.f-b i { flex: 1 1 0; min-width: 0; height: calc(var(--v) * 1%); min-height: 4px; border-radius: 3px 3px 2px 2px; --own: var(--sp-c); background: var(--own); box-shadow: var(--raised-small); opacity: 0.55; }
+.spark.f-b i:nth-last-child(2) { opacity: 0.8; }
+.spark.f-b i:last-child { opacity: 1; }
+.spark.f-b.sp-n1 { gap: 1px; } .spark.f-b.sp-n2 { gap: 0; }
+.number-spark .spark { height: 40px; }
+.spark:not(.f-b) { width: calc(100% - 8px); margin-inline-end: 8px; }     /* the dot on the last value and its halo stay inside */
+/* a spark that names its times (decision 973): the labels under it, a line and a point at the chosen value, the chart's tip above (below where the card has no room) */
+.spark-wrap { display: block; position: relative; touch-action: pan-y; --sp-c: var(--accent); }
+.spark-wrap:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; border-radius: var(--r-xs); }
+@container spark-tile (max-width: 199px) { .spark-x > span:nth-child(2):nth-last-child(2) { display: none; } }     /* three times do not fit a narrow tile: the first and the last */
+.spark-x { display: flex; justify-content: space-between; gap: var(--s1); white-space: nowrap; margin-top: 5px; color: var(--text-2); font: 600 11px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.spark-mark { bottom: auto; height: 100%; max-height: calc(100% - 18px); }
+.spark-point { position: absolute; box-sizing: border-box; width: 14px; height: 14px; margin: -7px; border: 2.5px solid var(--surface); border-radius: 50%; --own: var(--sp-c, var(--accent)); background: var(--own); box-shadow: var(--raised-small); pointer-events: none; }
+.spark-wrap > .ch-tip { min-width: 0; white-space: nowrap; pointer-events: none; }      /* Spark.js places it */
+/* the words of the tip are the tip's, not the number's of the tile around it */
+.spark-wrap > .ch-tip b { display: block; font: 700 var(--text-s)/1.4 var(--font); white-space: nowrap; }
+.spark-wrap > .ch-tip .ch-tip-row span { color: inherit; font-size: inherit; font-weight: 700; }
+.spark-wrap[class*="cat-"] { --sp-c: var(--cat); }
+.spark-wrap.ok { --sp-c: var(--ok); } .spark-wrap.warn { --sp-c: var(--warn); } .spark-wrap.danger { --sp-c: var(--danger); }
+@media (forced-colors: active) { .spark .sp-line { stroke: CanvasText; } .spark.f-b i { forced-color-adjust: none; background: CanvasText; } }
+.sp-v-0 { --v: 0; }
+.sp-v-1 { --v: 1; }
+.sp-v-2 { --v: 2; }
+.sp-v-3 { --v: 3; }
+.sp-v-4 { --v: 4; }
+.sp-v-5 { --v: 5; }
+.sp-v-6 { --v: 6; }
+.sp-v-7 { --v: 7; }
+.sp-v-8 { --v: 8; }
+.sp-v-9 { --v: 9; }
+.sp-v-10 { --v: 10; }
+.sp-v-11 { --v: 11; }
+.sp-v-12 { --v: 12; }
+.sp-v-13 { --v: 13; }
+.sp-v-14 { --v: 14; }
+.sp-v-15 { --v: 15; }
+.sp-v-16 { --v: 16; }
+.sp-v-17 { --v: 17; }
+.sp-v-18 { --v: 18; }
+.sp-v-19 { --v: 19; }
+.sp-v-20 { --v: 20; }
+.sp-v-21 { --v: 21; }
+.sp-v-22 { --v: 22; }
+.sp-v-23 { --v: 23; }
+.sp-v-24 { --v: 24; }
+.sp-v-25 { --v: 25; }
+.sp-v-26 { --v: 26; }
+.sp-v-27 { --v: 27; }
+.sp-v-28 { --v: 28; }
+.sp-v-29 { --v: 29; }
+.sp-v-30 { --v: 30; }
+.sp-v-31 { --v: 31; }
+.sp-v-32 { --v: 32; }
+.sp-v-33 { --v: 33; }
+.sp-v-34 { --v: 34; }
+.sp-v-35 { --v: 35; }
+.sp-v-36 { --v: 36; }
+.sp-v-37 { --v: 37; }
+.sp-v-38 { --v: 38; }
+.sp-v-39 { --v: 39; }
+.sp-v-40 { --v: 40; }
+.sp-v-41 { --v: 41; }
+.sp-v-42 { --v: 42; }
+.sp-v-43 { --v: 43; }
+.sp-v-44 { --v: 44; }
+.sp-v-45 { --v: 45; }
+.sp-v-46 { --v: 46; }
+.sp-v-47 { --v: 47; }
+.sp-v-48 { --v: 48; }
+.sp-v-49 { --v: 49; }
+.sp-v-50 { --v: 50; }
+.sp-v-51 { --v: 51; }
+.sp-v-52 { --v: 52; }
+.sp-v-53 { --v: 53; }
+.sp-v-54 { --v: 54; }
+.sp-v-55 { --v: 55; }
+.sp-v-56 { --v: 56; }
+.sp-v-57 { --v: 57; }
+.sp-v-58 { --v: 58; }
+.sp-v-59 { --v: 59; }
+.sp-v-60 { --v: 60; }
+.sp-v-61 { --v: 61; }
+.sp-v-62 { --v: 62; }
+.sp-v-63 { --v: 63; }
+.sp-v-64 { --v: 64; }
+.sp-v-65 { --v: 65; }
+.sp-v-66 { --v: 66; }
+.sp-v-67 { --v: 67; }
+.sp-v-68 { --v: 68; }
+.sp-v-69 { --v: 69; }
+.sp-v-70 { --v: 70; }
+.sp-v-71 { --v: 71; }
+.sp-v-72 { --v: 72; }
+.sp-v-73 { --v: 73; }
+.sp-v-74 { --v: 74; }
+.sp-v-75 { --v: 75; }
+.sp-v-76 { --v: 76; }
+.sp-v-77 { --v: 77; }
+.sp-v-78 { --v: 78; }
+.sp-v-79 { --v: 79; }
+.sp-v-80 { --v: 80; }
+.sp-v-81 { --v: 81; }
+.sp-v-82 { --v: 82; }
+.sp-v-83 { --v: 83; }
+.sp-v-84 { --v: 84; }
+.sp-v-85 { --v: 85; }
+.sp-v-86 { --v: 86; }
+.sp-v-87 { --v: 87; }
+.sp-v-88 { --v: 88; }
+.sp-v-89 { --v: 89; }
+.sp-v-90 { --v: 90; }
+.sp-v-91 { --v: 91; }
+.sp-v-92 { --v: 92; }
+.sp-v-93 { --v: 93; }
+.sp-v-94 { --v: 94; }
+.sp-v-95 { --v: 95; }
+.sp-v-96 { --v: 96; }
+.sp-v-97 { --v: 97; }
+.sp-v-98 { --v: 98; }
+.sp-v-99 { --v: 99; }
+.sp-v-100 { --v: 100; }

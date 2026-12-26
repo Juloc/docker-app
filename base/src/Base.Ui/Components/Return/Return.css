@@ -1,0 +1,42 @@
+/* The arrow before the heading (BackArrow, decision 1061): 38 px round, 12 px to the heading. Only where the side menu is (from 900 px, not the top bar frame, not a window of the app's own desk): there it takes the place of the page's
+   own way back. A phone, a narrow window and paper stay as they were. Grey until it has somewhere to lead: a way back the server wrote (href) or an earlier page of the tab (can-back). */
+.head-arrow { display: none; }
+@media screen and (min-width: 900px) {
+  .shell:not(.topbar, .in-desk) .head-arrow { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: var(--r-full); color: var(--text-3); order: -1; -webkit-user-select: none; user-select: none; }
+  .shell:not(.topbar, .in-desk) .head-arrow .icon { width: 18px; height: 18px; }
+  .shell:not(.topbar, .in-desk) .head-arrow[href], .can-back .shell:not(.topbar, .in-desk) .head-arrow { color: var(--text); background: var(--surface); box-shadow: var(--plate); }
+  .shell:not(.topbar, .in-desk) .head-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* the head row's gap is 10 px: 12 px to the heading; the row is drawn for the arrow alone too (a page with no heading of its own) */
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .head-arrow { margin-right: 2px; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .head-arrow) { display: flex !important; }
+  .shell:not(.topbar, .in-desk) .page-head > .page-back { display: none; }
+  /* a page that kept its name for the phone's bar (PageBody.HeadUnseen) says it here again: the arrow's row is there anyway, and every page shows its name on a computer (the owner, 22 Dec); with a calendar's bar the arrow is in that bar and the name stays away */
+  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body > .shell-head:has(> .head-arrow) > .shell-title.bar-only.bar-only { display: block; }
+  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body:has(> .shell-head > .head-arrow ~ .shell-title.bar-only, > .shell-head > .shell-title.bar-only ~ .head-arrow) > .shell-main.shell-main > .page.page:not(:has(> .calbar)) { padding-top: 0; }
+  /* a long list whose search stays in sight (.search-stays) opens far down at today: the arrow stays with it, at the same place as in the head row, and the search leaves it that room at every height */
+  :root:not(.desk-back) .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head { padding-left: 50px; }
+  .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head > .head-arrow { position: fixed; z-index: 16; top: 32px; margin: 0 0 0 -50px; }
+  :root:not(.desk-back) .shell:not(.topbar, .in-desk) .page.search-stays .list-bar > .list-bar-row { padding-left: 38px; }
+  /* at the start of a calendar's bar: 12 px to what follows (the bar's gap is 10 px) */
+  .shell:not(.topbar, .in-desk) .calbar > .head-arrow { order: 0; margin-right: 2px; }
+}
+/* a page that writes its heading itself (a list beside its details, a heading with its tabs): the frame's row stays away as before, and the arrow stands before THAT heading, which keeps 50 px free for it on every page, grey or not */
+@supports (anchor-name: --own-heading) {
+  @media screen and (min-width: 900px) {
+    .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .head-arrow) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
+    .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .head-arrow) > :not(.head-arrow) { display: none; }
+    :root:not(.desk-back) .shell.head-tabs:not(.topbar, .in-desk) .page-head.with-tabs > .page-head-text > .page-title.page-title.page-title { padding-left: 50px; anchor-name: --own-heading; }          /* stronger than the head row's rule for a title it carries itself (TopBar.css) */
+    .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+  }
+  @media screen and (min-width: 1280px) {
+    .shell.with-split-title:not(.topbar, .in-desk):has(.split-side > .split-title) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
+    :root:not(.desk-back) .shell.with-split-title:not(.topbar, .in-desk) .split-side > .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    .shell.with-split-title:not(.topbar, .in-desk):has(.split-side > .split-title) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+  }
+}
+/* a desk draws the arrow in its title bar: none in the page and in a narrow window none in the top bar either; the room for it is only made without .desk-back (above), so a heading keeps the normal padding of its row */
+.desk-back .shell .head-arrow { display: none !important; }
+.desk-back .shell > .shell-head > a[data-back], .desk-back .shell > .shell-body > .shell-head > a[data-back] { display: none; }
+.desk-back .shell > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)) { display: none !important; }
+/* the title bar's arrow also takes the place of the way back beside the heading (decision 1065): a window of the app's own desk, the top bar frame, a narrow window */
+.desk-back .shell .page-head > .page-back { display: none; }

@@ -107,6 +107,14 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
     public async Task<ConnectionRow?> FindHubAsync(CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns} from app_connections where kind = 'hub' order by linked_at desc limit 1", Read, ct)).FirstOrDefault();
 
+    /// <summary>
+    /// Adds or removes ONE right of the hub's connection (decision 1060), only while it is the hub's row with exactly this key hash. True when the row changed.
+    /// </summary>
+    public async Task<bool> SetScopeAsync(SqlTx tx, Guid id, string keyHash, string scope, bool on, CancellationToken ct) =>
+        await tx.ExecAsync(on
+            ? "update app_connections set scopes = array_append(scopes, $3::text) where id = $1 and kind = 'hub' and key_hash = $2 and not ($3::text = any(scopes))"
+            : "update app_connections set scopes = array_remove(scopes, $3::text) where id = $1 and kind = 'hub' and key_hash = $2 and $3::text = any(scopes)", ct, id, keyHash, scope) > 0;
+
     /// <summary>Whether the hub of this origin is the one this app's settings hold and switched on (<c>hub.url</c> is exactly this origin, <c>hub.enabled</c> is true).</summary>
     public async Task<bool> HubIsActiveAsync(string origin, CancellationToken ct) =>
         await db.ScalarAsync<bool>("select exists (select 1 from instance_settings u, instance_settings e where u.key = 'hub.url' and u.value #>> '{}' = $1 and e.key = 'hub.enabled' and e.value::text = 'true')", ct, origin);

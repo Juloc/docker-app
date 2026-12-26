@@ -1,0 +1,15 @@
+/* NavGroup.css: foldable groups of the side menu (decision 876, look B). The open group is a soft tray reaching 4 px beyond the list with 4 px padding (icons stay in their column); its places have no icons (unless they ask for them) and no motion on arrival, only a click turns the chevron. */
+.ng-head { width: 100%; border: 0; font-family: inherit; font-size: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ng-head > span { flex: 1 1 auto; }
+.ng-chev { margin-left: auto; transition: transform .2s; opacity: .7; }
+.ng.open > .ng-head .ng-chev { transform: rotate(180deg); }
+.ng-list { display: none; padding: 2px 0 2px 34px; }
+.ng-list.with-icons { padding-inline-start: 14px; }     /* Place.ShowIcon: the icons stand in a column of their own, a step in from the head's; the words as far in as without them */
+.ng-list.with-icons .icon { width: 18px; height: 18px; }
+.ng-list.with-icons > .ng-sub:not(:has(> .icon)) { padding-inline-start: calc(18px + var(--s3) + var(--s3)); }     /* a place without its icon keeps the words in line */
+.ng.open > .ng-list { display: flex; flex-direction: column; gap: 2px; }
+.ng.open { margin: 4px -4px; padding: 4px; border-radius: calc(22px * var(--r-k, 1)); background: var(--accent-soft); }
+@media (min-width: 900px) { .side .nav:has(.ng) { margin-inline: -4px; padding-inline: 4px; overflow-x: hidden; } }     /* the tray's 4 px on each side have room in the scrolling list: no sideways scroll bar */
+@media (min-width: 900px) { .side .nav:has(.ng) > * { flex: none; } }     /* with a group open in a low window the list scrolls; without this the places after the group shrank to nothing and lay over each other */
+.ng-sub { min-height: 38px; padding-block: 7px; }
+@media (prefers-reduced-motion: reduce) { .ng-chev { transition: none; } }

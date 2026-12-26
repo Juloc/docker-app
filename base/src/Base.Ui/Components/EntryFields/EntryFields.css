@@ -1,0 +1,56 @@
+/* EntryLayout, EntryGrid, ScoreField, ScoreSet, EntryChecks, EntryFoot: a short entry (what one has seen of a title, when, how good it was) as the editor of a list has it. The fields are the family's own (.input, .rng, b-stepper): nothing here is larger than they are; what they need here stands with them (Field/Field.css, Button/MediaKeys.css). */
+b-scores { display: block; container: entry / inline-size; min-width: 0; }
+.entry-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.entry-layout > * { min-width: 0; }
+@container entry (min-width: 52rem) {
+  .entry-layout { grid-template-columns: minmax(0, 1fr) 16rem; column-gap: var(--s5); grid-template-areas: "fields lists" "note end" "scores end"; }
+  .entry-fields { grid-area: fields; } .entry-note { grid-area: note; } .entry-scores { grid-area: scores; } .entry-lists { grid-area: lists; } .entry-end { grid-area: end; }
+}
+@container entry (min-width: 80rem) {
+  .entry-layout { grid-template-columns: minmax(0, 48rem) minmax(0, 1fr) 18rem; grid-template-rows: auto 1fr; grid-template-areas: "fields note lists" "scores note end"; }
+  .entry-note { display: grid; grid-template-rows: minmax(0, 1fr); }
+  .entry-note > .field { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+}
+
+.entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.entry-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.entry-grid > *, .entry-cell > * { min-width: 0; }
+@container entry (max-width: 33.99rem) {
+  .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .entry-cell.at-1 { order: 1; } .entry-cell.at-2 { order: 2; } .entry-cell.at-3 { order: 3; } .entry-cell.at-4 { order: 4; } .entry-cell.at-5 { order: 5; } .entry-cell.at-6 { order: 6; } .entry-cell.at-7 { order: 7; } .entry-cell.at-8 { order: 8; }
+  .entry-grid .stepper-value > span { display: none; }
+}
+@container entry (max-width: 16.99rem) { .entry-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* a count beside other fields is as high as they are, its number as large as theirs */
+.entry-grid b-stepper { width: 100%; height: var(--input-h); justify-content: space-between; }
+.entry-grid .stepper-value { min-width: 0; padding-inline: 0; }
+.entry-grid .stepper-value > input { font: 500 var(--text-m)/1.3 var(--font); }
+
+.entry-grid .stepper-value > input:only-child { text-align: center; }
+
+.score-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); min-width: 0; }
+.score-head > label { color: var(--text-2); font: 400 12px/1.45 var(--font); }
+.score-mean { color: var(--text-2); font: 400 12px/1.45 var(--font); white-space: nowrap; }
+.score-own { font: 400 12px/1.45 var(--font); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin: -6px -4px; padding: 6px 4px; border: 0; background: none; color: var(--accent-ink); cursor: pointer; }
+:is(.score-mean, .score-own)[hidden] { display: none; }
+.score-own:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-field); }
+
+/* the slider in a room of its own height, whatever the look of the slider needs; a finger that moves up or down still scrolls the page */
+.score-pull { order: 3; display: grid; align-items: center; height: 24px; }
+.score-pull > .rng { margin-block: 0; touch-action: pan-y; }
+@container entry (max-width: 33.99rem) {
+  .score-field.pulled { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) 4.5rem; align-items: center; column-gap: var(--s3); }
+  .pulled > .score-pull { order: 0; }
+  .pulled > .score-head > label { color: var(--text); font-size: var(--text-s); overflow-wrap: anywhere; }
+  .pulled > :not(.score-head, .score-pull, .input) { grid-column: 1 / -1; }
+}
+@media (scripting: none) { .score-pull { display: none; } }
+
+.entry-checks { align-content: start; gap: 0; }
+.entry-checks > .field-label { padding: 0; line-height: 1.45; }
+.entry-checks .check { min-height: var(--input-h); }
+.entry-foot { display: grid; gap: var(--s3); justify-items: start; }
+.entry-foot > p { margin: 0; color: var(--text-2); font: 400 var(--text-s)/1.45 var(--font); }
+.entry-foot > div { display: flex; flex-wrap: wrap; gap: var(--s2); }

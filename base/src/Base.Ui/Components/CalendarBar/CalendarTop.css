@@ -1,0 +1,29 @@
+/* The calendar's bar in a phone's top bar and its two sheets (decision 910). Below 900 px the bar in the page is not drawn (display none, so a screen reader hears it once); the date is cut, never a button. */
+.cal-top { display: flex; flex: 1 1 0; align-items: center; gap: var(--s1); min-width: 0; }
+.cal-date { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--s1); min-width: 0; min-height: 40px; color: var(--text); text-decoration: none; font: 600 var(--text-m)/1.2 var(--font-head); letter-spacing: -0.02em; }
+/* always one line: the page's other keys leave the bar first (BarFit) */
+.cal-date > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-date > .icon { flex: none; width: 14px; height: 14px; color: var(--text-2); }
+.cal-top > .cal-view { flex: none; gap: var(--s1); height: 36px; min-height: 36px; min-width: 0; padding-inline: var(--s3); font-size: var(--text-s); }
+.cal-view > .icon { width: 14px; height: 14px; }
+.cal-top > .swipe-nav:focus-within { position: absolute; top: 100%; left: 0; padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); }
+.menu.cal-sheet { position: fixed; inset: auto 0 0 0; box-sizing: border-box; width: auto; max-width: none; max-height: 78dvh; margin: 0; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
+.menu.cal-sheet::backdrop { background: var(--scrim); }
+.cal-sheet > .menu-item { min-height: 44px; }
+.cal-extra { margin-top: var(--s2); border-top: 1px solid var(--line); }
+.cal-extra > .callist { max-width: none; }
+.cal-sheet > .minimonth { max-width: 360px; margin-inline: auto; }
+.cal-today { display: flex; justify-content: center; padding-top: var(--s2); }
+/* a narrow phone: the keys stand without gaps; the view stays a whole key with its chevron, which goes below 400 px */
+@media (max-width: 439px) {
+  .cal-date { font-size: var(--text-s); gap: 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(.cal-top) { gap: 0; padding-left: var(--s2); }
+  .cal-top > .cal-view { margin-inline: var(--s1); }
+}
+@media (max-width: 399px) { .cal-view > .icon { display: none; } }
+@media (max-width: 899px) {
+  .shell-main > .page > .calbar.in-top { display: none; }
+  /* the page starts at most 10 px under the bar */
+  .shell:has(.cal-top) .shell-main { padding-top: var(--s2); }
+}
+@media (min-width: 900px) { .cal-top, .menu.cal-sheet:popover-open { display: none; } }

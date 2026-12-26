@@ -1,20 +1,52 @@
 /* ---------- DatePicker.css ---------- */
-/* The date picker (<b-date> around a real <input type="date">): the field shows the day as a button in the look of a field (set in, like every field) with a calendar icon; the calendar is the dropdown's own
+/* The date picker (<b-date> around a real <input type="date">): the field is a text to type a day into with the calendar's key at its end; in a narrow place a button in the look of a field that shows the day. The calendar is the dropdown's own
  * list (.dd-list: raised, floating, a sheet from below on a phone) with the month grid of MonthGrid (.mgrid.pick, MonthGrid.css). Only tokens and the materials. */
 b-date { display: block; position: relative; }
-.bd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--input-h); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
 .bd-button .icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+/* the key inside the field's end: as wide as a finger needs, no higher than the field */
+.bd-key { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; display: grid; place-items: center; width: var(--touch); height: var(--input-h); margin: auto 0; padding: 0; border: 0; border-radius: var(--r-field); background: none; color: var(--text-2); cursor: pointer; }
+.bd-key .icon { width: 18px; height: 18px; }
+.bd-key:hover, b-date.open .bd-key { color: var(--text); }
+.bd-key:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.bd-key:disabled { opacity: 0.5; cursor: not-allowed; }
+.bd-to { flex: none; color: var(--text-2); }
 .bd-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-value.none { color: var(--text-2); }
 /* the calendar: a raised floating plate (the material PLATE-FLOAT) with the same room on all four sides; the previous and next keys lie fully inside it with room to the edge and to the title */
 .bd-pop { padding: var(--s5); gap: var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--plate-float); }
 .bd-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .bd-head .btn.icon-only { flex: none; margin: 0; }
-.bd-title { flex: 1 1 auto; min-width: 0; text-align: center; font: 700 var(--text-m)/1.3 var(--font); text-transform: capitalize; }
-.bd-foot { display: flex; justify-content: flex-end; }
-/* a range: the two native fields stand side by side until the script makes them one field; with script the button is the one field */
+/* the title is a key: it leads from the days to the months and from the months to the years. It fills the room between the arrows, so a longer month moves nothing */
+.bd-title.bd-title { flex: 1 1 0; min-width: 0; margin: 0; padding-inline: var(--s2); font: 700 var(--text-m)/1.3 var(--font); font-variant-numeric: tabular-nums; }
+.bd-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-title > span::first-letter { text-transform: capitalize; }
+.bd-title > .icon { width: 16px; height: 16px; color: var(--text-2); }
+.bd-title.bd-title.top { cursor: default; opacity: 1; }
+.bd-title.top > .icon { visibility: hidden; }
+/* one size for the three views: the days are always drawn, six weeks high; the months and the years lie on the very same place */
+.bd-body { position: relative; }
+.bd-body.more > .bd-days { visibility: hidden; }
+.bd-more { position: absolute; inset: 0; display: grid; gap: var(--s2); }
+.bd-more[hidden] { display: none; }
+.bd-more.months { grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+.bd-more.years { grid-template: repeat(6, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
+.bd-part { align-self: center; min-width: 0; height: 100%; max-height: 52px; padding: 0; border: 0; border-radius: var(--hl-r); background: transparent; color: var(--text); font: 500 var(--text-m)/1.2 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.bd-part:hover { background: var(--accent-soft); }
+.bd-part:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 0; }
+.bd-part[aria-current] { box-shadow: var(--ring-in-accent); color: var(--accent); font-weight: 700; }
+.bd-part[aria-pressed="true"] { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); font-weight: 700; }
+.bd-part:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+/* the texts inside the calendar (a narrow field, a phone) and the sentence about them */
+.bd-type { display: flex; gap: var(--s2); }
+.bd-type[hidden] { display: none; }
+.bd-type > .input { flex: 1 1 0; min-width: 0; width: 100%; }
+/* it stands beside "Clear", in room that is there anyway: a sentence moves nothing */
+.bd-foot > .bd-say { flex: 1 1 0; min-width: 0; margin: 0; }
+.bd-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); }
+/* the server writes the finished field and the native one: with script the first is the field, without script the native field (one is shown from the first paint) */
+@media (scripting: enabled) { b-date > input.input:not(.bd-text), b-date > .bd-dash { display: none; } }
+@media (scripting: none) { b-date > :is(.bd-button, .bd-text, .bd-key, .bd-to) { display: none; } }
+/* a range: two texts (without script the two native fields) side by side */
 b-date[data-range] { display: flex; align-items: center; gap: var(--s2); }
-b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
-b-date[data-range] > .bd-button { flex: 1 1 auto; }
 .bd-dash { flex: none; color: var(--text-2); }
 @media (max-width: 599px) { .bd-pop { padding: var(--s5) var(--s5) calc(var(--s5) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; } }

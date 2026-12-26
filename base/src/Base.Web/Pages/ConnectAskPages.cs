@@ -12,12 +12,13 @@ namespace Base.Web.Pages;
 /// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
 /// </summary>
 [Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192)]
-internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
+internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, BaseAppOptions options, TextCatalog texts, AppId app, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/connect";
 
     private AskView _view = new([]);
     private string? _result;
+    private IReadOnlyList<string> _missing = [];
 
     private static readonly Choice[] Kinds = [new(ConnectionKind.Hub, "linkto.kind_hub"), new(ConnectionKind.App, "linkto.kind_app")];
 
@@ -40,6 +41,8 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
     {
         var word = c.Query("r");
         _result = word is not null && ConnectOutcome.All.Contains(word) ? word : null;
+        // the codes of what the connect could not give (decision 1057): words of a fixed shape only, and only beside "connected"; each known code has its sentence, every other one the general one
+        _missing = _result == ConnectOutcome.Ok && c.Query("m") is { Length: <= 400 } codes ? [.. codes.Split(',').Where(ConnectRules.MissingCodeOk).Distinct(StringComparer.Ordinal).Take(ConnectOptions.MaxScopes)] : [];
         var view = await c.Run(read, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
         _view = view.Value;
@@ -63,6 +66,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
             if (view.Ok) _view = view.Value;
             return PageResult.Again(started.Error!);
         }
+        OutsideAllow.Forget(c.Request.HttpContext, app);          // a connect started here ends here, whatever an abandoned "Allow" left
         return PageResult.GoOn(started.Value.Url);
     }
 
@@ -95,6 +99,11 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         {
             var kind = _result is ConnectOutcome.Ok or ConnectOutcome.Unlinked or ConnectOutcome.Forgotten ? NoticeKind.Ok : NoticeKind.Warn;
             page.Add(new Notice(kind, new T("linkto.r." + _result)));
+            if (_missing.Count > 0)
+            {
+                var lines = _missing.Select(code => code is "no_ai" or "no_address" ? "linkto.missing." + code : "linkto.missing.other").Distinct(StringComparer.Ordinal);
+                page.Add(Notice.Info(new El(Tag.Span, [new T("linkto.missing"), .. lines.SelectMany(key => new IComponent[] { new Text(" "), new T(key) }), new Text(" "), new T("linkto.missing.rest")])));
+            }
             // the AI may live at another origin than the hub (the system app): say where its traffic goes now
             if (_result == ConnectOutcome.Ok && _view.Connections.FirstOrDefault(r => r.AiBase is not null) is { } withAi)
                 page.Add(Notice.Info(new Say("linkto.r.ok_ai", ("host", AskRules.NameOf(withAi.AiBase!)))));
@@ -115,7 +124,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
 // Budget: the exchange is a call to another server and the stores own their statements (the ask, the settings, the history), PERF-02.
 [Budget(Calls = 3, Trips = 3)]
 [Page(ConnectBackPage.Address, BasePermissions.Settings, BounceCrossSite = true)]
-internal sealed class ConnectBackPage(FinishConnectAsk finish) : Page
+internal sealed class ConnectBackPage(FinishConnectAsk finish, OutsideRegistry outside, AppId app, BaseAppOptions options) : Page
 {
     public const string Address = "/connect/back";
 
@@ -123,7 +132,11 @@ internal sealed class ConnectBackPage(FinishConnectAsk finish) : Page
     {
         string? One(string name) => c.QueryOnce(name);
         var done = await c.Run(finish, new ConnectBackInput(One("code"), One("state"), One("iss"), One("error"), c.Origin));
-        c.Redirect(ConnectAskPage.Address + "?r=" + (done.Ok ? ConnectOutcome.Ok : ConnectOutcome.Of(done.Error!)));
+        // a connect that was started to allow Google (decision 1054) or the AI (decision 1059) at the hub goes back to that provider's landing page, when it worked and nothing is missing
+        var missing = done.Ok ? done.Value.Missing : null;
+        if (OutsideAllow.Take(c.Request.HttpContext, app, outside, options.BaseApp.HasFlag(BasePageSet.Ai)) is { } back && done.Ok && missing is null) { c.Redirect(OutsideDoors.End(back.Provider, "allowed", back.Window)); return; }
+        c.Redirect(ConnectAskPage.Address + "?r=" + (done.Ok ? ConnectOutcome.Ok : ConnectOutcome.Of(done.Error!))
+            + (missing is null ? "" : "&m=" + string.Join(',', missing.Select(m => m.Code).Distinct(StringComparer.Ordinal))));
     }
 
     public override void Define(PageBody page) { }

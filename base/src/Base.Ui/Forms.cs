@@ -5,13 +5,23 @@ using Microsoft.AspNetCore.Http;
 namespace Base.Ui;
 
 /// <summary>The fields of a posted form, by name. A name that was not sent is an empty text, so a page never meets a null.</summary>
-public sealed class FormData(IFormCollection form)
+public sealed class FormData(IFormCollection sent)
 {
+    private IFormCollection form = sent;
+
     public static readonly FormData Empty = new(FormCollection.Empty);
 
     internal IFormCollection Raw => form;
 
     internal bool Has(string name) => form.ContainsKey(name);
+
+    /// <summary>The value of a field of the pipeline's own, taken out of the form: what a page reads afterwards does not hold it.</summary>
+    internal string Take(string name)
+    {
+        if (!form.TryGetValue(name, out var taken)) return "";
+        form = new FormCollection(form.Where(p => !string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase), form.Files);
+        return taken.ToString();
+    }
 
     public string Get(string name) => form.TryGetValue(name, out var v) ? v.ToString() : "";
 
@@ -41,6 +51,9 @@ public sealed class FormState
     }
 
     private readonly Error? _problem;
+
+    /// <summary>The form is shown again after a mistake: what stands in it was typed and is not stored.</summary>
+    internal bool Unsaved => _entered is not null && (_errors is { Count: > 0 } || _problem is not null);
 
     private bool _problemRead, _noticeClaimed;
 
@@ -180,6 +193,9 @@ public sealed class PageResult
     internal HintItem? HintItem { get; private init; }
     internal Error? Error { get; }
 
+    /// <summary>A next step (<see cref="Onward(string, string?)"/>): the post goes to <see cref="To"/>, not back to where the person came from.</summary>
+    internal bool Onwards { get; private init; }
+
     /// <summary>The value of the session cookie to set with a redirect (a sign-in); never rendered and never logged.</summary>
     internal string? SessionToken { get; private init; }
 
@@ -308,6 +324,20 @@ public sealed class PageResult
         if (!RequestChecks.IsLocalPath(to)) throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
         HintCookie.Encode(hintKey, values ?? [], action, item);          // refuses a wrong name, number, link or item now, in the code that made it
         return new(Kind.Redirect, to, hintKey) { HintValues = values ?? [], HintAction = action, HintItem = item };
+    }
+
+    /// <summary>
+    /// As <see cref="Redirect(string, string?)"/>, for a next step: the person goes to <paramref name="to"/> even when the form says where they came from (decision 1061). A plain redirect with a notice to a page above the posted one,
+    /// to a page of one thing or to a place of the app counts as "done" and leads back; say this when the page named here is where the person has to go.
+    /// </summary>
+    public static PageResult Onward(string to, string? hintKey = null) =>
+        RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to, hintKey) { Onwards = true } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+
+    /// <summary>The same with the numbers, the link and the item of a hint (<see cref="Redirect(string, string, ValueTuple{string, int}[], HintAction?, HintItem?)"/>).</summary>
+    public static PageResult Onward(string to, string hintKey, (string Name, int Value)[]? values = null, HintAction? action = null, HintItem? item = null)
+    {
+        var next = Redirect(to, hintKey, values, action, item);
+        return new(Kind.Redirect, to, hintKey) { HintValues = next.HintValues, HintAction = next.HintAction, HintItem = next.HintItem, Onwards = true };
     }
 
     /// <summary>

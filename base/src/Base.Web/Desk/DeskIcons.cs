@@ -33,7 +33,7 @@ public sealed class DeskIcons(Func<string, ForeignAppIcon?> apps, DeskIconHttp h
 
     public const int MaxManifestBytes = 16 * 1024;
 
-    private sealed record Sym(string? Symbol, string Origin, DateTimeOffset Until, bool Dock = false);
+    private sealed record Sym(string? Symbol, string Origin, DateTimeOffset Until, bool Dock = false, bool Read = false);      // Read: a manifest came, so Dock is what it says
 
     private sealed class Slot
     {
@@ -139,7 +139,7 @@ public sealed class DeskIcons(Func<string, ForeignAppIcon?> apps, DeskIconHttp h
             else
             {
                 var kept = symbol ?? before?.Symbol;
-                slot.Sym = new Sym(kept, app.Origin, time.GetUtcNow() + (body is null ? FailedFor : GoodFor), dock);      // a manifest that was read is an answer (also "no symbol, no dock") for the full time; only a failed fetch is asked again soon
+                slot.Sym = new Sym(kept, app.Origin, time.GetUtcNow() + (body is null ? FailedFor : GoodFor), dock, body is not null);      // a manifest that was read is an answer (also "no symbol, no dock") for the full time; only a failed fetch is asked again soon
             }
         }
         finally { slot.SymGate.Release(); }
@@ -187,7 +187,8 @@ public sealed class DeskIcons(Func<string, ForeignAppIcon?> apps, DeskIconHttp h
                 var manifest = Cached(a.Id);
                 var symbol = a.Symbol ?? (foreign.Icon is { } own && Base.Ui.IconSprite.Has(own) ? own : manifest?.Symbol);
                 var dock = a.Dock || (manifest?.Dock ?? false);
-                filled.Add(symbol == a.Symbol && dock == a.Dock ? a : a with { Symbol = symbol, Dock = dock });
+                var noDock = !dock && manifest is { Read: true };
+                filled.Add(symbol == a.Symbol && dock == a.Dock && noDock == a.NoDock ? a : a with { Symbol = symbol, Dock = dock, NoDock = noDock });
             }
             else filled.Add(a);
         }

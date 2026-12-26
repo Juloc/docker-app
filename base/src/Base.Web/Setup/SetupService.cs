@@ -49,7 +49,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
     public IReadOnlyList<SetupStep> Steps => options.Setup ?? [];
 
     /// <summary>The name of the app (the end page says "{app} is set up").</summary>
-    public string AppName => options.Name;
+    public string NameFor(string language) => options.NameFor(language);
 
     /// <summary>Where the app starts: the end page's way on.</summary>
     public string Start => options.Start;

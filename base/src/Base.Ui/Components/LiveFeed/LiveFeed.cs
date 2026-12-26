@@ -56,7 +56,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
         }
         else h.AttrT(Attr.AriaLabel, labelKey);
         h.Open(Tag.Div); h.Class("feed-head"u8);
-        if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
+        if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Activity); h.Close(Tag.Span); }
         if (TitleKey is not null) { h.Open(Tag.H3); h.Class("feed-title"u8); h.T(TitleKey); h.Close(Tag.H3); }
         else { h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span); }
         if (live)
@@ -80,6 +80,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
     {
         h.Open(Tag.Li); h.Class("feed-row"u8);
         h.Open(Tag.Span); h.Class("feed-dot"u8); h.Class(item.Tone switch { FeedTone.Ok => "ok"u8, FeedTone.Warn => "warn"u8, FeedTone.Danger => "danger"u8, FeedTone.Muted => "muted"u8, _ => "info"u8 });
+        Icon.WriteSmall(ref h, item.Tone switch { FeedTone.Ok => Ic.CheckCircle, FeedTone.Warn => Ic.Alert, FeedTone.Danger => Ic.XCircle, FeedTone.Muted => Ic.Pause, _ => Ic.Info });      // the symbol of the state, never a dot
         h.Open(Tag.Span); h.Class("sr-only"u8); h.T(item.Tone switch { FeedTone.Ok => "feed.tone.ok", FeedTone.Warn => "feed.tone.warn", FeedTone.Danger => "feed.tone.danger", FeedTone.Muted => "feed.tone.muted", _ => "feed.tone.info" }); h.Close(Tag.Span);
         h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("feed-title-line"u8); if (item.Href is not null) { h.Open(Tag.A); h.Set(Attr.Href, item.Href); item.Title.Write(ref h); h.Close(Tag.A); } else item.Title.Write(ref h);

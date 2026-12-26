@@ -1,3 +1,2 @@
-/* QuietMark: a small mark in the quiet text colour, no pill; cut with an ellipsis when the column is narrow. A guessed category badge is italic. */
+/* QuietMark: a small mark in the quiet text colour, no pill; cut with an ellipsis when the column is narrow. */
 .quiet-mark { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--text-2); font-size: var(--text-s); }
-.badge.guess { font-style: italic; }

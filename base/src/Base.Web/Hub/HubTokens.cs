@@ -19,6 +19,12 @@ internal sealed record HubStatement(string Sub, string Azp, string ClientId, str
 /// <summary>The checked statements of a logout token.</summary>
 public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
 
+/// <summary>The checked statements of the hub's order about its Google grant (decision 892): the person, and whether it is to be revoked (else only asked about).</summary>
+public sealed record HubGoogleGrant(string Sub, bool Revoke, string Jti, DateTimeOffset ExpiresAt);
+
+/// <summary>The checked statements of the hub's order about a person's two AI switches (decision 1064): the person, and for <c>set</c> (<see cref="Set"/>) at least one of the two values; for <c>status</c> both are null.</summary>
+public sealed record HubAiChoiceOrder(string Sub, bool Set, bool? Enabled, bool? Tools, string Jti, DateTimeOffset ExpiresAt);
+
 /// <summary>
 /// Checks the tokens of the hub, strictly (AUTH-13). The signature is checked by Microsoft's token library against the keys the hub publishes, with the algorithm
 /// fixed to ES256 (never "none", never a symmetric one); issuer, audience (this app's client id) and lifetime are checked by the same call. What is left
@@ -45,7 +51,22 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
     internal static bool IsToolType(string? typ) =>
         typ is not null && (typ.Equals(ToolType, StringComparison.OrdinalIgnoreCase) || typ.Equals("application/" + ToolType, StringComparison.OrdinalIgnoreCase));
 
-    private async Task<Result<JsonWebToken>> ValidateAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct)
+    /// <summary>The header <c>typ</c> of the hub's order about its Google grant (decision 892). The ID token, the logout token and the statement checks refuse it.</summary>
+    public const string GoogleGrantType = "google-grant+jwt";
+
+    /// <summary>The header <c>typ</c> of the hub's order about a person's two AI switches (decision 1064). The ID token, the logout token, the statement and the Google order checks refuse it.</summary>
+    public const string AiChoiceType = "ai-choice+jwt";
+
+    /// <summary>The longest an order of the hub lives (<c>exp</c> minus <c>iat</c>).</summary>
+    private static readonly TimeSpan OrderLife = TimeSpan.FromMinutes(2);
+
+    private static readonly string[] OrderTypes = [GoogleGrantType, AiChoiceType];
+
+    /// <summary>Which of the hub's orders a header <c>typ</c> says (any case, with or without the <c>application/</c> prefix), or null.</summary>
+    private static string? OrderType(string? typ) =>
+        OrderTypes.FirstOrDefault(o => typ is not null && (typ.Equals(o, StringComparison.OrdinalIgnoreCase) || typ.Equals("application/" + o, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task<Result<JsonWebToken>> ValidateAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct, string? order = null)
     {
         if (string.IsNullOrEmpty(jwt) || jwt.Length > 8192) return Invalid;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -65,7 +86,7 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
                 LifetimeValidator = (notBefore, expires, _, _) => expires is { } end && end.ToUniversalTime() > clock.GetUtcNow().UtcDateTime - Skew && (notBefore is null || notBefore.Value.ToUniversalTime() < clock.GetUtcNow().UtcDateTime + Skew),
             });
             // a statement for a tool call (typ tool+jwt) is signed with the same keys but is no ID token and no logout token: a token of the hub counts for exactly what its type says (SEC-07, TOOL-03)
-            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return IsToolType(valid.Typ) ? Invalid : valid;
+            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return IsToolType(valid.Typ) || OrderType(valid.Typ) != order ? Invalid : valid;
             // an unknown key: the hub may have rotated, read its keys once more (the directory allows this once a minute)
             if (attempt == 0 && result.Exception is SecurityTokenSignatureKeyNotFoundException or SecurityTokenInvalidSignatureException) continue;
             return Invalid;
@@ -135,6 +156,70 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             if (issued > now + Skew || now - issued > LogoutMaxAge) return Invalid;
             return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero));
         }
+    }
+
+    /// <summary>What every order of the hub must be, whatever it orders: the person, the one use, the end, and all its claims for the order's own checks.</summary>
+    private readonly record struct HubOrderClaims(string Sub, string Jti, DateTimeOffset ExpiresAt, JsonElement Claims);
+
+    /// <summary>
+    /// The one check of an order of the hub (decisions 892 and 1064): signature, issuer, audience and lifetime as for the logout token, the header <c>typ</c> exactly <paramref name="type"/>, <c>sub</c>, <c>jti</c> and
+    /// <c>exp</c> at most two minutes after <c>iat</c>. That it is used once is the door's (it remembers the <c>jti</c>).
+    /// </summary>
+    private async Task<Result<HubOrderClaims>> ValidateOrderAsync(string jwt, HubMetadata meta, string clientId, string type, CancellationToken ct)
+    {
+        var checkedToken = await ValidateAsync(jwt, meta, clientId, ct, order: type);
+        if (!checkedToken.Ok) return checkedToken.Error!;
+        var t = checkedToken.Value;
+        if (!string.Equals(t.Typ, type, StringComparison.Ordinal)) return Invalid;
+        var p = Read(t, out var doc);
+        using (doc)
+        {
+            if (p.Text("sub") is not { } sub || p.Text("jti") is not { } jti) return Invalid;
+            if (p.Number("iat") is not { } iat || p.Number("exp") is not { } exp || iat is <= 0 or >= 253402300799 || exp <= iat || exp - iat > (long)OrderLife.TotalSeconds) return Invalid;
+            if (DateTimeOffset.FromUnixTimeSeconds(iat) > clock.GetUtcNow() + Skew) return Invalid;
+            return new HubOrderClaims(sub, jti, DateTimeOffset.FromUnixTimeSeconds(exp), doc.RootElement.Clone());
+        }
+    }
+
+    /// <summary>The hub's order about its Google grant (decision 892): an order (<c>typ</c> <c>google-grant+jwt</c>) with <c>action</c> <c>status</c> or <c>revoke</c>.</summary>
+    public async Task<Result<HubGoogleGrant>> ValidateGoogleGrantAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct = default)
+    {
+        var order = await ValidateOrderAsync(jwt, meta, clientId, GoogleGrantType, ct);
+        if (!order.Ok) return order.Error!;
+        var action = new Payload(order.Value.Claims).Text("action");
+        if (action is not ("status" or "revoke")) return Invalid;
+        return new HubGoogleGrant(order.Value.Sub, action == "revoke", order.Value.Jti, order.Value.ExpiresAt);
+    }
+
+    /// <summary>
+    /// The hub's order about a person's two AI switches (decision 1064): an order (<c>typ</c> <c>ai-choice+jwt</c>) whose claims are exactly <c>iss</c>, <c>aud</c> (one text), <c>iat</c>, <c>exp</c>, <c>jti</c>, <c>sub</c>, <c>action</c> and,
+    /// only for <c>set</c>, one or both of <c>enabled</c> and <c>tools</c> as JSON booleans. Another claim, a claim twice, another action, a value that is no boolean, a <c>set</c> without a value or a <c>status</c> with one: refused.
+    /// </summary>
+    public async Task<Result<HubAiChoiceOrder>> ValidateAiChoiceAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct = default)
+    {
+        var order = await ValidateOrderAsync(jwt, meta, clientId, AiChoiceType, ct);
+        if (!order.Ok) return order.Error!;
+        var claims = order.Value.Claims;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        bool? enabled = null, tools = null;
+        foreach (var claim in claims.EnumerateObject())
+        {
+            if (!names.Add(claim.Name)) return Invalid;
+            if (claim.Name is "iss" or "aud")
+            {
+                if (claim.Value.ValueKind != JsonValueKind.String) return Invalid;
+            }
+            else if (claim.Name is "enabled" or "tools")
+            {
+                if (claim.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Invalid;
+                if (claim.Name == "enabled") enabled = claim.Value.GetBoolean(); else tools = claim.Value.GetBoolean();
+            }
+            else if (claim.Name is not ("iat" or "exp" or "jti" or "sub" or "action")) return Invalid;
+        }
+        var action = new Payload(claims).Text("action");
+        var set = action == "set";
+        if (action is not ("status" or "set") || set != (enabled is not null || tools is not null)) return Invalid;
+        return new HubAiChoiceOrder(order.Value.Sub, set, enabled, tools, order.Value.Jti, order.Value.ExpiresAt);
     }
 
     /// <summary>What reading a statement came to: the checked claims, or a short word for what was wrong (never a value), for the history and the answer.</summary>

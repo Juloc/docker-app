@@ -1,0 +1,43 @@
+/* ---------- What is new (UpdateNotes.cs): the notes of a version, each with a coloured tile of its kind, as a card on the detail page and as the popover behind the small key at a row's name (a sheet from below on a phone) ---------- */
+.nt { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.nt > li { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px 12px 12px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.nt-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; --own: var(--accent); background: var(--own); color: var(--on-accent-mark); box-shadow: var(--raised); }
+.nt-ic .icon { width: 20px; height: 20px; stroke-width: 2.4; }
+.nt-better .nt-ic { --own: var(--tile-info); color: var(--on-tile); }
+.nt-fixed .nt-ic { --own: var(--tile-ok); color: var(--on-tile); }
+.nt-security .nt-ic { --own: var(--tile-sec); color: var(--on-tile); }
+.nt-plain .nt-ic { display: none; }      /* a line without a kind is just its words: no dot (the owner, 23 Dec) */
+.nt > li.nt-plain { padding-inline-start: 16px; }
+.nt-t { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.nt-t b { font-size: var(--text-ml); font-weight: 650; line-height: 1.3; }
+.nt-t > span { color: var(--text-2); font-size: var(--text-m); line-height: 1.4; }
+.nt-plain .nt-t > span:only-child { color: var(--text); }
+.nt-k { flex: none; align-self: flex-start; margin-top: 4px; font-size: var(--text-s); font-weight: 650; color: var(--text-2); }
+/* the card */
+.card.nt-card { gap: 16px; }
+.nt-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: 0 4px; }
+.nt-h .ct { margin: 0; font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+/* the small key behind the name; its target reaches 42 px */
+.nt-key, .nt-link { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); cursor: pointer; }
+.nt-key::after, .nt-link::after { content: ""; position: absolute; inset: -8px; }
+.nt-key .icon, .nt-link .icon { width: 16px; height: 16px; }
+@media (hover: hover) { .nt-key:hover, .nt-link:hover { --own: var(--accent-soft); --btn-ink: var(--accent-ink); background: var(--over-tinted); } }     /* a small tinted key: a little more of its own word colour (decision 1037) */
+.nt-key:active, .nt-link:active { transform: translateY(1px); }
+.ur-nl > .nt-link { display: none; }
+/* the popover */
+.nt-pop { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 16px; border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--plate-float); }
+.nt-pop::backdrop { background: var(--scrim-block); }
+.nt-ph { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.nt-ph > div { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.nt-ph b { font-size: var(--text-l); line-height: 1.3; }
+.nt-ph > div > span { color: var(--text-2); font-size: var(--text-m); }
+@media (max-width: 899px) {
+  .nt-pop { margin: auto auto 12px; }
+  .nt-k { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nt > li { padding: 8px 12px 8px 8px; }
+}
+/* a browser without popovers: the key is a link to the notes of the detail page */
+@supports not selector(:popover-open) {
+  .nt-key, .nt-pop { display: none; }
+  .ur-nl > .nt-link { display: grid; }
+}

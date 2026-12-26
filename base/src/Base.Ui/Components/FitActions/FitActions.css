@@ -1,0 +1,11 @@
+/* FitActions: the actions of one thing in its card. Wide enough, the keys stand side by side; below, one "⋮" at the end. A container query, so it follows the card and not the window (a card beside a list is narrow on a wide screen). */
+/* the open menu lies over what follows: the container makes a stacking context of its own, so it is put above the next cards */
+.fit-actions { container: fit-actions / inline-size; position: relative; z-index: 2; min-width: 0; }
+.fa-keys { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.fa-menu { display: none; justify-content: flex-end; }
+@container fit-actions (max-width: 559px) {
+  .fa-keys { display: none; }
+  .fa-menu { display: flex; }
+}
+/* the card that holds them may make a stacking context too: while the menu is open the whole card lies over what follows */
+.card:has(.fit-actions details[open]) { position: relative; z-index: 5; }

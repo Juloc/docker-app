@@ -9,11 +9,16 @@ public readonly record struct SortItem(string Key, string? TextKey, bool Shown, 
 /// <c>moveName</c>. So it works WITHOUT script (PAGE-01): a move is a post, the page reads it with <see cref="Read"/>, saves or shows the list again in the new order, and the page's own save button posts the rest. With script
 /// <see cref="Result"/> is what the page shows again after a move (not what it saved earlier): it draws the list from <c>Result.Order</c> and <c>Result.Shown</c>, so a pressed move and the switches the person had already set are kept.
 /// A hidden default button stands before the move buttons, so Enter in a field of the form sends the form (the page's save), never a move.
-/// With script (<c>SortableList.js</c>) a row is also dragged by its handle, the arrow keys on the handle move it, and the buttons move the row in place without a post; the order stays in the form either way.
+/// With script (<c>SortableList.js</c>) the two buttons give way to a grip: a finger drags by the grip, a mouse by the whole row, the arrow keys on the grip move the row; the order stays in the form either way.
+/// After every move that changed the order the element dispatches a bubbling <c>sorted</c> event, <c>detail { key, before }</c>: the row's <c>data-key</c> and the one of the row that now follows it (null at the end); a page that saves at once listens for it.
+/// Two forms (decision 984, <see cref="PartForms.Sortable"/>): A (the default) every row a raised card with the grip in front, a hollow where the dragged one lands; B one set-in surface with numbered rows and the grip at the end, only the held row a coloured key.
 /// </summary>
 public sealed class SortableList(string orderName, string shownName, string moveName, string labelKey, params SortItem[] items) : IComponent
 {
-    private static readonly Attr DataKey = Attr.Data("key"), DataMoved = Attr.Data("moved");
+    private static readonly Attr DataKey = Attr.Data("key"), DataMoved = Attr.Data("moved"), DataDrop = Attr.Data("drop"), DataSwipes = Attr.Data("swipes");
+
+    /// <summary>The form of this list: <see cref="PartForm.App"/> (the default) is what <see cref="Look.Forms"/> says.</summary>
+    public PartForm Form { get; init; }
 
     /// <summary>What a posted form says: the keys in their new order, with a pressed move already applied, and the keys that are switched on.</summary>
     public readonly record struct Result(IReadOnlyList<string> Order, IReadOnlyList<string> Shown, bool Moved);
@@ -50,7 +55,8 @@ public sealed class SortableList(string orderName, string shownName, string move
     public void Write(ref Html h)
     {
         h.Use("c/SortableList.js");
-        h.Open(Tag.BSortable); h.AttrT(DataMoved, "sort.moved");
+        var set = PartForms.Of(Form, h.Forms.Sortable) == PartForm.B;
+        h.Open(Tag.BSortable); if (set) h.Class("f-b"u8); h.AttrT(DataMoved, "sort.moved"); if (set) h.AttrT(DataDrop, "sort.drop");
         // the first submit button of a form is what Enter sends: this one posts nothing, so it is the page's save and never a move
         h.Open(Tag.Button); h.Class("sr-only"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Tabindex, "-1"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Button);
         h.Open(Tag.Ol); h.Class("list"u8); h.Class("sortable"u8); h.AttrT(Attr.AriaLabel, labelKey);
@@ -60,8 +66,8 @@ public sealed class SortableList(string orderName, string shownName, string move
             h.Open(Tag.Li); h.Class("sort-row"u8); h.Set(DataKey, it.Key);
             h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
             h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, orderName); h.Set(Attr.Value, it.Key); h.Close(Tag.Input);
-            h.Open(Tag.Span); h.Class("sort-grip"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Sort); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("sort-n"u8); h.Set(Attr.AriaHidden, "true"); h.Number(i + 1); h.Close(Tag.Span);
+            if (set) { h.Open(Tag.Span); h.Class("sort-n"u8); h.Set(Attr.AriaHidden, "true"); h.Number(i + 1); h.Close(Tag.Span); }
+            else WriteGrip(ref h, it);
             h.Open(Tag.Div); h.Class("g"u8);
             h.Open(Tag.Span); h.Class("rn"u8); PartWords.Put(ref h, it.TextKey, it.Text); h.Close(Tag.Span);
             if (PartWords.Has(it.SubKey, it.SubText)) { h.Open(Tag.Span); h.Class("rm"u8); PartWords.Put(ref h, it.SubKey, it.SubText); h.Close(Tag.Span); }
@@ -71,6 +77,7 @@ public sealed class SortableList(string orderName, string shownName, string move
             h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("sort.shown"); h.Text(" "); PartWords.Put(ref h, it.TextKey, it.Text); h.Close(Tag.Span);
             h.Close(Tag.Label);
+            if (set) WriteGrip(ref h, it);
             h.Open(Tag.Span); h.Class("row-end"u8);
             WriteMove(ref h, it, "up", i == 0);
             WriteMove(ref h, it, "down", i == items.Length - 1);
@@ -81,6 +88,15 @@ public sealed class SortableList(string orderName, string shownName, string move
         h.Close(Tag.Ol);
         h.Open(Tag.Span); h.Class("sr-only"u8); h.Set(Attr.Role, "status"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.Span);
         h.Close(Tag.BSortable);
+    }
+
+    // the grip is for script (without it the style leaves it out and the two buttons stand); its name says which row it moves
+    private static void WriteGrip(ref Html h, in SortItem it)
+    {
+        h.Open(Tag.Button); h.Class("sort-grip"u8); h.Set(Attr.Type, "button"); h.Flag(DataSwipes);
+        Icon.Write(ref h, Ic.Grip);
+        h.Open(Tag.Span); h.Class("sr-only"u8); h.T("sort.grip"); h.Text(" "); PartWords.Put(ref h, it.TextKey, it.Text); h.Close(Tag.Span);
+        h.Close(Tag.Button);
     }
 
     private void WriteMove(ref Html h, in SortItem it, string move, bool atEnd)

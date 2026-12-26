@@ -9,7 +9,7 @@ public sealed class MoreLink(string href, string textKey, string icon = Ic.Right
     public void Write(ref Html h)
     {
         h.Open(Tag.P); h.Class("more-link"u8);
-        h.Open(Tag.A); h.Set(Attr.Href, href); h.T(textKey); Icon.Write(ref h, icon); h.Close(Tag.A);
+        h.Open(Tag.A); h.Set(Attr.Href, href); h.T(textKey); Icon.WriteSmall(ref h, icon); h.Close(Tag.A);
         h.Close(Tag.P);
     }
 }

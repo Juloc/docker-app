@@ -16,9 +16,9 @@ public sealed class HubPeople(NpgsqlDataSource db)
 {
     /// <summary>The <c>sub</c> of an active person of the hub; null when the person does not exist, is not active or signs in locally (has no sub).</summary>
     public Task<string?> SubOfAsync(Guid userId, CancellationToken ct = default) =>
-        db.FirstAsync("select hub_sub from users where id = $1 and state = $2 and hub_sub is not null", static r => r.GetString(0), ct, userId, PersonState.Active);
+        db.FirstAsync($"select hub_sub from users u where id = $1 and state = $2 and hub_sub is not null and {UserStore.AtThisHubSql}", static r => r.GetString(0), ct, userId, PersonState.Active);
 
     /// <summary>Every active person that has a <c>sub</c>, by name (a stable order); people who sign in locally are not in it.</summary>
     public async Task<IReadOnlyList<HubPerson>> ActiveAsync(CancellationToken ct = default) =>
-        await db.QueryAsync("select id, hub_sub from users where state = $1 and hub_sub is not null order by lower(name), id", static r => new HubPerson(r.GetGuid(0), r.GetString(1)), ct, PersonState.Active);
+        await db.QueryAsync($"select id, hub_sub from users u where state = $1 and hub_sub is not null and {UserStore.AtThisHubSql} order by lower(name), id", static r => new HubPerson(r.GetGuid(0), r.GetString(1)), ct, PersonState.Active);
 }

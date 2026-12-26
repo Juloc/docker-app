@@ -4,7 +4,7 @@
 /* ---------- the catalogue (/base/catalog) ---------- */
 /* Styles of the catalogue page only. An app never loads this file. */
 .cat { display: flex; flex-direction: column; min-height: 100dvh; }
-.cat-head { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); padding: var(--s3) var(--s4); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); box-shadow: 0 14px 30px -24px var(--sh-1); }
+.cat-head { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); padding: var(--s3) var(--s4); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); box-shadow: var(--bar-fall); }
 .cat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .cat-hue { display: flex; flex-wrap: wrap; white-space: nowrap; align-items: center; gap: var(--s2); font-size: var(--text-s); color: var(--text-2); min-height: var(--touch); }
 .cat-hue input { width: 140px; accent-color: var(--accent); }
@@ -41,6 +41,7 @@
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s2); }
 .icon-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--s3) var(--s1); border-radius: var(--r-m); font: 400 var(--text-xs)/1.3 var(--font-mono); color: var(--text-2); text-align: center; }
 .icon-cell .icon { width: 24px; height: 24px; color: var(--text); }
+.icon-cell .icon.s16 { width: 16px; height: 16px; }
 .scale { display: flex; flex-direction: column; gap: var(--s2); }
 .scale-row { display: flex; align-items: center; gap: var(--s3); font-size: var(--text-s); }
 .scale-row code { width: 110px; flex: none; color: var(--text-2); }
@@ -68,7 +69,6 @@
 .look-map td { padding: var(--s2) var(--s3); border-top: 1px solid var(--line); vertical-align: top; }
 .look-sheet { position: relative; max-width: 360px; padding: var(--s5); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-2); box-shadow: var(--shadow-3); }
 .look-sheet::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
-.cat-demo .shell-tabs { position: static; margin-inline: 0; }
 .cat-demo .add-bar { position: static; }     /* in the catalogue the bar stands in the flow (in an app it is fixed above the pill on a phone), so the long page stays readable */
 @media (min-width: 900px) { .cat-item.wide .cat-pair { grid-template-columns: minmax(0, 1fr); } }
 /* the category colours */
@@ -115,14 +115,24 @@
  * Nothing has a border or a divider: a soft shadow does the work. Only single elements move (a button lifts, a switch knob springs), never a whole card; prefers-reduced-motion stops all of it.
  * ===================================================================== */
 :root { --tile: var(--tile-fill); --tile-danger: color-mix(in oklab, var(--danger) 13%, var(--surface)); }
-@keyframes breathe { 50% { opacity: 0.3; transform: scale(0.7); } }
-@keyframes swpop { 40% { transform: scale(1.06); } }
-@keyframes numin { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes barup { from { height: 0; } }
-@keyframes rise { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes pop { from { transform: scale(0.4); opacity: 0; } }
-@keyframes tick-pop { 40% { scale: 1.14; } }
 /* nothing ever makes the page wider than the screen (0.5.1, MOBILE-02): clip, not hidden, so position: sticky keeps working */
 body { overflow-x: clip; margin: 0; min-height: 100%; color: var(--text); font: 400 var(--text-m)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; line-height: 1.45; }
 .icon { width: 20px; height: 20px; stroke-width: 2; }
+
+/* the profile in the catalogue: the row of a computer on a side-list ground, the phone's avatar on its plate, side by side */
+.catalog-profile { display: grid; grid-template-columns: minmax(0, 1fr) 288px 104px; align-items: center; gap: var(--s3); }
+@media (max-width: 599px) { .catalog-profile { grid-template-columns: minmax(0, 1fr) 104px; } .catalog-profile > .rm { grid-column: 1 / -1; } }     /* a phone: the state's name above, the row and the avatar side by side */
+.catalog-profile-pc { padding: var(--s1); border-radius: var(--r-m); background: var(--side-fill); }
+.catalog-profile-pc > .person-row { width: 100%; }
+.catalog-profile-phone { display: grid; grid-auto-flow: column; place-items: center; width: 104px; height: 56px; border-radius: var(--r-btn); background: var(--plate-fill); box-shadow: var(--plate); }
+/* Buttons in every place: the matrix of kinds and states, one row a kind */
+.bp-matrix { display: grid; gap: var(--s3); }
+.bp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.bp-place { position: relative; }
+/* the example of a table with pinned columns: the least width of its list */
+.cat-pinned { --t-min: 1760px; }
+@media (min-width: 1280px) { .cat-demo .split-view.two { height: 480px; } }     /* a SplitView takes the window's height in a page; in the catalogue it gets a box of its own */
+
+/* the floating sum of an example stays in its example */
+.sum-demo { position: relative; transform: translateZ(0); display: grid; gap: 24px; min-height: 160px; padding-bottom: 180px; }
+@media (min-width: 900px) { .sum-demo { padding-bottom: 90px; } }

@@ -7,7 +7,11 @@ namespace Base.Ui;
 /// An app as the desktop knows it (<paramref name="Symbol"/>: the name of a symbol of the kit's icon set that is the app's themed icon, KIT-04; none or an unknown name draws the first letter of the name): its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it. <paramref name="Frame"/> is set by the
 /// desktop, never by an app (nor <paramref name="Dock"/>: the app's manifest says <c>base_dock</c>, the host reads it, decision 475): the host holds the origin of this address in its list of programs a window may show (<see cref="DeskFrames"/>, SEC-02), so the script may open it in a window of the desk; everything else is a link.
 /// </summary>
-public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false, string? Symbol = null, bool Dock = false, string? ImageHref = null);
+public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false, string? Symbol = null, bool Dock = false, string? ImageHref = null)
+{
+    /// <summary>The app's manifest was read and does not say <c>base_dock</c> (decision 1069): the desk then hears its window only for going back. False while nothing is known yet; set by the host that reads the manifests.</summary>
+    public bool NoDock { get; init; }
+}
 
 /// <summary>What the host's web layer gives the desk: the apps of a list with the symbol they lack (decision 468). It never waits for the network.</summary>
 public interface IAppSymbols
@@ -16,7 +20,8 @@ public interface IAppSymbols
 }
 
 /// <summary>
-/// The icon of an app (KIT-04, the owner's decision of 11 December 2026): a themed icon, one symbol of the kit's icon set (or the first letter of the name when the app has none, or the name is not a symbol of the set) in the tint of the theme,
+/// The icon of an app (KIT-04, the owner's decisions of 11 and 21 December 2026, "Ja, 3D-Icons überall"): the app's own 3D picture IS the tile, an <c>img</c> of THIS server with no plate or border behind it (an entry's <c>ImageHref</c>, else, with no known symbol, its <c>IconHref</c>);
+/// without a picture a themed icon, one symbol of the kit's icon set (or the first letter of the name when the app has none, or the name is not a symbol of the set) in the tint of the theme,
 /// in one shape. The shape is the variable <c>--ico-r</c> of the stylesheet (a rounded square on a desktop, a circle on a phone), the tint is <c>--ico-bg</c> and <c>--ico-fg</c> of the tokens, so no markup has two forms. There is no picture of an app
 /// in the desk by default: no foreign artwork. An app MAY give <c>ImageHref</c> (decision 824): a picture that THIS server stores and serves, which the host made with <c>IconImage</c> (re-encoded, 128 px square); it is drawn
 /// as an <c>img</c> of the icon's fixed size over the symbol or letter, which stays under it (the img has no background): it shows while the picture loads, when there is no picture or when the load fails (an empty alt draws nothing for a failed one; with script the img is also removed), so nothing of another origin can come in (SEC-02). The symbol is the sprite
@@ -45,7 +50,13 @@ public sealed class AppIcon : IComponent
     }
 
     /// <summary>The icon of an entry: an <c>ImageHref</c> that is not a path of this server (decision 824) is dropped and the symbol or letter is drawn, so data from a store never makes the desk fail.</summary>
-    public AppIcon(AppEntry app) : this(app.IconHref, app.Name, app.Symbol, Base.Service.RequestChecks.IsOwnImagePath(app.ImageHref) ? app.ImageHref : null) { }
+    public AppIcon(AppEntry app) : this(app.IconHref, app.Name, app.Symbol, Picture(app)) { }
+
+    /// <summary>The picture an entry is drawn with (the owner, 21 December 2026, "3D-Icons überall"): its own <c>ImageHref</c> when that is a path of this server; else, for an entry WITHOUT a known <c>Symbol</c>, its <c>IconHref</c> when that is a path of this server (an app's own 3D icon). An entry with a known symbol and no <c>ImageHref</c> keeps its symbol (the places of a host share one <c>IconHref</c>). Never an address of another origin (SEC-02).</summary>
+    private static string? Picture(AppEntry app)
+        => Base.Service.RequestChecks.IsOwnImagePath(app.ImageHref) ? app.ImageHref
+         : app.Symbol is not null && IconSprite.Has(app.Symbol) ? null
+         : Base.Service.RequestChecks.IsOwnImagePath(app.IconHref) ? app.IconHref : null;
 
     public void Write(ref Html h)
     {
@@ -84,7 +95,7 @@ public sealed class AppTile(AppEntry app) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("tl"u8);
-        if (Cell is { } cell) { h.Class("ic-c" + cell.Col.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Class("ic-r" + cell.Row.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        Cell?.Write(ref h);
         h.Set(Attr.Href, app.Href);
         if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         if (Arrange) h.Set(DataApp, app.Id);
@@ -106,6 +117,12 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
 
     internal string Action { get; init; } = "";
 
+    /// <summary>The cells the person gave this folder in the free grid (decision 900); none: the script places it.</summary>
+    internal DeskIcon? Cell { get; init; }
+
+    /// <summary>The id of the folder in the free grid (<c>folder-N</c>), told to the script as <c>data-key</c>.</summary>
+    internal string? Key { get; init; }
+
     public void Write(ref Html h)
     {
         WriteButton(ref h);
@@ -118,7 +135,7 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
     internal void WriteButton(ref Html h)
     {
         var panel = Panel;
-        h.Open(Tag.Button); h.Class("tl"u8); h.Class("folder"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel);
+        h.Open(Tag.Button); h.Class("tl"u8); h.Class("folder"u8); Cell?.Write(ref h); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel); if (Key is not null) h.Set(Attr.Data("key"), Key);
         h.Open(Tag.Span); h.Class("ico"u8); h.Class("fold"u8);
         for (var i = 0; i < apps.Count && i < 4; i++) new AppIcon(apps[i]).Write(ref h);
         h.Close(Tag.Span);
@@ -207,6 +224,9 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
     /// kind <c>folder</c>), with script (<c>b-grid</c>, <c>Grid.js</c>) by dragging a tile onto a tile (a new folder), onto a folder (it joins), out of an open folder (it leaves) and within a row (the order). A search shows no arrangement.
     /// </summary>
     public bool Manage { get; init; }
+
+    /// <summary>With <see cref="Manage"/>: the small form for a new folder under the grid. The start menu of the desk leaves it out (the owner, 21 Dec: a folder is made by dragging an icon onto another).</summary>
+    public bool NewFolder { get; init; } = true;
 
     /// <summary>
     /// The drawer of a phone (decision 469): the search, then every app by name in one flat grid, no favourites, no folders, no forms (the folders live on the home screen). The tiles name their apps, for the launcher's script
@@ -302,7 +322,7 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
         foreach (var folder in made) folder.WritePanel(ref h);
         if (Manage)
         {
-            FolderForms.Write(ref h, action, null, apps, []);
+            if (NewFolder) FolderForms.Write(ref h, action, null, apps, []);
             // what the script copies for a folder it makes: the panel's form, empty
             h.Open(Tag.Template); h.Class("fo-tpl"u8); FolderForms.Write(ref h, action, "", apps, []); h.Close(Tag.Template);
         }

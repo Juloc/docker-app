@@ -1,0 +1,18 @@
+/* SpeakButton, form B (decision 984): the word itself is the key; while it speaks the key is filled and small bars stand beside the word. Form A is a .btn (Button.css). */
+.say { display: inline-flex; align-items: center; gap: var(--s2); min-height: 48px; min-width: 0; padding: 5px 18px 5px 6px; border: 0; border-radius: 999px; --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); color: var(--text); font: 600 var(--text-m)/1.2 var(--font); text-align: left; cursor: pointer; }
+.say:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+@media (hover: hover) {
+  .say:hover { background: var(--over-plate); }
+  .say.speaking:hover { background: var(--over-filled); }
+}
+.say:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.say b { min-width: 0; overflow-wrap: anywhere; }
+.say .say-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); color: var(--on-accent); }
+.say .say-ic .icon { width: 18px; height: 18px; }
+.say.speaking { --own: var(--accent); color: var(--on-accent); }
+.say.speaking .say-ic { --own: var(--on-accent); color: var(--accent); }
+.say .eq { display: none; align-items: center; gap: 3px; height: 18px; }
+.say .eq i { width: 3px; height: 8px; border-radius: 3px; background: currentColor; }
+.say .eq i:nth-child(2) { height: 18px; }
+.say .eq i:nth-child(3) { height: 12px; }
+.say.speaking .eq { display: inline-flex; }

@@ -1,0 +1,14 @@
+/* ---------- RingForm.css: the ring with a number inside, ONCE for each form (decision 953; the share classes are in Ring.css) ----------
+ * A: a set-in groove, a raised disc in the middle, the arc strong with round ends. B: a slim open ring, the arc from a lighter step to the colour. */
+.dial { --ring-c: var(--accent); position: relative; display: inline-grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; }
+.dial.ok { --ring-c: var(--ok); } .dial.warn { --ring-c: var(--warn); } .dial.danger { --ring-c: var(--danger); }
+.dial svg { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.dial circle { fill: none; stroke-linecap: round; }
+.dial .rg-arc { stroke: var(--ring-c); stroke-width: 10; filter: drop-shadow(0 1px 1px var(--chart-shade)); }
+.dial:not(.f-b) { background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.dial:not(.f-b)::after { content: ""; position: absolute; inset: 14%; border-radius: 50%; --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); }
+.dial.f-b .rg-trk { stroke: var(--set-in-fill-deep); stroke-width: 11; }
+.dial.f-b .rg-arc { stroke-width: 11; filter: none; }
+.dial.f-b .rg-light { stroke: color-mix(in oklab, var(--ring-c) 70%, var(--chart-white)); stroke-width: 11; -webkit-mask-image: linear-gradient(135deg, black, transparent); mask-image: linear-gradient(135deg, black, transparent); }
+.dial-text { position: relative; z-index: 2; font: 800 9.6px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--text); text-align: center; }
+@media (forced-colors: active) { .dial .rg-arc { stroke: CanvasText; } .dial .rg-light { display: none; } }

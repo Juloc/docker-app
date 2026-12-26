@@ -40,6 +40,16 @@ public sealed class JobWorker : BackgroundService
     /// <summary>The loop does nothing while this is set. For tests only, which run a job by hand at the moment they choose.</summary>
     internal bool Paused { get; set; }
 
+    private readonly SemaphoreSlim _round = new(1, 1);
+
+    /// <summary>Pauses the loop and waits for the round it is in. For tests only: setting <see cref="Paused"/> alone leaves a first round that still waits for its connection, and it takes the job the test queues next.</summary>
+    internal async Task PauseAsync(CancellationToken ct)
+    {
+        Paused = true;
+        await _round.WaitAsync(ct);
+        _round.Release();
+    }
+
     /// <summary>How long a job waits after its <paramref name="tries"/>-th failed run: 30 seconds, 2 minutes, 8, 32, then an hour at most.</summary>
     internal static TimeSpan Backoff(int tries) => TimeSpan.FromSeconds(Math.Min(LongestWait.TotalSeconds, 30 * Math.Pow(4, Math.Clamp(tries, 1, 6) - 1)));
 
@@ -130,6 +140,7 @@ public sealed class JobWorker : BackgroundService
             while (!stoppingToken.IsCancellationRequested)
             {
                 var ran = false;
+                await _round.WaitAsync(stoppingToken);
                 try
                 {
                     if (!Paused)
@@ -140,6 +151,7 @@ public sealed class JobWorker : BackgroundService
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
                 catch (Exception e) { _log.LogWarning(e, "The job queue could not be read or written; it is tried again."); _errors?.Worker(nameof(JobWorker), e); }
+                finally { _round.Release(); }
                 if (!ran) await Task.Delay(Period, stoppingToken);
             }
         }

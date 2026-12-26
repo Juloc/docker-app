@@ -1,0 +1,27 @@
+/* The actions of a row (RowKeys, decision 1071): the width of the row's list item decides which stand as keys (.rks-k<step>) and which as lines of the "⋯" (.rks-m<step> is hidden from that step on). The steps are RowKeys.Steps (rem).
+   Phone (up to 599 px): the main key, round, and the "⋯" only. */
+li:has(> .row > .rks), li:has(> details > summary.row > .rks) { container-type: inline-size; }
+.row.wrap:has(> .rks):not(:has(> .row-slot)) { flex-wrap: nowrap; }
+.row.wrap:has(> .rks) > .g { flex: 1 1 0; min-width: 0; }
+.rks { display: flex; flex: none; align-items: center; gap: var(--s1); margin-left: auto; }
+.rks form { margin: 0; }
+.rks-k { display: none; }
+.rks-more, .rks-at { display: contents; }
+/* the columns of a shelf or of an update list (RowKeys.Columns, decision 1072): one width each, the place held also where a plate has no such action */
+.rks-col { display: flex; width: 10.5rem; }
+.rks-col-long { display: flex; width: 13rem; }
+.rks-col > form, .rks-col .btn, .rks-col-long > form, .rks-col-long .btn { width: 100%; justify-content: center; }
+.rks-end { display: flex; justify-content: center; min-width: 2.75rem; }
+@media (min-width: 600px) {
+  @container (min-width: 24rem) { .rks > .rks-k24 { display: contents; } .rks .rks-m24 { display: none; } }
+  @container (min-width: 28rem) { .rks > .rks-k28 { display: contents; } .rks .rks-m28 { display: none; } }
+  @container (min-width: 32rem) { .rks > .rks-k32 { display: contents; } .rks .rks-m32 { display: none; } }
+  @container (min-width: 36rem) { .rks > .rks-k36 { display: contents; } .rks .rks-m36 { display: none; } }
+  @container (min-width: 40rem) { .rks > .rks-k40 { display: contents; } .rks .rks-m40 { display: none; } }
+  @container (min-width: 44rem) { .rks > .rks-k44 { display: contents; } .rks .rks-m44 { display: none; } }
+  @container (min-width: 48rem) { .rks > .rks-k48 { display: contents; } .rks .rks-m48 { display: none; } }
+  @container (min-width: 56rem) { .rks > .rks-k56 { display: contents; } .rks .rks-m56 { display: none; } }
+  @container (min-width: 64rem) { .rks > .rks-k64 { display: contents; } .rks .rks-m64 { display: none; } }
+  @container (min-width: 72rem) { .rks > .rks-k72 { display: contents; } .rks .rks-m72 { display: none; } }
+  @container (min-width: 80rem) { .rks > .rks-k80 { display: contents; } .rks .rks-m80 { display: none; } }
+}

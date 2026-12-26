@@ -1,0 +1,23 @@
+/* MiniMonth (decision 910): a small month. Days are 26 px wide and 30 px high: the round field of the number, then the dots. */
+.minimonth { max-width: 360px; padding: var(--s2) 0 var(--s1); }
+.mm-h { display: flex; align-items: center; padding: 0 0 var(--s1) var(--s2); font-size: 13px; }
+.mm-h > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mm-a { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--text-2); }
+.mm-a:hover { background: var(--surface-2); }
+.mm-a .icon { width: 14px; height: 14px; }
+.mm-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; align-items: center; row-gap: 0; }
+.mm-w { color: var(--text-3); font: 600 10px/20px var(--font); }
+/* the number stands in a round field of 22 px (today, the days shown), its dots below the field, never on it */
+.mm-d { position: relative; isolation: isolate; display: grid; place-items: center; align-content: start; width: 26px; max-width: 100%; height: 30px; color: var(--text); text-decoration: none; font: 500 11.5px/22px var(--font); font-variant-numeric: tabular-nums; }
+.mm-d::before { content: ""; position: absolute; z-index: -1; top: 0; left: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%; }
+a.mm-d:hover::before { background: var(--surface-2); }
+.mm-d.out { color: var(--text-3); }
+a.mm-d.sel { color: var(--on-accent-soft); }
+a.mm-d.sel::before { background: var(--accent-soft); }
+a.mm-d.today { color: var(--on-accent); }
+a.mm-d.today::before { --own: var(--accent); background: var(--accent); }
+a.mm-d:focus-visible, .mm-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-s); }
+.mm-d.marked::after { content: ""; position: absolute; top: 24px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.mm-d > .day-dots { position: absolute; top: 24px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.mm-d > .day-dots > i { flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--cat); }
+@media (forced-colors: active) { a.mm-d.today::before { outline: 2px solid Highlight; } a.mm-d.sel::before { outline: 1px solid CanvasText; } .mm-d.marked::after { background: CanvasText; } }

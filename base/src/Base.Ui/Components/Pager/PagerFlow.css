@@ -1,0 +1,18 @@
+/* A list that goes on by itself (Pager with a Part or Endless): with script no link, one row-high line at the end that says when rows are on their way or could not be loaded. Without script the link stays. */
+.pager-state, .pager-wait, .pager-fail { display: none; }
+@media (scripting: enabled) {
+  b-pager .pager > a.pager-go { display: none; }
+  b-pager .pager-state { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--s2); height: var(--row-h, 58px); margin: 0; color: var(--text-2); font-size: var(--text-s); }
+  b-pager[data-state="busy"] .pager-wait, b-pager[data-state="failed"] .pager-fail { display: inline; }
+  /* a pager with no list to go on with stays the link */
+  b-pager[data-state="plain"] .pager > a.pager-go { display: inline-flex; }
+  b-pager[data-state="plain"] .pager-state { display: none; }
+}
+/* A list in an area of its own: the box scrolls, and at its top or bottom end the page scrolls on (wheel and finger). On a phone the list is in the page itself, not in a box. */
+.list-area { height: 400px; overflow-y: auto; padding-inline: 10px; }
+@media (max-width: 599px) { .list-area { height: auto; overflow-y: visible; } }
+/* the end of a list: the element stays for the way back to a row, nothing of the pager is seen */
+@media (scripting: enabled) { b-pager[data-state="end"] .pager { display: none; } }
+b-listback { display: none; }
+/* on the way back to a row the rows are asked again before the list is seen (ListBack.first.js sets this on the list alone and takes it off; a toast and the page around it show at once) */
+.b-returning { visibility: hidden; }

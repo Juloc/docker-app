@@ -13,7 +13,7 @@ namespace Base.Web.Pages;
 // Budget: the read is one statement; a save writes through the store's own connection.
 [Budget(Calls = 2, Trips = 4)]
 [Page(OutsideClientsPage.Address, BasePermissions.Settings, MaxBody = 4096)]
-internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideClients read, SaveOutsideClient save, OutsideClientResolver resolver, ShellInfo? shell = null) : Page
+internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideClients read, SaveOutsideClient save, UseHubOutsideClient useHub, OutsideClientResolver resolver, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/outside";
 
@@ -35,9 +35,17 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
         }
     }
 
+    /// <summary>Asks the hub for its client also where the app has its own (when a call is due), so the page can offer to move to it (decision 892). An own client that cannot be read asks nothing: the hub's never stands in for it.</summary>
+    private async Task AskHubAsync(PageContext c)
+    {
+        foreach (var p in registry.All)
+            if (await resolver.ResolveAsync(p.Name, c.Ct) is { Source: OutsideClientSource.Own }) await resolver.HubClientAsync(p.Name, c.Ct);
+    }
+
     public override async ValueTask Load(PageContext c)
     {
         _origin = c.Origin;
+        await AskHubAsync(c);
         var view = await c.Run(read, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
         _view = view.Value;
@@ -48,12 +56,19 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
     {
         _origin = c.Origin;
         var step = form.Get("do");
-        var name = step.StartsWith("save:", StringComparison.Ordinal) ? step[5..] : "";
+        var move = step.StartsWith("hub:", StringComparison.Ordinal);
+        var name = step.StartsWith("save:", StringComparison.Ordinal) ? step[5..] : move ? step[4..] : "";
+        await AskHubAsync(c);
         var read1 = await c.Run(read, default);
         if (!read1.Ok) return PageResult.Fail(read1.Error!);
         _view = read1.Value;
         await ReadHubAsync(c);
         if (_view.Providers.All(p => p.Name != name)) return PageResult.Fail(Error.Invalid("invalid", "This page takes no such step."));
+        if (move)
+        {
+            var moved = await c.Run(useHub, new OutsideMoveInput(name, c.Origin));
+            return moved.Ok ? PageResult.Redirect(Address, "settings.saved") : PageResult.Again(moved.Error!);
+        }
         var saved = await c.Run(save, new OutsideClientInput(name, form.Get(name + "_client_id"), form.Get(name + "_secret")));
         if (saved.Ok) return PageResult.Redirect(Address, "settings.saved");
         var error = saved.Error!;
@@ -68,9 +83,11 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
         SettingsBack.Apply(page, shell);
         foreach (var p in _view.Providers)
         {
-            var mine = Form.Value("do") == "save:" + p.Name;
+            var mine = Form.Value("do") == "save:" + p.Name || Form.Value("do") == "hub:" + p.Name;
+            var offer = p.ClientId is not null && p.HubClientId is not null;       // the app has its own and the hub has one: moving is the administrator's press, never by itself
             var secret = new FormControl(p.Name + "_secret", "outside.secret", Form, ControlKind.Password, maxLength: 500).Hint(p.SecretSet ? "outside.secret_kept" : "outside.secret_hint").Hints("off").NoEcho();
-            page.Add(new Card(null,
+            // the parts are spaced by the kit's stack inside the card (a card that is a stack itself has no gap)
+            page.Add(new Card(null, new El(Tag.Div,
                 new El(Tag.H2, new Say("outside.card", ("name", p.Display))).Class("ct"),
                 new Muted("outside.enter"),
                 // where the client comes from (decision 857): the own one always wins; with none, the linked hub's
@@ -83,7 +100,16 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
                 new Form(Address,
                     new FormControl(p.Name + "_client_id", "outside.client_id", Form, maxLength: 200, start: p.ClientId ?? "").Hints("off").Raw(),
                     p.SecretSet ? secret.Placeholder("hub.secret_mask") : secret,
-                    new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
+                    new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" },
+                // said before the press: how many people would have to connect again
+                offer ? Notice.Info(p.Reconnect == 0 ? new Say("outside.hub_keep") : new Counted("outside.hub_reconnect", p.Reconnect)) : (IComponent)new Nothing(),
+                offer ? new Form(Address, new El(Tag.Div, new Button("outside.use_hub", ButtonKind.Tonal) { Name = "do", Value = "hub:" + p.Name, IconName = Ic.Link }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" } : (IComponent)new Nothing()).Class("stack")));
         }
+    }
+
+    /// <summary>A text with a count, in its plural form.</summary>
+    private sealed class Counted(string key, int n) : IComponent
+    {
+        public void Write(ref Html h) => h.Plural(key, n);
     }
 }

@@ -239,6 +239,8 @@ public sealed class InstallLink(string dataDir, DataSources data, AppConnectionS
             : signin is not null && ConnectRules.OriginOf(signin.Issuer) != file.Hub ? "sign-in issuer is not the hub"
             : linkedAi is not null && (linkedAi.KeyKept || ConnectRules.UriProblem(linkedAi.Base) is not null) ? "AI link not usable" : null;
         if (bad is not null) { log.LogWarning("The answer of {Hub} is not used ({Why}); {Stays}.", file.Hub, bad, stays); return false; }
+        // nobody stands at a page here: what the hub could not give (decision 1057) is a line of the log, rights and codes only
+        if (answer.Missing is { Count: > 0 } left) log.LogWarning("{Hub} could not give these rights yet: {Missing}.", file.Hub, string.Join(", ", left.Select(m => m.Scope + " (" + m.Code + ")")));
 
         var done = CancellationToken.None;         // a stop of the host does not cut the storing
         long people = 0;                           // the local accounts at the moment of the link, counted under the lock (a number only, never a name)

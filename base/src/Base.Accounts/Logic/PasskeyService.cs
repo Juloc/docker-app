@@ -68,6 +68,8 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
 
     public async Task<Result<PasskeyOptions>> BeginRegistrationAsync(SessionIdentity who, string ip, CancellationToken ct)
     {
+        // a session the hub made sets up no way in of the app's own, also for an account that was joined to the hub (as with password and authenticator)
+        if (who.ViaHub) return LocalOnly;
         if (Gate(ip, out var where) is { } refused) return refused;
         if (await LocalPersonAsync(who.UserId, ct) is not { } user) return LocalOnly;
         var existing = await store.CredentialIdsAsync(who.UserId, ct);
@@ -79,6 +81,7 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
 
     public async Task<Result<PasskeyAdded>> FinishRegistrationAsync(SessionIdentity who, PasskeyAnswer answer, string ip, CancellationToken ct)
     {
+        if (who.ViaHub) return LocalOnly;
         if (Gate(ip, out var where) is { } refused) return refused;
         if (Locked("acct:" + who.UserId, "ip:" + ip) is { } locked) return locked;
         if (PasskeyRules.CleanName(answer.Name) is not { } name) return Error.Invalid("invalid", "The name is not valid.");

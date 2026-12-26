@@ -67,7 +67,7 @@ internal sealed class OutsideGuidePage(OutsideRegistry registry, ReadOutsideClie
         if (_error is not null) page.Add(Notice.Danger(new ErrorText(_error)));
         page.Add(Section("og-1", "outside.guide.s1.title", P("outside.guide.s1.text"), Cluster(Out(Console + "projectcreate", "outside.guide.s1.go")), new CopyText(app.Name)));
         page.Add(Section("og-2", "outside.guide.s2.title", [P("outside.guide.s2.text"), .. _provider.GuideApis.Select(api =>
-            Cluster(new El(Tag.Code, new Text(api)), Out(Console + "apis/library/" + Uri.EscapeDataString(api), "outside.guide.s2.go")))]));
+            Cluster(new El(Tag.Code, new Text(api)), Out(GoogleApis.Find(api) is { } known ? GoogleApis.EnableUrl(known) : GoogleApis.LibraryUrl(api), "outside.guide.s2.go")))]));
         page.Add(Section("og-3", "outside.guide.s3.title", P("outside.guide.s3.text"), Cluster(Out(Console + "auth/branding", "outside.guide.s3.go1"), Out(Console + "auth/audience", "outside.guide.s3.go2")), P("outside.guide.s3.why")));
         page.Add(ClientCard());
         page.Add(DropCard());

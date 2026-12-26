@@ -46,7 +46,7 @@ public sealed class FlowSteps(string labelKey, string current, params FlowStep[]
             var link = done && step.Href is not null;
             var inner = link ? Tag.A : Tag.Span;
             h.Open(inner); h.Class("step-in"u8); if (link) h.Set(Attr.Href, step.Href!);
-            h.Open(Tag.Span); h.Class("step-mark"u8); h.Set(Attr.AriaHidden, "true"); if (done) Icon.Write(ref h, Ic.Check); else h.Number(i + 1); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("step-mark"u8); h.Set(Attr.AriaHidden, "true"); if (done) Icon.WriteSmall(ref h, Ic.Check); else h.Number(i + 1); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("step-label"u8); h.T(step.TextKey); h.Close(Tag.Span);
             if (done) { h.Open(Tag.Span); h.Class("sr-only"u8); h.T("steps.done"); h.Close(Tag.Span); }
             h.Close(inner);

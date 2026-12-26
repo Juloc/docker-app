@@ -23,6 +23,9 @@ internal static class ConnectWriter
         if (!await store.SaveAsync(tx, w.Granter, w.Kind, w.Name, answer.Base, hub ? null : answer.Key, w.Scopes, answer.AppId, w.Issuer, w.ClientId, w.AiBase, w.KeyHash, w.AiKeyHash, w.LinkedBy, ct)) return false;      // a row of the other kind stays as it is (decision 416): nothing else is written
         if (!hub) return true;
         if (!answer.KeyKept) await hubKeys.SaveInAsync(tx, answer.Base, w.Current.Url == answer.Base ? w.Current.InnerUrl : null, answer.Key!, ct);
+        // the hub is the AI itself only when it granted "ai" and named no address of it (a hub before the AI app); a new key without that is no AI key (decision 1059)
+        if (w.AskedAi && w.Ai is null && !(answer.KeyKept && w.Previous?.AiBase is not null)) await HubKeyStore.SetHubAiInAsync(tx, true, ct);
+        else if (!answer.KeyKept) await HubKeyStore.SetHubAiInAsync(tx, false, ct);
         if (w.SignIn is not null) await hubSettings.SaveInAsync(tx, w.SignIn.Issuer, w.SignIn.ClientId, w.SignIn.ClientSecret, w.Cfg.Url, ct);
         if (w.Ai is { KeyKept: false }) await hubKeys.SaveAiInAsync(tx, w.Ai.Base, w.Ai.Key!, ct);
         // asking for the AI again without an AI connection in the answer: the one an earlier connect made (still as it made it) goes, so AI traffic does not keep going to a host this answer does not name

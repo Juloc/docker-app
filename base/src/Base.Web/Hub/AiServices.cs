@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Ui;
 
 namespace Base.Web;
 
@@ -10,9 +12,9 @@ namespace Base.Web;
 /// (<see cref="PersonZone"/>): the base's own is the caller's zone, which came with the caller statement and asks nothing; an app that registers a zone that reads the database owns those trips.
 /// </remarks>
 [NoTool("a page needs it, a model has no use for it")]
-public sealed class ReadAiState(HubKeyStore keys, PersonZone zone, Zones zones, TimeProvider clock) : Service<None, AiState>
+public sealed class ReadAiState(HubKeyStore keys, PersonZone zone, Zones zones, TimeProvider clock, Permissions permissions, AppInfo info) : Service<None, AiState>
 {
-    private static readonly string[] HubKeys = [HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey, HubKeyStore.AiUrlKey, HubKeyStore.AiInnerUrlKey, HubKeyStore.AiKeyKey];
+    private static readonly string[] HubKeys = [.. HubKeyStore.ConnectionKeys];
     private static readonly string[] PersonKeys = [HubAi.EnabledKey, HubAi.CallsKey];
 
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
@@ -24,8 +26,11 @@ public sealed class ReadAiState(HubKeyStore keys, PersonZone zone, Zones zones, 
         var hub = batch.Add("select key, value::text from instance_settings where key = any($1)", static r => (Key: r.GetString(0), Json: r.GetString(1)), (object)HubKeys);
         var mine = batch.Add("select key, value::text from user_settings where user_id = $1 and key = any($2)", static r => (Key: r.GetString(0), Json: r.GetString(1)), c.UserId, PersonKeys);
         var used = batch.Add("select calls from ai_calls where user_id = $1 and day = $2", static r => r.GetInt32(0), c.UserId, day);
+        var links = batch.Add(AppConnectionStore.ListSql, AppConnectionStore.Read);
         await batch.RunAsync(c.Ct);
-        return HubAi.StateFrom(keys.AiFrom(hub.Items.ToDictionary(r => r.Key, r => r.Json)).Complete, mine.Items.ToDictionary(r => r.Key, r => r.Json), used.Items.Count > 0 ? used.Items[0] : 0);
+        var instance = hub.Items.ToDictionary(r => r.Key, r => r.Json);
+        var state = HubAi.StateFrom(keys.AiFrom(instance).Complete, mine.Items.ToDictionary(r => r.Key, r => r.Json), used.Items.Count > 0 ? used.Items[0] : 0);
+        return state.Configured ? state : state with { Way = AiLink.Missing(links.Items.FirstOrDefault(r => r.Kind == ConnectionKind.Hub), keys.From(instance), permissions.Has(c.Caller.Role, BasePermissions.Settings), info.Name) };
     }
 }
 

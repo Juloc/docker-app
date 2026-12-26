@@ -1,0 +1,5 @@
+/* The quiet fold (FoldCard Quiet): the words of "more" (more-toggle) with a chevron, the fields under it as any others. Served on its own as c/FoldQuiet.css. */
+.fold-quiet > summary { display: inline-flex; align-items: center; gap: var(--s1); }
+.fold-quiet > summary:hover { text-decoration: none; }
+.fold-quiet:not([open]) > summary > .fold-chevron { transform: rotate(-90deg); }
+.fold-quiet-body { display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s2); }

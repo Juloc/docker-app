@@ -1,0 +1,47 @@
+/* ---------- the time zone picker (ZoneChoice.cs, decision 985): the field and the rows of its list are one look; without script the select alone is shown ---------- */
+b-zonechoice { display: block; }
+b-zonechoice .zfield { display: none; }
+@media (scripting: enabled) {
+  b-zonechoice select { position: absolute; width: 1px; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+  b-zonechoice .zfield { display: flex; }
+}
+b-zonechoice .zrow { box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; border-radius: 20px; color: var(--text); font: 500 var(--text-m)/1.25 var(--font); text-align: left; cursor: pointer; }
+b-zonechoice .zflag { flex: none; display: grid; place-items: center; width: 28px; height: 21px; border-radius: 5px; background-size: cover; background-position: center; outline: 1px solid color-mix(in oklab, var(--text) 14%, transparent); outline-offset: -1px; }
+b-zonechoice .zflag.zf-none { outline: 0; color: var(--text-2); }
+b-zonechoice .zflag .icon { width: 20px; height: 20px; }
+b-zonechoice .zval { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+b-zonechoice .znm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+b-zonechoice .znm b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+b-zonechoice .znm span { font-size: var(--text-xs); color: var(--text-2); }
+b-zonechoice .zclk { flex: none; font: 700 var(--text-l)/1 var(--font); font-variant-numeric: tabular-nums; }
+b-zonechoice button.zfield { width: 100%; min-height: 64px; border: 0; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+b-zonechoice .field.invalid button.zfield { box-shadow: var(--field-error); }
+b-zonechoice .zfield:focus-visible, b-zonechoice .zfield[aria-expanded="true"] { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+b-zonechoice .zchev { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+b-zonechoice .zfield[aria-expanded="true"] .zchev { transform: rotate(180deg); }
+/* form B: one line a zone */
+b-zonechoice.slim .zrow { min-height: 44px; border-radius: 999px; padding-block: 2px; }
+b-zonechoice.slim button.zfield { min-height: 48px; }
+b-zonechoice.slim .znm { flex-direction: row; align-items: baseline; gap: 8px; }
+b-zonechoice.slim .znm span { white-space: nowrap; }
+b-zonechoice.slim .zclk { font-size: var(--text-m); }
+
+b-zonechoice .zpop { position: absolute; inset: auto; box-sizing: border-box; margin: 0; border: 0; padding: var(--s2); border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--plate-float); overflow: visible; }
+b-zonechoice .zpop:popover-open { display: flex; flex-direction: column; gap: var(--s2); }
+b-zonechoice .zsearch { display: flex; align-items: center; flex: none; gap: var(--s2); min-height: 46px; padding: 0 var(--s3); border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+b-zonechoice .zsearch:focus-within { box-shadow: var(--field-focus); }
+b-zonechoice .zsearch .icon { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+b-zonechoice .zsearch input { flex: 1 1 auto; min-width: 0; min-height: 40px; border: 0; padding: 0; background: none; box-shadow: none; font: 500 var(--text-m)/1.2 var(--font); color: var(--text); outline: none; }
+b-zonechoice .zlist { position: relative; max-height: 400px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; padding-bottom: 4px; }
+b-zonechoice .zh { display: block; padding: 10px 14px 4px; font: 700 var(--text-s)/1.3 var(--font); }
+b-zonechoice .opt.act { background: var(--set-in-fill-deep); }
+b-zonechoice .opt[aria-selected="true"] { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised); }
+b-zonechoice .opt[aria-selected="true"] .znm span { color: inherit; }
+b-zonechoice .opt[aria-selected="true"].act { outline: 2px solid var(--on-accent); outline-offset: -4px; }
+b-zonechoice .znone { margin: 0; padding: var(--s4); text-align: center; color: var(--text-2); }
+b-zonechoice .zgrip { display: none; align-self: center; flex: none; width: 40px; height: 5px; border-radius: 5px; background: color-mix(in oklab, var(--text) 20%, transparent); }
+/* a phone: a sheet from below */
+b-zonechoice .zpop.as-sheet { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: none; max-height: 82dvh; border-radius: 30px 30px 0 0; padding: var(--s2) var(--s2) calc(var(--s3) + env(safe-area-inset-bottom)); }
+b-zonechoice .zpop.as-sheet .zgrip { display: block; }
+b-zonechoice .zpop.as-sheet .zlist { max-height: calc(82dvh - 90px); }
+b-zonechoice .zscrim { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: var(--scrim); backdrop-filter: var(--scrim-blur); }

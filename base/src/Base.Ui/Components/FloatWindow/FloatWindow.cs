@@ -35,6 +35,12 @@ public sealed record WindowAction(string LabelKey, string Icon, WindowActionKind
     public string? Action { get; init; }
     public string? Name { get; init; }
     public string? Value { get; init; }
+
+    /// <summary>The name of a <see cref="FilePick.Field(string, string, bool, string)"/> in the body: the action opens that field's choice of files (and sends nothing). Without script it is not shown; the plain input stands in the body.</summary>
+    public string? PickField { get; init; }
+
+    /// <summary>The answer of this action is a question: with script it stands as a dialog over the page (<c>DialogHost.js</c>), without script it is the page it was. A redirect in answer closes it and loads the page again.</summary>
+    public bool Dialog { get; init; }
 }
 
 /// <summary>What an <see cref="IFloatWindow"/> answers: the open window of this caller.</summary>
@@ -65,6 +71,12 @@ public sealed record FloatWindow
     /// <summary>A path of this server that takes a post with the field <c>next</c> (where to go back to), closes the window without discarding and redirects there. With <see cref="FormId"/> the post carries the form's fields too.</summary>
     public string? CloseHref { get; init; }
 
+    /// <summary>
+    /// The window is shown as its bar unless this browser brought it up (<c>ShowWindow</c>, or the person opened it from the bar); on a phone, where an open window covers the whole screen, only the page on which it was brought up
+    /// shows it open. For a window that is kept on the server and so follows the person to every device. Off (the default): a window nothing is kept about is open.
+    /// </summary>
+    public bool ShrunkUnlessAsked { get; init; }
+
     /// <summary>The page of its own with the same body (<c>/compose</c>). On that page the window is not written.</summary>
     public string? PageHref { get; init; }
 
@@ -72,7 +84,7 @@ public sealed record FloatWindow
     public string? FormId { get; init; }
 
     /// <summary>
-    /// A path of this server the script posts the form <see cref="FormId"/> to, some seconds after typing stops and when the page is left. The page's ordinary <c>Post</c> answers it (a redirect counts as saved and is not followed).
+    /// A path of this server the script posts the form <see cref="FormId"/> to, 0.8 s after typing stops and when the page is left. The page's ordinary <c>Post</c> answers it (a redirect counts as saved and is not followed).
     /// Without script the app's own save button does this.
     /// </summary>
     public string? SaveHref { get; init; }
@@ -99,6 +111,12 @@ public static class FloatWindows
     private static string Word(FloatState state) => state switch { FloatState.Full => "full", FloatState.Small => "small", _ => "open" };
 
     internal static string Encode(FloatState state, string key, bool focus) => Word(state) + "." + key + (focus ? ".f" : "");
+
+    /// <summary>
+    /// The state of a window that is <see cref="FloatWindow.ShrunkUnlessAsked"/>: the bar, unless it was just brought up, or this browser holds a state for this very window and the screen is not a phone's.
+    /// </summary>
+    internal static FloatState Unasked(string? cookie, string key, FloatState state, bool focus, bool phone) =>
+        focus || state == FloatState.Small || (!phone && cookie?.Split('.') is { Length: >= 2 } parts && parts[1] == key) ? state : FloatState.Small;
 
     /// <summary>What the cookie says about the window <paramref name="key"/>: a value of another window, or none, is "open" (and no focus). An empty key in the cookie (<c>ShowWindow</c>) fits any.</summary>
     internal static (FloatState State, bool Focus) Read(string? cookie, string key)
@@ -129,16 +147,17 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
     public bool Inline { get; init; }
 
     private static readonly Attr DataState = Attr.Data("state"), DataFocus = Attr.Data("focus"), DataSave = Attr.Data("save"), DataForm = Attr.Data("form"),
-        DataSaved = Attr.Data("saved"), DataUnsaved = Attr.Data("unsaved");
+        DataSaved = Attr.Data("saved"), DataUnsaved = Attr.Data("unsaved"), DataPick = Attr.Data("pick");
 
     public void Write(ref Html h)
     {
         var w = window;
         if (!FloatWindows.IsKey(w.Key)) throw new ArgumentException("A window key is 1 to 64 characters of letters, digits, dash, underscore.");
         Local(w.CloseHref); Local(w.PageHref); Local(w.SaveHref); Local(Next);
-        if (w.FormId is null && (w.SaveHref is not null || w.Actions.Any(a => a.Href is null))) throw new ArgumentException("A window whose actions or saving use its form names it (FormId).");
+        foreach (var a in w.Actions) if (a.PickField is not null && (a.Href is not null || !FilePick.NameOk(a.PickField))) throw new ArgumentException("A file action names a pick field and has no address.");
+        if (w.FormId is null && (w.SaveHref is not null || w.Actions.Any(a => a.Href is null && a.PickField is null))) throw new ArgumentException("A window whose actions or saving use its form names it (FormId).");
 
-        h.Use("c/FloatWindow.js");
+        h.Use("c/FloatWindow.js"); h.Use("c/FloatKeys.css"); h.Use("c/FloatField.css");
         h.Open(Tag.BWindow); h.Class("cw"u8); if (Inline) h.Class("cw-inline"u8);
         h.Set(DataState, state == FloatState.Full ? "full" : state == FloatState.Small ? "small" : "open");
         if (Focus) h.Flag(DataFocus);
@@ -154,8 +173,8 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
         h.Open(Tag.P); h.Class("cw-saved"u8); h.Set(Attr.Role, "status"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("cw-ctl"u8);
         StateButton(ref h, "small", "window.shrink", "cw-shrink", Ic.Minus, Ic.Down);
-        StateButton(ref h, "full", "window.full", "cw-tofull", Ic.External, null);
-        StateButton(ref h, "open", "window.restore", "cw-toopen", Ic.Copy, null);
+        StateButton(ref h, "full", "window.full", "cw-tofull", Ic.Expand, null);
+        StateButton(ref h, "open", "window.restore", "cw-toopen", Ic.Collapse, null);
         if (w.CloseHref is not null) CloseButton(ref h, w);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("cw-body"u8); h.Class("stack"u8); w.Body.Write(ref h); h.Close(Tag.Div);
@@ -163,12 +182,12 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
         h.Close(Tag.Section);
 
         h.Open(Tag.Button); h.Class("cw-bar"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, StateForm); h.Set(Attr.NameOf, "state"); h.Set(Attr.Value, "open");
-        Icon.Write(ref h, w.Icon);
+        Icon.WriteSmall(ref h, w.Icon);
         h.Open(Tag.Span); h.Class("cw-bar-text"u8);
         h.Open(Tag.B); if (w.BarTitle is not null) h.Text(w.BarTitle); else Title(ref h); h.Close(Tag.B);
         if (w.Subtitle is not null) { h.Open(Tag.Span); h.Text(w.Subtitle); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Up);
+        Icon.WriteSmall(ref h, Ic.Up);
         h.Close(Tag.Button);
         h.Close(Tag.BWindow);
     }
@@ -260,14 +279,16 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
             h.Class(a.Kind == WindowActionKind.Main ? "cw-main" : "cw-act");
         }
         if (a.Href is not null) h.Set(Attr.Href, a.Href);
+        else if (a.PickField is not null) { h.Class("cw-pick"u8); h.Set(Attr.Type, "button"); h.Set(DataPick, "pick-" + a.PickField); }
         else
         {
             h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, w.FormId!);
             if (a.Action is not null) { Local(a.Action); h.Set(Attr.FormAction, a.Action); }
             if (a.Name is not null) { h.Set(Attr.NameOf, a.Name); h.Set(Attr.Value, a.Value ?? ""); }
+            if (a.Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         }
         if (!menu) ButtonLook.Content(ref h, a.LabelKey, a.Icon, quiet);
-        Icon.Write(ref h, a.Icon);
+        if (quiet && !menu) Icon.Write(ref h, a.Icon); else Icon.WriteSmall(ref h, a.Icon);
         if (menu) { h.Open(Tag.Span); h.T(a.LabelKey); h.Close(Tag.Span); }
         else if (!quiet) { h.Open(Tag.Span); h.Class("cw-label"u8); h.T(a.LabelKey); h.Close(Tag.Span); }
         h.Close(tag);

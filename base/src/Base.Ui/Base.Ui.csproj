@@ -8,19 +8,25 @@
   <ItemGroup>
     <!-- the Kit (Kit/): the look of every app, CSS and font and one optional script, nothing else: tokens.css, kit.css, kit.js and the font, served under the names tokens.css, kit.css, kit.js, fonts/... -->
     <EmbeddedResource Include="Kit\tokens.css" LogicalName="assets/tokens.css" />
-    <EmbeddedResource Include="Kit\kit.css" LogicalName="assets/kit.css" />
     <EmbeddedResource Include="Kit\kit.js" LogicalName="assets/kit.js" />
     <EmbeddedResource Include="Kit\dock.js" LogicalName="assets/dock.js" />
+    <!-- the look of a printed page (decision 951), linked with media="print" on every page; it is no part of kit.css and unlayered, so it wins -->
+    <EmbeddedResource Include="Theme\print.css" LogicalName="assets/print.css" />
     <!-- the font of the look: Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md); its licence stands beside it -->
     <EmbeddedResource Include="Kit\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
     <!-- the flags of the countries (the 4x3 SVG set of flag-icons, MIT, THIRD-PARTY.md), served as flags/xx.svg under the build id; the licence text lies beside them -->
     <EmbeddedResource Include="Kit\flags\*.svg" LogicalName="assets/flags/%(Filename)%(Extension)" />
-    <!-- the icon sprite (made by Icons/make-icons.sh from ui/icons.js) -->
+    <!-- the icon sprites: the set "Relief" (decision 925), and its drawing for 18 px and less -->
     <EmbeddedResource Include="Kit\icons.svg" LogicalName="assets/icons.svg" />
+    <EmbeddedResource Include="Kit\icons-16.svg" LogicalName="assets/icons-16.svg" />
     <!-- the one small module that registers the worker of an installable app and offers a new version (1.0 step 6a) -->
     <EmbeddedResource Include="Theme\pwa.js" LogicalName="assets/pwa.js" />
     <!-- the scripts that sit beside a component (Components/<Name>/<Name>.js) and the plain helper every scripted part imports: plain modules, served as written (CODE-06). The look of a component is in the Kit -->
     <EmbeddedResource Include="Components\**\*.js" LogicalName="assets/c/%(Filename)%(Extension)" />
+    <!-- the sources of the look's CSS (decision 862): kit.css is put together from Styles/kit.parts at the start (KitCss), it is not a file of the repository; a CSS file of a part that kit.parts does not list is served as it is, as c/<name>.css -->
+    <EmbeddedResource Include="Styles\kit.parts" LogicalName="kitsrc/Styles/kit.parts" />
+    <EmbeddedResource Include="Styles\*.css" LogicalName="kitsrc/Styles/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Components\**\*.css" LogicalName="kitsrc/Components/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

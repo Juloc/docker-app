@@ -1,7 +1,7 @@
 
 
 /* ---------- the month grid (decision 413, MonthGrid): weeks in rows, a soft tile for each day, no lines. A cell is a link when the day has entries (or can get one); the chips show on a wide screen, the count on a phone; chips with a category colour stay on a phone too ---------- */
-.mgrid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
+.mgrid { --mg-pad: 7px; --mg-sp: 4px; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
 .mgrid th { padding: 2px 4px 4px; color: var(--text-2); font: 600 var(--text-label)/1.3 var(--font); letter-spacing: 0.08em; text-transform: uppercase; text-align: left; }
 .mg-cell { padding: 0; vertical-align: top; }
 .mg-day { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 88px; padding: 6px 7px 7px; border-radius: calc(12px * var(--r-k)); background: var(--surface-1); color: var(--text); text-decoration: none; transition: background 0.2s; }
@@ -9,6 +9,9 @@ a.mg-day:hover { background: var(--surface-2); }
 a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mg-cell.out .mg-day { background: transparent; color: var(--text-3); }
 .mg-cell.has .mg-day { background: var(--surface-2); }
+/* a day of the neighbouring month with entries (Neighbours): the same tile, paler as a whole */
+.mg-cell.out.has .mg-day { background: var(--surface-1); }
+.mg-cell.out .mg-chips { opacity: 0.55; }
 .mg-cell.has a.mg-day:hover { background: var(--surface-3); }
 .mg-cell.today .mg-day { background: var(--accent-soft); }
 .mg-num { font: 600 var(--text-s)/1.2 var(--font); font-variant-numeric: tabular-nums; }
@@ -25,8 +28,88 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
   .mg-split > .mg-sticky { position: sticky; top: var(--s4); }
 }
 /* a chip with a category colour (MonthChip.Cat): a small plate like the blocks of the time grids, 3D edges from its own colour, dark text; a past one is pale */
-.mg-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); border-radius: 6px; font-weight: 600; box-shadow: var(--raised-small); }
-.mg-chip[class*="cat-"].past { color: var(--text); background: color-mix(in oklab, var(--cat) 35%, var(--surface)); box-shadow: none; }
+.mg-chip[class*="cat-"] { --own: var(--cat); --chip-fill: var(--cat); background: var(--chip-fill); color: var(--on-cat); border-radius: 6px; font-weight: 600; box-shadow: var(--raised-small); }
+.mg-chip[class*="cat-"].past { --chip-fill: color-mix(in oklab, var(--cat) 45%, var(--surface)); color: var(--text); box-shadow: none; }
+/* with colours (.cats, decision 909): every number has the same height, so today's circle (as wide as high) takes no more room than the others and the chips of a week stand level; all tiles of a week are as high as the fullest (height: 1px makes the row's height the one the tile's 100% means) */
+.mgrid.cats .mg-cell { height: 1px; }
+.mgrid.cats .mg-day { height: 100%; }
+.mgrid.cats .mg-num { height: 26px; line-height: 26px; }
+.mgrid.cats .mg-cell.today .mg-num { display: block; width: 26px; min-width: 0; padding: 0; margin: 0 0 0 -4px; text-align: center; border-radius: 50%; }
+/* a coloured grid on a computer (decision 909): the weeks share what the window leaves below the head (--mg-free is what stands above and below them), never lower than their own content */
+/* lanes (Google's month): every chip of a coloured grid has one height, so a bar keeps its lane through the week. An entry with a time has no fill: a dot, the time, the title, faded out at the end */
+.mgrid.cats .mg-chip { flex: none; box-sizing: border-box; height: 18px; position: relative; }
+.mgrid.cats .mg-chip.mg-gap { padding: 0; background: none; box-shadow: none; }
+.mgrid.cats .mg-chip.mg-timed:not(.mg-x) { display: flex; }     /* the lanes beyond the room stay hidden until their row of @container shows them */
+.mgrid.cats .mg-chip.mg-timed { --mg-show: flex; align-items: center; gap: 4px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: 500; -webkit-mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); text-overflow: clip; }
+.mgrid.cats .mg-chip.mg-timed.past { color: var(--text-2); }
+.mgrid.cats .mg-chip.edged.edged { background-image: linear-gradient(90deg, var(--edge) 4px, transparent 4px); padding-left: 10px; }
+.mgrid.cats .mg-chip.mg-timed.edged.edged { background-image: linear-gradient(var(--edge), var(--edge)); background-size: 3px 12px; background-position: left center; background-repeat: no-repeat; padding-left: 6px; }
+.mg-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cat, var(--accent)); }
+.mg-time { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; font-weight: 400; }
+.mg-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* a bar over several days is drawn by its first day in the week and reaches over the next ones; a click goes through it to the day below. A square end, flush with the edge of the field, says it goes on in the row before or after (the owner, 25 Dec) */
+.mg-bar { --n: 1; --el: 0px; --er: 0px; align-self: flex-start; width: calc(var(--n) * 100% + (var(--n) - 1) * (2 * var(--mg-pad) + var(--mg-sp)) + var(--el) + var(--er)); margin-left: calc(-1 * var(--el)); pointer-events: none; }
+.mg-bar.mg-w2 { --n: 2; } .mg-bar.mg-w3 { --n: 3; } .mg-bar.mg-w4 { --n: 4; } .mg-bar.mg-w5 { --n: 5; } .mg-bar.mg-w6 { --n: 6; } .mg-bar.mg-w7 { --n: 7; }
+.mgrid.cats .mg-chip.mg-bar.mg-cl { --el: var(--mg-pad); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mgrid.cats .mg-chip.mg-bar.mg-cr { --er: var(--mg-pad); border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mgrid.spans .mg-day { position: relative; }
+.mgrid.spans .mg-cell:nth-child(1) .mg-day { z-index: 7; } .mgrid.spans .mg-cell:nth-child(2) .mg-day { z-index: 6; } .mgrid.spans .mg-cell:nth-child(3) .mg-day { z-index: 5; } .mgrid.spans .mg-cell:nth-child(4) .mg-day { z-index: 4; }
+.mgrid.spans .mg-cell:nth-child(5) .mg-day { z-index: 3; } .mgrid.spans .mg-cell:nth-child(6) .mg-day { z-index: 2; } .mgrid.spans .mg-cell:nth-child(7) .mg-day { z-index: 1; }
+/* the days of the months before and after are paler but stay readable (not faded out as a whole) */
+.mgrid.cats .mg-cell.out .mg-chips { opacity: 1; }
+.mgrid.cats .mg-cell.out .mg-chip[class*="cat-"] { --chip-fill: color-mix(in oklab, var(--cat) 32%, var(--surface)); color: var(--text); box-shadow: none; }
+.mgrid.cats .mg-cell.out .mg-chip.mg-timed { color: var(--text-2); background: none; }
+.mgrid.cats .mg-cell.out .mg-dot { opacity: 0.65; }
+.mgrid .mg-chip.mg-x, .mgrid .mg-more ~ .mg-more { display: none; }
+.mgrid.cats { --mg-weeks: 5; }
+.mgrid.cats:has(tbody tr:nth-child(6)) { --mg-weeks: 6; }
+.mgrid.cats:not(:has(tbody tr:nth-child(5))) { --mg-weeks: 4; }
+/* a phone and a tablet: the weeks fill what the window leaves below the head and above the bar at the bottom (--mg-free-s), never lower than their own content */
+@media (max-width: 899px) { .mgrid.cats .mg-cell { height: calc((100dvh - var(--mg-free-s, 215px)) / var(--mg-weeks)); } }
+@media (min-width: 900px) {
+  .mgrid.cats .mg-cell { height: calc((100dvh - var(--mg-free, 280px)) / var(--mg-weeks)); }
+}
+/* on a tall one a day shows as many chips as fit whole: the grid writes up to ten and a "+n" for each count, the height of the day picks (no script) */
+@media (min-width: 900px) and (max-width: 1899px) and (min-height: 960px) {
+  .mgrid.cats .mg-day { container: mgday / size; overflow: visible clip; min-height: 120px; }
+  @container mgday (min-height: 107px) { .mgrid.cats .mg-chip.mg-x3 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m2 { display: none; } .mgrid.cats .mg-more.mg-m3 { display: block; } }
+  @container mgday (min-height: 127px) { .mgrid.cats .mg-chip.mg-x4 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m3 { display: none; } .mgrid.cats .mg-more.mg-m4 { display: block; } }
+  @container mgday (min-height: 148px) { .mgrid.cats .mg-chip.mg-x5 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m4 { display: none; } .mgrid.cats .mg-more.mg-m5 { display: block; } }
+  @container mgday (min-height: 168px) { .mgrid.cats .mg-chip.mg-x6 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m5 { display: none; } .mgrid.cats .mg-more.mg-m6 { display: block; } }
+  @container mgday (min-height: 188px) { .mgrid.cats .mg-chip.mg-x7 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m6 { display: none; } .mgrid.cats .mg-more.mg-m7 { display: block; } }
+  @container mgday (min-height: 209px) { .mgrid.cats .mg-chip.mg-x8 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m7 { display: none; } .mgrid.cats .mg-more.mg-m8 { display: block; } }
+  @container mgday (min-height: 229px) { .mgrid.cats .mg-chip.mg-x9 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m8 { display: none; } .mgrid.cats .mg-more.mg-m9 { display: block; } }
+  @container mgday (min-height: 250px) { .mgrid.cats .mg-chip.mg-x10 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m9 { display: none; } .mgrid.cats .mg-more.mg-m10 { display: block; } }
+}
+/* a very wide screen: bigger numbers, circle and chips, and the counts follow their height */
+@media (min-width: 1900px) {
+  .mgrid.cats .mg-num { height: 32px; line-height: 32px; font-size: 16px; }
+  .mgrid.cats .mg-cell.today .mg-num { width: 32px; }
+  .mgrid.cats .mg-chip { height: 24px; padding: 0 8px; font-size: 14px; line-height: 24px; }
+  .mgrid.cats .mg-more { font-size: 14px; line-height: 18px; }
+}
+@media (min-width: 1900px) and (min-height: 960px) {
+  .mgrid.cats .mg-day { container: mgday / size; overflow: visible clip; min-height: 145px; }
+  @container mgday (min-height: 132px) { .mgrid.cats .mg-chip.mg-x3 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m2 { display: none; } .mgrid.cats .mg-more.mg-m3 { display: block; } }
+  @container mgday (min-height: 158px) { .mgrid.cats .mg-chip.mg-x4 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m3 { display: none; } .mgrid.cats .mg-more.mg-m4 { display: block; } }
+  @container mgday (min-height: 184px) { .mgrid.cats .mg-chip.mg-x5 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m4 { display: none; } .mgrid.cats .mg-more.mg-m5 { display: block; } }
+  @container mgday (min-height: 210px) { .mgrid.cats .mg-chip.mg-x6 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m5 { display: none; } .mgrid.cats .mg-more.mg-m6 { display: block; } }
+  @container mgday (min-height: 236px) { .mgrid.cats .mg-chip.mg-x7 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m6 { display: none; } .mgrid.cats .mg-more.mg-m7 { display: block; } }
+  @container mgday (min-height: 262px) { .mgrid.cats .mg-chip.mg-x8 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m7 { display: none; } .mgrid.cats .mg-more.mg-m8 { display: block; } }
+  @container mgday (min-height: 288px) { .mgrid.cats .mg-chip.mg-x9 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m8 { display: none; } .mgrid.cats .mg-more.mg-m9 { display: block; } }
+  @container mgday (min-height: 314px) { .mgrid.cats .mg-chip.mg-x10 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m9 { display: none; } .mgrid.cats .mg-more.mg-m10 { display: block; } }
+}
+/* a phone and a tablet: the same, in rows of 18 px */
+@media (max-width: 899px) {
+  @container mgday (min-height: 92px) { .mgrid.cats .mg-chip.mg-x3 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m2 { display: none; } .mgrid.cats .mg-more.mg-m3 { display: block; } }
+  @container mgday (min-height: 110px) { .mgrid.cats .mg-chip.mg-x4 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m3 { display: none; } .mgrid.cats .mg-more.mg-m4 { display: block; } }
+  @container mgday (min-height: 128px) { .mgrid.cats .mg-chip.mg-x5 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m4 { display: none; } .mgrid.cats .mg-more.mg-m5 { display: block; } }
+  @container mgday (min-height: 146px) { .mgrid.cats .mg-chip.mg-x6 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m5 { display: none; } .mgrid.cats .mg-more.mg-m6 { display: block; } }
+  @container mgday (min-height: 164px) { .mgrid.cats .mg-chip.mg-x7 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m6 { display: none; } .mgrid.cats .mg-more.mg-m7 { display: block; } }
+  @container mgday (min-height: 182px) { .mgrid.cats .mg-chip.mg-x8 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m7 { display: none; } .mgrid.cats .mg-more.mg-m8 { display: block; } }
+  @container mgday (min-height: 200px) { .mgrid.cats .mg-chip.mg-x9 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m8 { display: none; } .mgrid.cats .mg-more.mg-m9 { display: block; } }
+  @container mgday (min-height: 218px) { .mgrid.cats .mg-chip.mg-x10 { display: var(--mg-show, block); } .mgrid.cats .mg-more.mg-m9 { display: none; } .mgrid.cats .mg-more.mg-m10 { display: block; } }
+}
 /* a phone: seven narrow columns cannot hold a title, so a day is its number and a dot with the count of its entries; the list under the grid has the words */
 @media (max-width: 599px) {
   .mgrid { border-spacing: 2px; }
@@ -38,16 +121,24 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 }
 /* a phone, a grid whose chips have a category colour (.cats, a calendar): the chips stay, tiny (the first MaxChips and "+n"), because Google's month shows them too; a day whose chips the page did not give shows the count. Every other grid keeps the count above */
 @media (max-width: 899px) {
-  .mgrid.cats { border-spacing: 2px; }
+  .mgrid.cats { border-spacing: 2px; --mg-pad: 2px; --mg-sp: 2px; }
   .mgrid.cats th { padding-inline: 2px; text-align: center; letter-spacing: 0; }
-  .mgrid.cats .mg-day { min-height: 74px; align-items: stretch; gap: 2px; padding: 3px 2px; border-radius: var(--r-s); }
-  .mgrid.cats .mg-num { align-self: center; }
+  .mgrid.cats .mg-day { container: mgday / size; overflow: visible clip; min-height: 98px; align-items: stretch; gap: 2px; padding: 3px 2px; border-radius: var(--r-s); }
+  .mgrid.cats .mg-num { align-self: center; height: 24px; line-height: 24px; font-size: 12px; }
   .mgrid.cats .mg-chips { display: flex; gap: 2px; }
-  .mgrid.cats .mg-chip { padding: 1px 2px; font-size: 9px; border-radius: 4px; text-overflow: clip; }
+  .mgrid.cats .mg-chip { height: 16px; padding: 1px 2px; font-size: 10px; line-height: 14px; border-radius: 4px; text-overflow: clip; }
+  .mgrid.cats .mg-chip.mg-timed { gap: 2px; padding: 0; }
+  .mgrid.cats .mg-chip.mg-timed::after { content: none; }
+  .mgrid.cats .mg-chip.edged.edged { padding-left: 6px; }
+  .mgrid.cats .mg-chip.mg-timed.edged.edged { padding-left: 5px; background-size: 3px 10px; }
+  .mgrid.cats .mg-time { display: none; }
+  .mgrid.cats .mg-dot { width: 6px; height: 6px; }
+  /* a cut title fades into its own plate before the edge (a short one has plain plate there anyway) */
+  .mgrid.cats .mg-chip[class*="cat-"]:not(.mg-timed)::after { content: ""; position: absolute; top: 1px; bottom: 1px; right: 0; width: 9px; border-radius: 0 4px 4px 0; background: linear-gradient(to right, transparent, var(--chip-fill) 85%); }
   .mgrid.cats .mg-more { padding: 0; font-size: 9px; text-align: center; }
   .mgrid.cats .mg-count:not(.solo) { display: none; }
-  .mgrid.cats .mg-count.solo { display: inline-grid; place-items: center; align-self: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
-  .mgrid.cats .mg-cell.today .mg-num { margin: 0; align-self: center; }
+  .mgrid.cats .mg-count.solo { display: inline-grid; place-items: center; align-self: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
+  .mgrid.cats .mg-cell.today .mg-num { width: 24px; margin: 0; align-self: center; }
 }
 
 /* the month grid as a PICKER (DatePicker.js builds it on the page with these classes): small round keys, no chips; today is a soft tile, the chosen day the accent key */
@@ -58,15 +149,15 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick .mg-day:hover { background: var(--accent-soft); }
 .mgrid.pick .mg-day:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 0; }
 .mgrid.pick .mg-cell.out .mg-day { color: var(--text-3); }
-.mgrid.pick .mg-cell.today .mg-day { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }     /* today is a ring round the centred number, in every state; it never moves the number or changes the key's size */
+.mgrid.pick .mg-cell.today .mg-day { box-shadow: var(--ring-in-accent); color: var(--accent); }     /* today is a ring round the centred number, in every state; it never moves the number or changes the key's size */
 .mgrid.pick .mg-cell.today .mg-num { display: inline; align-self: auto; min-width: 0; height: auto; margin: 0; padding: 0; background: none; color: inherit; font-weight: 700; }
-.mgrid.pick .mg-cell.sel .mg-day { background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-accent-small); }
+.mgrid.pick .mg-cell.sel .mg-day { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
 .mgrid.pick .mg-cell.sel .mg-num { color: inherit; font-weight: 700; }
 .mgrid.pick .mg-day:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
 /* a range in the picker (DatePicker.js, data-range): the days of the range are ONE set-in band per week row, drawn behind the keys (the cell's ::before, no seams: the shadow stays inside it). The band starts exactly at the start key and ends exactly at the end key:
  * it begins --hl-gap/2 before the key's own edge (the same room it has above and below, so the round end lies concentric round the key) and never carries a day outside the range; at the ends of a week it rounds at the edge of the grid.
  * The start and the end are white raised keys with the accent as text; one day (start = end) is the key alone; the today tile inside a band is a ring */
-.mgrid.pick .mg-cell:is(.in, .rs, .re):not(.rs.re)::before { content: ""; position: absolute; inset: 0; background: var(--set-in-fill-deep); box-shadow: inset 0 4px 3px -2px var(--m-sink-dark), inset 0 -4px 3px -2px var(--m-sink-lip); }
+.mgrid.pick .mg-cell:is(.in, .rs, .re):not(.rs.re)::before { content: ""; position: absolute; inset: 0; background: var(--set-in-fill-deep); box-shadow: var(--set-in-band); }
 .mgrid.pick .mg-cell.rs:not(.re)::before { left: var(--band-end); border-radius: var(--r-full) 0 0 var(--r-full); }
 .mgrid.pick .mg-cell.re:not(.rs)::before { right: var(--band-end); border-radius: 0 var(--r-full) var(--r-full) 0; }
 .mgrid.pick .mg-cell.in:first-child::before { border-top-left-radius: var(--r-full); border-bottom-left-radius: var(--r-full); }
@@ -74,10 +165,10 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick .mg-cell.rs:not(.re):last-child::before, .mgrid.pick .mg-cell.re:not(.rs):first-child::before { display: none; }     /* a start at the end of a week (an end at the start of one) has no days beside it in its row */
 .mgrid.pick .mg-cell.in .mg-day { background: transparent; }
 .mgrid.pick .mg-cell.in .mg-day:hover { background: var(--accent-soft); }
-.mgrid.pick .mg-cell.rs .mg-day, .mgrid.pick .mg-cell.re .mg-day { background: var(--key-fill); color: var(--accent); box-shadow: var(--raised); }
+.mgrid.pick .mg-cell.rs .mg-day, .mgrid.pick .mg-cell.re .mg-day { --own: var(--key-fill); background: var(--own); color: var(--accent); box-shadow: var(--raised); }
 .mgrid.pick .mg-cell.rs .mg-num, .mgrid.pick .mg-cell.re .mg-num { font-weight: 700; }
 /* today that is also a key (start, end, chosen): the key stays as it is (same size, number centred) and today is a small dot below the number, not a ring */
 .mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num { position: relative; }
 .mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num::after { content: ""; position: absolute; left: 50%; top: 100%; width: 4px; height: 4px; margin: 1px 0 0 -2px; border-radius: var(--r-full); background: currentColor; }
-.mgrid.pick .mg-cell.today.sel .mg-day { box-shadow: var(--raised-accent-small); color: var(--on-accent); }
+.mgrid.pick .mg-cell.today.sel .mg-day { box-shadow: var(--raised-small); color: var(--on-accent); }
 .mgrid.pick .mg-cell.today:is(.rs, .re) .mg-day { box-shadow: var(--raised); }

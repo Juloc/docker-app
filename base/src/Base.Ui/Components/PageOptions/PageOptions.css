@@ -1,0 +1,50 @@
+/* ---------- what a page may ask for (PageBody.LargeHeadings, SearchInPage, FitBarTitle, HeadTabs), served only to a page that asks (c/PageOptions.css) ---------- */
+/* the card headings of the updates pages */
+.page.large-heads .card > .ct, .page.large-heads .card-head > .ct { font: 650 var(--text-l)/1.3 var(--font); color: var(--text); }
+/* the tabs beside the title */
+.page-head.with-tabs > .page-head-text { flex: 0 1 auto; }
+.page-head.with-tabs { gap: var(--s1) var(--s4); }
+@media (min-width: 900px) {
+  /* the menu frame writes a page's title in its first row; a page with tabs has title and tabs in its own head instead, so they stand on one line */
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-head { display: none; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main { --main-pad: var(--s5); padding: 11px var(--main-pad) var(--s6); }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main > .page-head.with-tabs { margin-bottom: 15px; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main > .page { gap: var(--s4); }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-head-text > .page-title.page-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font: 650 var(--text-xl)/1.2 var(--font-head); letter-spacing: normal; white-space: nowrap; }
+  .shell.head-tabs:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head.with-tabs.with-tabs > .page-actions.page-tabs.page-tabs { margin-left: 0; }
+}
+@media (max-width: 899px) {
+  .page-head.with-tabs > .page-tabs { flex: 1 1 100%; }
+  .page-tabs > .capsule.swipe { width: 100%; }
+  .page-tabs > .capsule > .capsule-item { flex: 1 1 0; }
+  /* one line after another, 10 px apart, from 10 px under the bar; the search of the bar (FilterBar.Strip) opens above the tabs */
+  .shell.head-tabs > .shell-body > .shell-main { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+  .shell.head-tabs > .shell-body > .shell-main > .page-head.with-tabs { min-height: 0; margin: 0; padding: 0; gap: 0; }
+  .shell.head-tabs .page-tabs > .capsule.capsule { margin: 0; }
+  .shell.head-tabs > .shell-body > .shell-main > .page { display: contents; }
+  .shell.head-tabs .fbar.strip > .fb-form { order: -1; margin-top: 4px; }
+}
+/* a phone: the list's search is a line of the page, not a key of the bar */
+@media (max-width: 899px) {
+  .page.search-stays .list-bar-search:not(:target) { display: flex; flex: 1 1 100%; }
+  /* a Toolbar wraps its search in a row and a form that a phone hides too (ItemBar.css): both stay while they hold a search */
+  .page.search-stays .list-bar:has(.list-bar-search) { display: flex; }
+  .page.search-stays .list-bar-row:has(.list-bar-search) { display: flex; }
+  /* a long name is one step smaller before it is cut: the width of its room over its letters */
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .shell-title.fit-name:not(:empty) { container-type: inline-size; padding-inline: 4px; }
+  .tl-10 > span { font-size: clamp(var(--text-m), 18.0cqi, 1.0625rem); }
+  .tl-11 > span { font-size: clamp(var(--text-m), 16.4cqi, 1.0625rem); }
+  .tl-12 > span { font-size: clamp(var(--text-m), 15.0cqi, 1.0625rem); }
+  .tl-13 > span { font-size: clamp(var(--text-m), 13.8cqi, 1.0625rem); }
+  .tl-14 > span { font-size: clamp(var(--text-m), 12.9cqi, 1.0625rem); }
+  .tl-15 > span { font-size: clamp(var(--text-m), 12.0cqi, 1.0625rem); }
+  .tl-16 > span { font-size: clamp(var(--text-m), 11.2cqi, 1.0625rem); }
+  .tl-17 > span { font-size: clamp(var(--text-m), 10.6cqi, 1.0625rem); }
+  .tl-18 > span { font-size: clamp(var(--text-m), 10.0cqi, 1.0625rem); }
+  .tl-19 > span { font-size: clamp(var(--text-m), 9.5cqi, 1.0625rem); }
+  .tl-20 > span { font-size: clamp(var(--text-m), 9.0cqi, 1.0625rem); }
+  .tl-21 > span { font-size: clamp(var(--text-m), 8.6cqi, 1.0625rem); }
+  .tl-22 > span { font-size: clamp(var(--text-m), 8.2cqi, 1.0625rem); }
+  .tl-23 > span { font-size: clamp(var(--text-m), 7.8cqi, 1.0625rem); }
+  .tl-24 > span { font-size: clamp(var(--text-m), 7.5cqi, 1.0625rem); }
+}

@@ -20,7 +20,9 @@ public sealed class OutsideHttp(HttpClient client)
 {
     public HttpClient Client { get; } = client;
 
-    public static OutsideHttp Create() => new(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(20) });
+    /// <summary>The client with the handler that notices a Google API that is off (<see cref="GoogleApiOffHandler"/>, decision 1058); <paramref name="google"/> is where it remembers, else its own.</summary>
+    public static OutsideHttp Create(GoogleApiState? google = null) =>
+        new(new HttpClient(new GoogleApiOffHandler(google ?? new GoogleApiState(), new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })) { Timeout = TimeSpan.FromSeconds(20) });
 }
 
 /// <summary>

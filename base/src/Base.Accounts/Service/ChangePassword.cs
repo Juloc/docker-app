@@ -59,12 +59,15 @@ public sealed class AddPassword(AccountService accounts) : Service<AddPasswordIn
     }
 }
 
-/// <summary>Whether the person has a password: the password page shows the change form or the form that adds one. Only the person's own row, by the statement (DATA-03).</summary>
+/// <summary>What the password page needs to know of the own account: has it a password, and is it joined to the hub (which a password change leaves as it is).</summary>
+public sealed record PasswordFacts(bool HasPassword, bool HubConnected);
+
+/// <summary>Whether the person has a password (the page shows the change form or the form that adds one) and whether the hub is connected. Only the person's own row, by the statement (DATA-03).</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class ReadHasPassword : Service<None, bool>
+public sealed class ReadHasPassword : Service<None, PasswordFacts>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<bool>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync("select password_hash <> '' from users where id = $1", static r => r.GetBoolean(0), c.Ct, c.UserId) is [var has] && has;
+    protected override async ValueTask<Result<PasswordFacts>> Run(Call<None> c) =>
+        await c.Sql.QueryAsync("select password_hash <> '', hub_linked from users where id = $1", static r => new PasswordFacts(r.GetBoolean(0), r.GetBoolean(1)), c.Ct, c.UserId) is [var facts] ? facts : new PasswordFacts(false, false);
 }

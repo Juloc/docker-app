@@ -1,0 +1,13 @@
+/* the keys under the list of the desk's panel (decision 1048): one plate as the cards above it, three equal shares; the keys are StackKey.css */
+.notice-keys { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 7px; border-radius: var(--r-l); --own: var(--surface); background: var(--own); box-shadow: var(--plate); }
+.notice-keys form { display: contents; }
+/* the list ends softly over the bar as the side menu's scroll area does (SideSlot.css): the 16 px of the fade are padding, so the last card scrolled to the end is whole */
+.d-notices.anchored:has(.notice-keys) .notice-list { margin-bottom: 0; padding-bottom: 16px; mask-image: linear-gradient(to bottom, black calc(100% - 16px), transparent); }
+/* a phone: only the list scrolls, the bar stands at the foot above the grip */
+@media (max-width: 599px) {
+  .d-notices:has(.notice-keys) > .notice-panel { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; }
+  .d-notices:has(.notice-keys) .notice-list { flex: 0 1 auto; min-height: 0; align-content: start; margin: var(--s3) calc(-1 * var(--s3)) 0; padding: 0 var(--s3); overflow-y: auto; overscroll-behavior: contain; }
+  .d-notices .notice-keys { margin-block: auto var(--s2); }      /* its lower edge and shadow stay clear of the grip */
+}
+/* a computer has room for a larger word */
+@media (min-width: 600px) { .notice-keys { --stack-word: var(--text-s); } }

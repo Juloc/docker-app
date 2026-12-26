@@ -8,11 +8,14 @@
 const STEP_MS = 3000;
 const RETRY_MS = 2000;
 const WAIT_S = 25;
-import { reloadOnce } from './stream-plan.js';
+import { reloadOnce, runsAgain } from './stream-plan.js';
+import { setShare } from './Meter.js';
 
 // the page reads itself again once per job at most (sessionStorage), so a job that stays "done" in what the server writes can never make a reload loop
 const again = (key) => { if (reloadOnce(sessionStorage, key)) location.reload(); };
 const first = new WeakSet(document.querySelectorAll('b-job'));     // the panels the page was written with
+// a soft page change writes a page too: its panels are named before they are put in (SoftNav.js), so a finished one does not reload
+document.addEventListener('base:page-new', (e) => { for (const panel of e.detail.querySelectorAll('b-job')) first.add(panel); });
 
 class BJob extends HTMLElement {
   #tick = null;
@@ -26,8 +29,10 @@ class BJob extends HTMLElement {
   connectedCallback() {
     if (this.dataset.poll) { this.#steps(); return; }
     const state = () => this.querySelector('[data-job]')?.dataset.job;
-    if (state() === 'done' && !first.has(this)) { again(location.pathname + ':' + (this.id || this.querySelector('[data-job]')?.id || 'job')); return; }
+    const key = location.pathname + ':' + (this.id || this.querySelector('[data-job]')?.id || 'job');
+    if (state() === 'done' && !first.has(this)) { again(key); return; }
     if (state() !== 'running') return;
+    runsAgain(sessionStorage, key);      // a run seen running is a new one: its end is shown again, however soon after the last
     this.#tick = setInterval(() => {
       const region = this.closest('b-region');
       if (!region || state() !== 'running') { this.#stop(); return; }
@@ -136,8 +141,7 @@ class BJob extends HTMLElement {
     const pct = all > 0 ? Math.round((got / all) * 100) : 0;
     const row = this.querySelector('.meter-row');
     if (row) {
-      const fill = row.querySelector('.mfill');
-      if (fill) { fill.className = 'mfill'; fill.classList.add('meter-w-' + (pct > 0 ? Math.max(2, pct) : 0)); }
+      setShare(row, pct > 0 ? Math.max(2, pct) : 0);
       row.setAttribute('aria-valuenow', String(pct));
       row.setAttribute('aria-valuetext', pct + ' %');
       const label = row.querySelector('.meter-text');

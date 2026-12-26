@@ -16,9 +16,9 @@ namespace Base.Web.Pages;
 /// <param name="language">The person's choice now: <c>de</c>, <c>en</c> or <c>system</c>.</param>
 /// <param name="accent">The person's own colour <c>#rrggbb</c>, or empty for the app's own.</param>
 /// <param name="next">Where the form leads back to after a save.</param>
-/// <param name="zone">The person's choice of time zone now: a name of <see cref="Zones.Offered"/> or <c>device</c> (the default).</param>
+/// <param name="zone">The person's choice of time zone now: the name of a zone or <c>device</c> (the default).</param>
 /// <param name="density">The person's choice of density now: <c>compact</c>, <c>normal</c>, <c>airy</c> or <c>app</c> (the app's own, the default; COLOR-01).</param>
-public sealed class AppearanceCard(FormState state, string scheme, string language, string accent, string next, string zone = Zones.Device, string density = Look.AppDensity) : IComponent
+public sealed class AppearanceCard(FormState state, string scheme, string language, string accent, string next, string zone = Zones.Device, string density = Look.AppDensity, string? deviceZone = null) : IComponent
 {
     public const string Address = "/settings/appearance";
 
@@ -29,24 +29,32 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
     public bool Titled { get; init; } = true;
 
     /// <summary>The card for the person of a request: their current choices are the starting values.</summary>
-    public static AppearanceCard For(Caller caller, FormState state, string next, bool titled = true) => new(state, caller.Theme, caller.Language, caller.Accent ?? "", next, caller.Zone, caller.Density ?? Look.AppDensity) { Titled = titled };
+    public static AppearanceCard For(Caller caller, FormState state, string next, bool titled = true) => new(state, caller.Theme, caller.Language, caller.Accent ?? "", next, caller.Zone, caller.Density ?? Look.AppDensity, caller.DeviceZone) { Titled = titled };
 
     private static readonly Choice[] Schemes = [new("auto", "settings.scheme_auto", Ic.Monitor), new("light", "settings.scheme_light", Ic.Sun), new("dark", "settings.scheme_dark", Ic.Moon)];
     private static readonly Choice[] Densities = [new(Look.AppDensity, "settings.density_app"), new("compact", "settings.density_compact"), new("normal", "settings.density_normal"), new("airy", "settings.density_airy")];
     private static Choice[] LanguageChoices(IReadOnlyList<string> offered) => [.. offered.Select(l => new Choice(l, "lang." + l)), new("system", "lang.system")];
 
-    private static readonly Choice[] Zone = [new(Zones.Device, "settings.zone_device"), .. Zones.Offered.Select(z => new Choice(z, "settings.zone", Text: z.Replace('_', ' ')))];
+    private sealed class LanguageSelect(FormState state, string language) : IComponent
+    {
+        public void Write(ref Html h) => new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true }.Write(ref h);
+    }
 
-    public void Write(ref Html h) =>
-        new Card(Titled ? "settings.appearance" : null,
-            new Form(Action,
+    public void Write(ref Html h)
+    {
+        var saves = Action == Address;       // saves at once (decision 877); the catalogue's own address saves nothing and keeps the button
+        IComponent[] fields =
+        [
                 new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
                 new FormSegmented("scheme", "settings.scheme", state, Schemes, scheme),
                 new ColorChoice("settings.accent", "settings.accent_hint", state, accent),
                 new FormSegmented("density", "settings.density", state, Densities, density),
-                new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true },
-                new FormSelect(Zones.Key, "settings.zone", state, Zone, zone).Hint("settings.zone_hint"),
-                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
+                new LanguageSelect(state, language),
+                new ZoneChoice(Zones.Key, "settings.zone", state, zone) { HintKey = "settings.zone_hint", WithDevice = true, DeviceZone = deviceZone },
+                .. saves ? [] : new IComponent[] { new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions") },
+        ];
+        new Card(Titled ? "settings.appearance" : null, new Form(Action, fields) { Autosave = saves, Reload = "density lang " + Zones.Key }).Write(ref h);
+    }
 }
 
 /// <summary>
@@ -201,15 +209,10 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
     }
 }
 
-/// <summary>
-/// The way back of a settings page of the base (<c>/settings/appearance</c>, <c>/settings/installation</c>, <c>/settings/connections</c>, <c>/settings/ai</c>), as an app's own settings subpage has: to the app's settings place, the place of the menu that
-/// stands in the foot group (<see cref="Place.Foot"/>). An app without one has no way back to draw.
-/// </summary>
 internal static class SettingsBack
 {
-    public static void Apply(PageBody page, ShellInfo? shell)
-    {
-        var place = shell?.Places.FirstOrDefault(p => p.Foot && !p.MenuOnly);
-        if (place is not null) page.Back(place.Path.Split('#')[0]);
-    }
+    /// <summary>
+    /// Since decision 859 the frame writes the way back of every page under the settings or the administration itself (to the list it belongs to, or to the parent area), so the page names none; kept so the pages that call it stay as they are.
+    /// </summary>
+    public static void Apply(PageBody page, ShellInfo? shell) { }
 }

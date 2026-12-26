@@ -10,7 +10,7 @@ namespace Base.Web.Pages;
 /// that adds one while there is room. Only the person's own are in the list (the read names the owner); never a key or a credential id. Without an address of the app there are no passkeys to add and the card says what is missing; a person of the hub has
 /// none here, so the page does not draw the card at all. Everything but the ceremony works without script (PAGE-01).
 /// </summary>
-internal sealed class PasskeysCard(IReadOnlyList<PasskeyRow> passkeys, bool available, bool installationPage = true) : IComponent
+internal sealed class PasskeysCard(IReadOnlyList<PasskeyRow> passkeys, bool available, bool installationPage = true, bool canAdd = true) : IComponent
 {
     /// <summary>"Added 3 March · last used yesterday · synced": what makes one passkey tell from another.</summary>
     private sealed class Sub(PasskeyRow p) : IComponent
@@ -29,13 +29,12 @@ internal sealed class PasskeysCard(IReadOnlyList<PasskeyRow> passkeys, bool avai
         var body = new List<IComponent>();
         if (passkeys.Count > 0)
             body.Add(new RowList(passkeys.Select(p => (IComponent)new ListRow(new Lead(Ic.Key), new Text(p.Name), new Sub(p),
-                new LinkButton($"/account/passkeys/{p.Id}/rename", "passkey.rename", ButtonKind.Quiet),
-                new Menu("file.actions", MenuItem.Link("passkey.remove", $"/account/passkeys/{p.Id}/remove", danger: true)))) ) { Variant = ListVariant.Dense });
+                new RowKeys(p.Name, MenuItem.Link("passkey.rename", $"/account/passkeys/{p.Id}/rename", Ic.Edit), MenuItem.Link("passkey.remove", $"/account/passkeys/{p.Id}/remove", Ic.Trash, danger: true)) { Kind = ButtonKind.Quiet })) ) { Variant = ListVariant.Dense });
         else body.Add(new Muted("passkey.none"));
 
         if (!available) body.Add(new Muted(installationPage ? "passkey.no_address" : "passkey.no_address_plain"));
         else if (passkeys.Count >= PasskeyRules.MaxPerUser) body.Add(new Muted("passkey.full"));
-        else
+        else if (canAdd)          // not in a session the hub made (PasskeyService refuses it there)
         {
             body.Add(new Passkey(PasskeyMode.Add));
             body.Add(new Muted("passkey.hint"));

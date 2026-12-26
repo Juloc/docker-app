@@ -4,9 +4,10 @@ namespace Base.Ui;
 /// A chip: a link that says where choosing (or leaving) it leads. <paramref name="On"/> is a state of the page, read from its own address, so it shows the same after a reload. The words are a key or,
 /// for a word from data, a text. <paramref name="Count"/> is the number of entries behind it, written small after the words (decision 439, from the To-Do app's NumberChips). A <paramref name="Disabled"/> chip
 /// cannot be chosen now: it has no address (so no tap and no tab stop), says so for a screen reader (<c>aria-disabled</c>) and is drawn faded (decision 810). A <paramref name="Tone"/> (<c>ok</c>, <c>warn</c> or <c>danger</c>; null for none)
-/// tints the chip with the tone tokens of the notice and the badge; the words and an icon still say it, colour is never the only sign.
+/// tints the chip with the tone tokens of the notice and the badge; the words and an icon still say it, colour is never the only sign. A <paramref name="Cat"/> (0 to 7, a category colour; with an icon) draws the icon in that colour and the chosen chip
+/// tinted with it and ringed (decision 956).
 /// </summary>
-public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null, bool Disabled = false, string? Tone = null);
+public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null, bool Disabled = false, string? Tone = null, int? Cat = null);
 
 /// <summary>
 /// A row of filter chips (<c>chips()</c> of 0.x): wraps on a wide screen, one row you swipe on a phone. Every chip is a link, so it works without script and the choice lives in the address; the chosen
@@ -31,8 +32,9 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
             ref readonly var c = ref items[i];
             h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8); if (c.Add) h.Class("add"u8);
             if (c.Tone is not null) h.Class(c.Tone is "ok" or "warn" or "danger" ? c.Tone : throw new ArgumentException("A chip has no tone '" + c.Tone + "' (ok, warn or danger).", nameof(c.Tone)));
+            if (c.Cat is { } cat) { h.Class("hue"u8); h.Class(cat is >= 0 and <= 7 ? "cat-" + cat.ToString(System.Globalization.CultureInfo.InvariantCulture) : throw new ArgumentException("A chip's category colour is 0 to 7.", nameof(c.Cat))); }
             if (c.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
-            if (c.IconName is not null) Icon.Write(ref h, c.IconName);
+            if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
             if (c.Count is { } n) { h.Gap(); h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
             h.Close(Tag.A);

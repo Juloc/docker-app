@@ -60,6 +60,12 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box, PlatformEnv?
 {
     public const string UrlKey = "hub.api_url", InnerUrlKey = "hub.inner_url", KeyKey = "hub.app_key";
 
+    /// <summary>Set (true) while the hub itself answers AI calls with its key (decision 1059): written with a key typed by hand and by a connect that granted <c>ai</c> without naming the AI's own address. A hub linked for the sign-in, messages or Google is no AI.</summary>
+    public const string HubAiKey = "hub.ai";
+
+    /// <summary>The settings <see cref="AiFrom"/> and <see cref="From"/> read: what a service that reads them in its own batch asks for.</summary>
+    public static IReadOnlyList<string> ConnectionKeys { get; } = [UrlKey, InnerUrlKey, KeyKey, HubAiKey, AiUrlKey, AiInnerUrlKey, AiKeyKey];
+
     /// <summary>The AI at an address of its own (1.0.3): the same three facts under keys of their own, which no generic rule knows either.</summary>
     public const string AiUrlKey = "ai.api_url", AiInnerUrlKey = "ai.inner_url", AiKeyKey = "ai.app_key";
 
@@ -97,17 +103,22 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box, PlatformEnv?
         new(Text(all, AiUrlKey), OpenKey(all, AiKeyKey, AiKeyOwner), Text(all, AiInnerUrlKey));
 
     /// <summary>
-    /// The connection the AI uses, from settings already read: the AI's own while <c>ai.api_url</c> is set (and then only its own key, never the hub's), else the hub's, exactly as 1.0.2 did.
+    /// The connection the AI uses, from settings already read (<see cref="ConnectionKeys"/>): the AI's own while <c>ai.api_url</c> is set (and then only its own key, never the hub's), else the hub's while the hub itself is the AI
+    /// (<see cref="HubAiKey"/>). A hub linked for something else is no AI (decision 1059): incomplete, so nothing says it is set up and nothing is sent there.
     /// </summary>
     public AiConnection AiFrom(IReadOnlyDictionary<string, string> all)
     {
         var own = OwnFrom(all);
         if (own.Url is not null) return new AiConnection(own.Url, own.Key, own.InnerUrl, true);
         var hub = From(all);
+        if (hub.Complete && !HubIsAi(all)) hub = new HubConnection(null, null);
         // no hub AI and none of its own: the platform's, when it set the three variables (an address with the path /v1, a key and a model); otherwise the hub's, as it always was
         if (!hub.Complete && platform is { AiOn: true } env) return new AiConnection(PlatformEnv.Joined(env.AiUrl!, ""), env.AiKey, null, false) { Platform = true, Model = env.AiModel };
         return new AiConnection(hub.Url, hub.Key, hub.InnerUrl, false);
     }
+
+    /// <summary>Whether the hub itself answers AI calls (<see cref="HubAiKey"/>).</summary>
+    public static bool HubIsAi(IReadOnlyDictionary<string, string> all) => all.TryGetValue(HubAiKey, out var json) && json == "true";
 
     /// <summary>The installation's settings rows (for the pieces that need both connections at once).</summary>
     public Task<IReadOnlyDictionary<string, string>> GetInstanceRowsAsync(CancellationToken ct = default) => store.GetInstanceAsync(ct);
@@ -129,13 +140,20 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box, PlatformEnv?
 
     /// <summary>
     /// What a connect that MADE a new hub key writes, inside the one transaction that also writes the connection's row, the sign-in client and the AI's connection (decision 369): the address, the optional inner address (null: none) and the key. A key the
-    /// granter KEPT writes nothing here.
+    /// granter KEPT writes nothing here. The key is a connect's: whether the hub is the AI as well is said by <see cref="SetHubAiInAsync"/>.
     /// </summary>
     internal async Task SaveInAsync(SqlTx tx, string url, string? innerUrl, string key, CancellationToken ct)
     {
         await SettingsStore.SetInstanceAsync(tx, UrlKey, JsonSerializer.Serialize(url), ct);
         if (innerUrl is null) await SettingsStore.DeleteInstanceAsync(tx, InnerUrlKey, ct); else await SettingsStore.SetInstanceAsync(tx, InnerUrlKey, JsonSerializer.Serialize(innerUrl), ct);
         await SettingsStore.SetInstanceAsync(tx, KeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(key, KeyOwner))), ct);
+    }
+
+    /// <summary>Says inside a connect's transaction whether the hub itself is the AI (<see cref="HubAiKey"/>).</summary>
+    internal static async Task SetHubAiInAsync(SqlTx tx, bool isAi, CancellationToken ct)
+    {
+        if (isAi) await SettingsStore.SetInstanceAsync(tx, HubAiKey, "true", ct);
+        else await SettingsStore.DeleteInstanceAsync(tx, HubAiKey, ct);
     }
 
     /// <summary>The AI's own connection a connect made (address and key, no inner address), inside the connect's one transaction.</summary>
@@ -175,15 +193,19 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box, PlatformEnv?
         else if (current.Url != url || current.InnerUrl != innerUrl) await store.DeleteInstanceAsync(KeyKey, ct);
     }
 
-    /// <summary>Stores a new key for the address that is set (a key without an address is no connection).</summary>
-    public Task SaveKeyAsync(string key, CancellationToken ct = default) =>
-        store.SetInstanceAsync(KeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(key, KeyOwner))), ct);
+    /// <summary>Stores a new key for the address that is set (a key without an address is no connection). A key given this way is given for the AI, so the hub counts as the AI (<see cref="HubAiKey"/>).</summary>
+    public async Task SaveKeyAsync(string key, CancellationToken ct = default)
+    {
+        await store.SetInstanceAsync(HubAiKey, "true", ct);
+        await store.SetInstanceAsync(KeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(key, KeyOwner))), ct);
+    }
 
     public async Task ClearAsync(CancellationToken ct = default)
     {
         await store.DeleteInstanceAsync(UrlKey, ct);
         await store.DeleteInstanceAsync(InnerUrlKey, ct);
         await store.DeleteInstanceAsync(KeyKey, ct);
+        await store.DeleteInstanceAsync(HubAiKey, ct);
     }
 
     /// <summary>The address as typed, without a trailing <c>/api/ai/v1</c> (the form the hub shows for its AI gateway), checked like the sign-in's (https, http only for this machine).</summary>

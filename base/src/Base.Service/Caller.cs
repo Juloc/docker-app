@@ -38,6 +38,9 @@ public sealed record Caller(
     /// <summary>The person's session was made by signing in through an outside OpenID Connect provider (AUTH-19): no password and no authenticator here, and the sign-out goes on to the provider. Never true for a call that came with a token or a statement.</summary>
     public bool ViaOidc { get; init; }
 
+    /// <summary>The person turned single-key shortcuts off (decision 950, the setting <c>page_keys</c>).</summary>
+    public bool KeysOff { get; init; }
+
     /// <summary>What the outside provider said the person has the right to (the claim <c>entitlements</c>, a list of words), as of the last sign-in; empty for everybody else. The base gives it no effect: an app reads it (AUTH-19).</summary>
     public IReadOnlyList<string> Entitlements { get; init; } = [];
 

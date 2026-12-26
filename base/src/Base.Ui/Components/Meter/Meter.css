@@ -1,3 +1,59 @@
+/* ---------- Meter.css: the bar, ONE definition for every place (decision 868), in its two forms (decision 953) ----------
+ * A (default): 12 px, a set-in track and a raised fill of the colour (--m-c: the accent, a category, ok, warn or danger). B: twenty segments, the filled ones raised in the colour, the others set in.
+ * Meter, the step bar of StepHeader and the bar of a running job (NoticeTray) are this one part. A bar of unknown length (.ind) has Material's two moving segments (ActivityRing.css). The width of the fill is a class, never a style (SEC-02).
+ * The rules are single classes on purpose: a place that draws the bar over a picture (Media.css) wins with its two. */
+.meter-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; --m-c: var(--accent); }
+.meter-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s2); font-size: var(--text-s); }     /* the label wins: when the line is short the value wraps under it (to the end), the label is never cut */
+.meter-label { min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--text); }
+.meter-text { flex: none; margin-inline-start: auto; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter-row[class*="cat-"] { --m-c: var(--cat); }
+.meter-row.ok { --m-c: var(--ok); } .meter-row.warn { --m-c: var(--warn); } .meter-row.danger { --m-c: var(--danger); }
+/* one line (decision 1032): the words in a fixed column, the bar right of them, so the bars of several rows stand under one another; narrow (by its own width, or chosen) says the percent instead; upright is the bar alone */
+.meter-row.meter-inline { flex-direction: row; align-items: center; gap: 10px; width: 100%; min-width: 5.5rem; font-size: var(--text-s); line-height: 20px; container: meter / inline-size; }
+.meter-inline > .meter-text { width: 5.6rem; margin: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.meter-inline > .meter-pct { display: none; flex: none; width: 2.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meter-inline > .meter { flex: 1 1 0; min-width: 32px; }
+.meter-inline > .meter.f-b { gap: 1px; min-width: 48px; }
+.meter-inline.meter-narrow > .meter-text { display: none; }
+.meter-inline.meter-narrow > .meter-pct { display: block; }
+@container meter (max-width: 149px) {
+  .meter-inline > .meter-text { display: none; }
+  .meter-inline > .meter-pct { display: block; }
+}
+.meter-row.meter-inline.meter-words { min-width: 8.25rem; container-type: normal; }     /* never asks for its own width, so the words stay */
+.meter-row.meter-inline.meter-upright { flex: none; justify-content: center; width: 10px; min-width: 10px; height: 20px; container-type: normal; }
+.meter-inline.meter-upright > :is(.meter-text, .meter-pct) { display: none; }
+.meter-inline.meter-upright > .meter { flex: none; width: 20px; min-width: 20px; height: 10px; rotate: -90deg; }     /* turned, so either form of the bar fills from below */
+.meter-inline.meter-upright > .meter.f-b { gap: 0; }
+.meter-upright > .meter > .mseg { border-radius: 0; box-shadow: none; }
+.meter-upright > .meter > .mfill:where(:not(.meter-w-0)) { min-width: 3px; }
+/* the second line of a phone's table row (words joined by dots): the words alone */
+.t-sub-m .meter-row.meter-inline { display: inline; width: auto; min-width: 0; height: auto; font-size: inherit; line-height: inherit; container-type: normal; }
+.t-sub-m .meter-row.meter-inline > .meter-text { display: inline; width: auto; }
+.t-sub-m .meter-row.meter-inline > :is(.meter-pct, .meter) { display: none; }
+.meter { position: relative; display: block; height: 12px; margin: 12px 0 2px; border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); overflow: visible; }
+.meter-row .meter { margin: 0; }
+.step-head .meter { margin: 0; }
+.mfill { display: block; width: 0; height: 100%; max-width: 100%; overflow: hidden; border-radius: inherit; --own: var(--m-c, var(--accent)); background: var(--own); box-shadow: var(--raised-small); }
+.mfill:where(:not(.meter-w-0)) { min-width: 18px; }      /* a tiny share reads as a short bar, never as a dot (the owner, 23 Dec: no dots in indicators) */
+.mfill:where(.meter-w-0) { box-shadow: none; }
+.mfill.warnf { background: var(--danger); }
+.meter > i:not(.mfill, .mseg) { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--text-3); opacity: 0.8; }
+.meter > i.mark { margin-left: -1px; }
+.mfill[style*="--v"] { width: var(--v); }
+.meter.f-b { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; height: 14px; border-radius: 0; background: none; box-shadow: none; }
+.mseg { border-radius: 4px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.mseg.f { --own: var(--m-c, var(--accent)); background: var(--own); box-shadow: var(--raised-small); }
+.meter-row.bare > .meter.f-b { gap: 2px; }
+.meter-row.f-b .meter-text { font-weight: 700; color: var(--text); }
+:is(:not(.stack), .card) > .meter-row + .meter-row { margin-top: var(--s3); }     /* meters one under the other keep the room of a .stack (its gap); in a .stack the gap is it, but a card has none (.card.stack) */
+.card.hero2 > .meter-row { margin-top: 16px; }
+.card.v-fill .meter, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter { background: color-mix(in oklab, var(--on-accent) 24%, transparent); }
+.card.v-fill .meter-row, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter-row { --m-c: var(--on-accent); }
+@media (forced-colors: active) {
+  .meter { border: 1px solid CanvasText; }
+  .mfill, .mseg.f { forced-color-adjust: none; background: Highlight; }
+}
 
 
 

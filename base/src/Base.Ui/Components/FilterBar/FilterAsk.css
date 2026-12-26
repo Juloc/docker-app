@@ -1,0 +1,10 @@
+/* FilterBar.PhoneOnAsk: below 900 px the bar is seen only when asked for (#list-bar-search) or while a search or a filter is on (.kept). A file of its own, linked only by a page that has one */
+@media (max-width: 899px) {
+  .fbar.on-ask:not(.kept) > .fb-form:not(:has(.list-bar-search:target)) { display: none; }
+  /* opened, it lies over the list under the top bar: no row moves and nothing scrolls */
+  .fbar.on-ask:not(.kept) > .fb-form { position: fixed; z-index: 19; top: calc(var(--s2) * 2 + env(safe-area-inset-top) + var(--head-h)); left: var(--s2); right: var(--s2); padding: var(--s2); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--plate); }
+  .split-bar:has(> .fbar.on-ask:not(.kept)) { margin-bottom: calc(var(--s3) * -1); }     /* no gap for a bar that takes no room */
+  .fbar.on-ask.kept .list-bar-search { scroll-margin-top: 100vh; }     /* the address may still name it: the page stays where it is */
+  body:has(.fbar.on-ask.kept, .fbar.on-ask .list-bar-search:target) .shell .shell-head > .top-search.top-key { display: none; }
+  body:has(.fbar.on-ask.kept, .fbar.on-ask .list-bar-search:target) .head-more-menu > .search-twin.search-twin { display: none; }
+}

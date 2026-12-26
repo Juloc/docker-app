@@ -1,4 +1,56 @@
+/* Segmented: the ONE definition of its look (layer parts.segmented); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Styles/legacy.css */
+/* the chrome is not text to copy (above all on a phone, where a long press selects); content stays selectable */
+.mini { -webkit-user-select: none; user-select: none; }
+/* tabs: a white bar, radius 14, a light shadow, the chosen tab soft. A capsule (links to places) looks the same. */
+.tabbar { display: inline-flex; align-items: center; gap: 2px; padding: 4px; max-width: 100%; border: 0; border-radius: var(--r-btn); background: var(--surface-2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
+@media (forced-colors: active) {
+
+.tabbar { border: 1px solid CanvasText; }
+
+.seg { border: 1px solid CanvasText; }
+}
+
+/* from Styles/legacy-late-2.css */
+/* ---- segmented choice (.mini) with a thumb that slides to the chosen part: the thumb is a span in the markup and CSS moves it (:has), so it needs no script; capsule and tab bar share the track ---- */
+.mini { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--shadow-field); min-width: 186px; }
+
+.mini:has(input:focus-visible) { box-shadow: var(--field-focus); }
+
+.field > .mini { align-self: stretch; }
+@media (min-width: 600px) {
+
+.tabbar { align-self: flex-start; width: auto; min-width: 360px; }
+}
+
+/* from Styles/legacy-late-3.css */
+/* page tabs (decision 422): a pill track with the active tab raised, each tab as wide as its words (a few tabs do not stretch over the page); a phone keeps the track as wide as the page and the tabs share it */
+.tabbar { position: relative; grid-auto-flow: column; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--shadow-field); display: inline-flex; grid-auto-columns: auto; min-width: 0; padding: 4px; gap: 2px; }
+/* the phone (0.4.7, the owner's wish): the start-side buttons keep symbol and name and stand side by side in a row of their own above cancel and the main action */
+@media (max-width: 599px) {
+.tabbar { display: flex; width: 100%; }
+}
+
+/* from Tabs.css */
 /* Tabs.Wrap: the tabs wrap onto a second line on a phone instead of swiping sideways; a tab is as wide as its words, never wider than the row. Structure only, no colour or size. */
 .tabbar.wraps { flex-wrap: wrap; overflow: visible; min-width: 0; }
 .tabbar.wraps > .tabbar-item { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 599px) { .tabbar.wraps { width: 100%; } }
+
+/* a phone: tabs that all fit share the whole width equally (as the head tabs do); when they do not, each keeps its words and the row swipes, with a soft edge only where something is left (Swipe.js) */
+@media (max-width: 599px) {
+  .tabbar.swipe, .capsule.swipe { display: flex; width: 100%; }
+  .tabbar.swipe > .tabbar-item, .capsule.swipe > .capsule-item { flex: 1 1 0; min-width: max-content; }
+}
+
+/* what a key of a set-in bar does is seen at once (decision 1036, every app): under the pointer a light plate (only where there is a pointer, so nothing stays lit after a tap), pressed it goes down, chosen or open it is the raised key; the keyboard has its
+ * line. No state changes a size. A bar a script builds: .capsule with buttons .capsule-item, the open one aria-expanded="true". */
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { cursor: pointer; transition: background 0.14s, box-shadow 0.14s, transform 0.08s; }
+@media (hover: hover) {
+  :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):hover { background: var(--over-set-in); color: var(--text); }
+}
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):is([aria-current="page"], [aria-selected="true"], [aria-expanded="true"]) { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):active { background: var(--key-fill); box-shadow: var(--raised-down); transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) { :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { transition: none; } }

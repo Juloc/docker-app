@@ -1,0 +1,26 @@
+/* The head of an item with large figures and fact tiles (ItemHead.Figures, ItemHead.Tiles), and the figures under a ShareBar. */
+.ih-rich > .card { container: ih / inline-size; gap: var(--s4); }
+.ih-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
+.ih-top > .dot { width: 56px; height: 56px; flex: none; }
+.ih-top > .dot .icon { width: 28px; height: 28px; }
+.ih-top > .ih-g { flex: 1 1 180px; min-width: 0; }
+.ih-name { font-size: 22px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.ih-sub, .ih-l { color: var(--text-2); font-size: var(--text-s); }
+.ih-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--s3) var(--s5); margin: 0; padding: 0; list-style: none; }
+.ih-figs > li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.ih-figs b { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ih-top > .ih-figs { flex: 1 0 100%; }
+.ih-top > .ih-figs.one { flex: 0 1 auto; display: block; margin-inline-start: auto; }
+.ih-figs.one b { font-size: 34px; line-height: 1.15; }
+@container ih (min-width: 700px) {
+  .ih-top > .ih-figs:not(.one) { flex: 2 1 0; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  .ih-figs:not(.one) b { font-size: 24px; }
+  .ih-figs.one b { font-size: 40px; }
+}
+.ih-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--s3) var(--s4); margin: 0; padding: 0; list-style: none; }
+.ih-tile { display: flex; align-items: center; gap: var(--s3); min-height: 48px; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-m); }
+@media (hover: hover) { a.ih-tile:hover { background: var(--over-plate); } }
+a.ih-tile:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+.ih-tile > .dot { flex: none; }
+.ih-tile > .ih-g { display: flex; flex-direction: column; min-width: 0; }
+.ih-tile b { font-weight: 600; overflow-wrap: anywhere; }

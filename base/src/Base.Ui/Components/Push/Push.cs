@@ -8,8 +8,8 @@ public static class PushPaths
 
 /// <summary>
 /// The switch "Push on this device" (decision 403, SHELL-05). The browser's <c>PushManager</c> is script, so this is, like the passkey button, a part whose control exists only with script (the exception to PAGE-01 that RULES.md names): the page without
-/// script is the list of the person's devices with a form to remove each, and the switch is NOT SHOWN (its label is <c>hidden</c>); with script (<c>&lt;b-push&gt;</c>, Push.js) it appears in the room the stylesheet held, and a browser without
-/// service workers, push or notifications leaves it away. The script asks for the permission, makes the subscription with the public key of the app and posts it to the doors of <see cref="PushPaths"/> (the own origin, <c>X-Base: 1</c>); it never
+/// script is the list of the person's devices with a form to remove each, and the switch is NOT SHOWN (the stylesheet, <c>scripting: none</c>); with script it is there from the first paint (decision 878), <c>&lt;b-push&gt;</c> (Push.js) wires it, and a browser without
+/// service workers, push or notifications keeps it and says so when it is pressed. The script asks for the permission, makes the subscription with the public key of the app and posts it to the doors of <see cref="PushPaths"/> (the own origin, <c>X-Base: 1</c>); it never
 /// holds a key of its own and sends nothing else. Every word it shows is a data- attribute written here (I18N-01). The page writes the part only where push can work: the app has the address (<c>PasskeySite.Available</c>) and a worker made by the base.
 /// </summary>
 public sealed class PushSwitch : IComponent
@@ -23,7 +23,7 @@ public sealed class PushSwitch : IComponent
         h.Open(Tag.BPush); h.Class("push"u8);
         h.Set(DataKey, PushPaths.Key); h.Set(DataSubscribe, PushPaths.Subscribe); h.Set(DataUnsubscribe, PushPaths.Unsubscribe);
         h.AttrT(DataFailed, "push.failed"); h.AttrT(DataBusy, "push.busy"); h.AttrT(DataDenied, "push.denied"); h.AttrT(DataLimit, "push.limit"); h.AttrT(DataTaken, "push.taken"); h.AttrT(DataUnavailable, "push.unavailable"); h.AttrT(DataWait, "push.wait");
-        h.Open(Tag.Label); h.Class("switch"u8); h.Class("reverse"u8); h.Flag(Attr.Hidden);
+        h.Open(Tag.Label); h.Class("switch"u8); h.Class("reverse"u8);
         h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Attr.NameOf, "push"); h.Class("push-go"u8);
         h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("switch-text"u8);

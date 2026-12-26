@@ -77,7 +77,7 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
         if (Actions is not null)
         {
             h.Close(link);
-            h.Open(Tag.Span); h.Class("ft-menu"u8); Actions.Write(ref h); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("ft-menu"u8); Actions.KeyClasses = "glass"; Actions.Write(ref h); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
         else h.Close(link);
@@ -158,7 +158,7 @@ public sealed class TerminalScreen(string titleText, ConnectionState state, IRea
             h.Open(Tag.Div); h.Class("term-keys"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "screen.keys");
             foreach (var (key, label) in Keys)
             {
-                h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "button"); h.Set(DataKey, key); h.Text(label); h.Close(Tag.Button);
+                h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("screen"u8); h.Set(Attr.Type, "button"); h.Set(DataKey, key); h.Text(label); h.Close(Tag.Button);
             }
             h.Close(Tag.Div);
         }
@@ -169,7 +169,7 @@ public sealed class TerminalScreen(string titleText, ConnectionState state, IRea
     {
         h.Open(Tag.Div); h.Class("term-bar"u8);
         h.Open(Tag.Span); h.Class("term-title"u8); h.Text(titleText); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("term-state"u8); h.Set(Attr.Role, "status"); h.Open(Tag.I); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.I); h.T(StateKeys[(int)state]); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("term-state"u8); h.Set(Attr.Role, "status"); Icon.WriteSmall(ref h, Ic.Refresh, "ts-wait"); Icon.WriteSmall(ref h, Ic.CheckCircle, "ts-ok"); Icon.WriteSmall(ref h, Ic.XCircle, "ts-fail"); h.T(StateKeys[(int)state]); h.Close(Tag.Span);
         h.Close(Tag.Div);
     }
 }
@@ -217,9 +217,9 @@ public sealed class CountryList(string name, string labelKey, IReadOnlyList<Coun
         h.Open(Tag.Div); h.Class("clist"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var c in countries)
         {
-            h.Open(Tag.Label); h.Class("crow"u8);
+            h.Open(Tag.Label); h.Class("crow"u8); h.Class("check"u8);      // the one check box of the kit (.check)
             h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, c.Code); if (c.On) h.Flag(Attr.Checked); h.Close(Tag.Input);
-            h.Open(Tag.Span); h.Class("c-flag"u8); h.Set(Attr.AriaHidden, "true"); h.Text(Flag(c.Code)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("c-flag"u8); h.Set(Attr.AriaHidden, "true"); new Base.Ui.Flag(c.Code) { Label = "" }.Write(ref h); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("c-name"u8); h.Text(c.Name); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("c-code"u8); h.Text(c.Code); h.Close(Tag.Span);
             h.Close(Tag.Label);

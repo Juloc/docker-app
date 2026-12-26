@@ -29,8 +29,16 @@ public sealed class PageAttribute : Attribute
     /// A page that another site sends a person to (the consent page of connect, CONTRACT-03). The session cookie is <c>SameSite=Strict</c> (AUTH-02), so a visit that arrives from another site carries none even for a person who is signed in here;
     /// asking them to sign in again would be wrong. With this, a visit without a session that may be such an arrival (<c>Sec-Fetch-Site</c> says <c>cross-site</c>, or the browser says nothing) is answered ONCE with a page of ours that moves on to
     /// the same address (<see cref="GoOn"/>): that visit starts on our own site, so the cookie comes with it. The address carries <see cref="BounceMark"/>, so there is at most one bounce; a visit that still has no session goes to the sign-in page as any page does.
+    /// Every page that needs a session does this for a plain visit of which the browser says itself that it comes from another site (<see cref="RequestChecks.IsVisitFromAnotherSite"/>, decision 1052): a start from the home screen of a phone is one.
+    /// This is for a page that must do it also when the browser says nothing, and that takes the marked address as it is.
     /// </summary>
     public bool BounceCrossSite { get; init; }
+
+    /// <summary>
+    /// A page for people who are not signed in (the sign-in): a post of a browser that turns out to have a session is not handled and not refused, it goes on to where the form wanted to go (<c>next</c>, a path of this server, else the start).
+    /// The form was drawn for a visit whose cookie the browser had withheld, so it holds no form token (decision 1052).
+    /// </summary>
+    public bool SignedOutOnly { get; init; }
 
     /// <summary>
     /// The page is never shown in a frame, not even by the connected hub of an app that is <c>Embeddable</c> (SEC-01): its answers carry <c>frame-ancestors 'none'</c> and <c>X-Frame-Options: DENY</c> whatever the app allows. For a page with a button that hands
@@ -53,8 +61,8 @@ public sealed class PageAttribute : Attribute
 
     public bool IsWorkspace => Workspace != 0;
 
-    /// <summary>The query field that marks a visit as already bounced once.</summary>
-    public const string BounceMark = "_bounced";
+    /// <summary>The query field that marks a visit as already bounced once: <c>1</c> on a page that asked for it, <see cref="BounceFromOutside"/> on every other page.</summary>
+    public const string BounceMark = "_bounced", BounceFromOutside = "2";
 
     public PageAttribute(string route, string permission)
     {
@@ -129,6 +137,12 @@ public sealed class PageContext
     internal const string SpeakKey = "base.speak";
 
     /// <summary>
+    /// The visit came from another site (a link in a mail, a start from the home screen), also after the page of ours between (decision 1052). The load of a page changes nothing anyway; what it notes by the way (seen, chosen, begun) it leaves out for such a visit,
+    /// because the person may not have meant it.
+    /// </summary>
+    public bool FromOutside => RequestChecks.IsVisitFromAnotherSite(_request);
+
+    /// <summary>
     /// The person has just opened the floating window (<see cref="IFloatWindow"/>, decision 930): the next page shows it open with the cursor in its first field, whatever state an earlier one left.
     /// Call it in the post that opens it, before the redirect.
     /// </summary>
@@ -178,6 +192,9 @@ public sealed class PageContext
 
     /// <summary>Whether the caller has this permission (in memory). A page uses it to show or hide what only some people may do; the service still checks.</summary>
     public bool Allows(string permission) => _scope.Allows(permission);
+
+    /// <summary>The name of a cookie of this app; null outside an app (a test).</summary>
+    internal string? CookieName(string kind) => _app is { } app ? Cookies.Name(app, kind, _request.IsHttps) : null;
 
     /// <summary>Set by <see cref="Fail"/>: the answer is then this error and nothing is rendered.</summary>
     public Error? Error { get; private set; }
@@ -312,7 +329,7 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
-    /// <summary>The page drew itself no head with <see cref="WithoutHead"/> (it writes its own heading, or an unseen one): the shell bar then shows no title either, so nothing stands twice.</summary>
+    /// <summary>The page wrote its own heading (<see cref="WithoutHead"/>): the shell bar then shows no title either, so nothing stands twice.</summary>
     internal bool NoBarTitle { get; private set; }
 
     /// <summary>The place this page says it belongs to (<see cref="Place"/>); null when it says none.</summary>
@@ -368,6 +385,19 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The page's own part of the side menu (<see cref="SideSlot"/>).</summary>
+    internal IComponent? SidePart { get; private set; }
+
+    /// <summary>
+    /// The page's own part in the side menu of a wide screen (decision 910), below the places and above the foot: a small month, the calendars. The places and the part scroll together; without it the menu is as ever.
+    /// A phone has no side menu, so what the part holds must be reachable there another way (a calendar: <see cref="CalendarBar.InTopBar"/>). Under the settings the menu holds the areas and the part is not drawn.
+    /// </summary>
+    public PageBody SideSlot(IComponent part)
+    {
+        SidePart = part;
+        return this;
+    }
+
     /// <summary>Puts a part into the top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), between the app's name and the bell; the menu frame ignores it.</summary>
     public PageBody TopBarSlot(IComponent part)
     {
@@ -404,6 +434,15 @@ public sealed class PageBody
         Scheme = scheme is "light" or "dark" ? scheme : null;
         return this;
     }
+
+    /// <summary>This page's own bar at the bottom of the frame, in place of the app's (<c>BaseAppOptions.FrameBar</c>): the catalogue's demo of it. A soft page change keeps a bar only between pages that both write one.</summary>
+    public PageBody FrameBar(IComponent bar)
+    {
+        OwnBar = bar;
+        return this;
+    }
+
+    internal IComponent? OwnBar { get; private set; }
 
     internal bool FramedBySelf { get; private set; }
     internal string? Scheme { get; private set; }
@@ -483,6 +522,19 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The tabs beside the title (<see cref="HeadTabs"/>).</summary>
+    internal IComponent? TabsInHead { get; private set; }
+
+    /// <summary>
+    /// The page's tabs (a <see cref="Capsule"/>: what the list is grouped by) stand right beside the title on a computer; on a phone, where the bar shows the title, they are the first line of the page over its full width, each as wide as
+    /// the others. For a page of a place (with a way back they stand at the right of the head). Needs a page head (not with <see cref="HeadUnseen"/> or <see cref="WithoutHead"/>).
+    /// </summary>
+    public PageBody HeadTabs(Capsule tabs)
+    {
+        TabsInHead = tabs;
+        return this;
+    }
+
     /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (a grid of cards, two rows high where a card is <see cref="Card.Tall"/>, a whole row where it is <see cref="Card.Wide"/>: an overview; settings are <c>narrow stack</c>, one column of 720 px).</summary>
     public PageBody Layout(string classes)
     {
@@ -529,15 +581,41 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The words of the phone's bar when they are not the page's title, see <see cref="HeadInPage"/>.</summary>
+    internal string? BarText { get; private set; }
+
+    /// <summary>The page's heading stands in its own body, the phone's bar says something all the same (<see cref="HeadInPage"/>).</summary>
+    internal bool OwnHeading { get; private set; }
+
     /// <summary>
-    /// A page that shows no head but keeps its heading (decision 893): like <see cref="WithoutHead"/>, and the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen
-    /// <c>h1</c> at the start of the page, for a screen reader and for a page without style (PAGE-01). A page that writes its own heading uses <see cref="WithoutHead"/>.
+    /// A page whose heading is a part of its body (the banner of a title): no page head is written, and the bar of a phone says <paramref name="barText"/> (where the person is, "Anime") with the way back of <see cref="Back"/> before it, in the place of
+    /// the app's name. A computer has no bar, so nothing of it shows there. Null: the page's own title.
+    /// </summary>
+    public PageBody HeadInPage(string? barText = null)
+    {
+        (NoHead, OwnHeading, BarText) = (true, true, barText);
+        return this;
+    }
+
+    /// <summary>
+    /// A page that shows no head but keeps its heading (decision 893): the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen <c>h1</c> at the start of the page, for a
+    /// screen reader and for a page without style (PAGE-01), and on a phone the top bar shows it too (the heading is unseen, so nothing stands twice). A wide screen has no page head; its top row shows the name beside the arrow back (decision 1061), except where a <see cref="CalendarBar"/> holds that arrow. Actions go
+    /// into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>. <see cref="WithoutHead"/> (the page writes its own heading) leaves the app's name in the bar.
     /// </summary>
     public PageBody HeadUnseen()
     {
         if (!Children.Exists(static c => c is UnseenHeading)) Children.Insert(0, new UnseenHeading(this));
-        return WithoutHead();
+        NoHead = true;
+        NoBarTitle = false;
+        BarTitleOnPhoneOnly = true;
+        return this;
     }
+
+    /// <summary>The page's title stands in the phone's bar only (<see cref="HeadUnseen"/>): the shell marks it so the stylesheet leaves it out from 900 px.</summary>
+    internal bool BarTitleOnPhoneOnly { get; private set; }
+
+    /// <summary>The same as <see cref="HeadUnseen"/> (a wide screen starts with its first card, a phone's bar shows the title); kept for the apps that call it.</summary>
+    public PageBody HeadInBar() => HeadUnseen();
 
     private sealed class UnseenHeading(PageBody page) : IComponent
     {
@@ -550,9 +628,35 @@ public sealed class PageBody
         }
     }
 
+    /// <summary>The card headings of this page ("Steps", "Safety net") at 18 px and 650, in the text colour, as the updates pages draw them; the default is the one small heading of every page.</summary>
+    public PageBody LargeHeadings()
+    {
+        Large = true;
+        return this;
+    }
+
+    /// <summary>A phone shows the search of this page's list as a field in the page, above the list, instead of the search key in the top bar: the field takes its own line and the bar needs no "⋮" for it.</summary>
+    public PageBody SearchInPage()
+    {
+        SearchStays = true;
+        return this;
+    }
+
+    /// <summary>A long name in a phone's bar is first written one step smaller (15 px instead of 17), and only then cut.</summary>
+    public PageBody FitBarTitle()
+    {
+        FitTitle = true;
+        return this;
+    }
+
+    internal bool Large { get; private set; }
+    internal bool SearchStays { get; private set; }
+    internal bool FitTitle { get; private set; }
+
     public PageBody Add(IComponent component)
     {
         Children.Add(component);
+        if (component is CalendarBar { InTopBar: true } bar) TopSlot = bar.Top;      // the bar's phone form (decision 910)
         return this;
     }
 }

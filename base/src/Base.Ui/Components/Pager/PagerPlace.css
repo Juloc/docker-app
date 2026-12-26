@@ -1,0 +1,19 @@
+/* "Page x of y" (PageKey): only places; buttons, field, track, window and sheet are the base's own. */
+@media (scripting: none) { .pg-key { display: none; } }
+.pg-key { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-pop { width: min(340px, calc(100vw - 16px)); }
+.pg-card { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); }
+.pg-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding-inline: var(--s1); }
+.pg-now { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pg-range { color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pg-step { width: 100%; justify-content: space-between; }
+.pg-step .input { flex: 1 1 auto; min-width: 0; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.pg-step .input::-webkit-outer-spin-button, .pg-step .input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pg-size { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-left: var(--s1); }
+.pg-size > span { white-space: nowrap; }
+.pg-size .mini { flex: 0 1 196px; }
+/* the sheet says the page in its title */
+.qa-card .pg-card { padding: 0 0 var(--s2); gap: var(--s4); }
+.qa-card .pg-now { display: none; }
+.qa-card .pg-head { margin-top: calc(var(--s2) * -1); padding-inline: 0; }
+.qa-card .pg-size { padding-left: 0; }

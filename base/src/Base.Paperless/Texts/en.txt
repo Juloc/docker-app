@@ -1,0 +1,5 @@
+# The tool door's words of the Paperless reader (TOOL-03); the card's own words are the base's (paperless.*)
+aitool.fetch_paperless_now.title = Fetch from Paperless now
+aitool.fetch_paperless_now.text = Run your searches in your Paperless at once.
+aitool.retry_paperless_document.title = Try a Paperless document again
+aitool.retry_paperless_document.text = Ask for one document of your Paperless again.

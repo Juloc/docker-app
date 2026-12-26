@@ -109,7 +109,11 @@ public sealed partial class JobRuns(NpgsqlDataSource db, TimeProvider clock, Act
     {
         if (outcome is null || !Word().IsMatch(outcome)) throw new ArgumentException("The outcome is a short code of a-z, 0-9, dot, dash and underscore.", nameof(outcome));
         var ended = await Append(id, new("end", Outcome: outcome), ct);
-        if (_live.TryRemove(id, out var live)) live.Handle.Dispose();
+        if (_live.TryRemove(id, out var live))
+        {
+            if (outcome == "ok") live.Handle.Finish(); else if (outcome != "cancelled") live.Handle.Fail();       // the profile says "finished" or "failed" until the person has seen it
+            live.Handle.Dispose();
+        }
         return ended;
     }
 

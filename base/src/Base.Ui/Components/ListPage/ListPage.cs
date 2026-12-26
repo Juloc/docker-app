@@ -114,8 +114,13 @@ public sealed class ListSpec<T>
     /// <summary>Written instead of the rows when <see cref="Items"/> holds none. A body that is given no items writes its own.</summary>
     public ListEmpty? Empty { get; init; }
 
-    /// <summary>The address of the next rows, with the cursor in it (LIST-01); null: no next link.</summary>
+    /// <summary>The address of the next rows, with the cursor in it (LIST-01); null: no more rows. With <see cref="Rows"/> they are added by scrolling.</summary>
     public string? Next { get; init; }
+
+    /// <summary>
+    /// A list that knows its number of rows (<see cref="ListPlace.Of"/>): the <see cref="Items"/> are this page's rows, "Page x of y" stands in the page's actions and jumps, and it takes the place of <see cref="Next"/>. With <see cref="Rows"/> only.
+    /// </summary>
+    public ListPlace? Place { get; init; }
 
     /// <summary>
     /// Choosing rows to act on them together: the bulk actions join the page's bar as it turns into the selection bar while rows are ticked (UI-30). The check boxes themselves are the rows' own: the <see cref="Body"/> writes them from
@@ -127,13 +132,15 @@ public sealed class ListSpec<T>
     public void Apply(PageBody page)
     {
         if ((Rows is null) == (Body is null)) throw new InvalidOperationException("A list is given its rows as a spec or as a body, exactly one of them.");
+        if (Place is not null && Rows is null) throw new InvalidOperationException("Page numbers belong to a list with a row spec; a body writes its own Pager.");
         if (Rows is not null && Items is null) throw new InvalidOperationException("A list with a row spec needs its items.");
         page.Title(TitleKey);
         if (SubKey is not null) page.Sub(SubKey);
         if (HeadHidden) page.HeadUnseen();
         page.Add(new ListBody<T>(this));
-        if (Action is null && Selection is null) return;
+        if (Action is null && Selection is null && Place is null) return;
         var main = Action is { } a ? new IComponent[] { new LinkButton(a.Href, a.LabelKey, ButtonKind.Primary) { IconName = a.Icon, Dialog = a.Dialog } } : [];
+        if (Place is { } place) main = [.. main, new PageKey(place)];
         page.Add(Selection is { } sel
             ? new ActionBar(null, null, main) { Pill = true, InHeadWide = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() }
             : new ActionBar(null, null, main) { InHeadWide = true });
@@ -156,8 +163,8 @@ public sealed class ListBody<T>(ListSpec<T> spec) : IComponent
             h.Open(Tag.Section); h.Class("card"u8); h.Class("flush"u8); h.Class("t-explorer"u8);
             if (barPart is not null) { h.Open(Tag.Div); h.Class("table-bar"u8); barPart.Write(ref h); h.Close(Tag.Div); }
             spec.Above?.Write(ref h);
-            if (empty) spec.Empty?.Part().Write(ref h);
-            else new RowList(spec.Items!.Select(i => (IComponent)rows.Row(i)).ToArray()).Write(ref h);
+            if (empty) Nothing(ref h);
+            else new RowList(spec.Items!.Select(i => (IComponent)rows.Row(i)).ToArray()) { Id = RowsId }.Write(ref h);
             h.Close(Tag.Section);
         }
         else
@@ -165,21 +172,34 @@ public sealed class ListBody<T>(ListSpec<T> spec) : IComponent
             // the app's own body stands as it is (a day list is a card of its own for every day); the bar is above it
             barPart?.Write(ref h);
             spec.Above?.Write(ref h);
-            if (empty) spec.Empty?.Part().Write(ref h); else spec.Body!.Write(ref h);
+            if (empty) Nothing(ref h); else spec.Body!.Write(ref h);
         }
-        new Pager(spec.Next).Write(ref h);
+        // the rows go on by themselves: from a spec by the list's id, an app's own body by the list, day list or table it is
+        if (spec.Place is { } place) Pager.Numbered(place, RowsId).Write(ref h);
+        else new Pager(spec.Next) { Into = spec.Rows is not null ? RowsId : null }.Write(ref h);
     }
+
+    private const string RowsId = "list-rows";
+
+    // no rows: with a search or filter on, "No matches" and the way back (the bar above stays); else the list's own empty state
+    private void Nothing(ref Html h)
+    {
+        if (Toolbar() is { Filtered: true } toolbar) new NoMatches(toolbar.ResetHref).Write(ref h);
+        else spec.Empty?.Part().Write(ref h);
+    }
+
+    private Toolbar? Toolbar() => spec.Bar is { } bar ? new Toolbar(spec.TitleKey, bar.Action)
+    {
+        Search = bar.SearchPlaceholderKey is not null, SearchPlaceholderKey = bar.SearchPlaceholderKey, SearchValue = bar.SearchValue, SearchName = bar.SearchName, Keep = bar.Keep,
+        Filters = bar.FilterButtons, Chips = bar.ActiveChips, Menu = bar.Menu,
+    } : null;
 
     private IComponent? Bar()
     {
         var bar = spec.Bar;
         var chips = spec.Filters.Count > 0 ? new FilterChips(spec.FiltersLabelKey ?? throw new InvalidOperationException("Filter chips need the key of their group's name (FiltersLabelKey)."), [.. spec.Filters]) : null;
         if (bar is null) return chips;
-        var toolbar = new Toolbar(spec.TitleKey, bar.Action)
-        {
-            Search = bar.SearchPlaceholderKey is not null, SearchPlaceholderKey = bar.SearchPlaceholderKey, SearchValue = bar.SearchValue, SearchName = bar.SearchName, Keep = bar.Keep,
-            Filters = bar.FilterButtons, Chips = bar.ActiveChips, Menu = bar.Menu,
-        };
+        var toolbar = Toolbar()!;
         return chips is null ? toolbar : new El(Tag.Div, toolbar, chips).Class("table-bar-head");
     }
 }

@@ -17,7 +17,7 @@ namespace Base.Web.Pages;
 // Budget: the check of the link is an Execute service whose logic owns its connections (2 trips to look, 14 to take the password, create the person, the session and the audit line), PERF-02.
 [Budget(Calls = 3, Trips = 14)]
 [Page("/invite/{token}", PageAttribute.Public, MaxBody = 8192)]
-internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInvite finish, FinishInvitePasskey finishPasskey, BaseAppOptions options, DoorBrand brand, AppInfo app, AppRoles roles, PasskeySite passkeys, TimeProvider clock) : Page
+internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInvite finish, FinishInvitePasskey finishPasskey, BaseAppOptions options, DoorBrand brand, AppRoles roles, PasskeySite passkeys, TimeProvider clock) : Page
 {
     /// <summary>The value of <c>step</c> that the passkey button's form posts (the same word as its mode).</summary>
     private const string PasskeyStep = "passkey";
@@ -85,9 +85,9 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
     }
 
     /// <summary>"Ada was invited to the app (role: Member). Choose a password...": the words of the page's language, the data of the invitation encoded.</summary>
-    private sealed class Intro(string user, string appName, AppRoles roles, string? role, string key) : IComponent
+    private sealed class Intro(string user, Func<string, string> appName, AppRoles roles, string? role, string key) : IComponent
     {
-        public void Write(ref Html h) => h.T(key, ("user", user), ("app", appName), ("role", Words.Role(roles, role, h.Texts.Language)));
+        public void Write(ref Html h) => h.T(key, ("user", user), ("app", appName(h.Texts.Language)), ("role", Words.Role(roles, role, h.Texts.Language)));
     }
 
     public override void Define(PageBody page)
@@ -107,8 +107,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
             page.Add(new AuthCard(brand.Mark, "invite.passkey_title", null, null, 0, 0,
                 Notice.Ok("invite.passkey_done"),
                 new El(Tag.P, new T("invite.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
-                new El(Tag.Div, new LinkButton("/", "invite.go_on", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+                new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), _codes) { GoOn = "/", GoOnKey = "invite.go_on" }));
             return;
         }
         if (_started is null && !_retry)
@@ -122,7 +121,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
             var goKey = withPasskey ? "invite.password_instead" : "common.next";
             body.Add(new Form(Address, new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("invite.password_placeholder").Hints("new-password").Reveal().Required().NoEcho().Autofocus(),
                 new Button(goKey, withPasskey ? ButtonKind.Outline : ButtonKind.Primary) { Wide = true }) { Layout = "auth-form" });
-            page.Add(new AuthCard(brand.Mark, "invite.title", new Intro(_info?.User ?? "", app.Name, roles, _info?.Role, introKey), Form.Problem, withPasskey ? 0 : 1, withPasskey ? 0 : 2, [.. body]));
+            page.Add(new AuthCard(brand.Mark, "invite.title", new Intro(_info?.User ?? "", brand.NameFor, roles, _info?.Role, introKey), Form.Problem, withPasskey ? 0 : 1, withPasskey ? 0 : 2, [.. body]));
             return;
         }
         if (options.SecondFactorOptional) SecondFactorSetup.AddLeavable(page, brand, clock, Form, Address, _started);

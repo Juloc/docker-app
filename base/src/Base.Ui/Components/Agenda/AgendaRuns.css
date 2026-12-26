@@ -1,0 +1,26 @@
+/* A list with runs (Agenda.Runs): a table, a row a day, two lanes before the entries. A run is one cell over its rows with a soft band in its colour; the name stands vertically in it and stays in sight while scrolling. A lane nobody uses has no width. */
+.sched.has-runs { columns: auto; }
+b-runs { display: block; }
+.sa { width: 100%; border-collapse: separate; border-spacing: 0; }
+.sa td { padding: 0; vertical-align: top; }
+.sa tr:not(:first-child, .sa-month) > td:not(.sa-on) { border-top: 1px solid var(--hair-2); }
+.sa tr.sa-month + tr > td { border-top: 0; }
+.sa-d { padding: 6px 0; }
+.sa-d > .sd { width: 56px; }
+.sa td.sa-d:not(:empty) { padding: 6px 4px 6px 0; }
+.sa td.sa-body { width: 100%; max-width: 0; padding: 6px 0; }
+.sa-quiet > td.sa-body { vertical-align: middle; padding: 4px 0; }
+.sa-still { margin: 0; padding: 0 8px; color: var(--text-2); font-size: 13px; line-height: 20px; }
+.se-list > .sa-still { padding-block: 16px; }
+.sa-lane { position: relative; }
+.sa-on::before { content: ""; display: block; width: 30px; }
+.sa-band { --own: var(--cat); position: absolute; top: 0; bottom: 0; left: 0; display: block; width: 26px; background-color: color-mix(in oklab, var(--cat) 34%, var(--surface)); color: var(--text); text-decoration: none; }
+.sa-band.sa-s { top: 6px; border-radius: 13px 13px 0 0; }
+.sa-band.sa-e { bottom: 6px; border-radius: 0 0 13px 13px; }
+.sa-band.sa-s.sa-e { border-radius: 13px; }
+.sa-band.edged { background-image: linear-gradient(90deg, var(--edge) 4px, transparent 4px); }
+.sa-band[aria-current] { outline: 2px solid var(--cat); outline-offset: -2px; }
+.sa-band:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sa-name { position: sticky; top: 8px; display: block; width: 26px; margin: 0; padding: 8px 0; writing-mode: vertical-rl; transform: rotate(180deg); font: 600 13px/26px var(--font); white-space: nowrap; }
+@media (max-width: 899px) { .sa-d > .sd { width: 44px; } .sa-name { top: 76px; } }
+.sched.narrow .sa-d > .sd { width: 44px; }

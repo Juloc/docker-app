@@ -11,6 +11,7 @@ public sealed class WidgetNumber(IComponent number, IComponent words) : ICompone
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css");
         h.Open(Tag.Div); h.Class("d-big"u8);
         h.Open(Tag.B); number.Write(ref h); h.Close(Tag.B);
         h.Open(Tag.Span); words.Write(ref h); h.Close(Tag.Span);

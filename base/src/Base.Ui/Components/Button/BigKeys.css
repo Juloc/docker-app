@@ -1,0 +1,4 @@
+/* the few big keys of OneAtATime (decision 1044): two in a line, an odd last one over the whole line. Served only to a page that has them */
+.big-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 72px; gap: var(--s2); }
+.big-keys > .btn { width: 100%; height: 100%; font-size: var(--text-l); }
+.big-keys > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }

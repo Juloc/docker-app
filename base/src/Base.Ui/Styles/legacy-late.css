@@ -16,21 +16,12 @@
 /* A browser that does not know the popover attribute cannot open the menu, and a page does not carry a script for it (PAGE-01, CODE-06: script improves, it never completes). There the menu is not
  * a popover but the last block of the page, always open, and the two buttons that would open it are not drawn. */
 @supports not selector(:popover-open) {
-  .person, .person-button { display: none; }
   /* a phone: the last block of the page, above the room the bar needs */
   .menu[popover] { position: static; inset: auto; display: block; width: auto; max-width: none; margin: var(--s5) var(--s3) calc(var(--pill-h) + var(--s6)); }
   /* wide: in the side column at its foot, scrolling if the window is low, so the page beside it keeps its width */
   @media (min-width: 900px) { .menu[popover] { position: fixed; inset: auto auto var(--s3) var(--s3); width: calc(var(--side-w) - var(--s3) * 2); margin: 0; max-height: calc(100dvh - 260px); overflow-y: auto; } }
 }
 
-/* ---------- the line after an action ("Saved") ----------
- * A toast of 0.x goes away by a timer. Without script the stylesheet takes the line away after a few seconds, and it never takes a click from the page behind it. */
-.toast.hint { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards; }
-.toast.hint.has-action { animation: toast-down var(--dur-m) var(--ease-out), hint-away 0.3s linear 8s forwards; }
-/* the line waits while a pointer is on it or a key has focus in it (decision 484: a person who reaches for Undo is not too late); it takes no script */
-.toast.hint:hover, .toast.hint:focus-within { animation-play-state: paused; }
-.toast-action { flex: 0 0 auto; }
-@keyframes hint-away { 99% { opacity: 0; visibility: visible; } to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ---------- a dialog written as a page (DIALOG-01) ----------
  * The dialog of 0.x is fixed to the window (a sheet from below on a phone, a window in the middle on a wide screen). As a page of its own it stands in the flow of the page, centred,
@@ -54,7 +45,6 @@
   .sheet.as-page.size-s:not(:has(> .sheet-end)) { visibility: hidden; }       /* the card stands on the bottom edge and grows upward: it shows once the browser has read all of it, so it does not move up while the page loads (decision 722, SHELL-02) */
   .sheet.as-page.size-s .sheet-foot { position: static; border-top-color: transparent; padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
 }
-body:has(.sheet.as-page) :is(.pill:not(.inline)) { display: none; }
 body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 
 /* ---------- a table of the server ----------
@@ -66,12 +56,12 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 /* on two-line rows 0.x showed the main action beside the row and put the rest into a menu that needs script; here the main action stays and the quiet ones are reached on the row's page */
 @container t-table (max-width: 639px) {
   .table.rich .t-acts { display: inline-flex; }
-  .table.rich .t-acts .btn.quiet:not(.done) { display: none; }
+  .table.rich .t-acts .btn.quiet { display: none; }
 }
 
 /* ---------- the colour of the person ----------
  * A colour of their own (not one of the presets) shows in the last swatch; the stylesheet of the person (/accent/rrggbb.css) holds it as --accent-person. */
-.swatch-dot.free.chosen { background: var(--accent-person); }
+.swatch-dot.free.chosen { --own: var(--accent-person); background: var(--own); }
 
 /* ---------- a link to copy ----------
  * The invitation link is shown once as text. It wraps (it is longer than a phone is wide) and a tap or a click selects all of it, so it can be copied without script. */
@@ -82,5 +72,13 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 
 /* ---------- connect: the consent page ----------
  * The origin of the app that asks is the one thing to read first; the return address under it can be long and breaks anywhere. */
-.connect-origin { margin: 0; font-family: var(--font-head, inherit); font-size: 1.6rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; word-break: break-all; }
+.connect-origin { margin: 0; font-family: var(--font-head, inherit); font-size: clamp(1.1rem, 5vw, 1.6rem); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .connect-return { overflow-wrap: anywhere; word-break: break-all; }
+/* the consent page (decision 1055): the name the app gives itself over its address; with a name the address is the second line, still large enough to check */
+.connect-name { margin: 0; font-family: var(--font-head, inherit); font-size: 1.6rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.connect-name + .connect-origin { font-family: var(--font); font-size: var(--text-l); font-weight: 500; }
+.connect-off .check { color: var(--text-2); cursor: default; }
+.connect-off input { opacity: 0.4; }
+.connect-off > .muted { margin: var(--s1) 0 var(--s2) calc(26px + var(--s4)); }
+.connect-wants { margin-block: var(--s4) var(--s2); font-size: var(--text-l); }
+.connect-wants ~ .muted, .connect-wants ~ form > .muted { margin-top: var(--s3); }

@@ -36,21 +36,34 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         }
 
         caller ??= await SignedInAsync(ctx);
+        // "again" only where asking again for the same address can help: a page that was only read, and a fault that passes
+        var again = HttpMethods.IsGet(ctx.Request.Method) && (status == 429 || status >= 500);
+        await WriteCardAsync(ctx, status, "error." + ErrorCard.Look(status).Key + ".title", new ErrorCard(status, retryAfter) { Retry = again }, caller);
+    }
 
-        var set = texts.For(caller?.Language, ctx.Request.Headers.AcceptLanguage);
-        var key = ErrorCard.Look(status).Key;
+    /// <summary>
+    /// One card in the middle of an empty page, as the answers above: for a door that must say something in the app's look and is no page (the frame's way to a provider, decision 1054). Status 200 unless named; never kept.
+    /// </summary>
+    public async Task WriteCardAsync(HttpContext ctx, int status, string titleKey, IComponent card, Caller? caller = null)
+    {
+        var response = ctx.Response;
+        response.StatusCode = status;
+        response.Headers.CacheControl = "no-store";
+        // the same order as a page (PageHost): the person's choice, else what this device used before signing out (decision 553), else what the browser asks for
+        var chosen = caller?.Language ?? (app is null ? null : Cookies.LanguageValue(ctx.Request.Cookies[Cookies.LanguageName(app, ctx.Request.IsHttps)], texts.Languages));
+        var set = texts.For(chosen, ctx.Request.Headers.AcceptLanguage);
         using var content = new PooledBuffer(4 * 1024);
         using var head = new PooledBuffer(1024);
         var uses = new PageUses();
-        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false);
+        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
         var h = new Html(content, set, null, icons, uses);
         h.Open(Tag.Body);
         h.Open(Tag.Main); h.Class("auth"u8);
-        new ErrorCard(status, retryAfter).Write(ref h);
+        card.Write(ref h);
         h.Close(Tag.Main);
         h.Close(Tag.Body);
         h.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), "error." + key + ".title", null, shell?.AppName, set, caller, assets, uses, look: shell?.Look);
+        PageDocument.WriteHead(new Html(head, set), titleKey, null, shell?.NameFor(set.Language), set, caller, assets, uses, look: shell?.Look, keyboardResizes: shell?.KeyboardResizes ?? false, appTouch: shell?.AppTouch ?? false);
 
         response.ContentType = "text/html; charset=utf-8";
         response.ContentLength = head.WrittenCount + content.WrittenCount;
@@ -79,6 +92,9 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
 /// </summary>
 public sealed class ErrorCard(int status, int retryAfter = 0) : IComponent
 {
+    /// <summary>A key that asks for the same address again (decision 1058).</summary>
+    public bool Retry { get; init; }
+
     internal static (string Key, string Icon, string Tone) Look(int status) => status switch
     {
         400 => ("400", Ic.Alert, "danger"),
@@ -103,6 +119,8 @@ public sealed class ErrorCard(int status, int retryAfter = 0) : IComponent
         if (status == 429) h.T("error.429.text", ("seconds", Math.Max(1, retryAfter))); else h.T("error." + key + ".text");
         h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("state-actions"u8);
+        // an empty address is this very page (its query too), so nothing of the request is written into it
+        if (Retry) { h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Set(Attr.Href, ""); h.T("error.retry"); h.Close(Tag.A); }
         h.Open(Tag.A); h.Class("btn"u8); h.Set(Attr.Href, "/"); h.T("error.home"); h.Close(Tag.A);
         h.Close(Tag.Div);
         h.Close(Tag.Div);

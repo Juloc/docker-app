@@ -23,7 +23,7 @@ internal static partial class CatalogueExamples
                     tags: [new CountdownTag(now.AddMinutes(12)) { Now = now }]),
                 new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), Badge.Ok("catalog.badge.done")),
                 new ListRow(new Lead(Ic.Lock, ""), new Text("files.example.com"), new T("catalog.kp.cert.left"), Badge.Wait("catalog.kp.state.soon"),
-                    new PostButton("/base/catalog", "catalog.kp.cert.renew") { Kind = ButtonKind.Quiet, IconName = Ic.Refresh }),
+                    new PostButton("/base/catalog", "catalog.kp.cert.renew") { IconName = Ic.Refresh, Mini = true }),
                 new AddRow("/base/catalog", "catalog.list.add")));
         // end
     }
@@ -75,6 +75,49 @@ internal static partial class CatalogueExamples
             Mark = Badge.Ok("catalog.hero.badge"),
             Foot = new Meter(31, 100) { Bare = true, LabelText = "Quota", Mark = 70 },
         };
+        // end
+    }
+
+    [Example("Lists", "Number trio with a tone", "A number may carry a tone (ok, warn or danger) on the number itself; the app gives the words a screen reader hears with it, so the colour is never the only signal.", typeof(NumberTrio), typeof(TrioItem))]
+    private static IComponent KitTrioToneExample()
+    {
+        // show
+        return new Card("catalog.tone.title",
+            new NumberTrio(
+                new TrioItem(new Text("82,4 kg"), new T("catalog.tone.now")),
+                new TrioItem(new Text("−1,7 kg"), new T("catalog.tone.month")) { Tone = "ok", ToneWords = new T("catalog.tone.better") },
+                new TrioItem(new Text("82,8 kg"), new T("catalog.tone.average"))));
+        // end
+    }
+
+    [Example("Lists", "Rows with a small middle", "A row with something small between the text and the number at the end (a spark). It shows where the row is at least 420 px wide and is left out below that, so say the same in words in the second line.", typeof(RowList), typeof(ListRow), typeof(Spark))]
+    private static IComponent KitRowMidExample()
+    {
+        // show
+        return new Card("catalog.mid.title",
+            new RowList(
+                new ListRow(new Lead(Ic.Activity), new T("catalog.mid.weight"), new T("catalog.mid.weight_sub"), new Text("82,4 kg")) { Mid = new Spark([84.1, 83.7, 83.9, 83.1, 82.8, 82.4]) { Cat = 1, Min = null } },
+                new ListRow(new Lead(Ic.Moon), new T("catalog.mid.sleep"), new T("catalog.mid.sleep_sub"), new Text("7:10 h")) { Mid = new Spark([6.5, 7.2, 6.1, 7.8, 7.0, 7.2]) { Cat = 6 } }));
+        // end
+    }
+
+    [Example("Building blocks", "Only wide and only phone", "Content that shows on a wide screen only, and content that shows on a phone only (the shell's own breakpoint, 900 px), with no script; what is not shown is not read either. Both are in the page, so for small things.", typeof(OnlyWide), typeof(OnlyPhone))]
+    private static IComponent KitOnlyAtExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new OnlyWide(new Card("catalog.only.wide", new Text("3 389"))),
+            new OnlyPhone(new Card("catalog.only.phone", new Text("3 389")))).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Number boxes in a category colour", "A number box with its icon tile and its spark in a category colour (Cat 0 to 9).", typeof(NumberStrip), typeof(NumberBox))]
+    private static IComponent KitNumberCatExample()
+    {
+        // show
+        return new NumberStrip("catalog.tone.title",
+            new NumberBox(Ic.Activity, "82,4 kg", "catalog.mid.weight") { ShowIcon = true, Cat = 1, Spark = [84, 83.5, 83, 82.4] },
+            new NumberBox(Ic.Moon, "7:10 h", "catalog.mid.sleep") { ShowIcon = true, Cat = 6, Spark = [6.5, 7.2, 6.8, 7.2] });
         // end
     }
 
@@ -154,6 +197,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Large amount", "The amount a form is about: a large field with its figures at the end and the currency beside it, and a phone shows the keys for figures.", typeof(FormControl))]
+    private static IComponent LargeAmountExample()
+    {
+        // show
+        return new FormControl("amount", "catalog.kp.amount", FormState.Empty, start: "24.90").Amount("€");
+        // end
+    }
+
     [Example("Lists", "Meter with a threshold mark", "A meter with a thin mark at a value (a limit, where the colour turns). The mark is a class of whole percent from 0 to 100, so no style; a value outside the bar sits at its end.", typeof(Meter))]
     private static IComponent KitMeterMarkExample()
     {
@@ -162,6 +213,29 @@ internal static partial class CatalogueExamples
             new Meter(62, 100) { LabelText = "Processor", Mark = 80 },
             new Meter(91, 100) { LabelText = "Memory", Tone = "danger", Mark = 80 },
             new Meter(3.2, 10) { LabelText = "Disk", Text = "3.2 of 10 GB", Mark = 9 }).Class("stack");
+        // end
+    }
+
+    private sealed record MeterMachine(string Name, double Used, int All, int? Cpu);
+
+    [Example("Charts", "Meter in one line", "Words and bar in one line (Meter with Inline): WarnAt and DangerAt pick the tone, null is a dash, InlineSize the narrow or upright form. A script writes data-value (percent) and data-text on the element.", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
+    private static IComponent KitMeterInlineExample()
+    {
+        // show
+        static Meter Line(string label, double? used, int all, string? text) => new(used, all) { Inline = true, LabelText = label, Text = text, WarnAt = 75, DangerAt = 90 };
+        MeterMachine[] machines = [new("atlas", 21.4, 32, 23), new("boreas", 14.9, 16, 81), new("cirrus", 0, 64, null)];
+        Column<MeterMachine>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, MeterMachine m) => h.Text(m.Name)),
+            new("catalog.meter.memory", (ref Html h, MeterMachine m) => Line("Memory", m.Cpu is null ? null : m.Used, m.All, FormattableString.Invariant($"{m.Used} / {m.All} GB")).Write(ref h)) { Width = ColumnWidth.Medium },
+            new("catalog.meter.processor", (ref Html h, MeterMachine m) => Line("Processor", m.Cpu, 100, null).Write(ref h)) { Width = ColumnWidth.Medium },
+        ];
+        return new El(Tag.Div,
+            new Table<MeterMachine>(machines, columns, "catalog.empty.title") { LabelKey = "catalog.meter.label" },
+            new El(Tag.Div, new Meter(62, 100) { Inline = true, InlineSize = MeterSize.Narrow, LabelText = "Memory", WarnAt = 75 }).Class("card"),
+            new El(Tag.Div,
+                new Meter(23, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Processor" },
+                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 }).Class("cluster")).Class("stack");
         // end
     }
 
@@ -201,7 +275,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d")).Class("elrow");
+            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d"), new Lead(Ic.Bookmark, "cat-3 cat-soft")).Class("elrow");
         // end
     }
 }

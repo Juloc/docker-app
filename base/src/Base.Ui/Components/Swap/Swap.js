@@ -2,46 +2,84 @@
 // inside the element (or of the undo button of a toast, which stands outside) posts the SAME body, with the session's token in it, to this origin; the browser follows the redirect; the answer must be a page of this one;
 // each part named in data-parts (data-swap="name") that the answer and the page both carry is put in place of the old one, the scroll place and the focus stay, the toast the answer carries is shown, the counts of the menu are
 // taken over and the toast is said in a polite live region. A fault before the post is sent: the form is sent as it is. After it (the post is done): the page the post led to is opened, never a second post.
-import { partNames, swappable, postable, fallback, replaceTarget, pathTo, nodeAt } from './SwapPlan.js';
+import { styled, announce, inert, fragment, PART_ASK } from './dom.js';
+import { partNames, swappable, postable, fallback, replaceTarget, ledTo, pathTo, nodeAt } from './SwapPlan.js';
 
 const TOAST = '.toasts:not(b-notify)';        // the toast of a redirect (b-notify.toasts is the live region of the notifications)
 const PART = (name) => `[data-swap="${name}"]`;
 const members = new Set();
 let busy = false;
-let say = null;
+let left = false;                               // a part went away (data-swap-gone): its undo needs the whole page
 
 // the menu's counts are not in a part; each link's badge is taken over from the answer, and a count that fell to nothing has no badge there, so the old one goes
-function syncBadges(next) {
+export function syncBadges(next) {
   for (const link of document.querySelectorAll('nav a[href], .tab[href]')) {
     const fresh = [...next.querySelectorAll('nav a[href], .tab[href]')].find((a) => a.getAttribute('href') === link.getAttribute('href') && a.className === link.className);
-    if (!fresh) continue;
-    const was = link.querySelector('.nav-badge'), now = fresh.querySelector('.nav-badge');
-    if (was && now) was.replaceWith(document.importNode(now, true));
-    else if (was) was.remove();
-    else if (now) (link.querySelector('.tab-pill') ?? link).append(document.importNode(now, true));
+    if (fresh) putBadge(link, fresh.querySelector('.nav-badge'));
   }
+  // which badges the page gave itself belongs to the answer too: the live counts leave those alone (decision 1040)
+  const here = document.querySelector('b-notify'), there = next.querySelector('b-notify');
+  if (here && there) {
+    if (there.dataset.ownBadges) here.dataset.ownBadges = there.dataset.ownBadges;
+    else delete here.dataset.ownBadges;
+  }
+}
+
+// the badges of the menu from the base's part (decision 1040, Notify.js): one element per place this person may open, empty when it has none. A link shows the badge of where it leads, unless an element inside it names another (data-badge-of, empty for none); the link to the administration has none;
+// a place the answer does not name stays as it is, and so does one whose badge the page gave itself (`own`: PageBody.Badge wins)
+export function syncMenuBadges(next, own) {
+  const fresh = new Map([...next.querySelectorAll('[data-place]')].map((place) => [place.dataset.place, place.querySelector('.nav-badge')]));
+  for (const link of document.querySelectorAll('nav a[data-nav]:not(.nav-admin)')) {
+    const key = link.querySelector('[data-badge-of]')?.dataset.badgeOf ?? link.dataset.nav;
+    if (fresh.has(key) && !own.has(key.replace(/^head:/, ''))) putBadge(link, fresh.get(key));
+  }
+  // on a phone the administration and the settings are lines of the profile's menu, and their sum stands on the picture that opens it
+  for (const sum of next.querySelectorAll('[data-alarm]')) {
+    if (sum.dataset.of.split(' ').some((place) => own.has(place))) continue;
+    // the picture has no mark of its own: it shows the sum only where the menu has those lines
+    const name = sum.dataset.alarm;
+    const targets = name !== 'both' ? `[data-alarm="${name}"]` : document.querySelector('a[data-alarm]') ? '[data-profile="avatar"]' : null;
+    if (targets) for (const target of document.querySelectorAll(targets)) putBadge(target, sum.querySelector('.nav-badge'));
+  }
+}
+
+// one link's badge: the same stays untouched, none takes the old one away, a new one stands where the frame writes it (in the pill of a tab, before the arrow of an area)
+function putBadge(link, now) {
+  const was = link.querySelector('.nav-badge');
+  if (!now) { was?.remove(); return; }
+  if (was?.isEqualNode(now)) return;
+  const badge = document.importNode(now, true);
+  if (was) was.replaceWith(badge);
+  else if (link.classList.contains('nav-area')) link.insertBefore(badge, link.lastElementChild);
+  else (link.querySelector('.tab-pill') ?? link).append(badge);
+}
+
+const HERE = (address) => { const url = new URL(address, location.href); return url.origin === location.origin ? url : null; };
+const get = async (url, headers) => {
+  const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html', ...headers }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (!answer.ok) throw new Error('status ' + answer.status);
+  await styled(answer);
+  return answer.text();
+};
+
+// one part of this server as a fragment (TriPane.js, SumBar.js); null for an address of another origin
+export async function askPart(address) {
+  const url = HERE(address);
+  return url ? fragment(await get(url, PART_ASK)) : null;
+}
+
+// a page of this server, read, never run (SumBar.js takes its named parts)
+export async function askPage(address) {
+  const url = HERE(address);
+  return url ? new DOMParser().parseFromString(await get(url, {}), 'text/html') : null;
 }
 
 // a script of the answer never runs (a part is markup); a node of another document is taken over
 const take = (node) => {
-  const copy = document.importNode(node, true);
-  for (const script of copy.querySelectorAll('script')) script.remove();
-  return copy;
+  return inert(document.importNode(node, true));
 };
 
-function announce(text) {
-  if (!say) {
-    say = document.createElement('div');
-    say.className = 'sr-only';
-    say.setAttribute('role', 'status');
-    say.setAttribute('aria-live', 'polite');
-    document.body.append(say);
-  }
-  say.textContent = '';
-  setTimeout(() => { say.textContent = text; }, 60);
-}
-
-function showToast(next) {
+export function showToast(next) {
   document.querySelector(TOAST)?.remove();
   const toast = next.querySelector(TOAST);
   if (!toast) return;
@@ -70,13 +108,14 @@ function keepFocus(place, swapped) {
   }
 }
 
-function swapIn(next, names, form, had) {
-  const pairs = [];
+export function swapIn(next, names, form, had, toast = true, own = false) {      // also JobKey.js (decision 995)
+  const pairs = [], gone = [];
   for (const name of names) {
     const fresh = next.querySelector(PART(name)), old = document.querySelector(PART(name));
     if (fresh && old) pairs.push({ fresh, old });
+    else if (old && own && old.hasAttribute('data-swap-gone')) gone.push(old);      // the page no longer shows it (a title taken off the list): it leaves here too
   }
-  if (!pairs.length) return false;
+  if (!pairs.length && !gone.length) return false;
   // a sheet around the form is closed before anything is replaced, so a new copy of it never opens again
   form.closest('b-sheet')?.close?.();
   const active = had ?? document.activeElement;           // taken before the button was disabled: a disabled button loses the focus
@@ -89,10 +128,11 @@ function swapIn(next, names, form, had) {
     if (path) place = { copy, path, id: active.id, key: active.getAttribute?.('data-swap-focus'), action: active.form?.getAttribute('action') };
     swapped.push(copy);
   }
+  for (const old of gone) { old.remove(); left = true; }
   syncBadges(next);
-  showToast(next);
+  if (toast) showToast(next);
   if (place) keepFocus(place, swapped);
-  (form.isConnected ? form : swapped[0]).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
+  (form.isConnected ? form : swapped[0] ?? document).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
   return true;
 }
 
@@ -116,11 +156,12 @@ async function post(form, submitter, names) {
     return;
   }
   try {
+    await styled(answer);
     const next = swappable({ type: answer.headers.get('Content-Type') || '', answerUrl: answer.url, pageUrl: location.href })
       ? new DOMParser().parseFromString(await answer.text(), 'text/html') : null;
     const x = scrollX, y = scrollY;
     const target = replaceTarget(answer.url, location.href);
-    if (!next || !swapIn(next, names, form, had)) throw new Error('not swapped');
+    if (!next || !swapIn(next, names, form, had, true, answer.ok && new URL(answer.url).pathname === location.pathname)) throw new Error('not swapped');
     button?.removeAttribute('disabled');
     // the button kept its place outside the parts: it gets the focus back that disabling took from it
     if (had === button && button?.isConnected && (document.activeElement === document.body || !document.activeElement)) button.focus({ preventScroll: true });
@@ -129,7 +170,8 @@ async function post(form, submitter, names) {
     scrollTo(x, y);
     requestAnimationFrame(() => { scrollTo(x, y); requestAnimationFrame(() => scrollTo(x, y)); });
   } catch {
-    location.assign(location.href);                     // none of the parts was in the answer: the page as it is now, a get
+    // none of the parts was in the answer: the page the post led to when that is another page of this server ("from the start" opens the player), else the page as it is now, a get
+    location.assign(ledTo({ redirected: answer.redirected, ok: answer.ok, answerUrl: answer.url, pageUrl: location.href }) ?? location.href);
   }
 }
 
@@ -145,7 +187,7 @@ function onSubmit(event, names) {
 
 // the undo button of a toast stands outside the element: it swaps the parts of the page too
 function onToast(event) {
-  if (!(event.target instanceof HTMLFormElement) || !event.target.matches('.toast-form')) return;
+  if (left || !(event.target instanceof HTMLFormElement) || !event.target.matches('.toast-form')) return;
   const names = [...new Set([...members].flatMap((m) => partNames(m.dataset.parts)))];
   if (names.length) onSubmit(event, names);
 }
@@ -165,5 +207,13 @@ class BSwap extends HTMLElement {
     if (!members.size) document.removeEventListener('submit', onToast);
   }
 }
+
+// a window over the page saved something and the page named its parts (DialogHost.js, SwapPart.AfterDialog)
+// A named part the new page does not have any more (and that did not say it may go, data-swap-gone) is a page that changed more than its parts: nothing is swapped, the page loads.
+document.addEventListener('base:swap-parts', (event) => {
+  const { next, names } = event.detail;
+  const whole = names.every((name) => next.querySelector(PART(name)) || document.querySelector(PART(name))?.hasAttribute('data-swap-gone'));
+  event.detail.ok = whole && swapIn(next, names, document.body, null, true, true);
+});
 
 customElements.define('b-swap', BSwap);

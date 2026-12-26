@@ -29,10 +29,10 @@ public static class PersonState
 }
 
 /// <param name="NoTotp">The person has set no authenticator up (<c>BaseAppOptions.SecondFactor</c>, decision 769): <c>TotpConfirmed</c> stays true (the person can sign in), the key is a placeholder nobody knows and there are no recovery codes. Such a person is let in by the right password alone when the app says so, and by nothing otherwise.</param>
-public sealed record UserRow(Guid Id, string Name, string PasswordHash, string TotpSecret, bool TotpConfirmed, long TotpLastStep, string[] Roles, string State = PersonState.Active, string? HubSub = null, bool Imported = false, DateTimeOffset? ImportedAt = null, bool NoTotp = false, string? OidcSub = null)
+public sealed record UserRow(Guid Id, string Name, string PasswordHash, string TotpSecret, bool TotpConfirmed, long TotpLastStep, string[] Roles, string State = PersonState.Active, string? HubSub = null, bool Imported = false, DateTimeOffset? ImportedAt = null, bool NoTotp = false, string? OidcSub = null, bool HubLinked = false)
 {
-    /// <summary>The person has no password and no authenticator here: they come in through the hub or through the outside provider (AUTH-13, AUTH-19).</summary>
-    public bool Outside => HubSub is not null || OidcSub is not null;
+    /// <summary>The person has no password and no authenticator here: they come in through the hub or through the outside provider (AUTH-13, AUTH-19). An account of the app that was joined to the hub (<paramref name="HubLinked"/>) is not such a person.</summary>
+    public bool Outside => (HubSub is not null && !HubLinked) || OidcSub is not null;
 
     /// <summary>The one role of the person (SEC-03), or null.</summary>
     public string? Role => Roles.Length > 0 ? Roles[0] : null;
@@ -44,8 +44,8 @@ public sealed record UserRow(Guid Id, string Name, string PasswordHash, string T
     public bool SetupPending => Imported && !TotpConfirmed && State == PersonState.Active;
 }
 
-/// <summary>A row of the list of people (no secret in it).</summary>
-public sealed record PersonRow(Guid Id, string Name, string? Role, string State, bool ViaHub, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, bool ViaOidc = false);
+/// <summary>A row of the list of people (no secret in it). <paramref name="ViaHub"/>: a person of the hub, whose role the hub decides. <paramref name="HubLinked"/>: an account of the app that was joined to the hub and signs in through it too; its role is the app's.</summary>
+public sealed record PersonRow(Guid Id, string Name, string? Role, string State, bool ViaHub, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, bool ViaOidc = false, bool HubLinked = false);
 
 /// <summary>Names of the roles the base itself knows. A role is a plain word in a person's list; an app may add its own (SEC-03).</summary>
 public static class Roles

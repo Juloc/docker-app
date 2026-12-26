@@ -1,0 +1,5 @@
+/* CountTile: a filled accent tile, the number big and the unit under it */
+.count-tile { display: inline-flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 76px; padding: 8px 12px; border-radius: var(--r-l); background: var(--accent-fill); color: var(--on-accent); font-size: var(--text-s); line-height: 1.2; box-shadow: var(--raised-accent); }
+.count-tile > b { font: 700 34px/1 var(--font-head); font-variant-numeric: tabular-nums; }
+.row.wrap:has(> .count-tile) { flex-wrap: nowrap; }
+.row.wrap:has(> .count-tile) > .g { flex: 1 1 0; min-width: 0; }

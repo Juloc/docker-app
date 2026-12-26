@@ -9,7 +9,7 @@ internal static partial class CatalogueExamples
     [
         new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", Year = "2024", Overlay = "S1 E7, 12 min left", Progress = 64, Heart = new MediaHeart("/base/catalog", true), MenuItems = MediaMenu() },
         new MediaCard("Paper Lanterns of the Northern Coast, Part Two", "/base/catalog") { Kind = "Film", Year = "2021", Heart = new MediaHeart("/base/catalog", false) },
-        new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Overlay = "Volume 16", OverlayIcon = "book" },
+        new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Overlay = "Volume 16", OverlayIcon = "book" },
         new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones },
         new MediaCard("Signal Fires", "/base/catalog") { Kind = "Game", Year = "2025", KindIcon = Ic.Gamepad },
     ];
@@ -24,17 +24,17 @@ internal static partial class CatalogueExamples
         return new MediaRow(
             cards[0],
             cards[1],
-            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Overlay = "Volume 16", OverlayIcon = "book", SelectName = "pick", Value = "16", Selecting = true, Selected = true },
+            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Overlay = "Volume 16", OverlayIcon = "book", SelectName = "pick", Value = "16", Selecting = true, Selected = true },
             new MediaCard("Signal Fires", "/base/catalog") { Kind = "Game", Year = "2025", KindIcon = Ic.Gamepad });
         // end
     }
 
-    [Example("Media", "Media card with availability", "The availability on the cover: a round tag at the top left, tinted like the kit's badges, with a ring round it (the arc is how much is there): green with a check and a full ring for \"in the library\", amber with a check and the ring at AvailabilityCount (8 of 12) or AvailabilityPercent for partly there (Partial), the accent with an arrow that bobs and the ring at the percent for downloading, blue with a magnifier and a quarter of the ring that turns for searching (Searching), grey with a clock for requested; nothing for a title that is not there; on hover or focus of the card the tag widens into a pill with its words (\"Partly there \u00b7 8 of 12\", \"Downloading \u00b7 40 %\"); no animation under reduced motion and a large plus in the middle of the cover for a requestable title; each is named for a screen reader. The info line under the title: the kind as a word or, with KindAsIcon, as a small icon (the word stays for a screen reader), then the year, the Genre, and the Languages as small flags (LanguageFlag(language, Audio): a flag alone is sound, a flag with the CC mark is subtitles only; at most two; LanguageRegion for en, pt, es and zh): on a narrow card the genre drops out first, whole, then the languages, then the year. The title is one line with an ellipsis and its link has the full title as a tooltip. The mark stands at the top left of the cover, the heart and the menu in one column at the top right, so they never overlap. A title that is there and has a CoverHref (and no progress line) also shows a round play key in the middle of the cover: always on a phone, on hover with a mouse; a requestable title keeps its accent plus.  A card with CoverHref has the two-part form the owner chose: the cover is a link of its own (a tap plays or requests) and the lower part of the plate has the title and \"kind · year · language\", whose title leads to the details. Where the tap changes data (a request), CoverPost = new MediaPost(address, fields) takes the place of CoverHref: the cover is then a submit button of a small post form with the same look (no GET changes data). Heart and menu stay separate controls. The kind icons are book, manga and light novel.", typeof(MediaCard), typeof(MediaAvailability), typeof(MediaPost))]
+    [Example("Media", "Media card with availability", "The availability on the cover: a round sign at the top left that grows and shrinks with the cover: a fresh green disc with a tick for \"available\" (Have), a warm orange-yellow disc with a ring at AvailabilityCount (8 of 12) or AvailabilityPercent for partly there (Partial), the accent with an arrow that bobs and a ring at the percent for downloading, blue with a magnifier and a quarter of a ring that turns for searching (Searching), quiet with a clock for requested; nothing for a title that is not there; on hover or focus of the card the sign widens into a pill with its words (\"Available\", \"8 / 12\", \"Downloading \u00b7 40 %\"); no animation under reduced motion and a large plus in the middle of the cover for a requestable title; each is named for a screen reader. The info line under the title: the kind as a word or, with KindAsIcon, as a small icon (the word stays for a screen reader), then the year, the Genre, and the Languages as small flags (LanguageFlag(language, Audio): a flag alone is sound, a flag with the CC mark is subtitles only; at most two; LanguageRegion for en, pt, es and zh): on a narrow card the genre drops out first, whole, then the languages, then the year. The title is one line with an ellipsis and its link has the full title as a tooltip. The mark stands at the top left of the cover, the heart and the menu in one column at the top right, so they never overlap. A title that is there and has a CoverHref (and no progress line) also shows a round play key in the middle of the cover: always on a phone, on hover with a mouse; a requestable title keeps its accent plus.  A card with CoverHref has the two-part form the owner chose: the cover is a link of its own (a tap plays or requests) and the lower part of the plate has the title and \"kind · year · language\", whose title leads to the details. Where the tap changes data (a request), CoverPost = new MediaPost(address, fields) takes the place of CoverHref: the cover is then a submit button of a small post form with the same look (no GET changes data). Heart and menu stay separate controls. The kind icons are book, manga and light novel.", typeof(MediaCard), typeof(MediaAvailability), typeof(MediaPost))]
     private static IComponent MediaAvailabilityExample()
     {
         // show
         return new MediaRow(
-            new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", KindIcon = Ic.Video, KindAsIcon = true, Year = "2024", Genre = "Drama", Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Availability = MediaAvailability.Have, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", false) },
+            new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "2024", Genre = "Drama", Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Availability = MediaAvailability.Have, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", false) },
             new MediaCard("Paper Lanterns", "/base/catalog") { Kind = "Film", Year = "2021", Genre = "Thriller", Languages = [new LanguageFlag("en")], Availability = MediaAvailability.Downloading, Overlay = "42 %", Progress = 42, CoverHref = "/base/catalog" },
             new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones, Availability = MediaAvailability.Requested, CoverHref = "/base/catalog" },
             new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Availability = MediaAvailability.Requestable, CoverPost = new MediaPost("/base/catalog", ("title", "Volume 16")), CoverKey = "media.cover.request" },
@@ -46,17 +46,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media item", "The list view of media: every title its own plate (the kit's raised surface, \"--s2\" between them) with the cover at the left (72 px, 56 on a phone), the main column and the actions at the right. Main column: the title (the one link, stretched over the plate), the info line (the kind as a word or, with KindAsIcon, a small icon, then the year, the genre and at the end the star with the rating), the description Text (two lines with an ellipsis; none on a phone), the tags (the availability as a tinted tag with its ring and its WORD, the Languages as flags in a quiet tag, each of Facts as a quiet grey tag) and, in a line of its own under them, the progress (ProgressText and a flat 4 px bar of at most 280 px, so the tags never move it). Rank puts a big digit in front. Actions: Primary (a LinkButton, an icon only on a phone) or, where the tap changes data, PrimaryPost (a MediaPost with PrimaryPostKey and PrimaryPostIcon: the same key as a submit button), Heart (the kit's quiet round key) and the MenuItems; on a phone they stand under the main column in one row. MediaItemList has the head of a row (Title, AllHref) without arrows, so a page in list view can show every shelf as its first four items. Words of the data are escaped.", typeof(MediaItem), typeof(MediaItemList), typeof(MediaPost))]
+    [Example("Media", "Media item", "The list view of media, calm: every title its own plate (the kit's raised surface) with the cover, the title (the one link, stretched over the plate), ONE line of plain facts (the kind as a word or, with KindAsIcon, a small icon, the year, the genre, the star with the rating, then Facts: the length or the number of episodes; no pills; when it is narrow the last facts drop out whole, then the genre ends in \"...\"), the description Text (one line, two from 1400 px, none on a phone) and, only when it is started (Progress above 0), a thin bar with ProgressText. At the right the columns are as wide in every row: the availability (\"Available\" green, \"6 / 12\" orange-yellow, everything else quiet words with a sign), the Languages as flags, then round keys of one size with their icon only: the heart and the main action, Primary (a LinkButton) or, where the tap changes data, PrimaryPost (a MediaPost with PrimaryPostKey and PrimaryPostIcon); the words are the name for a screen reader and the tooltip. A key a row does not have leaves its place empty; MenuItems adds a \"...\". On a phone the availability and the flags stand under the facts and the keys one above the other. Rank puts a big digit in front. The size of the whole list is MediaItemList.Size (0 to 100, the slider of the bar's view panel). MediaItemList has the head of a row (Title, AllHref) without arrows, so a page in list view can show every shelf as its first four items. A whole page of the media parts is at /base/catalog/media (?view=list for this view).", typeof(MediaItem), typeof(MediaItemList), typeof(MediaPost))]
     private static IComponent MediaItemExample()
     {
         // show
         return new MediaItemList(
-            new MediaItem("The Long Harbour", "/base/catalog") { Rank = 1, Kind = "Series", KindIcon = Ic.Video, KindAsIcon = true, Year = "2024", Genre = "Drama", Rating = "7.9", Text = "A ferry line, one winter and the people who keep it running. New episodes every Friday.",
-                Availability = MediaAvailability.Have, Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Facts = ["24 episodes", "1080p"], Progress = 40, ProgressText = "S1 \u00b7 E5 \u00b7 11 min left",
+            new MediaItem("The Long Harbour", "/base/catalog") { Rank = 1, Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "2024", Genre = "Drama", Rating = "7.9", Text = "A ferry line, one winter and the people who keep it running. New episodes every Friday.",
+                Availability = MediaAvailability.Have, Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Facts = ["24 episodes"], Progress = 40, ProgressText = "S1 \u00b7 E5 \u00b7 11 min left",
                 Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" }, Heart = new MediaHeart("/base/catalog", true), MenuItems = MediaMenu() },
-            new MediaItem("Paper Lanterns", "/base/catalog") { Rank = 2, Kind = "Film", Year = "2021", Genre = "Thriller", Rating = "7.1", Availability = MediaAvailability.Downloading, AvailabilityPercent = 40, Facts = ["118 min"], Heart = new MediaHeart("/base/catalog", false) },
-            new MediaItem("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", Availability = MediaAvailability.Searching, Primary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) },
-            new MediaItem("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", Availability = MediaAvailability.Requestable, PrimaryPost = new MediaPost("/base/catalog", ("title", "Volume 16")), PrimaryPostKey = "catalog.media.request", PrimaryPostIcon = Ic.Plus, Heart = new MediaHeart("/base/catalog", false) }) { Title = "Continue watching", AllHref = "/base/catalog" };
+            new MediaItem("Paper Lanterns", "/base/catalog") { Rank = 2, Kind = "Film", KindAsIcon = true, Year = "2021", Genre = "Thriller", Rating = "7.1", Text = "Two sisters carry the lights of a festival along a coast that is slowly leaving them.", Availability = MediaAvailability.Downloading, AvailabilityPercent = 40, Facts = ["118 min"], Heart = new MediaHeart("/base/catalog", false) },
+            new MediaItem("Quiet Hours", "/base/catalog") { Rank = 3, Kind = "Audiobook", KindIcon = Ic.Headphones, KindAsIcon = true, Year = "2023", Genre = "Essay", Text = "A night nurse writes down what a hospital sounds like when nobody is speaking.", Availability = MediaAvailability.Partial, AvailabilityCount = (6, 12), Languages = [new LanguageFlag("en")], Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" } },
+            new MediaItem("Volume 16", "/base/catalog") { Rank = 4, Kind = "Manga", KindIcon = Ic.Manga, KindAsIcon = true, Year = "2019", Genre = "Sport", Text = "A swimmer who is afraid of the deep end trains for the longest race of the year.", Availability = MediaAvailability.Requestable, PrimaryPost = new MediaPost("/base/catalog", ("title", "Volume 16")), PrimaryPostKey = "catalog.media.request", PrimaryPostIcon = Ic.Plus, Heart = new MediaHeart("/base/catalog", false) }) { Title = "Continue watching", AllHref = "/base/catalog" };
         // end
     }
 
@@ -71,7 +71,29 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media row", "A title (22 px), at the right the link \"See all\" and, with script, two round arrow buttons that scroll the row by a page (without script they are not shown and the row scrolls by hand), and a row of cards: the cards are ONE row that scrolls sideways at every width (the kit's swipe, with its soft edge); a category never becomes two rows. With Wrap = true the same cards wrap into a grid with the same gaps (a full list page). With Size (1 small to 7 large, from the page's ?size=N, see the list bar's view panel) the row sets the card width by a class per step instead of the row's own columns (the second row here is step 2).", typeof(MediaRow))]
+    [Example("Media", "Media card with a square cover", "The same card with Shape = MediaShape.Square: the picture is 1:1 (an album's or audiobook's cover), in a row and in a grid (MediaRow with Wrap); everything else is the card's.", typeof(MediaCard), typeof(MediaShape))]
+    private static IComponent MediaSquareExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Night Ferry", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Album", Year = "2024", MenuItems = MediaMenu() },
+            new MediaCard("Paper Lanterns", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Audiobook", Year = "2021", Heart = new MediaHeart("/base/catalog", false) },
+            new MediaCard("Quiet Hours", "/base/catalog") { Shape = MediaShape.Square, Kind = "Album", KindIcon = Ic.Music, MenuItems = MediaMenu() }) { Title = "Recently added", Wrap = true };
+        // end
+    }
+
+    [Example("Media", "Media card of a title the library lacks", "Dimmed = true shows the picture alone at 55 percent (the quiet tile's icon too); the keys and tags on it stay full. The look alone says nothing to a screen reader: the Kind line or the availability names the lack. The last card is the usual one, for comparison.", typeof(MediaCard))]
+    private static IComponent MediaDimmedExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Volume 16", "/base/catalog") { Dimmed = true, Image = "/icon.svg", Kind = "Not in the library", Availability = MediaAvailability.Requestable, MenuItems = MediaMenu() },
+            new MediaCard("Volume 17", "/base/catalog") { Dimmed = true, Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Requested", Availability = MediaAvailability.Requested, Heart = new MediaHeart("/base/catalog", true) },
+            new MediaCard("Volume 15", "/base/catalog") { Image = "/icon.svg", Kind = "Manga", Availability = MediaAvailability.Have, CoverHref = "/base/catalog" }) { Title = "All volumes" };
+        // end
+    }
+
+    [Example("Media", "Media row", "A title (22 px), at the right the link \"See all\" and, with script, two round arrow buttons that scroll the row by a page (without script they are not shown and the row scrolls by hand), and a row of cards: the cards are ONE row that scrolls sideways at every width (the kit's swipe, with its soft edge); a category never becomes two rows. With Wrap = true the same cards wrap into a grid with the same gaps (a full list page). With Size (0 small to 100 large, the number MediaView.SizeOf gives, see the list bar's view panel) the card width follows that number instead of the row's own columns (the last row here has 15), and the slider changes it live. A picture stands on a calm ground until it is there and then fades in: a cover is never white. EagerFirst = 7 loads the pictures of the first cards at once (a row that is seen when the page opens), the others when they come near; a card may say it itself (Load), and Sources = [new(250, ...), new(500, ...)] offers smaller files, so a small card loads a small one.", typeof(MediaRow))]
     private static IComponent MediaRowExample()
     {
         // show
@@ -79,18 +101,18 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new MediaRow(cards[0], cards[1], cards[2], cards[3], cards[4]) { Title = "Continue watching", AllHref = "/base/catalog" },
             new MediaRow(cards[0], cards[1], cards[2], cards[3], cards[4]) { Title = "All series", Wrap = true },
-            new MediaRow(cards[0], cards[1], cards[2], cards[3], cards[4]) { Title = "Small cards", Size = 2 }).Class("stack");
+            new MediaRow(cards[0], cards[1], cards[2], cards[3], cards[4]) { Title = "Small cards", Size = 15 }).Class("stack");
         // end
     }
 
-    [Example("Media", "Top ten row", "A MediaRow of cards with Rank: each item is a pair, a big digit in the accent's tint at the start and a full card (cover, title, kind line, menu) beside it with the digit behind the card's lower part; the digit of a 10 is smaller. The pairs scroll sideways like any row (1.7 pairs on a phone, 5 on a wide screen). The two-column RankList stays for a list page.", typeof(MediaRow), typeof(MediaCard))]
+    [Example("Media", "Top ten row", "A MediaRow of cards with Rank: each item is a pair, a very large digit in the accent (about two thirds as high as the cover, with a light outline) at the start and a full card (cover, title, kind line, menu) that covers a part of it; it grows with the cards, and a 10 has a wider pair. The pairs scroll sideways like any row (1.7 pairs on a phone, 5 on a wide screen, or by Size). The two-column RankList stays for a list page.", typeof(MediaRow), typeof(MediaCard))]
     private static IComponent MediaTopTenExample()
     {
         // show
         return new MediaRow(
             new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", Year = "2024", Rank = 1, CoverHref = "/base/catalog", MenuItems = MediaMenu() },
             new MediaCard("Paper Lanterns of the Northern Coast, Part Two", "/base/catalog") { Kind = "Film", Year = "2021", Rank = 2, CoverHref = "/base/catalog" },
-            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Rank = 9, CoverHref = "/base/catalog" },
+            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Rank = 4, CoverHref = "/base/catalog" },
             new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones, Rank = 10, CoverHref = "/base/catalog" }) { Title = "Top 10 today" };
         // end
     }
@@ -107,21 +129,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media hero", "The banner of a page: the kit's card with title, a short text and buttons (the first the main one, the others secondary). With Image the picture is the background behind the words, darkened by the kit's cover scrim so the words stay legible in both schemes; without it the banner is the plain card. Here the first has a picture (the example uses the app's icon), the second none. The start page's look: Compact (a lower banner, the title in at most two lines), Rating and Facts (one line, the star first), Poster (the cover at the right, turned a little and raised; at the top right on a phone) and an empty text (no paragraph). The details page's head (the first banner here): a banner that is not compact has a strong scrim under the text column and, with Back, a glass pill with the arrow and the word \"Back\" inside at the top left. With Poster the cover stands at the LEFT, upright and large (wide); Tags are small glass pills instead of the facts line (a MediaTag may have a Lead text and an icon, \"AniList\" star \"7.9\", or a coloured Dot, \"Available 16 of 24\"); Progress is the block inside the banner above the buttons (a bold line, a quiet one, a thin bar); the buttons are glass keys and the first, the main one, the accent. On a phone it has no poster and is lower, the main button has the full width and the others stand two to a row.", typeof(MediaHero), typeof(MediaTag), typeof(MediaDot), typeof(MediaHeroProgress))]
+    [Example("Media", "Media hero", "The banner of a page: the kit's card with title, a short text and buttons (the first the main one, the others secondary). With Image the picture is the background behind the words, darkened by the kit's cover scrim so the words stay legible in both schemes; without it the banner is the plain card. Here the first has a picture (the example uses the app's icon), the second none. The start page's look: Compact (a lower banner, the title in at most two lines), Rating and Facts (one line, the star first), a description of up to three lines (two on a phone), Poster (the cover at the right, turned a little and raised; at the top right on a phone). The details page's head (the first banner here): a banner that is not compact has a strong scrim under the text column and, with Back, a white 3D pill with the arrow and the word \"Back\" inside at the top left. With Poster the cover stands at the LEFT, upright and large (wide); Tags are the facts as plain words in one line (a MediaTag may have a Lead text and an icon, \"AniList\" star \"7.9\", and may be a link) and Availability stands at their end as in a list row; Progress is the block inside the banner above the buttons (a bold line, a quiet one, a thin bar); the buttons are the kit's own keys (white 3D, no glass), the first, the main one, in the accent; PrimaryPost is a main button that posts, Actions mixes links and buttons that post. On a phone it has no poster and is lower, the main button has the full width and the others stand two to a row; with ShortOnPhone a long text shows four lines and a \"More\" key opens the rest.", typeof(MediaHero), typeof(MediaTag), typeof(MediaDot), typeof(MediaHeroProgress))]
     private static IComponent MediaHeroExample()
     {
         // show
         return new El(Tag.Div,
-            new MediaHero("The Long Harbour", "A ferry line, one winter and the people who keep it running. New episodes every Friday.")
+            new MediaHero("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast. New episodes every Friday.")
         {
-            Image = "/icon.svg", Back = "/base/catalog", Poster = "/icon.svg",
-            Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("24 episodes"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star, Href: "/base/catalog"), new MediaTag("Available 16 of 24", Dot: MediaDot.Ok)],
+            Image = "/icon.svg", Back = "/base/catalog", Poster = "/icon.svg", ShortOnPhone = true,
+            Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("24 episodes"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star, Href: "/base/catalog"), new MediaTag("English")], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
             Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\" \u00b7 15 min left", 17),
             Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
             Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral),
             More = [new LinkButton("/base/catalog", "catalog.media.preview", ButtonKind.Quiet)],
         },
-            new MediaHero("Paper Lanterns of the Northern Coast", "")
+            new MediaHero("Paper Lanterns of the Northern Coast", "Two sisters carry the lights of a festival along a coast that is slowly leaving them. Every lantern holds a name, and one of the names is still alive.")
             {
                 Image = "/icon.svg", Compact = true, Poster = "/icon.svg", Rating = "7.9", Facts = ["Anime", "2026", "Action"],
                 Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
@@ -130,7 +152,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media list bar", "The bar of a media list page: ONE row on a wide bar (from 720 px): a wide search pill with its icon in the middle of its height, the list tabs as one segmented track (the kit's capsule; a tab may carry a small icon, here Trending and Top 100), the filter button (a funnel; its address opens a FilterSheet; FilterCount shows a number), the sort as ONE button (sort icon, the current field, a chevron) whose menu opens below it: \"Sort by\" and the fields as a list with a tick at the current one (SortFields), the direction as a quiet arrow key without a plate, and the view button (View): it opens a small panel under it with two large keys \"Tiles\" and \"List\" (links) and the size of the cards as a slider of 7 steps (a field of the bar's form, sent with the small \"Apply\" button or the search's Enter, so it works without script; the page reads ?size=N with MediaView.ReadSize and gives it to MediaRow.Size, which sets the card width by a class per step). A narrow bar has two rows at most: the tabs (the track scrolls sideways), then the buttons, the search behind a round key at their start (a link to the field, which opens over the full width without script). A GET form, every control but the search is a link; a control without its property is not written.", typeof(MediaListBar), typeof(MediaSortField), typeof(MediaView), typeof(MediaViewMode))]
+    [Example("Media", "Media list bar", "The bar of a media list page: ONE row on a wide bar (from 720 px): a wide search pill with its icon in the middle of its height, the list tabs as one segmented track (the kit's capsule; a tab may carry a small icon, here Trending and Top 100), the filter button (a funnel; its address opens a FilterSheet; FilterCount shows a number), the sort as ONE button (sort icon, the current field, a chevron) whose menu opens below it: \"Sort by\" and the fields as a list with a tick at the current one (SortFields), the direction as a quiet arrow key without a plate, and the view button (View): it opens a small panel under it with two large keys \"Tiles\" and \"List\" (links) and the size of the cards as ONE slider from 0 to 100: it acts live on every card and row of the page and is kept in a cookie of this device, so the server writes the next page with it (MediaView.SizeOf gives the number for the view, MediaRow.Size and MediaItemList.Size; the addresses size=1 to 7 of before are understood); with SaveTo = \"/address\" the size is also posted to the app, which may keep it with the account. Without script it is a field of the bar's form with the small \"Apply\" button. A narrow bar has two rows at most: the tabs (the track scrolls sideways), then the buttons, the search behind a round key at their start (a link to the field, which opens over the full width without script). A GET form, every control but the search is a link; a control without its property is not written.", typeof(MediaListBar), typeof(MediaSortField), typeof(MediaView), typeof(MediaViewMode))]
     private static IComponent MediaListBarExample()
     {
         // show
@@ -139,17 +161,34 @@ internal static partial class CatalogueExamples
         {
             FilterHref = FilterSheet.Opener("catalog-media-filter"), FilterCount = 2,
             SortFields = [new MediaSortField("catalog.media.sort.rating", "/base/catalog", true), new MediaSortField("catalog.media.sort.year", "/base/catalog"), new MediaSortField("catalog.media.sort.title", "/base/catalog")],
-            DirectionHref = "/base/catalog", View = new MediaView(MediaViewMode.Tiles, 4, "/base/catalog", "/base/catalog"),
+            DirectionHref = "/base/catalog", View = new MediaView(MediaViewMode.Tiles, 40, "/base/catalog", "/base/catalog"),
         };
         // end
     }
 
-    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaListBar.TopBarSearch = true makes the shell's search icon in the top bar open the bar's search (the key in the buttons' row is gone, so Filter and View show their words), and Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
+    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaPlace says more (the page and its medium) and is what a page with media uses; Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
     private static IComponent MediaSwitchExample()
     {
         // show
         return new MediaSwitch("All",
             MenuItem.Link(null, "/base/catalog", current: true, text: "All"), MenuItem.Link(null, "/base/catalog", text: "Films"), MenuItem.Link(null, "/base/catalog", text: "Series"), MenuItem.Link(null, "/base/catalog", text: "Anime"));
+        // end
+    }
+
+    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once.", typeof(MediaPlace), typeof(MediaChoice))]
+    private static IComponent MediaPlaceExample()
+    {
+        // show
+        return new MediaPlace("catalog.title", new MediaChoice("catalog.media.tab.for_you", "/base/catalog", Ic.Grid), new MediaChoice("catalog.media.tab.trending", "/base/catalog", Ic.Film, true), new MediaChoice("catalog.media.tab.top", "/base/catalog", Ic.Tv)).Choices;
+        // end
+    }
+
+    [Example("Media", "Page of a long list", "ListPages: a list goes on by itself, and \"Page 2 of 4\" (an action of the page: in the pill of a computer, in the dots of a phone) opens this sheet to go to another place of it: the range shown, one bar with the arrows and the number to type, and how many entries a page has. Links and a GET form, no script.", typeof(ListPages))]
+    private static IComponent ListPagesExample()
+    {
+        // show
+        var pages = new ListPages(2, 50, 183, (page, size) => "/base/catalog?page=" + page + "&size=" + size) { Path = "/base/catalog" };
+        return new El(Tag.Div, pages.Action, pages).Class("stack");
         // end
     }
 
@@ -174,16 +213,114 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Episode grid", "The tile form of the episodes in a grid: 3 to a row on a wide screen, 2 from 600 px, 1 on a phone. Each tile has the still (16:9) at the left, \"S1 \u00b7 F7 \u00b7 title\" on one line (an ellipsis when it is long; the one link when there is a PlayHref), the length under it and at the right a round tick key (SeenPost, a post button, aria-pressed; filled in the accent while seen). The current episode (HereText) has an accent outline, its words in the accent and a thin bar on the still. The list form (EpisodeCard in a RowList) stays for other pages.", typeof(EpisodeGrid), typeof(EpisodeSeen))]
+    [Example("Media", "Episode grid", "The tile form of the episodes in a grid. Layout Tiles (the default): a large still (16:9) on top, four to six to a row on a computer, 2 on a phone; under it number and title, length and air date (Aired) and two lines of what it is about (Summary). Layout List: the still (220 px) at the left, three lines of it, 1 to a row at every width. Poster: upright covers (volumes, books). A started episode has its bar over the whole width under the picture, in a row in the column of the words; the current one (HereText) also an accent outline. A seen one is quiet: a dimmed picture with a small tick. SeenPost gives the labelled keys Seen and Up to here, drawn while the pointer or the focus is in the tile; on a touch screen the words lead to SheetHref instead, a page with the same actions. EpisodeHead holds the season and the view above a long list. The list form (EpisodeCard in a RowList) stays for other pages.", typeof(EpisodeGrid), typeof(EpisodeSeen), typeof(EpisodeHead), typeof(EpisodeWord))]
     private static IComponent EpisodeGridExample()
     {
         // show
-        var seen = new EpisodeSeen("/base/catalog");
-        return new EpisodeGrid(
-            new EpisodeCard("S1 \u00b7 F4", "The Ice Road") { Facts = "24 min", State = EpisodeState.Seen, PlayHref = "/base/catalog", SeenPost = seen },
-            new EpisodeCard("S1 \u00b7 F5", "A Very Long Title for the Fifth Evening on the Northern Coast") { Facts = "24 min", HereText = "You were here \u00b7 15 min left", Progress = 38, PlayHref = "/base/catalog", SeenPost = seen },
-            new EpisodeCard("S1 \u00b7 F6", "Thaw") { Facts = "24 min", PlayHref = "/base/catalog", SeenPost = seen },
-            new EpisodeCard("S1 \u00b7 F7", "Open Water") { Facts = "24 min", State = EpisodeState.Missing, SeenPost = seen });
+        var seen = new EpisodeSeen("/base/catalog") { UpTo = true };
+        const string about = "The ferry stays in the harbour for a night, and somebody on board knows more about the lights than he says.";
+        var grid = new EpisodeGrid(
+            new EpisodeCard("4", "The Ice Road") { Facts = "24 min", Aired = "5 Jan 2024", Summary = about, State = EpisodeState.Seen, PlayHref = "/base/catalog", SeenPost = seen },
+            new EpisodeCard("5", "A Very Long Title for the Fifth Evening on the Northern Coast") { HereText = "15 min left", Aired = "12 Jan 2024", Summary = about, Progress = 38, PlayHref = "/base/catalog", SeenPost = seen },
+            new EpisodeCard("6", "Thaw") { Facts = "24 min", Aired = "19 Jan 2024", Summary = about, PlayHref = "/base/catalog", SeenPost = seen },
+            new EpisodeCard("7", "Open Water") { Facts = "24 min", Aired = "26 Jan 2024", State = EpisodeState.Missing });
+        return new El(Tag.Div,
+            new EpisodeHead(new Chips("catalog.title", new Chip("/base/catalog", null, true, Text: "Season 1"), new Chip("/base/catalog", null, false, Text: "Season 2")), null), grid).Class("stack");
+        // end
+    }
+
+    [Example("Media", "Title head", "The head of a title's own page (MediaHero.Look Wide): the picture is the head, the words at the left, the poster raised at the right. The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
+    private static IComponent TitleHeadExample()
+    {
+        // show
+        MediaHero Head(bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
+        {
+            Look = MediaHeroLook.Wide, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
+            Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star)], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
+            Sync = new MediaSync(true, "In step with AniList", "Last compared: today 17:37", "/base/catalog"),
+            Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\"", 17), Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
+            Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog") }, MenuItems = MediaMenu(),
+        };
+        return new El(Tag.Div, Head(false), Head(true)).Class("stack");
+        // end
+    }
+
+    [Example("Media", "Title tabs", "The body of a details page: TabPanel, tabs that are joined to what they show (the chosen tab is the notch of ONE set-in tray, the others are words beside it; links, so the choice lives in the address; with a Name the panel changes in place), under it SeasonTabs, a plate for each season with how far the person is: the sign and \"Seen\", \"3 / 12\" with a thin bar, \"New\"; more than eight become small numbered plates. Then the slim rows of an album or of chapters (EpisodeLayout.Rows, two columns where there is room) with the menu each row and tile may have (MenuItems). Facts with Cells is one calm block of small names over their values, MediaCredits the people of a work.", typeof(TabPanel), typeof(SeasonTabs), typeof(SeasonTab), typeof(MediaCredits), typeof(MediaCredit))]
+    private static IComponent TitleTabsExample()
+    {
+        // show
+        var heard = new EpisodeSeen("/base/catalog") { Word = EpisodeWord.Heard };
+        MenuItem[] lines = [MenuItem.Link("catalog.media.play", "/base/catalog", "play"), MenuItem.Submit(EpisodeSeen.TextKey(EpisodeWord.Heard), EpisodeSeen.Field, "true", Ic.Check)];
+        return new TabPanel(new Tabs("catalog.media.tabs", new NavLink("/base/catalog", "catalog.media.tab.for_you", true), new NavLink("/base/catalog", "catalog.media.tab.new"), new NavLink("/base/catalog", "catalog.media.tab.top")),
+            new EpisodeHead(null, null) { Seasons = new SeasonTabs("catalog.title", new SeasonTab("/base/catalog", "Season 1", false, 12, 12), new SeasonTab("/base/catalog", "Season 2", true, 3, 12), new SeasonTab("/base/catalog", "Season 3", false, 0, 12)) },
+            new EpisodeGrid(
+                new EpisodeCard("1", "The Ice Road") { Number = "1", Id = "track-1", Facts = "3:41", State = EpisodeState.Seen, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("2", "Thaw") { Number = "2", Id = "track-2", Facts = "4:05", HereText = "2 min left", Progress = 48, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("3", "Open Water") { Number = "3", Facts = "2:58", State = EpisodeState.Missing }) { Layout = EpisodeLayout.Rows },
+            new Card("catalog.title", new Facts(("catalog.title", new Text("6 Apr 2024")), ("catalog.title", new Text("Drama, Mystery"))) { Cells = true }),
+            new Card("catalog.title", new MediaCredits(new MediaCredit("Ada Morland", "Director"), new MediaCredit("Henk Vesterby", "The captain"))));
+        // end
+    }
+
+    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room; Level closes both in one line), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (large round faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TrackList (the tracks of an album as slim rows).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(TrackList), typeof(Track))]
+    private static IComponent TitlePanelsExample()
+    {
+        // show
+        var facts = new FactGroups(
+            new FactGroup(Ic.Calendar, "catalog.title", ("catalog.title", new Text("6 Apr 2024")), ("catalog.media.details", new Text("25 episodes"))),
+            new FactGroup(Ic.Star, "catalog.media.details", ("catalog.title", new RatingValue("7.9", "AniList")), ("catalog.media.details", new Text("Drama, Mystery"))));
+        var people = new MediaPeople(new PeopleGroup("catalog.title", Ic.Users, new MediaCredit("Ada Morland", "The captain"), new MediaCredit("Henk Vesterby", "The boy at the rail"), new MediaCredit("Mira Tolsund", "The cook")));
+        return new TabPanel(null,
+            new PanelPart("catalog.title", new TakeGrid(
+                new TakeCard("E-book") { Sub = new Text("English"), Lines = [(Ic.List, new Text("24 chapters"))], Availability = MediaAvailability.Have, Progress = 32, ProgressText = "32 % read", Current = true, Key = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book } },
+                new TakeCard("Audiobook") { KindIcon = Ic.Headphones, Sub = new Text("English"), Lines = [(Ic.Clock, new Text("9 h 25 min"))], Availability = MediaAvailability.Have, Key = new LinkButton("/base/catalog", "catalog.media.play", ButtonKind.Neutral) { IconName = Ic.Headphones } })) { MoreHref = "/base/catalog" },
+            new PanelCols([new PanelCard(people)], [facts]) { Level = true },
+            new PanelPart("catalog.media.details", new TrackList(new Track("1", "Low Tide", "/base/catalog", "2:41"), new Track("2", "Night Ferry", "/base/catalog", "3:15") { Current = true }, new Track("3", "Beacon", null, null) { Note = "not available" })));
+        // end
+    }
+
+    [Example("Media", "Volume shelf", "The volumes of a manga as covers or (List) as rows. A press opens a volume in place: its panel, with its keys and its chapters, stands right under its row of covers and a small point leads to its cover; a second press closes it. The choice lives in the address; the links carry data-stay, so a TabPanel with a name keeps the scroll place.", typeof(VolumeShelf), typeof(Volume))]
+    private static IComponent VolumeShelfExample()
+    {
+        // show
+        return new VolumeShelf(
+            new Volume("Volume 1", "/base/catalog") { State = EpisodeState.Seen, Note = "5 chapters" },
+            new Volume("Volume 2", "/base/catalog") { Open = true, Progress = 45, HereText = "45 % read", Panel =
+            [
+                new PanelHead("Volume 2 \u00b7 The Boy Without a Shadow", "12 Jun 2021", "Jon loses his shadow and gains a voice nobody else hears.", new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book }) { Progress = ("45 % read", 45) },
+                new EpisodeGrid(new EpisodeCard("6", "Voices") { Number = "6", State = EpisodeState.Seen, PlayHref = "/base/catalog" }, new EpisodeCard("7", "The Bet") { Number = "7", HereText = "25 %", PlayHref = "/base/catalog" }) { Layout = EpisodeLayout.Rows },
+            ] },
+            new Volume("Volume 3", "/base/catalog") { State = EpisodeState.Missing, Note = "still to come" });
+        // end
+    }
+
+    [Example("Media", "Own entry", "What a person says of a title and how an account elsewhere agrees: SyncLine (in step, on its way, needs the person), SyncTable (two places line by line), OwnTiles with OwnTile, OwnValue and PressRow (a choice where a press counts at once), FormStepper (a number with its two keys), FormPick (the same choice as a field that is saved with a key), InviteCard (one invitation while something is not connected).", typeof(SyncLine), typeof(SyncTable), typeof(SyncRow), typeof(OwnTiles), typeof(OwnTile), typeof(OwnValue), typeof(PressRow), typeof(FormStepper), typeof(FormPick), typeof(InviteCard))]
+    private static IComponent OwnEntryExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")),
+            new OwnTiles(
+                new OwnTile(Ic.Check, "catalog.title", new OwnValue("14", "of 25", (14, 25)), new Form("/base/catalog", new FormStepper("n", "catalog.title", FormState.Empty, 0, 25, 14) { After = "of 25" })),
+                new OwnTile(Ic.Star, "catalog.media.details", new OwnValue("8", "of 10"), new Form("/base/catalog", new PressRow("score", "catalog.title", "8", [("7", "7"), ("8", "8"), ("9", "9")]) { Narrow = true }))),
+            new SyncTable("Here", "There", new SyncRow("catalog.title", "15 of 25", "14 of 25", false), new SyncRow("catalog.media.details", "Watching", "Watching", true)),
+            new Form("/base/catalog", new FormPick("status", "catalog.title", FormState.Empty, [("now", "Watching"), ("later", "Planned"), ("done", "Done")], "now")),
+            new InviteCard(Ic.Link, "catalog.title", "catalog.media.details", new LinkButton("/base/catalog", "catalog.media.play", true))).Class("stack");
+        // end
+    }
+
+    [Example("Media", "Entry fields", "A short entry as the editor of a list has it (decision 1039): EntryLayout puts the short fields (EntryGrid), the note, the scores, the lists (EntryChecks) and the foot (EntryFoot) in level rows, on a very wide screen with the note in the middle, on a phone in one column. ScoreField is a number one types and a slider one pulls; inside a ScoreSet the scores give their average to the total until the person sets it.", typeof(EntryLayout), typeof(EntryGrid), typeof(ScoreSet), typeof(ScoreField), typeof(EntryChecks), typeof(EntryFoot))]
+    private static IComponent EntryFieldsExample()
+    {
+        // show
+        ScoreField Score(string name, decimal? score) => new("entry-" + name, "", FormState.Empty, 10, 0.1m, score) { Label = name, Pull = 0.5m };
+        return new PanelCard(new Form("/base/catalog", new ScoreSet(new EntryLayout(
+            new EntryGrid(new FormSelect("entry-status", "catalog.title", FormState.Empty, [new Choice("now", "", Text: "Watching"), new Choice("done", "", Text: "Done")], "now"),
+                new ScoreField("entry-total", "catalog.media.details", FormState.Empty, 10, 0.1m, 8.2m) { OwnName = "entry-own" }, new FormStepper("entry-n", "catalog.title", FormState.Empty, 0, 25, 14)),
+            new FormControl("entry-note", "catalog.media.details", FormState.Empty, ControlKind.Multiline, 200),
+            new EntryGrid(Score("Story", 8), Score("Characters", 7.5m), Score("Pictures", null), Score("Fun", 9)) { Columns = 4 },
+            new EntryChecks("catalog.title", new FormCheck("entry-list", "", FormState.Empty, true) { PlainLabel = "With friends" }),
+            new EntryFoot(new Text("Every change is saved at once."), Button.Neutral("catalog.media.details", Ic.Trash))))));
         // end
     }
 
@@ -194,7 +331,7 @@ internal static partial class CatalogueExamples
         return new Card(null,
             new RowList(
                 new ContinueReading("Paper Lanterns of the Northern Coast", "/base/catalog") { Unit = "Volume 16", Progress = 38, MenuItems = MediaMenu() },
-                new ContinueReading("The Long Harbour", "/base/catalog") { Unit = "S3 · F1", Progress = 12, KindIcon = Ic.Video, MenuItems = MediaMenu() },
+                new ContinueReading("The Long Harbour", "/base/catalog") { Unit = "S3 · F1", Progress = 12, KindIcon = Ic.Tv, MenuItems = MediaMenu() },
                 new ContinueReading("Quiet Hours", "/base/catalog") { Unit = "Chapter 4", KindIcon = Ic.Headphones }));
         // end
     }
@@ -216,7 +353,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Hero carousel", "Several media heroes side by side in a scroller that snaps to a slide: a swipe or the arrow keys on the focused scroller move it, and the arrows and dots are plain links to the slides, so every slide is reachable without script. With script they scroll the scroller only and the current dot is marked. Smooth only when the person has not asked for less motion; nothing advances by itself unless Seconds is set (here 8; switch it on with Seconds, 3 to 60): then, with script and unless the person asked for less motion, the next slide comes after that time, a pause button shows in the pill beside the dots and the current dot fills while it waits. The controls lie inside the banner: round glass arrows at its sides (from 900 px) and the pause button with the dots in one glass pill at the bottom centre. Without Seconds nothing advances and no pause button is written.", typeof(HeroCarousel))]
+    [Example("Media", "Hero carousel", "Several media heroes side by side in a scroller that snaps to a slide: a swipe or the arrow keys on the focused scroller move it, and the arrows and dots are plain links to the slides, so every slide is reachable without script. With script the arrows go one slide on from the current one and round in a circle, the way they point, also from the last slide to the first; they scroll the scroller only and the current dot is marked. Smooth only when the person has not asked for less motion; nothing advances by itself unless Seconds is set (here 8; switch it on with Seconds, 3 to 60): then, with script and unless the person asked for less motion, the next slide comes after that time, a pause button shows in the pill beside the dots and the current dot fills while it waits. The controls lie inside the banner: round glass arrows at its sides (from 900 px) and the pause button with the dots in one glass pill at the bottom centre. Without Seconds nothing advances and no pause button is written.", typeof(HeroCarousel))]
     private static IComponent HeroCarouselExample()
     {
         // show
@@ -224,6 +361,66 @@ internal static partial class CatalogueExamples
             new MediaHero("The Long Harbour", "A ferry line, one winter and the people who keep it running.") { Image = "/icon.svg", Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" }, Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) },
             new MediaHero("Paper Lanterns", "Two sisters carry the lights of a festival along a coast that is slowly leaving them.") { Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" } },
             new MediaHero("Signal Fires", "A small game about keeping a chain of beacons alight through one long night.") { Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) }) { Seconds = 8 };
+        // end
+    }
+
+    [Example("Media", "App shelf", "A shelf of a store (AppShelf): a set-in well with a title, a quiet note and the number of apps, the apps as raised rows in as many columns as fit. Each row has the app's picture (ImageHref, a path of this server; without it the first letter), its name as the link to its page (the whole plate opens it), one line, few tags and ONE key above the link. On a phone only the rows are raised.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfExample()
+    {
+        // show
+        return new AppShelf("Family apps", [
+            new ShelfApp("Lantern", "/base/catalog") { ImageHref = "/base/app-icons/to-do.svg", Line = "Lists and reminders for the whole house", Tags = [Badge.OfText("Update 2.3")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Harbour", "/base/catalog") { ImageHref = "/base/app-icons/calendar.svg", Line = "Dates and birthdays in one view", Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Quill", "/base/catalog") { Line = "A notebook without a picture of its own", Tags = [Badge.OfText("New")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } }]) { Note = "One sign-in, one look" };
+        // end
+    }
+
+    [Example("Media", "App shelf large", "The same shelf with Large: cards with a picture of the app at work on top (Preview, 16:10, a path of this server; the tags lie on it) and the row under it. An app without a preview shows its own picture on a plain ground. All cards of a grid row have one height.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfLargeExample()
+    {
+        // show
+        return new AppShelf("Family apps", [
+            new ShelfApp("Lantern", "/base/catalog") { ImageHref = "/base/app-icons/to-do.svg", Preview = "/icon.svg", Line = "Lists and reminders for the whole house", Tags = [Badge.OfText("Update 2.3")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
+            new ShelfApp("Harbour", "/base/catalog") { ImageHref = "/base/app-icons/calendar.svg", Line = "Dates and birthdays in one view, with the tasks of the day beside them", Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } }]) { Large = true };
+        // end
+    }
+
+    [Example("Media", "App shelf in one column", "The same shelf as a list to read down: OneColumn (one row below the other at every width) and Menus (every row ends in its own \"⋮\"; no place is held for a key). The count stands in the head.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfListExample()
+    {
+        // show
+        return new AppShelf("Sources", [
+            new ShelfApp("Lantern apps", "/base/catalog") { Line = "https://apps.example.com/lantern/catalogue.git", Tags = [Badge.OfText("3 apps")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) },
+            new ShelfApp("Harbour apps", "/base/catalog") { Line = "https://apps.example.com/harbour.git", Tags = [Badge.OfText("Not readable")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) }]) { OneColumn = true, Menus = true };
+        // end
+    }
+
+    [Example("Media", "App shelf with actions", "A shelf whose apps have more to do than the one key (ShelfApp.Actions with TwoPlaces): the width of the PLATE, not of the window, decides how many of them stand as keys beside it; the rest is in the \"⋯\", and nothing stands in both places. The keys and the \"⋯\" of all plates stand under each other, also where a plate has fewer. In several columns a plate is narrow, so it stays the key and the \"⋯\".", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfActionsExample()
+    {
+        // show
+        MenuItem open = MenuItem.Link("table.open", "/base/catalog", Ic.External), edit = MenuItem.Link("common.edit", "/base/catalog", Ic.Edit), delete = MenuItem.Link("common.delete", "/base/catalog", Ic.Trash, danger: true);
+        ShelfApp App(string name, params MenuItem[] actions) => new(name, "/base/catalog") { Line = "One line of what it is for", Actions = actions, Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true, IconName = Ic.Info, PhoneRound = true } };
+        return new AppShelf("Installed", [App("Lantern", open, edit, delete), App("Harbour", open), App("Quill")]) { TwoPlaces = true, OneColumn = true };
+        // an app: new ShelfApp(app.Name, page) { Action = theKey, Actions = [MenuItem.Link("store.open_tab", at, Ic.External) with { NewTab = true }, ...] } in place of More = new Menu(...)
+        // end
+    }
+
+    [Example("Media", "App pictures", "The pictures of an app on its page (AppGallery): large, 16:10, side by side in a well that is swiped, scrolled or, with the focus on it, moved with the arrow keys; each opens in full in a new tab. At most 12, each a path of this server with a caption.", typeof(AppGallery))]
+    private static IComponent AppGalleryExample()
+    {
+        // show
+        return new AppGallery([("/icon.svg", "Lantern, the lists"), ("/base/app-icons/to-do.svg", "Lantern, one list"), ("/base/app-icons/calendar.svg", "Lantern, the week")]);
+        // end
+    }
+
+    [Example("Media", "Media hero with a shot", "The banner of an app (MediaHero with Shot and Tone): the ground runs from one of the eight category colours (Tone 0 to 7) into a dark shade of it and the picture (Shot, a path of this server) stands at the right as a window, cut at the right and bottom edge. On a phone the picture lies dimmed behind the words like Image. It works inside a HeroCarousel. Shot and Tone come together, and not with Image.", typeof(MediaHero))]
+    private static IComponent MediaHeroShotExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new MediaHero("Lantern reads whole sentences now", "Write when and how often, and it becomes a date with a repeat.") { Shot = "/icon.svg", Tone = 0, Primary = new LinkButton("/base/catalog", "catalog.media.details", true) },
+            new MediaHero("Plan your rooms in 3D", "Draw the plan, furnish it and walk through.") { Shot = "/icon.svg", Tone = 5, Primary = new LinkButton("/base/catalog", "catalog.media.details", true) }).Class("stack");
         // end
     }
 }

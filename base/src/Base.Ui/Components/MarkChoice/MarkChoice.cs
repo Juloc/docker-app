@@ -52,8 +52,14 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         return symbols.Contains(i, StringComparer.Ordinal) ? (i, true) : (null, false);
     }
 
+    /// <summary>The form of the symbol row (decision 985): <c>A</c> (white keys, the chosen one the accent) or <c>B</c> (a set-in row, the chosen one a white key); <c>App</c> (the default) takes <see cref="Look.Forms"/>. The colours have one form.</summary>
+    public PartForm Form { get; init; }
+
+    private string SymbolRow(in Html h) => PartForms.Of(Form, h.Forms.Symbol) == PartForm.B ? "f-b" : "keys";
+
     public void Write(ref Html h)
     {
+        h.Use("c/Swatch.css");
         foreach (var s in symbols) IconSprite.Require(s);
         if (_noneSymbol.Length > 0) IconSprite.Require(_noneSymbol);
         if (_symbolsOnly)
@@ -61,7 +67,7 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
             var only = state.ValueIn(h.FormId, _name, icon);
             h.Open(Tag.Div); h.Class("field"u8);
             h.Open(Tag.Span); h.Class("field-label"u8); h.T(_labelKey); h.Close(Tag.Span);
-            h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, _labelKey);
+            h.Open(Tag.Div); h.Class("swatches"u8); h.Class(SymbolRow(h)); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, _labelKey);
             Symbol(ref h, "", only.Length == 0);
             foreach (var s in symbols) Symbol(ref h, s, only == s);
             h.Close(Tag.Div);
@@ -72,14 +78,14 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         var shownIcon = state.ValueIn(h.FormId, IconName, icon);
         h.Open(Tag.Div); h.Class("field"u8);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T("markchoice.color"); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "markchoice.color");
+        h.Open(Tag.Div); h.Class("swatches"u8); h.Class("keys"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "markchoice.color");
         Swatch(ref h, -1, shownColor.Length == 0);
         for (var i = 0; i < Colours; i++) Swatch(ref h, i, shownColor == Number(i));
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("field"u8);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T("markchoice.symbol"); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "markchoice.symbol");
+        h.Open(Tag.Div); h.Class("swatches"u8); h.Class(SymbolRow(h)); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "markchoice.symbol");
         Symbol(ref h, "", shownIcon.Length == 0);
         foreach (var s in symbols) Symbol(ref h, s, shownIcon == s);
         h.Close(Tag.Div);
@@ -96,6 +102,7 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         if (on) h.Flag(Attr.Checked);
         h.Open(Tag.Span); h.Class("swatch-dot"u8);
         if (cat < 0) h.Class("none"u8); else { h.Class("cat-" + Number(cat)); h.Class("swatch-cat"u8); }
+        Icon.WriteSmall(ref h, Ic.Check, "pick-tick");
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }
@@ -107,8 +114,8 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         if (value.Length == 0) h.AttrT(Attr.AriaLabel, "markchoice.none"); else h.Set(Attr.AriaLabel, value);
         if (on) h.Flag(Attr.Checked);
         var shows = value.Length > 0 ? value : _noneSymbol;
-        h.Open(Tag.Span); h.Class("swatch-dot"u8); h.Class("swatch-symbol"u8);
-        if (shows.Length > 0) Icon.Write(ref h, shows);
+        h.Open(Tag.Span); h.Class("swatch-dot"u8); h.Class("swatch-symbol"u8); if (value.Length == 0 && shows.Length == 0) h.Class("none"u8);
+        if (shows.Length > 0) Icon.WriteSmall(ref h, shows);
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }

@@ -1,7 +1,7 @@
 // <b-table>: what a table of the base does with script (CODE-06). Without it the rows are links and forms and work as they are.
 //  1. A click anywhere on a row opens the row's link (not on a button, link or control inside it).
 //  2. (decision 421, a table with a side panel) A click on a row opens the row's panel beside the table: the panel is a Part of the app (data-panel on the row), fetched from this origin only and put in by fragment(); the address gets
-//     ?panel=<id> (history.replaceState), Esc and the close link close it. Any fault: the row's own link is followed. The page writes the same panel itself when its address has ?panel=, which is what works without script.
+//     ?panel=<id> with one entry of the history while it is open (Step.js, decision 1067; another row replaces it), Back, Esc and the close link close it. Any fault: the row's own link is followed. The page writes the same panel itself when its address has ?panel=, which is what works without script.
 //  3. (the explorer, decision 421) A right click, a long press (touch) or the menu key on a row opens the row's own menu (the "⋯" at its end) at the pointer; a long press on a phone also starts choosing rows. The columns of the
 //     header get a grip to widen them, and the widths are kept in this browser (localStorage, by data-key of the table).
 //  4. Choosing several rows (0.x selection.mode 'button'): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done"
@@ -17,24 +17,33 @@
 //     for the side panel; it answers the details alone), again closes it, another row closes the first. The address gets ?panel=<id> the same way; the server writes the same two rows (the details and a hidden one that keeps the tint of every
 //     second row) when the address has it. Links, buttons, forms and the speaker inside a row do not open it.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
-import { h, icon, word, fragment } from './dom.js';
+import { h, icon, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 import { subscribe } from './stream.js';
+import { selectionBar } from './selection-bar.js';
+import { opened } from './Step.js';
 
 // the states of a state tag (StateTag of Table.cs and Parts.cs): its look and its icon
 const STATES = { ok: ['ok', 'check-circle'], warn: ['gone', 'alert'], blocked: ['danger', 'lock'], hidden: ['no', 'eye-off'], waiting: ['wait', 'clock'] };
 const KINDS = ['ok', 'gone', 'danger', 'no', 'wait'];
 
+// the side panel of the document is one window over the page (Step.js): one entry of the history while it is open
+let panelStep = null;
+function dropPanel() {
+  for (const p of document.querySelectorAll('b-panel')) p.remove();
+  for (const r of document.querySelectorAll('b-table.has-panel tr.t-row.opened')) r.classList.remove('opened');
+}
+
 const LONG_PRESS = 500;
 const SLOP = 8;
 const MIN_WIDTH = 56;
+const FLEX_WIDTH = 160;      // the column that takes what is left keeps at least this much before the others give
 const QUERY = 'panel';
 const INSIDE = 'a, button, input, label, select, textarea, summary, [role="button"], .t-acts';
 const UNDER_INSIDE = INSIDE + ', form, details, b-speak, audio, video';
 
 class BTable extends HTMLElement {
   #bar = null;
-  #text = null;
   #select = null;
   #word = null;
   #all = null;
@@ -48,6 +57,9 @@ class BTable extends HTMLElement {
 
   #last = null;
   #bulk = null;
+  #filled = new WeakSet();          // the cells that have their copy of the row menu
+  #iconWatch = null;
+  #under = new Map();               // a row of details a script made -> the row it belongs to
   #timer = 0;
   #from = null;
   #swallow = false;
@@ -72,9 +84,11 @@ class BTable extends HTMLElement {
     this.addEventListener('pointercancel', this.#cancel);
     this.addEventListener('click', this.#after, true);
     this.addEventListener('toggle', this.#toggled, true);
+    this.addEventListener('change', this.#ticked);
+    this.addEventListener('b-updated', this.#updated);
     if (this.classList.contains('has-select')) this.#startChoosing();
     this.#fillMenus();
-    if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
+    if (this.classList.contains('has-panel')) { document.addEventListener('click', this.#onDoc); this.#adoptPanel(); }
     if (this.classList.contains('t-explorer') && this.dataset.resize) this.#startResizing();
     if (this.dataset.cols) this.#startColumns();
     if (this.dataset.stream) {
@@ -84,6 +98,9 @@ class BTable extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#room?.disconnect();
+    this.#iconWatch?.disconnect();
+    this.#iconWatch = null;
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('click', this.#range);
     this.removeEventListener('contextmenu', this.#contextmenu);
@@ -94,6 +111,8 @@ class BTable extends HTMLElement {
     this.removeEventListener('pointercancel', this.#cancel);
     this.removeEventListener('click', this.#after, true);
     this.removeEventListener('toggle', this.#toggled, true);
+    this.removeEventListener('change', this.#ticked);
+    this.removeEventListener('b-updated', this.#updated);
     document.removeEventListener('click', this.#onDoc);
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
@@ -112,15 +131,91 @@ class BTable extends HTMLElement {
       // without a "⋯" button (TableMenu.Button = false) the menu stands hidden in the cell: only the pointer, the long press and the menu key open it
       const slot = row.querySelector('td.c-act .t-more') ?? row.querySelector('td.c-act');
       if (!slot) continue;
+      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
+      if (this.#filled.has(slot)) {                            // a row a live region changed: its menu says the new title
+        const label = slot.querySelector('.menu-row-name');
+        if (label && name && label.textContent !== name) label.textContent = name;
+        continue;
+      }
+      this.#filled.add(slot);
       const copy = tpl.content.cloneNode(true);
       for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);
+      this.#fit(copy, row);
       // the sheet a phone shows says whose menu it is: the row's title as a quiet first line (the stylesheet shows it only there, round 2b)
-      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
       const panel = copy.querySelector('.menu');
       if (name && panel) { const label = document.createElement('div'); label.className = 'menu-label menu-row-name'; label.textContent = name; panel.prepend(label); }
       slot.append(copy);
     }
+    this.#roomForIcons();
   }
+
+  // an entry that does not fit this row goes (data-if, data-unless: the row's words, data-f), the lines left around nothing with it; one that is also an icon (data-inrow) gets its button beside the "..."
+  #fit(copy, row) {
+    const has = new Set((row.dataset.f ?? '').split(' '));
+    for (const el of [...copy.querySelectorAll('[data-if], [data-unless]')]) {
+      if ((el.dataset.if && !has.has(el.dataset.if)) || (el.dataset.unless && has.has(el.dataset.unless))) (el.closest('form') ?? el).remove();
+    }
+    const panel = copy.querySelector('.menu');
+    if (!panel) return;
+    for (const sep of [...panel.querySelectorAll('.menu-sep')]) if (!sep.previousElementSibling || !sep.nextElementSibling || sep.nextElementSibling.classList.contains('menu-sep')) sep.remove();
+    const acts = row.querySelector('td.c-act .t-acts');
+    if (!acts) return;
+    acts.querySelectorAll(':scope > .t-inrow').forEach((old) => old.remove());
+    const here = location.pathname + location.search;
+    const before = acts.querySelector(':scope > .t-more');
+    for (const entry of panel.querySelectorAll('[data-inrow]')) {
+      const whole = (entry.closest('form') ?? entry).cloneNode(true);
+      const button = whole.matches('form') ? whole.querySelector('button') : whole;
+      const label = button.textContent.trim();
+      button.className = 'btn tbl quiet icon-only' + (button.classList.contains('danger') ? ' danger-ink' : '');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      for (const extra of button.querySelectorAll('.grow')) extra.remove();
+      for (const next of whole.querySelectorAll('input[name="next"]')) { next.value = here; }
+      whole.classList.add('t-inrow');
+      acts.insertBefore(whole, before);
+    }
+  }
+
+  // the icons stand only where the free column keeps its width (data-keep of the menu's template): measured with them shown, and again when the table changes its width
+  #roomForIcons = () => {
+    const tpl = this.querySelector('template.t-menu');
+    const keep = Number(tpl?.dataset.keep);
+    const th = this.querySelector('thead th.c-act');
+    if (!keep || !th) return;
+    if (!this.#iconWatch) { this.#iconWatch = new ResizeObserver(() => requestAnimationFrame(this.#roomForIcons)); this.#iconWatch.observe(this); }
+    const off = () => { this.classList.remove('t-icons'); th.style.width = ''; };
+    off();
+    const n = Math.max(0, ...[...this.querySelectorAll('tbody tr.t-row .t-acts')].map((a) => a.querySelectorAll(':scope > .t-inrow').length));
+    if (!n || this.offsetWidth < 640) return;
+    this.classList.add('t-icons');
+    th.style.width = (n * 30 + 44) + 'px';
+    const free = [...this.querySelectorAll('thead th')].filter((c) => !c.matches('.c-sel, .c-act, .c-active, .c-w-n, .c-w-m, .c-w-w, .c-w-s, .c-state') && c.offsetParent);
+    if (free.some((c) => c.offsetWidth < keep)) off();
+  };
+
+  // a live region put new or changed rows into this table (LiveRegion.js): they get what every row got at the start, and the count of the chosen ones is said again
+  #updated = () => {
+    this.#fillMenus();
+    const heads = [...this.querySelectorAll('thead th')];
+    for (const row of this.querySelectorAll('tbody tr.t-row')) heads.forEach((th, at) => { if (th.dataset.col) row.children[at]?.classList.toggle('t-hid', th.classList.contains('t-hid')); });
+    for (const [under, row] of this.#under) {
+      const gap = under.nextElementSibling?.classList.contains('t-under-gap') ? under.nextElementSibling : null;
+      if (row.isConnected && under.isConnected) { if (row.nextElementSibling !== under) row.after(...[under, gap].filter(Boolean)); continue; }
+      gap?.remove(); under.remove(); this.#under.delete(under);
+    }
+    // a group the pager brought spans as the ones that stand (a column the person hid or showed)
+    const model = this.querySelector('tbody.t-grp tr.t-group');
+    for (const head of this.querySelectorAll('tbody.t-grp tr.t-group')) {
+      [...head.children].forEach((td, at) => {
+        if (td.matches('.c-gname')) td.colSpan = model.children[at].colSpan;
+        else if (td.dataset.col) td.classList.toggle('t-hid', model.children[at].classList.contains('t-hid'));
+      });
+    }
+    if (this.#select || this.#bar || this.#boxes().some((b) => b.checked)) this.#changed();
+  };
+
+  #ticked = (e) => { if (this.#select && e.target.matches?.('tbody input.t-check')) this.#changed(); };
 
   // the page the person is on may have changed since (a panel opened): a form of the menu returns to it
   #open(details, x, y, right = false) {
@@ -262,6 +357,7 @@ class BTable extends HTMLElement {
     try {
       const answer = await fetch(url, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(15000)]) });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return null;
       this.#run = null;
@@ -277,11 +373,21 @@ class BTable extends HTMLElement {
   async #openPanel(row, fallback) {
     const markup = await this.#fetchPanel(row, fallback);
     if (markup === null) return;
+    const had = document.querySelector('b-panel');      // one the server wrote on a plain address has no entry and gets none
     this.#removePanels();
     document.body.append(fragment(markup));
     for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
     row.classList.add('opened');
-    this.#remember(row.dataset.id);
+    const el = document.querySelector('b-panel'), url = this.#address(row.dataset.id);
+    if (panelStep?.open && el) panelStep.show(el, url);
+    else if (had || !el) history.replaceState(history.state, '', url);
+    else panelStep = opened({ el, url, close: dropPanel });
+  }
+
+  // a reload, or Back to it: the panel the server wrote stands on its own entry again
+  #adoptPanel() {
+    const el = document.querySelector('b-panel');
+    if (el && history.state?.baseStep && !panelStep?.open && new URL(location.href).searchParams.has(QUERY)) panelStep = opened({ el, close: dropPanel, url: location.href, adopt: true, under: this.#address(null) });
   }
 
   // ---- the details under a row (8.)
@@ -300,7 +406,9 @@ class BTable extends HTMLElement {
     const id = 'u-' + row.dataset.id;
     const columns = this.querySelectorAll('thead th:not(.t-hid)').length;     // as the server writes it; Table.css keeps a folded column in that count
     const body = h('div', { class: 't-under-body' }, fragment(markup));
-    row.after(h('tr', { class: 't-under', id }, h('td', { colspan: columns }, body)), h('tr', { class: 't-under-gap', hidden: true }));
+    const under = h('tr', { class: 't-under', id }, h('td', { colspan: columns }, body));
+    row.after(under, h('tr', { class: 't-under-gap', hidden: true }));
+    this.#under.set(under, row);
     row.classList.add('opened');
     this.#chevron(row, id);
     this.#remember(row.dataset.id);
@@ -332,16 +440,18 @@ class BTable extends HTMLElement {
   #removePanels() { for (const p of document.querySelectorAll('b-panel')) p.remove(); }
 
   #closePanel() {
-    this.#removePanels();
-    for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
-    this.#remember(null);
+    dropPanel();
+    if (panelStep?.open) panelStep.done();      // back to the page's own entry
+    else this.#remember(null);
   }
 
-  #remember(id) {
+  #address(id) {
     const url = new URL(location.href);
     if (id) url.searchParams.set(QUERY, id); else url.searchParams.delete(QUERY);
-    history.replaceState(null, '', url);
+    return url;
   }
+
+  #remember(id) { history.replaceState(history.state, '', this.#address(id)); }
 
   #boxes() { return [...this.querySelectorAll('tbody input.t-check')]; }
 
@@ -373,6 +483,7 @@ class BTable extends HTMLElement {
     if (under) { e.preventDefault(); this.#toggleUnder(row, link?.href); return; }
     if (!link) { row.querySelector('input.t-fold-in')?.click(); return; }                        // a row with a detail and no link: a click opens the detail
     if (e.ctrlKey || e.metaKey || e.shiftKey || link.target === '_blank') window.open(link.href, '_blank', 'noopener');
+    else if (link.hasAttribute('data-dialog')) link.click();                 // the title's link opens a dialog over the list (DialogHost.js): so does its row
     else location.assign(link.href);
   }
 
@@ -382,13 +493,8 @@ class BTable extends HTMLElement {
     this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
     this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
-    const head = this.querySelector('thead th.c-sel');
-    if (head) {
-      this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
-      this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
-      (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
-    }
-    for (const box of this.#boxes()) box.addEventListener('change', () => this.#changed());
+    this.#all = this.querySelector('thead .t-all');
+    this.#all?.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
   }
 
   #setSelecting(on) {
@@ -423,7 +529,7 @@ class BTable extends HTMLElement {
       return;
     }
     if (!this.#bar) this.#openBar();
-    this.#text.textContent = word(this, 'selected').replace('{n}', String(n));
+    this.#bar.say(word(this, 'selected').replace('{n}', String(n)));
   }
 
   // the page's action pill takes over the selection (ActionBar.SelectionForm = the form of the check boxes): the table writes no bar of its own then
@@ -433,50 +539,109 @@ class BTable extends HTMLElement {
   }
 
   #openBar() {
-    this.#text = h('span', { class: 'selection-bar-text', 'aria-live': 'polite' });
-    const clear = h('button', { class: 'btn icon-only', type: 'button', 'aria-label': word(this, 'clear'), title: word(this, 'clear') }, icon(this, 'x'));
-    clear.addEventListener('click', () => this.#clear());
-    // the bar holds copies of the bulk buttons: they keep their form, name and value, so pressing one sends the form beside the table
-    const actions = [...this.querySelectorAll('.bulk-actions button')].map((b) => b.cloneNode(true));
-    this.#bar = h('div', { class: 'selection-bar', role: 'region' }, this.#text, ...actions, clear);
-    document.body.append(this.#bar);
+    this.#bar = selectionBar(this, this.querySelectorAll('.bulk-actions button'), () => this.#clear());
     document.addEventListener('keydown', this.#onKey);
   }
 
-  // ---- widths of the columns (explorer): a grip at the end of every header cell that has room to be widened; kept per table in this browser
+  #room = null;
+
+  // ---- widths of the columns (explorer): a grip on the border between two columns. What one column gains the next one gives, so the border stays where it was let go and nothing else moves. One column (the flexible one: the
+  // widest without a width of its own) takes what is left, so the table always fills its room; the widths of the others are kept per table in this browser. A pinned table scrolls sideways, so there a column grows alone (decision 941).
   #startResizing() {
     const key = this.dataset.key ? 'b-table:' + this.dataset.key : null;
     const heads = [...this.querySelectorAll('thead th')];
+    const own = (th) => !th.matches('.c-sel, .c-act, .c-active');
+    const pinned = () => this.classList.contains('t-pinned');
+    const fixed = (th) => th.matches('.c-w-n, .c-w-m, .c-w-w, .c-w-s, .c-state');
+    const width = (th) => th.getBoundingClientRect().width;
+    const seen = () => heads.filter((th) => own(th) && th.offsetWidth > 0);
     let saved = {};
     try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
-    heads.forEach((th, i) => {
-      if (th.classList.contains('c-sel') || th.classList.contains('c-act') || th.classList.contains('c-active')) return;
-      if (saved[i] >= MIN_WIDTH) th.style.width = saved[i] + 'px';
+    if (!saved || typeof saved !== 'object') saved = {};
+    const keep = () => { if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } } };
+
+    // measured without kept widths, so it is the same column at every visit
+    let flex = null;
+    const choose = () => {
+      const all = seen(), free = all.filter((th) => !fixed(th));
+      flex = (free.length ? free : all).reduce((a, b) => (!a || width(b) > width(a) + 0.5 ? b : a), null);
+    };
+    // the kept widths, as long as the flexible column keeps room to be read: what is missing (a smaller window) is taken from the widest kept column first, for now only
+    const fit = () => {
+      for (const th of heads) th.style.width = '';
+      if (!pinned()) choose();
+      const kept = heads.filter((th, i) => { const on = own(th) && saved[i] >= MIN_WIDTH && (pinned() || th !== flex); if (on) th.style.width = saved[i] + 'px'; return on; });
+      if (pinned() || !flex) return;
+      if (kept.length) flex.style.width = 'auto';          // what is left, not the page's share for a title
+      const table = this.querySelector('table');
+      const missing = () => Math.ceil(Math.max(0, FLEX_WIDTH - flex.offsetWidth) + Math.max(0, table.offsetWidth - table.parentElement.clientWidth));
+      kept.sort((a, b) => b.offsetWidth - a.offsetWidth);
+      for (const th of kept) { const o = missing(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }
+    };
+    fit();
+    let room = this.clientWidth;
+    this.#room?.disconnect();
+    this.#room = new ResizeObserver(() => { if (this.clientWidth !== room && !this.querySelector('.t-grip.drag')) { room = this.clientWidth; fit(); } });
+    this.#room.observe(this);
+
+    // moves the border at the end of a column: begin() freezes what is seen, to(dx) moves it, end() keeps it
+    const border = (th) => {
+      const all = seen(), next = pinned() ? null : all[all.indexOf(th) + 1] ?? null;
+      const from = new Map(all.map((x) => [x, width(x)]));
+      if (!pinned()) for (const [x, w] of from) x.style.width = w + 'px';
+      const a = from.get(th), b = next ? from.get(next) : Infinity;
+      const least = (x) => (!pinned() && x === flex ? FLEX_WIDTH : MIN_WIDTH);
+      return {
+        to: (dx) => {
+          const d = Math.min(Math.max(dx, Math.min(0, least(th) - a)), Math.max(0, b - least(next)));
+          th.style.width = a + d + 'px';
+          if (next) next.style.width = b - d + 'px';
+        },
+        end: () => {
+          for (const x of all) {
+            const i = heads.indexOf(x);
+            if (!pinned() && x === flex) { delete saved[i]; x.style.width = 'auto'; continue; }
+            // a column that was not touched and has a width of its own from the page keeps that one
+            if (x === th || x === next || saved[i] || (!fixed(x) && !pinned())) saved[i] = Math.round(width(x)); else x.style.width = '';
+          }
+          keep();
+        },
+      };
+    };
+    heads.forEach((th) => {
+      if (!own(th)) return;
       const grip = h('span', { class: 't-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': this.dataset.resize, title: this.dataset.resize, tabindex: '0' });
+      const last = () => !pinned() && seen().at(-1) === th;
       grip.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || last()) return;
         e.preventDefault();
-        const startX = e.clientX, start = th.getBoundingClientRect().width;
+        const startX = e.clientX, line = border(th);
+        let moved = false;
         grip.setPointerCapture(e.pointerId);
         grip.classList.add('drag');
-        const move = (m) => { th.style.width = Math.max(MIN_WIDTH, Math.round(start + m.clientX - startX)) + 'px'; };
+        const move = (m) => { moved = true; line.to(m.clientX - startX); };
         const end = () => {
           grip.classList.remove('drag');
           grip.removeEventListener('pointermove', move);
           grip.removeEventListener('pointerup', end);
           grip.removeEventListener('pointercancel', end);
-          if (key) { saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
+          if (moved) line.end(); else fit();
         };
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', end);
         grip.addEventListener('pointercancel', end);
       });
-      // the keyboard widens and narrows by 16 px with the arrows
+      // a click that ends a drag is no click on the header's sort link
+      grip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+      // twice on the border: the page's own widths again
+      grip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); saved = {}; fit(); keep(); });
+      // the keyboard moves the border by 16 px with the arrows
       grip.addEventListener('keydown', (k) => {
-        if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return;
+        if ((k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') || last()) return;
         k.preventDefault();
-        const next = Math.max(MIN_WIDTH, Math.round(th.getBoundingClientRect().width + (k.key === 'ArrowRight' ? 16 : -16)));
-        th.style.width = next + 'px';
-        if (key) { saved[i] = next; try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
+        const line = border(th);
+        line.to(k.key === 'ArrowRight' ? 16 : -16);
+        line.end();
       });
       th.append(grip);
     });
@@ -580,7 +745,7 @@ class BTable extends HTMLElement {
   #closeCols() { const m = this.#cols; this.#cols = null; if (m) setTimeout(() => m.remove()); }
 
   #closeBar() {
-    if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }
+    if (this.#bar) { this.#bar.remove(); this.#bar = null; }
     if (!this.classList.contains('selecting')) document.removeEventListener('keydown', this.#onKey);
   }
 }

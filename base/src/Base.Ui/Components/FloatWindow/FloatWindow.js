@@ -1,7 +1,7 @@
 // <b-window>: the window that floats over a page (decision 930). The server wrote it in its state; without script the buttons post to /window and the page loads again. This script changes the state in place and
 // posts it in the background, puts the focus into the first field when the person opens it (never on a mere page load), shrinks it on Escape (nothing is discarded) and keeps what was typed: the named form is
-// posted a few seconds after typing stops and when the page is left, and a link or another form of the page waits for that post.
-const WAIT = 3000;       // after the last key
+// posted 0.8 s after typing stops and when the page is left, and a link or another form of the page waits for that post.
+const WAIT = 800;        // after the last key: a reload soon after typing keeps the words
 const GIVE_UP = 4000;    // a link is not held longer than this
 
 class BWindow extends HTMLElement {
@@ -14,6 +14,7 @@ class BWindow extends HTMLElement {
   connectedCallback() {
     const on = (target, name, fn, capture) => { target.addEventListener(name, fn, capture); this.#off.push(() => target.removeEventListener(name, fn, capture)); };
     on(this, 'click', (event) => this.#press(event));
+    on(this, 'click', (event) => this.#pick(event));
     on(this, 'keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || this.dataset.state === 'small' || this.querySelector('details[open]')) return;
       event.preventDefault();
@@ -39,7 +40,18 @@ class BWindow extends HTMLElement {
   #into() {
     if (this.dataset.state === 'small') return;
     const body = this.querySelector('.cw-body');
-    (body.querySelector('[data-first]') ?? body.querySelector('input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])'))?.focus({ preventScroll: true });
+    const first = body.querySelector('[data-first]');
+    (first ?? body.querySelector('input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])'))?.focus({ preventScroll: true });
+    // a text marked as the start begins at its very top (a reply above the quoted words)
+    if (first instanceof HTMLTextAreaElement) { first.setSelectionRange(0, 0); first.scrollTop = 0; }
+  }
+
+  // an action that names a file field of the body opens its choice: the dialog of the field, else the browser's own chooser
+  #pick(event) {
+    const button = event.target instanceof Element ? event.target.closest('button[data-pick]') : null;
+    if (!button) return;
+    const field = this.querySelector('.cw-body #' + CSS.escape(button.dataset.pick));
+    (field?.querySelector('.pick-open') ?? field?.querySelector('input[type="file"]'))?.click();
   }
 
   #press(event) {
@@ -98,7 +110,7 @@ class BWindow extends HTMLElement {
   #leave(event) {
     if (!this.#pending() || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin || link.getAttribute('href').startsWith('#')) return;
+    if (!link || link.target || link.hasAttribute('download') || link.hasAttribute('data-dialog') || link.origin !== location.origin || link.getAttribute('href').startsWith('#')) return;
     event.preventDefault();
     this.#wait().then(() => location.assign(link.href));
   }

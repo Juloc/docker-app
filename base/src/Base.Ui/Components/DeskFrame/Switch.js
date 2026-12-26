@@ -1,11 +1,14 @@
 // <b-switch class="d-switch">: the app switcher of the desktop (decision 395, SHELL-03). It sits inside <b-desk> and adds modes to it, which are classes of the desk and custom properties, never a move of a window (a frame that moves in
 // the document is loaded again, so a thumbnail or a card is the REAL window, kept alive, scaled down with CSS; an overlay of the stylesheet catches every press, so the program behind it never sees one):
-//   PC     Alt+Tab, or, because a browser never gets Alt+Tab from the system, Alt+` (the key above Tab, with Shift backwards): hold Alt, press the key again and again, let go of Alt to switch, Escape cancels;
+//   PC     Alt+` (the key above Tab, with Shift backwards; Alt+Tab is the system's and the browser's and is never taken, decision 821): hold Alt, press the key again and again, let go of Alt to switch, Escape cancels;
 //          Alt+O or the button of the menu bar opens the overview of all windows (arrows and Enter, a click on a window brings it forward, its close button closes it, Escape leaves).
-//   Phone  the recents button of the launcher opens the cards (sideways to browse, up to close one, a tap to open it, "close all"); a program of the launcher opens in a window of the desk that fills the screen, and the bar at its
-//          foot is the home gesture: a tap goes home, a swipe up opens the cards.
+//   Phone  the three navigation buttons (decision 851): Back (PhoneBack.js says what one press does), Home, and Open apps, which opens the cards (sideways to browse, up to close one, a tap to open it, "close all");
+//          a program of the launcher opens in a window of the desk that fills the screen.
 // A program that cannot be shown in a window (no data-frame) is not a card. Without this script nothing of it shows (PAGE-01: the windows, the launcher's recents and the button's place are server markup that works without it).
 // Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
+import { isTextTarget } from './DeskKeys.js';
+import { backStep, recentsOrder } from './PhoneBack.js';
+
 const PHONE = '(max-width: 599px)';
 const MODES = ['sw-over', 'sw-cards', 'sw-app'];
 const Z0 = 5;
@@ -26,7 +29,7 @@ class BSwitch extends HTMLElement {
   #list = [];                   // the windows of the strip, most recent first
   #pick = 0;                    // the chosen one: an index of the strip, or of the windows of a mode
   #open = false;                // the strip shows (Alt is held)
-  #press = null;                // a swipe on a card, or on the home bar
+  #press = null;                // a swipe on a card
   #quiet = false;               // the click that follows a swipe is not a tap
 
   connectedCallback() {
@@ -50,6 +53,9 @@ class BSwitch extends HTMLElement {
     this.#observer.observe(this.#work, { childList: true });
     addEventListener('popstate', this.#pop);
     document.addEventListener('pointerdown', this.#edgeDown);
+    document.addEventListener('pointerdown', this.#navDown, true);
+    const nav = this.#desk?.querySelector('.p-nav');
+    if (nav) nav.style.touchAction = 'none';
     document.addEventListener('pointerup', this.#edgeUp);
     document.addEventListener('pointercancel', this.#edgeCancel);
     this.#guard();
@@ -70,6 +76,7 @@ class BSwitch extends HTMLElement {
     this.#observer?.disconnect();
     removeEventListener('popstate', this.#pop);
     document.removeEventListener('pointerdown', this.#edgeDown);
+    document.removeEventListener('pointerdown', this.#navDown, true);
     document.removeEventListener('pointerup', this.#edgeUp);
     document.removeEventListener('pointercancel', this.#edgeCancel);
   }
@@ -89,11 +96,25 @@ class BSwitch extends HTMLElement {
     history.pushState({ bdesk: 'top' }, '');
   };
 
-  // what Back does, like the Pixel: the panel that is open, else the program in front or the cards: the home screen shows and the program stays in the overview (it is hidden, not closed); nothing at the home screen
-  #back() {
-    const panel = [...document.querySelectorAll(':popover-open')].at(-1);
-    if (panel) { panel.hidePopover(); return; }
-    if (this.#mode) this.#leave();
+  // what Back does (decision 851, the order is PhoneBack.js): the panel that is open, the editing of the home screen, the open apps, then the program in front steps back a page and, with none left, the home screen shows; the program stays
+  // in the overview (it is hidden, not closed); nothing at the home screen. `page`: the button asks the history for a page of the program first; the browser's own Back has done that already.
+  #back(page = false) {
+    const panels = [...document.querySelectorAll(':popover-open')];
+    const home = document.querySelector('b-home');
+    const step = backStep({ panels: panels.length, editing: !!home?.editing, mode: this.#mode, page });
+    if (step === 'panel') panels.at(-1).hidePopover();
+    else if (step === 'edit') home.edit(false);
+    else if (step === 'cards' || step === 'home') this.#leave();
+    else if (step === 'page') history.back();
+  }
+
+  // Home: whatever is open closes, the home screen shows at its top
+  #goHome() {
+    this.#leave();
+    document.querySelectorAll(':popover-open').forEach((p) => { try { p.hidePopover(); } catch { /* gone */ } });
+    const home = document.querySelector('b-home');
+    home?.edit(false);
+    home?.querySelector('.l-scroll')?.scrollTo({ top: 0 });
   }
 
   // "close all": every program goes, then the cards, and the home screen shows
@@ -104,11 +125,18 @@ class BSwitch extends HTMLElement {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) home(); else setTimeout(home, CLOSE_MS + 40);
   }
 
-  // on the home screen a swipe up from the bottom edge opens the cards (the strip is `.l-edge` of the launcher)
+  // a press on the navigation outside an open panel closes the panel by itself (light dismiss) before the click comes: the panels that were open at the press are kept, so that press is one step, not two
+  #panelsAtPress = null;
+
+  #navDown = (e) => {
+    this.#panelsAtPress = e.target instanceof Element && e.target.closest('.p-nav') ? [...document.querySelectorAll(':popover-open')] : null;
+  };
+
+  // on the home screen a swipe up from the bottom edge opens the cards. The strip is `.l-edge` of the launcher; the phone's navigation (decision 851) lies over it, so a swipe that starts on it counts too
   #edge = null;
 
   #edgeDown = (e) => {
-    if (!this.#phone || !(e.target instanceof Element) || !e.target.closest('.l-edge')) return;
+    if (!this.#phone || !(e.target instanceof Element) || !(e.target.closest('.l-edge') || (!this.#mode && e.target.closest('.p-nav')))) return;
     this.#edge = { id: e.pointerId, y: e.clientY };
   };
 
@@ -129,7 +157,7 @@ class BSwitch extends HTMLElement {
   // the windows, the most recent first; a phone shows only the programs that live in a frame
   #windows() {
     const all = this.#desk.windows().filter((w) => !this.#phone || w.hasAttribute('data-frame'));
-    return all.sort((a, b) => z(b) - z(a));
+    return recentsOrder(all, z);
   }
 
   #front() { return this.#windows().find((w) => w.classList.contains('focus') && !w.classList.contains('st-min')) ?? this.#windows()[0] ?? null; }
@@ -187,7 +215,8 @@ class BSwitch extends HTMLElement {
   #enter(mode) {
     this.#close();
     this.#leave();
-    document.querySelectorAll('.launcher [popover]:popover-open').forEach((p) => p.hidePopover());
+    document.querySelectorAll('[popover]:popover-open').forEach((p) => { try { p.hidePopover(); } catch { /* gone */ } });
+    document.querySelector('b-home')?.edit(false);
     this.#desk.classList.add(mode);
     if (mode === 'sw-app') return;
     this.#pick = Math.max(0, this.#windows().indexOf(this.#front()));
@@ -203,8 +232,6 @@ class BSwitch extends HTMLElement {
     }
     for (const p of ['--cw', '--ch', '--k']) this.#desk.style.removeProperty(p);
   }
-
-  #home() { this.#leave(); }
 
   #toggleOverview() {
     if (this.#phone) return;
@@ -309,13 +336,13 @@ class BSwitch extends HTMLElement {
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.#commit(); return; }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.#step(e.key === 'ArrowRight' ? 1 : -1); return; }
     }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Tab' || e.code === 'Backquote')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'Backquote' && !isTextTarget(e.target)) {
       e.preventDefault();
       e.stopPropagation();
       this.#step(e.shiftKey ? -1 : 1);
       return;
     }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyO') {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyO' && !isTextTarget(e.target)) {
       e.preventDefault();
       this.#toggleOverview();
       return;
@@ -343,9 +370,9 @@ class BSwitch extends HTMLElement {
     if (control) {
       e.preventDefault();
       const what = control.dataset.switch;
-      if (what === 'overview') this.#toggleOverview();
+      if (what === 'overview') { control.closest('[popover]')?.hidePopover?.(); this.#toggleOverview(); }
       else if (what === 'clear') this.#clearAll();
-      else if (what === 'home') { if (this.#quiet) this.#quiet = false; else this.#home(); }
+      else if (what === 'close') { const win = this.#windows()[this.#pick]; if (win) this.#closeCard(win, false); }
       return;
     }
     const mode = this.#mode;
@@ -359,23 +386,31 @@ class BSwitch extends HTMLElement {
   // on a phone: the recents button opens the cards instead of its popover, and a program of the launcher opens in a window
   #launcher = (e) => {
     if (!(e.target instanceof Element) || !this.#phone) return;
+    const nav = e.target.closest('.p-nav [data-switch]');
+    if (nav) {
+      e.preventDefault();
+      const was = this.#panelsAtPress;
+      this.#panelsAtPress = null;
+      if (nav.dataset.switch === 'back') { if (!was?.some((p) => !p.matches(':popover-open'))) this.#back(true); } else this.#goHome();
+      return;
+    }
     if (e.target.closest('button[popovertarget="l-recents"]')) { e.preventDefault(); this.#enter('sw-cards'); return; }
-    const link = e.target.closest('.launcher a[data-frame]');
-    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (this.#desk.openLink(link)) {
+    // a program, or a place of this server (the settings, the store): both open between the two bars, never as a page that loses them
+    const link = e.target.closest('.launcher a[href], .d-notices a[href], .d-spot a[href]');
+    if (!link || e.defaultPrevented || (link.target && link.target !== '_self' && !link.hasAttribute('data-frame')) || link.closest('.menu') || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (link.hasAttribute('data-frame') ? this.#desk.openLink(link) : !/^[?#]/.test(link.getAttribute('href')) && this.#desk.openPlace(link)) {
       e.preventDefault();
       this.#enter('sw-app');
     }
   };
 
-  // ---- swipes: up on a card closes it, up on the home bar opens the cards ----
+  // ---- swipes: up on a card closes it ----
 
   #down = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const bar = e.target.closest('[data-switch="home"]');
     const card = this.#mode === 'sw-cards' ? e.target.closest('.d-work > .d-win') : null;
-    if (!bar && !card) return;
-    this.#press = { win: card, bar: !!bar, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, up: false };
+    if (!card) return;
+    this.#press = { win: card, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, up: false };
   };
 
   #move = (e) => {
@@ -399,7 +434,6 @@ class BSwitch extends HTMLElement {
     const speed = Math.abs(dy) / Math.max(1, e.timeStamp - p.t);
     if (p.up) this.#quiet = true;
     setTimeout(() => { this.#quiet = false; }, 120);        // the click that follows a swipe comes at once; a tap after it is a tap
-    if (p.bar && p.up && -dy > 24) { this.#enter('sw-cards'); return; }
     if (!p.win || !p.up) return;
     const k = parseFloat(this.#desk.style.getPropertyValue('--k')) || 0.6;
     p.win.classList.remove('sw-drag');

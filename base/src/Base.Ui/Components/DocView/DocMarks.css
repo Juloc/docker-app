@@ -1,0 +1,21 @@
+/* DocView's optional parts, linked only when a page uses them: the marked places over a page and two pages side by side. */
+.dv-sheet { position: relative; flex: none; width: fit-content; max-width: 100%; margin-inline: auto; }
+.dv-marks { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--accent); pointer-events: none; }
+.dv-marks rect { opacity: .13; transition: opacity .15s; }
+.dv-marks rect.lit { opacity: .38; }
+@media (prefers-reduced-motion: reduce) { .dv-marks rect { transition: none; } }
+b-doc[ready] .dv-sheet { max-width: none; width: calc(min(100%, var(--dv-w, 100%)) * var(--dv-z) / 100); }
+b-doc[ready] .dv-sheet > .dv-img { width: 100%; }
+
+/* two whole pages side by side: a page is at most as high as the box shows it, so two stand in a row only where both fit */
+@media (min-width: 900px) {
+  /* the sides close in to the room of two pages of paper, so a very wide box does not take a third into the row */
+  .dv-beside .dv-pages { flex-direction: row; flex-wrap: wrap; justify-content: safe center; align-content: flex-start; padding-inline: max(var(--s3), calc((100% - var(--dv-fit, max(20rem, calc(100dvh - 325px))) * 1.5 - var(--s3)) / 2)); }
+  .dv-beside .dv-img { width: auto; height: auto; max-width: 100%; max-height: var(--dv-fit, max(20rem, calc(100dvh - 325px))); margin: 0; }
+  .dv-beside .dv-sheet { margin: 0; }
+  .dv-beside .dv-sheet > .dv-img { margin-inline: auto; }
+  b-doc[ready] .dv-beside .dv-img, b-doc[ready] .dv-beside .dv-sheet { max-height: none; width: calc(min(100%, var(--dv-w, 100%), var(--dv-fit, max(20rem, calc(100dvh - 325px))) * var(--dv-r, .707)) * var(--dv-z) / 100); }
+  b-doc[ready] .dv-beside .dv-sheet > .dv-img { width: 100%; }
+  .dv-full.dv-beside .dv-pages { --dv-fit: max(20rem, calc(100dvh - 130px)); }
+  .dv-full.held.dv-beside .dv-pages { --dv-fit: 26rem; }
+}

@@ -4,13 +4,15 @@
 /* ---------- Chart.css ---------- */
 /* A chart drawn on the server (Chart.cs): the look is the 0.x look (base.css, .chart and .ch-*); this file adds what the markup needs because a page may not write a style (SEC-02): the colour of a series,
  * the place of a number on the axis, the room for the y numbers and the height of the plot are classes. Colours are the category tokens. */
-b-chart { display: block; }
+b-chart { display: flex; flex-direction: column; flex: 1 0 auto; }     /* the plot inside grows with the card, never under its Height */
+.ch-plot:has(.ch-target) { flex-grow: 0; }     /* the names of target lines are placed in px of the Height */
 .ch-legend .ch-key { cursor: default; }
 .ch-legend .ch-key:hover { background: none; }
 /* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
 .ch-legend button.ch-key { cursor: pointer; }
-@media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--surface-2); } }
-.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ch-c); }
+@media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--over-plate); } }
+.ch-legend button.ch-key:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; --own: var(--ch-c); box-shadow: var(--ring-own); }
 .ch-layer.ch-off { display: none; }
 .ch-swatch { --ch-c: var(--accent); background: var(--ch-c); }
 .ch-sok { --ch-c: var(--ok); } .ch-swarn { --ch-c: var(--warn); } .ch-sdanger { --ch-c: var(--danger); }
@@ -25,11 +27,18 @@ b-chart { display: block; }
 .ch-s7 { --ch-c: var(--chart-7); }
 .ch-s8 { --ch-c: var(--cat-8); }
 .ch-s9 { --ch-c: var(--cat-9); }
+/* a series with a category colour (ChartSeries.Cat) */
+.ch-scat0 { --ch-c: var(--cat-0); } .ch-scat1 { --ch-c: var(--cat-1); } .ch-scat2 { --ch-c: var(--cat-2); } .ch-scat3 { --ch-c: var(--cat-3); } .ch-scat4 { --ch-c: var(--cat-4); }
+.ch-scat5 { --ch-c: var(--cat-5); } .ch-scat6 { --ch-c: var(--cat-6); } .ch-scat7 { --ch-c: var(--cat-7); } .ch-scat8 { --ch-c: var(--cat-8); } .ch-scat9 { --ch-c: var(--cat-9); }
+.ch-target { pointer-events: none; }
 
 /* the numbers at the left of the guide lines at 25, 50 and 75 % */
 .ch-y-25 { top: 75%; }
 .ch-y-50 { top: 50%; }
 .ch-y-75 { top: 25%; }
+/* the ends of a scale that does not start at zero */
+.ch-y-0 { top: 100%; }
+.ch-y-100 { top: 0; }
 
 /* the room for the widest y number (11 px digits): 2 to 12 characters */
 .ch-yw-2 { --ch-y-w: 13px; }
@@ -183,5 +192,8 @@ b-chart { display: block; }
 /* on a narrow axis (a phone, or a chart in a third of a wide row) the labels that would run into each other are dropped: the first, the middle and the last stay.
    By the width of the axis itself, not of the screen: seven day labels ("15. Dez.") in a 300 px panel of a wide page ran into each other. */
 @container ch-axis (max-width: 479px) { .ch-axis .ch-opt { display: none; } }
+@container ch-axis (max-width: 229px) { .ch-axis:not(.ch-cells) > :not(.first, .last, :only-child) { display: none; } }
+@container ch-axis (max-width: 189px) { .ch-cells > :not(:nth-child(4n + 1)) { visibility: hidden; } }
+@container ch-axis (max-width: 159px) { .ch-cells > :not(:nth-child(6n + 1)) { visibility: hidden; } }
 /* what exists only with script: the dashed cursor and the tip (they are made by Chart.js and sit on the plot, so nothing moves) */
 @media (scripting: none) { .ch-plot { cursor: default; } }

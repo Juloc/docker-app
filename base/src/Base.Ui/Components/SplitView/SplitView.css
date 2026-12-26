@@ -1,0 +1,171 @@
+/* SplitView (decision 929): the list at the left, the opened entry at the right. Below the breakpoint the list is not displayed and the entry is an ordinary page. The breakpoint is 1280 px of window: some 900 px of content beside the side list
+   A media query, not a container query, because the page around it (its height, the title in the head row) changes with it. */
+.split-view { min-width: 0; }
+.split-pane, .split-scroll { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.split-side { display: none; }     /* after the line above: the side is a pane too */
+.split-view.has-narrow > .split-entry { display: none; }     /* a small form of its own (Narrow) stands instead of the entry */
+.split-title { display: none; margin: 0; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.split-entry .split-scroll p, .split-entry .split-scroll .locked-text { max-width: 86ch; }
+.split-open > .split-entry .split-scroll p, .split-open > .split-entry .split-scroll .locked-text { max-width: none; }
+.split-pane.split-lined > .split-title { display: block; }     /* with its line the title stands on every width */
+.split-line { color: var(--text-2); font-size: var(--text-m); }
+.split-bar > .list-bar { position: static; margin: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }     /* the bar stands still above the list: no plate of its own */
+.split-list { list-style: none; }
+.split-list .row > .avatar { align-self: flex-start; }
+.split-list .rn { display: flex; align-items: baseline; gap: var(--s2); }
+.split-list .row .rm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+.split-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.split-when { flex: none; color: var(--text-2); font: 400 var(--text-xs)/1.45 var(--font); }
+.split-mark { flex: none; align-self: center; color: var(--text-2); }
+.split-mark .icon { display: block; width: 14px; height: 14px; }
+.split-list .split-who.unread { font-weight: 700; }
+.split-list .split-when.unread { color: var(--accent-ink); font-weight: 700; }
+.split-list .rn + .rm { color: var(--text); font-size: var(--text-s); }
+.split-list .rn:has(> .unread) + .rm { font-weight: 600; }
+.split-list a.row[aria-current] { background: var(--accent-soft); box-shadow: var(--raised); }
+.split-group { list-style: none; padding: var(--s3) 0 var(--s1); }
+.split-group > h3 { margin: 0; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); }
+
+/* SplitLook.Open: dense rows and a title that grows with the window */
+.split-view.split-open { --split-start: 40%; }
+.split-open .split-list .row { flex-wrap: nowrap; min-height: 0; padding-block: 8px; }
+.split-open .split-list .row > .g { flex: 1 1 0; min-width: 0; }
+.split-open > .split-entry > .split-title { min-width: 0; line-height: 1.25; }
+@media (min-width: 900px) {
+  .split-open > .split-entry > .split-title { font-size: 26px; }
+}
+@media (min-width: 1900px) {
+  .split-open > .split-entry > .split-title { font-size: 30px; }
+  .split-open .split-list .row { min-height: 68px; padding-block: var(--s2); }
+  .split-open .split-list .row .rn { font-size: var(--text-ml); }
+  .split-open .split-list .row .rm { font-size: var(--text-m); }
+  .split-open .split-list .split-when { font-size: var(--text-s); }
+}
+
+/* where the entry stands alone with its line, the frame's bar and head do not say its title again; the head stays for the way back where the bar has none */
+@media (max-width: 899px) {
+  .shell.with-split-line > .shell-body > .shell-head > .shell-title { visibility: hidden; }
+}
+@media (min-width: 900px) {
+  .shell.with-split-line > .shell-body > .shell-head.shell-head > .shell-title { display: none; }     /* doubled: the frame's own rule for a title beside a back key is as strong */
+  .shell.with-split-line .shell-main > .page-head .page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .shell.with-split-line:is(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main > .page-head:has(.page-back) { position: static; width: auto; height: auto; min-height: 40px; overflow: visible; clip-path: none; }
+}
+@media (min-width: 1280px) and (max-height: 699px) {
+  .shell.with-split-line:is(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)):has(.split-view.below) .shell-main > .page-head:has(.page-back) { position: static; width: auto; height: auto; min-height: 40px; overflow: visible; clip-path: none; }
+}
+@media (min-width: 1280px) {
+  .shell.with-split-line:is(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)):has(.split-view:not(.two, .below)) .shell-main > .page-head:has(.page-back) { position: static; width: auto; height: auto; min-height: 40px; overflow: visible; clip-path: none; }
+}
+
+/* the entry alone with its line, in a page with the side menu: the arrow (Return.css) stands before the entry's own title, not in a row of its own above it */
+@supports (anchor-name: --own-heading) {
+  @media screen and (min-width: 900px) and (max-width: 1279px) {
+    .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
+    .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+  }
+  @media screen and (min-width: 1280px) and (max-height: 699px) {
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+  }
+  @media screen and (min-width: 1280px) {
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+  }
+}
+
+/* SplitAlone.List: a window with room for one pane shows the list */
+@media not all and (min-width: 1280px) {
+  .split-view.narrow-list > .split-side { display: flex; }
+  .split-view.narrow-list > .split-entry { display: none; }
+}
+@media (min-width: 1280px) and (max-height: 699px) {
+  .split-view.below.narrow-list > .split-side { display: flex; }
+  .split-view.below.narrow-list > .split-entry { display: none; }
+}
+@media (min-width: 1280px) {
+  .split-view.two { display: grid; grid-template-columns: clamp(360px, var(--split-start, 34%), 620px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s5); }
+  .split-view.two > .split-side, .split-view.has-narrow > .split-entry { display: flex; }
+  .split-view.has-narrow > .split-narrow { display: none; }
+  .shell.dock-under .split-view.two > .split-entry > .split-scroll { padding-bottom: var(--s4); }     /* the pill is in the content: no room for a floating dock */
+  .split-view.two > .split-side .split-group { display: none; }     /* a list beside its entry is one run of rows */
+  .split-view.two .split-entry.split-lined > .split-title { margin-bottom: calc(var(--s2) * -1); }     /* the line belongs to the title above it */
+  /* SplitLook.Open: one left edge in the column, no card, nothing past it */
+  .split-view.split-open > .split-side > .split-scroll { margin-inline: 0; padding-inline: 0; }
+  .split-open > .split-side .split-list.card { padding: var(--s1) 0; background: none; box-shadow: none; }
+  .split-open > .split-side .split-list .row { margin-inline: 0; }
+  .split-open > .split-side .split-list li.rg-swiping { clip-path: inset(0); }     /* RowGestures: nothing past the column */
+  .split-open > .split-side .split-list .rg-under { inset: 0; }
+  body:has(.split-view.two) .actions-dock { max-width: 720px; }     /* two columns leave room for four keys with their names, also in German (the dock is 560 px elsewhere) */
+  .split-view.two .split-title { display: block; }
+  .split-view.two .split-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -8px; padding: 4px 8px calc(var(--s5) * 2 + var(--pill-h)); }
+  .split-view.two .split-scroll > * { flex: none; }
+  /* the page around it: the window's height, no scrollbar of its own; the room for the pill is at the end of each side; a window of the desktop (.in-desk) is such a page too */
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) { height: 100dvh; }
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) > .shell-body { min-height: 0; }
+  .shell:not(.topbar) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
+  /* a calendar's bar stands at the same height as in its other views (TopBar.css gives them the same room above) */
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main:has(> .page > .calbar) { padding-top: var(--s2); }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(> .page > .split-view.two) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell:not(.topbar) > .shell-body > .shell-main > .page > .split-view.two { flex: 1 1 0; min-height: 0; }
+  /* the two headings stand in the columns: the head row and the page do not repeat the entry's title (its h1 stays for a screen reader) */
+  :is(.shell.with-split-title, .shell:has(.split-view.two .split-entry > .split-title)) > .shell-body > .shell-head > .shell-title { display: none; }
+  :is(.shell.with-split-title, .shell:has(.split-view.two .split-entry > .split-title)) .shell-main > .page-head .page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(.shell.with-split-title, .shell:has(.split-view.two .split-entry > .split-title)).docked > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
+  /* the page's way back leads to the list, which stands beside: not drawn and not focusable (it lay unseen under the list's heading), as under the settings (.page-back-list) */
+  .shell.with-split-title .shell-main > .page-head .page-back, .shell:has(.split-view.two) .shell-main > .page-head .page-back { display: none; }
+}
+
+/* the line a person drags (SplitView.Divider): the size is --split-side / --split-below of the root, written by SplitDivider(.first).js; the clamp keeps the list and the entry at their least when the window shrinks, the kept size stays.
+   The line needs script: without it it is not displayed (scripting: none), with it it is there in the first paint (decision 878). */
+@media (min-width: 1280px) {
+  .split-view.two.resizable { grid-template-columns: clamp(320px, var(--split-side, clamp(360px, var(--split-start, 34%), 620px)), max(320px, 100% - 480px - var(--s5))) var(--s5) minmax(0, 1fr); column-gap: 0; }
+  .split-view.two.resizable > .split-side { grid-column: 1; grid-row: 1; }
+  .split-view.two.resizable > .split-divider { grid-column: 2; grid-row: 1; }
+  .split-view.two.resizable > .split-entry { grid-column: 3; grid-row: 1; }
+  .split-view.two > .split-divider { display: block; cursor: col-resize; }
+  .split-view.two > .split-divider::before { inset: 0 calc(50% - 1px); }
+  .split-view.two.dragging { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+}
+.split-divider { display: none; position: relative; z-index: 1; touch-action: none; min-width: 0; min-height: 0; outline: none; }
+.split-divider::before { content: ""; position: absolute; border-radius: 2px; background: var(--line); }
+.split-divider:hover::before, .split-divider:focus-visible::before, .split-view.dragging > .split-divider::before { background: var(--accent); }
+/* at rest a small grip in the middle says that the line can be moved; it lies flat for "below" */
+.split-view > .split-divider::after { content: ""; position: absolute; border-radius: 2px; background: var(--line-strong); width: 4px; height: 44px; left: calc(50% - 2px); top: calc(50% - 22px); }
+.split-view.below > .split-divider::after { width: 44px; height: 4px; left: calc(50% - 22px); top: calc(50% - 2px); }
+.split-divider:hover::after, .split-divider:focus-visible::after, .split-view.dragging > .split-divider::after { background: var(--accent-ink); }
+
+/* the entry below the list: from 1280 px of width and 700 px of height; else the entry alone, an ordinary page */
+@media (min-width: 1280px) and (min-height: 700px) {
+  .split-view.below { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(200px, var(--split-below, 40%), max(200px, 100% - 200px - var(--s5))) var(--s5) minmax(0, 1fr); }
+  .split-view.below > .split-side { display: flex; grid-row: 1; min-height: 0; }
+  .split-view.below > .split-side .split-group { display: none; }
+  .split-view.below > .split-divider { display: block; grid-row: 2; cursor: row-resize; }
+  .split-view.below > .split-divider::before { inset: calc(50% - 1px) 0; }
+  .split-view.below > .split-entry { grid-row: 3; min-height: 0; }
+  .split-view.below.dragging { cursor: row-resize; user-select: none; -webkit-user-select: none; }
+  .split-view.below .split-title { display: block; }
+  .split-view.below .split-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -8px; padding: 4px 8px calc(var(--s5) * 2 + var(--pill-h)); }
+  .split-view.below .split-entry.split-lined > .split-title { margin-bottom: calc(var(--s2) * -1); }
+  .shell.dock-under .split-view.below > .split-entry > .split-scroll { padding-bottom: var(--s4); }
+  .split-view.below > .split-side > .split-scroll { padding-bottom: var(--s2); }
+  .split-view.below .split-scroll > * { flex: none; }
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.below) { height: 100dvh; }
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.below) > .shell-body { min-height: 0; }
+  .shell:not(.topbar) > .shell-body:has(> .shell-main > .page > .split-view.below) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(> .page > .split-view.below) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell:not(.topbar) > .shell-body > .shell-main > .page > .split-view.below { flex: 1 1 0; min-height: 0; }
+  .shell:has(.split-view.below .split-entry > .split-title, .split-view.below:is(.split-open, .narrow-list) > .split-side > .split-title) > .shell-body > .shell-head > .shell-title { display: none; }
+  .shell:has(.split-view.below .split-entry > .split-title, .split-view.below:is(.split-open, .narrow-list) > .split-side > .split-title) .shell-main > .page-head .page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell:has(.split-view.below .split-entry > .split-title, .split-view.below:is(.split-open, .narrow-list) > .split-side > .split-title).docked > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
+  .shell:has(.split-view.below) .shell-main > .page-head .page-back { display: none; }
+}
+@media (scripting: none) { .split-view > .split-divider.split-divider { display: none; } }

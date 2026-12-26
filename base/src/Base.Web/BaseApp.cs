@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
+using System.Runtime.CompilerServices;
 
 namespace Base.Web;
 
@@ -50,6 +51,9 @@ public static class BaseApp
         // not every request in the log (only warnings and errors of the framework); our own lines such as sign-ins stay visible
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
+        if (options.PoolSize is < 1) throw new ArgumentException("BaseAppOptions.PoolSize must be at least 1.", nameof(options));
+        if (string.IsNullOrWhiteSpace(options.DataFolder)) throw new ArgumentException("BaseAppOptions.DataFolder must name a folder.", nameof(options));
+        var dataFolder = cfg["BASE_DATA"] ?? options.DataFolder;       // the operator's variable wins over the app's default
         var connection = cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection;     // the minimal Compose file sets nothing (OPS-02)
         Database.Check(connection, options.Schema);     // an own schema that is no plain identifier, or a connection string with another Search Path, stops the start
         var info = AppInfo.From(options);
@@ -71,10 +75,12 @@ public static class BaseApp
             services.AddSingleton<OutsideStandInState>();
             services.AddHostedService<OutsideStandInCheck>();         // the start stops when a real client is stored
         }
-        services.TryAddSingleton(_ => OutsideHttp.Create());        // the one client that talks to the providers; a test registers its own first
+        services.TryAddSingleton(sp => new GoogleApiState(sp.GetService<TimeProvider>()));       // which Google APIs are off (decision 1058)
+        services.TryAddSingleton(sp => OutsideHttp.Create(sp.GetRequiredService<GoogleApiState>()));        // the one client that talks to the providers; a test registers its own first
         services.AddSingleton<OutsideClient>();
         services.AddSingleton<OutsideHubClient>();          // the Google client of the linked hub, asked only when no own client is stored (decision 857)
         services.AddSingleton<OutsideClientResolver>();     // the one read of an outside client: own first, else the hub's
+        services.AddSingleton<OutsideHubGrant>();           // the hub's door about its Google grant (decision 892), mapped with the outside doors
         services.AddSingleton<OutsideConnect>();
         services.AddSingleton<OutsideTokens>();            // the access token of a person for the app's workers (refreshed one at a time)
         services.AddSingleton<OutsideRevoker>();
@@ -85,12 +91,12 @@ public static class BaseApp
         services.AddSingleton(info);
         services.AddSingleton(options.Connect ?? ConnectOptions.Off);     // before the accounts, which only add the "off" value when nobody did
         services.AddSingleton(new ShownPages(options.BaseApp));
-        services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"], options.Schema));
+        services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"], options.Schema, options.PoolSize));
         // the stores of the accounts take the plain data source: the write one. A page reads through the request's own read connection.
         services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
         services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable, options.Schema, options.BeforeMigrations));
         services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
-        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration, options.ImportValidFor, options.SecondFactor);
+        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], dataFolder), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration, options.ImportValidFor, options.SecondFactor);
         options.Registration?.Check(options.Roles);
         if (options.Desk is not null && options.Connect is not { Enabled: true }) throw new InvalidOperationException("Desk needs Connect: the desk shows the apps that are connected to this one (decision 389). Set BaseAppOptions.Connect too.");
         services.AddSingleton(new DeskFrames(options.Desk?.AppOrigins, options.Desk?.FramesOwnSignIn ?? false, options.Desk?.OwnPlaces ?? false));
@@ -114,10 +120,14 @@ public static class BaseApp
         services.AddSingleton<IClientReader, WebClientReader>();
         services.AddSingleton(sp => new ProxyTrust(cfg[ProxyTrust.EnvName], sp.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ProxyTrust")));       // the trusted proxies: the setting proxy.trusted and BASE_PROXY_TRUSTED (read once, here)
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
+        services.AddSingleton<MenuCountsLive>();         // the app says the numbers of its menu changed (decision 1040)
         services.AddSingleton(sp => ActivityLive.Wire(new ActivityList(), sp.GetRequiredService<LiveHub>()));      // what the app runs: the ring at the person button (decision 775), told over the person's own live stream
         services.AddSingleton<LiveStreams>();
+        services.AddSingleton<Base.Web.Catalogue.CatalogueJobs>();      // the made-up jobs of the catalogue's job keys (decision 995): in memory, bounded
         services.AddSingleton<Base.Web.Notifications.QuietHoursReader>();      // the quiet hours of a person for code without a request (decision 783)
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
+        services.AddScoped<Base.Ui.INoticeAnswers, Base.Web.Notifications.NoticeAnswers>();      // a button of a notification was answered (decision 949)
+        services.AddSingleton<Base.Web.Notifications.PersonTexts>();   // the words of a notification in the language of the person (no request, no page)
         services.TryAddSingleton(_ => Base.Web.Push.PushHttp.Create());   // the phone push (decision 403): the one client that only connects to public addresses; a test puts in its own before AddBase
         services.AddSingleton<Base.Web.Push.PushSender>();
         services.AddSingleton<Base.Web.Push.PushDispatcher>();
@@ -129,8 +139,17 @@ public static class BaseApp
         services.AddSingleton(sp => ToolCatalog.Build(sp.GetServices<IService>(), sp.GetRequiredService<BaseAppOptions>().Tools.MaxFileBytes));      // the tools of the app, made once; a tool without a description stops the start (MapBase asks for it)
         services.AddSingleton<RateLimit>();
         services.AddSingleton<ToolBodySlots>();      // how many large requests of the tool door are read at one time
-        services.AddSingleton(new Base.Web.Files.FileDisk(cfg["BASE_DATA"] ?? "data"));      // where the bytes of the files are (FILE-01): the data folder's own subfolder
+        services.AddSingleton(new Base.Web.Files.FileDisk(dataFolder));      // where the bytes of the files are (FILE-01): the data folder's own subfolder
         services.AddSingleton<Base.Web.Files.FileUploads>();
+        if (options.FilePick is not null)
+        {
+            services.AddSingleton<FilePickLink>();                                                           // the pick is on: the field shows its button (decision 886); it knows the Files app from the connected apps (decision 887)
+            services.AddSingleton<IFilePickView>(sp => sp.GetRequiredService<FilePickLink>());
+            services.AddHostedService(sp => sp.GetRequiredService<FilePickLink>());
+            services.TryAddSingleton<FilesClient>();
+            services.AddSingleton<IPickSource, FilesPickSource>();
+        }
+        services.AddSingleton(sp => new PickedFiles(sp.GetRequiredService<DataSources>(), sp.GetRequiredService<Base.Web.Files.FileDisk>(), sp.GetRequiredService<Base.Web.Files.FileUploads>(), sp.GetServices<IPickSource>(), sp.GetRequiredService<ILogger<PickedFiles>>()));      // what a person chose in a FilePick.Field, read through the intake of the files (decision 886)
         services.AddSingleton<Base.Web.Files.FileSaver>();      // a save of the server: the app's own bytes become a person's file by the road of an upload (decision 547)
         if (options.Files is not null)
         {
@@ -164,9 +183,9 @@ public static class BaseApp
             services.AddSingleton<JobWorker>();
             services.AddHostedService(sp => sp.GetRequiredService<JobWorker>());      // the worker runs only for an app that says it uses the queue; the app registers its IJobHandler for each kind
         }
-        services.AddSingleton(sp => new InstallLink(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<DataSources>(), sp.GetRequiredService<AppConnectionStore>(), sp.GetRequiredService<HubKeyStore>(), sp.GetRequiredService<HubSettingsStore>(),
+        services.AddSingleton(sp => new InstallLink(dataFolder, sp.GetRequiredService<DataSources>(), sp.GetRequiredService<AppConnectionStore>(), sp.GetRequiredService<HubKeyStore>(), sp.GetRequiredService<HubSettingsStore>(),
             sp.GetRequiredService<HubDirectory>(), sp.GetRequiredService<ConnectClient>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<InstallLink>>()));      // the install link of JulOS's Docker app at the first start (decision 370)
-        services.AddSingleton(sp => new EmergencyOpener(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<EmergencyAccess>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<EmergencyOpener>>()));      // the emergency access, opened at the start by a file of the data folder (decision 384)
+        services.AddSingleton(sp => new EmergencyOpener(dataFolder, sp.GetRequiredService<EmergencyAccess>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<EmergencyOpener>>()));      // the emergency access, opened at the start by a file of the data folder (decision 384)
         services.AddSingleton<DoorBrand>();
         services.TryAddSingleton<IAiChangeNotifier, HistoryAiChangeNotifier>();           // where the batched notice of an AI's changes goes (TOOL-06): a line in the history; a notify part replaces it
         services.AddSingleton<AiChangeJob>();
@@ -175,17 +194,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, SettingsBeside = options.SettingsBeside, ActionsDock = options.ActionsDock, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, AiPath = options.AiPage, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
-        // The middleware itself believes any address, but only requests from a trusted proxy reach it at all (UseWhen in UseBase, ProxyTrust).
-        services.Configure<ForwardedHeadersOptions>(o =>
-        {
-            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-            o.ForwardLimit = 1;
-            o.KnownProxies.Clear();
-            o.KnownIPNetworks.Clear();
-            o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("0.0.0.0/0"));
-            o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("::/0"));
-        });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { LocalName = options.LocalName is null ? null : options.NameFor, Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         return info;
     }
 
@@ -202,7 +211,7 @@ public static class BaseApp
         // the order is fixed (UI-RULES B6, decision 423): the app's own settings first (its foot place), then System, then Me (account, appearance, AI)
         const string Person = "settings.group.person", System = "settings.group.system";
         if (options.BaseApp.HasFlag(BasePageSet.Account) && own.All(p => p.Path != "/account")) places.Add(new Place("/account", "account.title", Ic.Shield, Permissions.Session, MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.account"));
-        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != AppearanceCard.Address)) places.Add(new Place(AppearanceCard.Address, "settings.appearance", Ic.Eye, Permissions.Session, SettingsGroup: Person, SubKey: "settings.sub.appearance"));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != AppearanceCard.Address)) places.Add(new Place(AppearanceCard.Address, "settings.appearance", Ic.Contrast, Permissions.Session, SettingsGroup: Person, SubKey: "settings.sub.appearance"));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != Base.Web.Notifications.QuietHoursCard.Address)) places.Add(new Place(Base.Web.Notifications.QuietHoursCard.Address, "notif.title", Ic.Bell, Permissions.Session, SettingsGroup: Person, SubKey: "settings.sub.notifications"));
         // the tool door is in every app (1.3), so its two pages of the person are too, whatever pages of the base the app shows (TOOL-03)
         // one entry "AI" for the three pages of a person about their AI (tools, what it did, access tokens): they are its tabs, so a member's menu has two entries of the base, not five
@@ -211,16 +220,16 @@ public static class BaseApp
             ? new Place(aiTab.Path, "aimenu.title", Ic.Bolt, Permissions.Session, Also: [AiToolsPage.Address, AiActivityPage.Address, AccessTokensPage.Address, AiCard.Address], MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.ai")
             : new Place(AiToolsPage.Address, "aimenu.title", Ic.Bolt, Permissions.Session, Also: [AiActivityPage.Address, AccessTokensPage.Address, AiCard.Address], MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.ai"));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/installation")) places.Add(new Place("/settings/installation", "install.title", Ic.Sliders, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.install"));
-        if (options.BaseApp.HasFlag(BasePageSet.People) && own.All(p => p.Path != "/people")) places.Add(new Place("/people", "people.title", Ic.User, BasePermissions.People, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.people"));
+        if (options.BaseApp.HasFlag(BasePageSet.People) && own.All(p => p.Path != "/people")) places.Add(new Place("/people", "people.title", Ic.Users, BasePermissions.People, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.people"));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/connections")) places.Add(new Place("/settings/connections", "conn.title", Ic.Globe, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.connections"));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != ConnectAskPage.Address)) places.Add(new Place(ConnectAskPage.Address, "linkto.title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.linkto") { Parent = "/settings/connections" });
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Connect is { Enabled: true } && own.All(p => p.Path != "/settings/connected-apps")) places.Add(new Place("/settings/connected-apps", "connect.apps_title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.connected_apps") { Parent = "/settings/connections" });
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true } && own.All(p => p.Path != OutsideClientsPage.Address)) places.Add(new Place(OutsideClientsPage.Address, "outside.title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.outside") { Parent = "/settings/connections" });
-        // the areas stand by group, so a heading is written once: Personal first, then the app's own other groups, Administration last; inside a group the app's own areas come before the base's (the order they were added in)
+        // the areas stand by group, so a heading is written once: Personal first, then the app's own other groups, Administration last; inside a group the app's own areas come before the base's (the order they were added in), one marked AreaLast after them
         var slots = Enumerable.Range(0, places.Count).Where(i => places[i].IsArea).ToList();
         var groups = slots.Select(i => places[i].SettingsGroup).Distinct().ToList();
         int Rank(Place p) => p.SettingsGroup == Person ? -1 : p.SettingsGroup == System ? int.MaxValue : groups.IndexOf(p.SettingsGroup);
-        var ordered = slots.Select(i => places[i]).OrderBy(Rank).ToList();      // OrderBy is stable
+        var ordered = slots.Select(i => places[i]).OrderBy(Rank).ThenBy(p => p.AreaLast).ToList();      // the order is stable
         for (var k = 0; k < slots.Count; k++) places[slots[k]] = ordered[k];
         // decision 441: an app that marks its admin areas has the base's admin areas marked the same way
         if (options.TagAdminAreas)
@@ -259,12 +268,17 @@ public static class BaseApp
         if (route == "/desk/search" || route.StartsWith("/desk/search/", StringComparison.Ordinal)) return options.Desk is not null;       // the search of the desk exists only for an app that has a desk (decision 398)
         if (route.StartsWith(AiToolsPage.Address, StringComparison.Ordinal) || route == AiActivityPage.Address) return true;         // the tool door is in every app, and so are the pages of the person about it (TOOL-03)
         if (route == FilePaths.List || route.StartsWith("/files/", StringComparison.Ordinal)) return options.Files is not null && (options.Files.Share || !route.Contains("/share") && !route.Contains("/links/"));       // the pages of the file part exist only for an app that sets Files; the pages of the links only with Share (decision 407)
+        if (route == FilePick.DialogPath || route.StartsWith(FilePick.DialogPath + "/", StringComparison.Ordinal)) return options.FilePick is not null;       // the pages of the file pick exist only for an app that sets FilePick (decision 886)
         if (route == SetupFrame.Address) return options.Setup is not null;           // the guided setup of the app exists only for an app that declares steps (decision 792)
         if (route == "/register") return options.Registration is not null;           // a stranger's registration, only for an app that takes people in by itself (decision 401)
         if (options.Registration is null && (route == "/people/invite" || IsApprovalRoute(route))) return false;      // the member's invitation and the approval are part of it (decision 401)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
+        var hubAi = shown.HasFlag(BasePageSet.Settings) && shown.HasFlag(BasePageSet.Ai);        // the right for the AI is asked with the same pages (decision 1059)
+        if (route == OutsideAllowPage.Route) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true } || hubAi;
         if (route == OutsideClientsPage.Address || route.StartsWith(OutsideClientsPage.Address + "/", StringComparison.Ordinal)) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true };       // the clients of the outside providers exist only for an app that names one (decision 367)
+        if (route == OutsideWindow.DonePath) return options.Outside is { Enabled: true } || hubAi;       // the end of a connect in a window of its own (decision 1054)
+        if (route == "/administration") return shown.HasFlag(BasePageSet.Settings) || shown.HasFlag(BasePageSet.People);       // the list of the administration areas (decision 859)
         bool Under(string prefix) => route == prefix || route.StartsWith(prefix + "/", StringComparison.Ordinal);
         if (Under("/account")) return shown.HasFlag(BasePageSet.Account);
         if (Under("/people") || Under("/invite")) return shown.HasFlag(BasePageSet.People);
@@ -295,6 +309,7 @@ public static class BaseApp
         var optional = app.Services.GetRequiredService<AccountOptions>().SecondFactorOptional;
         var rowsChanged = await app.Services.GetRequiredService<UserStore>().ApplySecondFactorAsync(optional);
         if (rowsChanged > 0) log.LogWarning("SecondFactor is {State}: {Count} person(s) without an authenticator changed (they can sign in with a password alone only while it is Optional).", optional ? "Optional" : "Required", rowsChanged);
+        if (app.Services.GetRequiredService<BaseAppOptions>().AfterMigrations is { } ownStep) await ownStep();
         await app.Services.GetRequiredService<InstallLink>().RunAsync();         // install.json of the data folder, once and deleted at once (decision 370); it never throws
         await app.Services.GetRequiredService<EmergencyOpener>().RunAsync();        // a file "emergency" of the data folder opens the emergency access for 30 minutes and is deleted at once (decision 384); it never throws
 
@@ -325,27 +340,50 @@ public static class BaseApp
     private static string OnOff(bool on) => on ? "on" : "off";
 
     /// <summary>The middleware, in the order that matters: proxy headers, the error boundary, the security headers on every answer, compression. The pages guard themselves (SEC-03).</summary>
-    public static void UseBase(this WebApplication app)
+    public static void UseBase(this WebApplication app) => ((IApplicationBuilder)app).UseBase();
+
+    /// <summary>
+    /// The same middleware on any pipeline, for a host that serves base beside pages of its own and gives base's requests a branch: <c>app.UseWhen(BaseApp.IsBaseRequest, branch =&gt; branch.UseBase())</c>.
+    /// <para>Before the branch: routing, so that the endpoint is chosen when the branch is asked for (a <see cref="WebApplication"/> routes first by itself; a host that calls <c>UseRouting</c> puts it before the branch),
+    /// and nothing that reads or rewrites the forwarded headers (base believes them itself, from a trusted proxy only). <see cref="StartBaseAsync"/> and <see cref="MapBase"/> are called as always.</para>
+    /// <para>What a branch cannot do: it does not see a request for which <see cref="IsBaseRequest"/> says no, so for the host's own requests there is no security header, no error boundary and no forwarded header of base,
+    /// an unknown address gets no page of base's, and the files in <c>wwwroot</c> (the app's own icon or <c>sw.js</c> among them) are the host's to serve. Session, form token and rate limits are the endpoints' own and need nothing here.</para>
+    /// <para>Fail closed: an endpoint of <see cref="MapBase"/> that is reached without this middleware answers 500 and runs nothing. An own door of the app (<c>BaseAppOptions.Doors</c>) is guarded by this middleware, so a branch must hold its requests: <see cref="IsBaseRequest"/> does.</para>
+    /// </summary>
+    public static IApplicationBuilder UseBase(this IApplicationBuilder app)
     {
-        var proxies = app.Services.GetRequiredService<ProxyTrust>();
+        var services = app.ApplicationServices;
+        var proxies = services.GetRequiredService<ProxyTrust>();
         app.Use((ctx, next) => { proxies.Watch(ctx); return next(ctx); });       // while nothing is set: says once that a proxy's forwarded headers are ignored
-        app.UseWhen(ctx => proxies.IsTrusted(ctx.Connection.RemoteIpAddress), branch => branch.UseForwardedHeaders());       // the only place X-Forwarded-For, -Proto and -Host are believed
+        // The forwarding middleware itself believes any address, but only requests from a trusted proxy reach it at all. The options are base's own, never the host's: a host's own UseForwardedHeaders must not believe everybody.
+        var forwarded = new ForwardedHeadersOptions
+        {
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
+            ForwardLimit = 1,
+        };
+        forwarded.KnownProxies.Clear();
+        forwarded.KnownIPNetworks.Clear();
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("0.0.0.0/0"));
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("::/0"));
+        app.UseWhen(ctx => proxies.IsTrusted(ctx.Connection.RemoteIpAddress), branch => branch.UseForwardedHeaders(forwarded));       // the only place X-Forwarded-For, -Proto and -Host are believed
         app.UseMiddleware<ErrorReportMiddleware>();       // before the boundary: it sees the statuses of 500 and more, and what the boundary cannot take (an answer that began)
         app.UseMiddleware<PagesErrorBoundary>();
         app.UseMiddleware<UnknownAddress>();
         // the hub may frame the app only while the app allows it and the hub is connected and switched on (SEC-01); the pages that apply the headers again keep that origin (SecurityHeaders.FrameKey)
-        var appOptions = app.Services.GetRequiredService<BaseAppOptions>();
+        var appOptions = services.GetRequiredService<BaseAppOptions>();
         var embeddable = appOptions.Embeddable;
-        var hub = app.Services.GetRequiredService<HubSettingsStore>();
+        var hub = services.GetRequiredService<HubSettingsStore>();
         // the origins the hosting platform lets frame the pages (MAT_FRAME_ANCESTORS, decision 782): the same switch as the hub's, so an app that must never be framed (Embeddable false) is not, whatever the platform says
-        var platformFrames = app.Services.GetRequiredService<PlatformEnv>() is { FrameAncestors.Count: > 0 } env && embeddable ? string.Join(' ', env.FrameAncestors) : null;
+        var platformFrames = services.GetRequiredService<PlatformEnv>() is { FrameAncestors.Count: > 0 } env && embeddable ? string.Join(' ', env.FrameAncestors) : null;
         // the app's own opt-ins to the content policy (SEC-02, decision 450) travel in ctx.Items like the frame ancestor, so every later Apply of the same request keeps them; they come from the app's options only, never from a request
-        var connectLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ContentPolicy");
+        var connectLog = services.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ContentPolicy");
         var connectFailed = 0;
+        var joinCookies = services.GetRequiredService<HubJoinCookies>();
         app.Use((ctx, next) =>
         {
             if (platformFrames is not null) ctx.Items[Base.Service.SecurityHeaders.PlatformFrameKey] = platformFrames;
             if (appOptions.AllowWasm) ctx.Items[Base.Service.SecurityHeaders.WasmKey] = true;
+            if (appOptions.Microphone) ctx.Items[Base.Service.SecurityHeaders.MicrophoneKey] = true;
             if (appOptions.ConnectSources is { } sources)
             {
                 try { ctx.Items[Base.Service.SecurityHeaders.ConnectKey] = Base.Service.SecurityHeaders.CleanConnect(sources(ctx.RequestServices)); }
@@ -354,14 +392,42 @@ public static class BaseApp
                     if (Interlocked.Exchange(ref connectFailed, 1) == 0) connectLog.LogError(e, "ConnectSources threw: the content policy has no extra connect origin.");
                 }
             }
+            // a sign-in through the hub that is finished in the window a frame opened (HubJoins): the pages of the sign-in there keep the window's opener, or the frame never gets its session (decision 759)
+            if (joinCookies.InWindow(ctx.Request) && joinCookies.Read(ctx.Request) is not null && (ctx.Request.Path.StartsWithSegments("/sign-in") || ctx.Request.Path == HubPaths.Continue)) ctx.Items[Base.Service.SecurityHeaders.OpenerKey] = "unsafe-none";
             Base.Service.SecurityHeaders.Apply(ctx, embeddable ? hub.ActiveOrigin : null);
             return next(ctx);
         });
         app.UseMiddleware<DoorGuard>();        // an own door under /api (SEC-07) answers by its own check, before anything else looks at the request
         app.UseResponseCompression();
         // the app's own files in its wwwroot (its icon, its worker): the base maps no endpoint for a name the app brings itself (Pwa.MapPwa), so these serve it; the browser asks every time (ETag)
-        if (app.Environment.WebRootPath is { } webRoot && Directory.Exists(webRoot))
+        if (services.GetRequiredService<IWebHostEnvironment>().WebRootPath is { } webRoot && Directory.Exists(webRoot))
             app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
+        app.Use((ctx, next) => { ctx.Items[BaseRan] = true; return next(ctx); });       // the endpoints of MapBase ask for this (fail closed)
+        return app;
+    }
+
+    /// <summary>Set on a request that came through <see cref="UseBase(IApplicationBuilder)"/>; the key is private to base, so nothing else can set it.</summary>
+    private static readonly object BaseRan = new();
+
+    /// <summary>
+    /// Whether a request needs base's middleware: its endpoint is one of base's (<see cref="BaseEndpoint"/>) or it lies under one of the app's own doors (<c>BaseAppOptions.Doors</c>), which the middleware guards.
+    /// Made for <c>app.UseWhen(BaseApp.IsBaseRequest, branch =&gt; branch.UseBase())</c>; asked after routing.
+    /// </summary>
+    public static bool IsBaseRequest(HttpContext ctx) =>
+        BaseEndpoint.Is(ctx.GetEndpoint()) || ctx.RequestServices.GetRequiredService<BaseAppOptions>().Doors.Any(d => d.Covers(ctx.Request.Path));
+
+    /// <summary>The endpoints of <see cref="MapBase"/> run only behind base's middleware: without it a page would answer with no security header and no error boundary.</summary>
+    private static void RunOnlyBehindBase(EndpointBuilder endpoint, ILogger log, StrongBox<int> said)
+    {
+        if (endpoint.RequestDelegate is not { } run) return;
+        endpoint.RequestDelegate = ctx =>
+        {
+            if (ctx.Items.ContainsKey(BaseRan)) return run(ctx);
+            if (Interlocked.Exchange(ref said.Value, 1) == 0) log.LogError("An endpoint of base was asked without UseBase: nothing of base answers. Call app.UseBase(), or put base's requests in its branch (BaseApp.IsBaseRequest).");
+            ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Task.CompletedTask;
+        };
     }
 
     /// <summary>Every language the app offers has its own name (<c>lang.&lt;code&gt;</c>) for the language choice: one that is missing stops the start, not the first person who opens the menu (decision 561).</summary>
@@ -421,38 +487,45 @@ public static class BaseApp
     {
         var options = app.Services.GetRequiredService<BaseAppOptions>();
         var info = app.Services.GetRequiredService<AppInfo>();
-        app.MapPages(t => Shown(t, options), [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
+        // every endpoint of base carries its mark and runs only behind UseBase
+        var endpoints = app.MapGroup("").WithMetadata(BaseEndpoint.Mark);
+        var said = new StrongBox<int>();
+        ((IEndpointConventionBuilder)endpoints).Finally(e => RunOnlyBehindBase(e, app.Logger, said));
+        endpoints.MapPages(t => Shown(t, options), [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         CheckToolTexts(app);
         CheckLanguageNames(app);
         _ = app.Services.GetRequiredService<ToolCatalog>();      // the descriptions, the schemas: a tool with no description (Texts/tools.en.txt) stops the start here, not at the first call
         WarnUnsaidOut(app.Services.GetServices<IService>(), app.Logger);
-        app.MapJobDoor();                // GET /api/jobs/v1 in every app: a hub with the scope jobs follows the jobs with steps (decision 785, RawDoors.All)
-        app.MapToolDoor();               // POST /api/mcp/v1 in every app: the tools as one person, by an access token (RawDoors.All)
-        app.MapHealth(info);
-        app.MapAbout(info, options);
+        endpoints.MapJobDoor();                // GET /api/jobs/v1 in every app: a hub with the scope jobs follows the jobs with steps (decision 785, RawDoors.All)
+        endpoints.MapToolDoor();               // POST /api/mcp/v1 in every app: the tools as one person, by an access token (RawDoors.All)
+        endpoints.MapHealth(info);
+        endpoints.MapAbout(info, options);
         PlatformChecks.Check(options, app.Services, app.Services.GetRequiredService<SettingRules>(), app.Services.GetRequiredService<IConfiguration>());      // a wrong declaration for the platform stops the start
-        app.MapPlatform(options.Platform);      // GET /api and, with the platform's key, /api/state, /api/connections, /api/actions/{id} and /api/configure (decision 782)
-        app.MapHubDoors();
-        app.MapOidcDoors();              // the four doors of the outside sign-in (AUTH-19, RawDoors.All)
-        app.MapPasskeyDoors();           // the six doors of the passkey ceremony (AUTH-17, RawDoors.All)
-        app.MapPushDoors();              // the three doors of the phone push the script of the account page reaches (decision 403, RawDoors.All)
+        endpoints.MapPlatform(options.Platform);      // GET /api and, with the platform's key, /api/state, /api/connections, /api/actions/{id} and /api/configure (decision 782)
+        endpoints.MapHubDoors();
+        endpoints.MapOidcDoors();              // the four doors of the outside sign-in (AUTH-19, RawDoors.All)
+        endpoints.MapPasskeyDoors();           // the six doors of the passkey ceremony (AUTH-17, RawDoors.All)
+        endpoints.MapPushDoors();              // the three doors of the phone push the script of the account page reaches (decision 403, RawDoors.All)
         if (options.Connect is { Enabled: true } connect)
         {
             CheckConnectTexts(app, connect);
-            app.MapConnectDoors();         // POST /api/connect/token and DELETE /api/connect/me, only for an app that offers connect (RawDoors.Connect)
+            endpoints.MapConnectDoors();         // POST /api/connect/token and DELETE /api/connect/me, only for an app that offers connect (RawDoors.Connect)
         }
         if (options.Outside is { Enabled: true })      // POST /outside/{provider}/connect and GET /outside/{provider}/callback, only for an app that names a provider (RawDoors.Outside)
         {
-            app.MapOutsideDoors();
-            if (app.Services.GetRequiredService<OutsideStandInGuard>().On) app.MapOutsideStandIn();       // /standin/outside/..., 404 under any host but this machine
+            endpoints.MapOutsideDoors();
+            if (app.Services.GetRequiredService<OutsideStandInGuard>().On) endpoints.MapOutsideStandIn();       // /standin/outside/..., 404 under any host but this machine
         }
-        if (options.Files is { } files) app.MapFileDoors(files);       // POST /files/upload, GET /files/{id} and, with Share, GET /f/{token}; only for an app that sets Files (RawDoors.Files)
-        if (options.Desk?.AppIcons is not null) Base.Web.Desk.DeskIconDoor.MapDeskIconDoor(app);       // GET /desk/icons/{id}.png, only for a host that sets DeskOptions.AppIcons (RawDoors.Desk)
-        app.MapLiveStream(Base.Ui.NotifyHost.Stream, Permissions.Session, caller => Base.Web.Notifications.Notifier.Topic(caller.UserId));      // the bell and the toast (decision 399): the person's own topic
-        app.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
+        if (options.FilePick is not null) endpoints.MapFileSaveDoor();       // POST /base/files/save, only for an app that sets FilePick (RawDoors.FilePick)
+        if (options.Files is { } files) endpoints.MapFileDoors(files);       // POST /files/upload, GET /files/{id} and, with Share, GET /f/{token}; only for an app that sets Files (RawDoors.Files)
+        if (options.Desk?.AppIcons is not null) Base.Web.Desk.DeskIconDoor.MapDeskIconDoor(endpoints);       // GET /desk/icons/{id}.png, only for a host that sets DeskOptions.AppIcons (RawDoors.Desk)
+        endpoints.MapLiveStream(Base.Ui.NotifyHost.Stream, Permissions.Session, caller => Base.Web.Notifications.Notifier.Topic(caller.UserId));      // the bell and the toast (decision 399): the person's own topic
+        endpoints.MapLiveStream(Base.Web.Catalogue.CatalogueJobs.Stream, Permissions.Session, caller => Base.Web.Catalogue.CatalogueJobs.Topic(caller.UserId));      // the catalogue's job keys (decision 995)
+        endpoints.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;
-        app.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets.BuildId), () => Pwa.PagesOfflineHtml(options, assets.BuildId, glyph)), glyph);
+        AppIcons.MapFamily(endpoints);       // GET /base/app-icons/{name}.svg: the family's 3D pictures, once, same origin (decision 843)
+        endpoints.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets), () => Pwa.PagesOfflineHtml(options, assets, glyph)), glyph);
     }
 }
 

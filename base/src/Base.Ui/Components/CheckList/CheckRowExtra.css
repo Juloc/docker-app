@@ -1,0 +1,4 @@
+/* A check row in a category colour, with a small line at the end (CheckRow.Cat, CheckRow.Spark, decision 948); only a page with one links it. The line takes a share of the row, the text keeps the rest. */
+.check.pick[class*="cat-"] > .dot { color: var(--cat); --own: color-mix(in oklab, var(--cat) 16%, var(--surface)); }
+.check.pick > .pick-spark { flex: none; width: min(22%, 11rem); }
+.pick-spark > .spark { height: 28px; }

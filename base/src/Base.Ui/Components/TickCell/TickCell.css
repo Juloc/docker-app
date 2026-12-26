@@ -12,8 +12,8 @@
 .tick-sub > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .tick-sub .icon { width: 14px; height: 14px; }
 .tick-sub .tm { color: var(--accent-ink); }
-.tick-cell.tone-danger .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in oklch, var(--danger) 10%, transparent); }
-.tick-cell.tone-accent .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--accent-ink); background: color-mix(in oklch, var(--accent-ink) 10%, transparent); }
+.tick-cell.tone-danger .tick-button:not(.done)::before { box-shadow: var(--ring-in-danger); background: color-mix(in oklch, var(--danger) 10%, transparent); }
+.tick-cell.tone-accent .tick-button:not(.done)::before { box-shadow: var(--focus-in); background: color-mix(in oklch, var(--accent-ink) 10%, transparent); }
 .tick-cell:not(:has(.tick-sub)) { align-items: center; }
 .tick-cell:not(:has(.tick-sub)) .tick-main { padding-top: 0; }
 /* a mouse on a wide table: one dense line, the table's other columns say what the meta line says */

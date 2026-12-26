@@ -63,12 +63,12 @@ internal sealed class SignInCodePage(SignInCode signInCode, ReadSignInStep readS
             new Muted(recovery ? "auth.code_line_recovery" : "auth.code_line"),
             code,
             new FormCheck("remember", "auth.remember", Form),           // "Remember this device for 30 days", off unless ticked (AUTH-18)
-            new El(Tag.Div, new QuietLink(other.TrimEnd('?'), recovery ? "auth.use_app" : "auth.use_recovery")).Class("auth-aside"),
+            new El(Tag.Div, new QuietLink(other.TrimEnd('?'), recovery ? "auth.use_app" : "auth.use_recovery") { IconName = recovery ? Ic.Phone : Ic.Key }).Class("auth-aside"),
         };
         if (next is not null) fields.Add(new HiddenField("next", next));
         if (recovery) fields.Add(new HiddenField("recovery", "1"));
         fields.Add(new Button("auth.sign_in", ButtonKind.Primary) { Wide = true });
-        fields.Add(new El(Tag.Div, new QuietLink(Back(next), "auth.start_again")).Class("auth-aside"));
+        fields.Add(new El(Tag.Div, new QuietLink(Back(next), "auth.start_again") { IconName = Ic.Left }).Class("auth-aside"));
 
         var card = new AuthCard(brand.Mark, "auth.code_title", new LocalizedText(brand.Line), Form.Problem, 0, 0, new Form(Path, [.. fields]) { Layout = "auth-form" });
         page.Door().Title("auth.code_title").Add(card);

@@ -1,0 +1,8 @@
+/* SegmentPost (decision 990): the segmented track with a raised chosen part, of buttons that post. */
+.seg-post { display: inline-flex; max-width: 100%; gap: 2px; padding: 4px; border-radius: var(--r-btn); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.seg-post button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-btn); background: none; box-shadow: none; white-space: nowrap; color: var(--text-2); font: 600 14px/1 var(--font); cursor: pointer; }
+.seg-post button span { overflow: hidden; text-overflow: ellipsis; }
+.seg-post button[aria-pressed="true"] { background: var(--glass, var(--surface)); color: var(--text); box-shadow: var(--raised-small); }
+.seg-post button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.seg-post .icon { flex: none; width: 18px; height: 18px; }
+@media (max-width: 899px) { .seg-post button { padding: 0 11px; } }

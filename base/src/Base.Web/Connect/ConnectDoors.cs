@@ -141,11 +141,15 @@ internal static class ConnectDoors
                 limiter.Fail(key);
                 await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_grant", "The code is not valid (anymore).");
             }
+            else if (result.Error!.Code == "unavailable") await Unavailable(ctx);
             else await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "Expected {code, code_verifier, return}.");
             return;
         }
         await WriteGranted(ctx, result.Value, ctx.RequestServices.GetRequiredService<ConnectOptions>());
     }
+
+    /// <summary>The proof was right and none of the rights can be given now (decision 1057): nothing was made. Not a wrong try.</summary>
+    private static Task Unavailable(HttpContext ctx) => Problem(ctx, StatusCodes.Status400BadRequest, "unavailable", "None of the rights can be given now. Try again later.");
 
     private static Task FailedAsync(HttpContext ctx, Exception e)
     {
@@ -185,6 +189,7 @@ internal static class ConnectDoors
                 limiter.Fail(key);
                 await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_grant", "The code is not valid (anymore).");
             }
+            else if (result.Error!.Code == "unavailable") await Unavailable(ctx);
             else await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "Expected {grant, code, origin}.");
             return;
         }
@@ -224,9 +229,20 @@ internal static class ConnectDoors
                 foreach (var (name, value) in extra)
                 {
                     if (name.Equals("signin", StringComparison.OrdinalIgnoreCase) || ReservedFields.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (options.CannotGive is not null && name.Equals("missing", StringComparison.OrdinalIgnoreCase)) continue;
                     w.WritePropertyName(name);
                     if (value is null) w.WriteNullValue(); else value.WriteTo(w);
                 }
+            // the rights asked for that could not be given now (decision 1057): only the right and a short code; left out when there is none, an older app ignores it
+            if (granted.Missing is { Count: > 0 } left)
+            {
+                w.WriteStartArray("missing");
+                foreach (var m in left)
+                {
+                    w.WriteStartObject(); w.WriteString("scope", m.Scope); w.WriteString("code", m.Code); w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
         }
         await ctx.Response.Body.WriteAsync(buffer.ToArray(), ctx.RequestAborted);

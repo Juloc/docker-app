@@ -1,0 +1,29 @@
+/* The window form of the banner (MediaHero with Tone: a window, Shot, or a mark on a category's ground) and a carousel that holds such banners: the store's form (decision 1038). It keeps its own look: facts as glass pills with their icon, a low glass pill under the slides with
+   small dots, small glass arrows, the words and keys where its approved draft has them. Linked after Media.css and MediaKeys.css by such a banner; every other banner is theirs alone. */
+/* the glass of this form: a ring of one pixel, and for a key a lift too (the desk's tokens of the same name are its frosted glass) */
+:is(.media-hero.has-shot, .hero-carousel:has(.media-hero.has-shot)) {
+  --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent);
+  --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover);
+  --glass-line: inset 0 0 0 1px var(--glass-ring); --glass-key: var(--glass-line), var(--glass-lift);
+}
+.media-hero.has-shot .media-tags { gap: var(--s1); font: inherit; }
+.media-hero.has-shot .media-tag { height: calc(var(--s5) - var(--s1)); padding-inline: var(--s2); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-line); backdrop-filter: blur(10px); font: 500 var(--text-xs)/1 var(--font); }
+.media-hero.has-shot .media-tag::after { content: none; }
+.media-hero.has-shot a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transparent); text-decoration: none; }
+/* the carousel of such banners */
+.hero-carousel:has(.media-hero.has-shot) .hero-slides > li { display: block; }
+.hero-carousel:has(.media-hero.has-shot) .hero-pill { height: 32px; padding-inline: var(--s1) var(--s2); background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(10px); box-shadow: var(--glass-key); color: var(--on-scrim); }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot { width: 14px; height: var(--s6); }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot::before { width: 6px; height: 6px; border-radius: 3px; background: var(--on-scrim); box-shadow: none; opacity: 0.5; }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot[aria-current="true"] { width: 26px; }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot[aria-current="true"]::before { width: 20px; opacity: 1; }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot:focus-visible { outline: 2px solid var(--on-scrim); outline-offset: -2px; }
+.hero-carousel:has(.media-hero.has-shot) .hero-dot[aria-current="true"]::after { display: none; width: 6px; height: 6px; border-radius: 3px; --own: var(--on-scrim); box-shadow: none; }
+.hero-carousel.playing:has(.media-hero.has-shot) .hero-dot[aria-current="true"]::before { width: 20px; opacity: 0.35; }
+.hero-carousel.playing:has(.media-hero.has-shot) .hero-dot[aria-current="true"]::after { display: block; width: 20px; }
+.hero-carousel:has(.hero-controls):where(:has(.media-hero.has-shot)) .media-hero { padding-block-end: var(--s7); }
+@media (min-width: 900px) { .hero-carousel:has(.hero-controls):where(:has(.media-hero.has-shot)) .media-hero { padding-inline-start: calc(var(--s3) + var(--s5) + var(--s2) + var(--s3)); } }
+@media (max-width: 599px) {
+  .hero-carousel:has(.media-hero.has-shot) .hero-pill { height: 28px; bottom: var(--s2); padding-inline-start: var(--s1); }
+  .hero-carousel:has(.media-hero.has-shot) .hero-dot { height: 28px; }
+}

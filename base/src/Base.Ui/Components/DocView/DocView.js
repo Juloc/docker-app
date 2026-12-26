@@ -17,8 +17,16 @@ class BDoc extends HTMLElement {
     if (!this.#box || !this.#root) return;
     this.#imgs = [...this.#box.querySelectorAll('.dv-img')];
     this.#full = this.#root.classList.contains('dv-full');
-    for (const img of this.#imgs) img.style.setProperty('--dv-w', (Number(img.getAttribute('width')) || 0) + 'px');
-    this.#current = Number(this.querySelector('.dv-thumbs a.on')?.dataset.page) || 1;
+    for (const img of this.#imgs) {
+      const w = Number(img.getAttribute('width')) || 0, h = Number(img.getAttribute('height')) || 1;
+      // a marked page stands in a sheet of its own, which takes the width; --dv-r is the page's proportion (two pages side by side)
+      for (const el of [img, img.parentElement.classList.contains('dv-sheet') ? img.parentElement : null]) {
+        el?.style.setProperty('--dv-w', w + 'px');
+        el?.style.setProperty('--dv-r', String(w / h));
+      }
+    }
+    const at = this.#box.querySelector('.dv-img[data-at]');
+    this.#current = Number(at?.dataset.at) || 1;
     const on = (target, name, fn, options) => { target.addEventListener(name, fn, options); this.#off.push(() => target.removeEventListener(name, fn, options)); };
     on(this, 'click', (e) => this.#click(e));
     on(this, 'keydown', (e) => this.#key(e));
@@ -28,7 +36,9 @@ class BDoc extends HTMLElement {
     on(this.#box, 'touchstart', (e) => this.#touchStart(e), { passive: true });
     on(this.#box, 'touchmove', (e) => this.#touchMove(e), { passive: false });
     if (this.#full) on(document, 'keydown', (e) => this.#escape(e));
+    if (this.querySelector('.dv-marks')) this.#watchMarks(on);
     this.setAttribute('ready', '');
+    if (at) this.#openAt(at);
     if (this.#full && !this.#root.classList.contains('held')) this.#box.focus({ preventScroll: true });
   }
 
@@ -38,7 +48,15 @@ class BDoc extends HTMLElement {
     cancelAnimationFrame(this.#frame);
   }
 
-  #box; #root; #imgs = []; #full = false; #pinch = null;
+  #box; #root; #imgs = []; #full = false; #pinch = null; #opened = -1;
+
+  // the box stands at the page the server named: after "ready", which sizes the pages, and at once (the pictures have their room from width and height). Only the box moves; a window that scrolls is the link's anchor's business
+  #openAt(img) {
+    const box = this.#box;
+    if (box.scrollHeight <= box.clientHeight + 1) return;
+    box.scrollTop += img.getBoundingClientRect().top - box.getBoundingClientRect().top - parseFloat(getComputedStyle(box).paddingTop || '0');
+    this.#opened = box.scrollTop;
+  }
 
   // ---- zoom ----
   #setZoom(value, keep = true) {
@@ -79,6 +97,17 @@ class BDoc extends HTMLElement {
 
   #dist(touches) { return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY) || 1; }
 
+  // ---- marks: a control anywhere on the page with data-doc-mark="key" makes its marks stronger while it has the pointer or the focus ----
+  #watchMarks(on) {
+    const keyOf = (target) => (target instanceof Element ? target.closest('[data-doc-mark]')?.dataset.docMark : null) || null;
+    let pointed = null, focused = null;
+    const light = () => { for (const r of this.querySelectorAll('.dv-marks rect[data-mark]')) r.classList.toggle('lit', r.dataset.mark === pointed || r.dataset.mark === focused); };
+    on(document, 'pointerover', (e) => { pointed = keyOf(e.target); light(); });
+    on(document, 'pointerout', (e) => { if (!e.relatedTarget) { pointed = null; light(); } });
+    on(document, 'focusin', (e) => { focused = keyOf(e.target); light(); });
+    on(document, 'focusout', () => { focused = null; light(); });
+  }
+
   // ---- pages ----
   #later() {
     if (this.#frame) return;
@@ -87,12 +116,15 @@ class BDoc extends HTMLElement {
 
   // the current page is the last one whose top is above a line a third into the visible part of the box
   #follow() {
+    // still where it was opened: the named page stays the current one, also where the last page cannot reach the top
+    if (this.#box.scrollTop === this.#opened) return;
+    this.#opened = -1;
     const rect = this.#box.getBoundingClientRect();
     const top = Math.max(rect.top, 0), bottom = Math.min(rect.bottom, innerHeight);
     if (bottom <= top) return;
     const line = top + (bottom - top) * 0.33;
-    let page = 1;
-    this.#imgs.forEach((img, i) => { if (img.getBoundingClientRect().top <= line) page = i + 1; });
+    let page = 1, row = -Infinity;      // of two pages side by side the left one is the current one
+    this.#imgs.forEach((img, i) => { const at = img.getBoundingClientRect().top; if (at <= line && at > row + 1) { page = i + 1; row = at; } });
     this.#show(page);
   }
 
@@ -113,6 +145,9 @@ class BDoc extends HTMLElement {
   }
 
   #go(page) {
+    const step = page < this.#current ? -1 : 1, from = this.#imgs[this.#current - 1]?.getBoundingClientRect().top;
+    // two pages side by side share a row: previous and next go to another row
+    while (Math.abs(page - this.#current) === 1 && this.#imgs[page - 1] && Math.abs(this.#imgs[page - 1].getBoundingClientRect().top - from) < 2) page += step;
     const img = this.#imgs[Math.min(this.#imgs.length, Math.max(1, page)) - 1];
     if (!img) return;
     const box = this.#box;

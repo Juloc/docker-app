@@ -18,7 +18,7 @@ public enum PasskeyMode { SignIn, Add, Invite, Setup }
 
 /// <summary>
 /// The button of the passkey ceremony (AUTH-17). The browser's WebAuthn API is script, so the part is the one place where script is the way and not a help (the exception to PAGE-01 that RULES.md names): the page without script is the password way and
-/// the rest of the page, and the part is NOT SHOWN (its button is <c>hidden</c>); with script (<c>&lt;b-passkey&gt;</c>, Passkey.js) the button appears in the room the stylesheet held, and a browser without WebAuthn leaves it away. The part is written only where passkeys can
+/// the rest of the page, and the part is NOT SHOWN (the stylesheet, <c>scripting: none</c>); with script it is there from the first paint (decision 878) and <c>&lt;b-passkey&gt;</c> (Passkey.js) wires it. A browser without WebAuthn keeps it and says so when it is pressed. The part is written only where passkeys can
 /// work: the page asks <c>PasskeySite.Available</c> first. The script talks to the five doors (<see cref="PasskeyPaths"/>) with the own origin and <c>X-Base: 1</c>; every word it shows is a data- attribute written here (I18N-01).
 /// <list type="bullet">
 /// <item><see cref="PasskeyMode.SignIn"/>: the button, a line "or with a password" under it, and the autofill of the user name field (<c>autocomplete="username webauthn"</c>, written by the page) while the browser offers passkeys there. <see cref="Next"/> is where the person goes on.</item>
@@ -67,16 +67,16 @@ public sealed class Passkey(PasskeyMode mode) : IComponent
         {
             // the name of the new passkey: the person may keep the suggestion; it can be renamed on its own page later
             h.Open(Tag.Input); h.Class("input"u8); h.Class("passkey-name"u8); h.Set(Attr.Type, "text"); h.Set(Attr.NameOf, "name"); h.Set(Attr.Maxlength, "60");
-            h.AttrT(Attr.Value, "passkey.default_name"); h.AttrT(Attr.AriaLabel, "passkey.name"); h.Set(Attr.Autocomplete, "off"); h.Flag(Attr.Hidden);
+            h.AttrT(Attr.Value, "passkey.default_name"); h.AttrT(Attr.AriaLabel, "passkey.name"); h.Set(Attr.Autocomplete, "off");
         }
         h.Open(Tag.Button); ButtonLook.Classes(ref h, mode switch { PasskeyMode.SignIn => ButtonKind.Neutral, PasskeyMode.Invite => ButtonKind.Primary, _ => ButtonKind.Tonal }, iconOnly: false, wide: mode != PasskeyMode.Add);
-        h.Class("passkey-go"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
-        Icon.Write(ref h, mode == PasskeyMode.Add ? Ic.Plus : Ic.Key);
+        h.Class("passkey-go"u8); h.Set(Attr.Type, "button");
+        Icon.WriteSmall(ref h, mode == PasskeyMode.Add ? Ic.Plus : Ic.Key);
         h.T(mode switch { PasskeyMode.SignIn => "passkey.sign_in", PasskeyMode.Invite => "passkey.create", _ => "passkey.add" });
         h.Close(Tag.Button);
         if (DividerKey is { } divider)
         {
-            h.Open(Tag.Div); h.Class("auth-or"u8); h.Class("passkey-or"u8); h.Set(Attr.Role, "separator"); h.Flag(Attr.Hidden);
+            h.Open(Tag.Div); h.Class("auth-or"u8); h.Class("passkey-or"u8); h.Set(Attr.Role, "separator");
             h.Open(Tag.Span); h.T(divider); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }

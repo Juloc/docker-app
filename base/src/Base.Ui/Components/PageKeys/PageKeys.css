@@ -1,0 +1,8 @@
+/* PageKeys (decision 950): the list in the sheet of the page's keyboard shortcuts, a key cap and its words on each line */
+.keys-list { display: grid; gap: var(--s2); margin: 0 0 var(--s4); }
+.keys-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s3); }
+.keys-row dt { text-align: center; }
+.keys-row dd { margin: 0; }
+.keys-row kbd { display: inline-block; min-width: 26px; }
+.menu-key { margin-left: var(--s4); color: var(--text-2); font-size: var(--text-xs); }
+@media (max-width: 899px), (pointer: coarse) { .menu-key { display: none; } }

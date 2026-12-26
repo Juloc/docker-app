@@ -1,0 +1,25 @@
+/* FoldRow (decision 946, the entry sheet the owner chose on 22 Dec): a quiet rounded row with a small label over the value; open, its fields stand under it. */
+.fr-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fr { min-width: 0; border-radius: var(--r-l); background: var(--surface-1); }
+.fr > summary { display: flex; align-items: center; gap: 12px; min-height: 54px; box-sizing: border-box; padding: 6px 14px; border-radius: var(--r-l); cursor: pointer; list-style: none; }
+.fr > summary::-webkit-details-marker { display: none; }
+.fr > summary:hover { background: var(--surface-2); }
+.fr > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fr-i { flex: none; display: grid; place-items: center; width: 24px; color: var(--accent); }
+.fr-i > .icon { width: 20px; height: 20px; }
+.fr-dot { width: 16px; height: 16px; border-radius: 50%; }
+i.fr-dot { display: block; background: var(--cat); }
+.fr-g { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fr-l { display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
+.fr-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; line-height: 1.4; }
+.fr-v.none { color: var(--text-3); font-weight: 400; }
+.fr-bad { display: inline-flex; align-items: center; gap: 4px; color: var(--danger); font-weight: 600; }
+.fr-bad > .icon { width: 14px; height: 14px; }
+.fr > summary > .fr-c { flex: none; width: 14px; height: 14px; color: var(--text-3); }
+.fr[open] > summary > .fr-c { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) { .fr > summary > .fr-c { transition: transform .2s; } }
+.fr-b { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 4px 14px 14px; }
+.fr-b > .btn { align-self: flex-start; }
+.fr-s { display: flex; align-items: center; gap: 12px; min-height: 54px; box-sizing: border-box; padding: 6px 14px; }
+.fr-fixed .fr-v { white-space: pre-line; overflow-wrap: anywhere; }
+.fr-s > .btn { flex: none; }

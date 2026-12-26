@@ -118,7 +118,7 @@ internal sealed class GuidedSetupPage(SetupService frame) : Page
         var open = SetupPlan.SkippedOpen(Steps, _view.Done, _view.Merged);
         var done = Steps.Where(s => _view.Done.Contains(s.Key)).ToList();
         yield return new El(Tag.H2, new T("guided.end.title"));
-        yield return Notice.Ok(new Say("guided.end.ready", ("app", frame.AppName)));
+        yield return Notice.Ok(new SayName("guided.end.ready", "app", frame.NameFor));
         if (done.Count > 0)
             yield return new Card(null, new RowList(done.Select(s => (IComponent)new ListRow(new Lead(Ic.CheckCircle, "c"), Of(s.Title), s.Text is { } t ? Of(t) : null, Badge.Ok("guided.end.fine")))));
         if (open.Count > 0)

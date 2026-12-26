@@ -1,10 +1,29 @@
-/* Gallery (KIT-04, decision 824): fixed-size thumbnails of pictures of THIS server, a caption of plain text under each; and the picture of an app icon (.ico-img) over its symbol or letter. */
-.ico.has-img { position: relative; overflow: hidden; }
-.ico > .ico-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }       /* no background: the symbol or letter under it stays visible until the picture paints (or when it never does) */
+/* Gallery (KIT-04, decision 824): fixed-size thumbnails of pictures of THIS server, a caption of plain text under each; and the picture of an app icon (.ico-img) that is the tile, over its symbol or letter (the fallback). */
+.ico.has-img { position: relative; }
+.ico.themed.has-img, .ico.fold > .ico.themed.has-img { background: none; box-shadow: none; }       /* the 3D picture IS the tile (decision 843): no plate, no border behind it */
+.ico > .ico-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }       /* no background: the symbol or letter under it stays visible until the picture paints (or when it never does) */
 
-.gallery { --gal-w: 9rem; --gal-h: 6.75rem; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, var(--gal-w)); gap: 0.75rem; justify-content: start; }
+/* two forms (decision 984): A cards, a tap shows the picture large; B one large picture, arrows, previews. */
+b-gallery { display: block; }
+.gallery { list-style: none; margin: 0; padding: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, calc(50% - var(--s3))), 1fr)); gap: var(--s3); }
 .gallery > li { margin: 0; min-width: 0; }
-.gal-item { display: grid; gap: 0.375rem; width: var(--gal-w); color: var(--text); text-decoration: none; border-radius: var(--r-s); }
-a.gal-item:hover .gal-cap { text-decoration: underline; }
-.gal-img { display: block; width: var(--gal-w); height: var(--gal-h); object-fit: cover; border-radius: var(--r-s); background: var(--surface-2); }
-.gal-cap { font-size: 0.8125rem; line-height: 1.3; color: var(--text-2); overflow-wrap: anywhere; }
+.gal-item { display: flex; flex-direction: column; gap: var(--s2); height: 100%; box-sizing: border-box; padding: 8px 8px 10px; border-radius: 22px; background: var(--surface); box-shadow: var(--plate); color: var(--text); text-decoration: none; }
+.gal-item:focus-visible, .gal-strip a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.gal-img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 13px; background: var(--surface-2); outline: 1px solid color-mix(in oklab, var(--text) 8%, transparent); }
+.gal-cap { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline: 6px; font: 600 var(--text-s)/1.3 var(--font); overflow-wrap: anywhere; }
+.gal-cap .icon { flex: none; width: 17px; height: 17px; color: var(--accent-ink); }
+b-gallery.f-b { max-width: 720px; }
+.gal-stage { margin: 0; padding: 8px; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); touch-action: pan-y; }
+.gal-stage > .gal-img { object-fit: contain; border-radius: 14px; pointer-events: none; }
+.gal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s3); }
+.gal-nav > b { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.gal-strip { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: var(--s2); }
+.gal-strip > li { margin: 0; min-width: 0; }
+.gal-strip a { display: block; padding: 4px; border-radius: 14px; opacity: .65; }
+.gal-strip a.on { opacity: 1; --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); transform: translateY(-2px); }
+.gal-strip .gal-img { border-radius: 10px; outline: none; }
+.gal-lb { position: fixed; inset: 0; width: min(1100px, calc(100vw - 20px)); height: fit-content; max-width: none; margin: auto; padding: var(--s3); border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--plate-float); }
+.gal-lb::backdrop { background: var(--scrim); backdrop-filter: var(--scrim-blur); }
+.gal-lb > img { display: block; width: 100%; height: auto; max-height: calc(100dvh - 140px); object-fit: contain; border-radius: 14px; }
+@media (scripting: none) { .gal-nav > .btn { display: none; } }
+.ico.themed.has-img > :not(.ico-img) { visibility: hidden; }       /* the symbol or letter under a picture is the fallback only: kit.js takes has-img away when the picture fails; else it shows through the picture's soft edges (the owner, 21 Dec) */

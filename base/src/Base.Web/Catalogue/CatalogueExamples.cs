@@ -58,6 +58,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Actions", "A key that is off", "A LinkButton with OffKey stands in its place but cannot be used now: a disabled button, its tooltip says why (the text of the key). For a key that must stay where it is, in a row, a banner or the bar.", typeof(LinkButton))]
+    private static IComponent OffKeyExample()
+    {
+        // show
+        return new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check, OffKey = "catalog.btn.off_why" };
+        // end
+    }
+
     [Example("Frame", "Action bar with selection and save", "The same ActionBar with its two extras, which the frame also puts in the top bar. SelectionForm and SelectionActions (with Pill) turn the top bar into the selection bar while a check box of that form is ticked: clear, \"n selected\", the actions as icons (more than three: two and the three dots), on a computer the floating bar at the bottom. ShowOnChangeOf names a form whose Save and Cancel stand in the top bar once something in it has changed (without script they stay). A button may send a form that stands elsewhere on the page (Button.FormId). Here the bar is held in its box.", typeof(ActionBar))]
     private static IComponent ActionPillExample()
     {
@@ -65,6 +73,14 @@ internal static partial class CatalogueExamples
         return new ActionBar(null, null,
             new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
             new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }) { Pill = true };
+        // end
+    }
+
+    [Example("Frame", "Bar at the bottom of the frame", "BaseAppOptions.FrameBar: a bar of the app at the bottom of every page of its frame (a player). On a phone it is one plate with the places, on a wide screen a plate of its own over the content. The app's script shows it (takes hidden away) and, while it must live on, sets data-keep-on: links, back and forward then change the page softly and the bar keeps running. The demo at /base/catalog/bar has a number that goes on counting over a page change.", typeof(PageBody))]
+    private static IComponent FrameBarExample()
+    {
+        // show
+        return new LinkButton("/base/catalog/bar", "catalog.bardemo.open", ButtonKind.Quiet);
         // end
     }
 
@@ -78,23 +94,27 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "List of settings areas", "On a phone the settings are a list of areas (icon, name, a line, an arrow) and an area is a page of its own with a way back; a wide screen has the same areas in the side menu, which the settings switch to (decision 422). A page puts SettingsAreas first on its settings page; the frame writes it from the places that have a SettingsGroup. Here the markup is shown with made-up areas.", typeof(SettingsAreas))]
+    [Example("Frame", "List of settings areas", "On a phone the settings are a list of areas (icon, name, a line, an arrow) and an area is a page of its own with a way back; a wide screen has the same areas, with the same lines, in the side menu, which the settings switch to (decision 859), and goes from this list to the first area. A page puts SettingsAreas first on its settings page (SettingsAreas { Admin = true } is the administration's list); the frame writes it from the places that have a SettingsGroup. Here the markup is shown with made-up areas.", typeof(SettingsAreas))]
     private static IComponent SettingsAreasExample()
     {
         // show
         static IComponent Area(string icon, string title, string sub) =>
-            new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
+            new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("dot"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
         return new El(Tag.Nav, Area(Ic.Eye, "settings.appearance", "settings.sub.appearance"), Area(Ic.Shield, "account.title", "settings.sub.account"), Area(Ic.Sliders, "install.title", "settings.sub.install")).Class("area-list");
         // end
     }
 
-    [Example("Frame", "Settings layout", "The areas beside the section (UI-12); a phone shows the list, then the section with a way back. The frame writes it when the app sets SettingsBeside.", typeof(SettingsLayout))]
-    private static IComponent SettingsLayoutExample()
+    [Example("Frame", "Settings menu entry", "An area in the side menu that the settings and the administration swap to (decision 859): icon, name, the line under it (Place.SubKey, two lines at most) and an arrow; the area that holds the page is the white raised key. The frame writes it; here the markup is shown.", typeof(SettingsAreas))]
+    private static IComponent SettingsMenuEntryExample()
     {
         // show
-        var area = new El(Tag.A, new T("settings.appearance")).Class("area-item").Set(Attr.Href, "/base/catalog").Set(Attr.AriaCurrent, "page");
-        var section = new El(Tag.Div, new Text("settings.sub.appearance")).Class("settings-section");
-        return new El(Tag.Div, new El(Tag.Nav, area).Class("area-list"), section).Class("settings-layout has-section");
+        static IComponent Entry(string icon, string title, string sub, bool current)
+        {
+            var entry = new El(Tag.A, new Icon(icon), new El(Tag.Span, new El(Tag.Span, new T(title)).Class("nav-area-name"), new El(Tag.Span, new T(sub)).Class("nav-area-sub")).Class("nav-area-text"), new Icon(Ic.Right))
+                .Class("nav-item nav-area").Set(Attr.Href, "/base/catalog");
+            return current ? entry.Set(Attr.AriaCurrent, "page") : entry;
+        }
+        return new El(Tag.Nav, Entry(Ic.Eye, "settings.appearance", "settings.sub.appearance", true), Entry(Ic.Shield, "account.title", "settings.sub.account", false)).Class("nav");
         // end
     }
 
@@ -124,7 +144,7 @@ internal static partial class CatalogueExamples
 
     // ---- Actions ----
 
-    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini (default false, full size) and PostButton.Mini (default true), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
+    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini and PostButton.Mini (both default false, full size), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
     private static IComponent ButtonsExample()
     {
         // show
@@ -221,7 +241,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Choices", "A native choice, a check box, a switch, a segmented choice and a slider. All are real inputs, so they work and post without script; the slider's bar fills with script.", typeof(FormSelect), typeof(FormCheck), typeof(FormSwitch), typeof(FormSegmented), typeof(FormSlider), typeof(Choice))]
+    [Example("Forms", "Choices", "A native choice, a check box, a switch, a segmented choice and a slider. All are real inputs, so they work and post without script; the slider is a groove filled up to its knob, from the first byte.", typeof(FormSelect), typeof(FormCheck), typeof(FormSwitch), typeof(FormSegmented), typeof(FormSlider), typeof(Choice))]
     private static IComponent ChoicesExample()
     {
         // show
@@ -255,7 +275,8 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), Button.Primary("common.save")) { Id = "mark-chosen" },
             new Form(Here, new MarkChoice(FormState.Empty, symbols), Button.Primary("common.save")) { Id = "mark-none" },
-            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), Button.Primary("common.save")) { Id = "mark-symbols" });
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), Button.Primary("common.save")) { Id = "mark-symbols" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key") { Form = PartForm.B }.SymbolsOnly("sym_b", "catalog.mark.symbol"), Button.Primary("common.save")) { Id = "mark-b" });
         // end
     }
 
@@ -303,6 +324,22 @@ internal static partial class CatalogueExamples
                 else RowAction.Post(ref h, "/items/", r.Id, "/done", "catalog.table.tick", Ic.Check, RowKind.Main, "done", "1", Here);
             },
         };
+        // end
+    }
+
+    [Example("Lists", "Table with switches", "Things with a few switches each. Wide: column heads and the switches under them; narrow: each switch says its own word at the right edge and a missing one takes no line. A cell is a switch, a pale one that cannot be pressed, a key, \"loading\" or nothing.", typeof(SwitchTable), typeof(SwitchRow), typeof(SwitchCell))]
+    private static IComponent SwitchTableExample()
+    {
+        // show
+        static SwitchCell Toggle(string name, string label, bool on) => SwitchCell.Switch(new FormSwitch(name, label, FormState.New(), on));
+        return new SwitchTable("catalog.table.name", ["catalog.switches.use", "catalog.switches.act"],
+        [
+            new("Calendar", [Toggle("a", "catalog.switches.use", true), Toggle("b", "catalog.switches.act", false)]),
+            new("Finance", [SwitchCell.None, Toggle("c", "catalog.switches.act", false)]) { NoteKey = "catalog.switches.note" },
+            new("Health", [SwitchCell.Pale, SwitchCell.Pale]) { NoteKey = "catalog.switches.silent", Danger = true, Key = new Button("catalog.switches.again", ButtonKind.Tonal) { Size = ButtonSize.Small } },
+            new("Machines", [SwitchCell.Key(new Button("catalog.switches.allow", ButtonKind.Tonal) { Size = ButtonSize.Small }), Toggle("d", "catalog.switches.act", false)]),
+            new("Mail", [SwitchCell.Waiting, SwitchCell.Waiting]),
+        ], "catalog.empty.title");
         // end
     }
 
@@ -392,6 +429,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Cards of an overview", "RowWell is a short list in a set-in well with raised rows: a title or a head of its own (Head), the rows (ListRow), a foot (the way to the whole list) and words when it is empty; every line ends in dots. OnPhone and InPairs say how many rows show where there is little room. PanelGrid puts two or four such cards under each other on a phone, two in a row on a computer and all four on a big screen, equal in height. FlagLead puts a country's flag in the place of a row's round tile, or its icon while the country is not known. No script.", typeof(RowWell), typeof(PanelGrid), typeof(FlagLead))]
+    private static IComponent OverviewCardsExample()
+    {
+        // show
+        static IComponent Name(string name) => new Text(name);
+        return new PanelGrid(
+            new RowWell("catalog.nav.open", [
+                new ListRow(new FlagLead("de", Ic.Shield), Name("192.0.2.14"), Name("2 hours left"), new StateTag("warn")),
+                new ListRow(new FlagLead(null, Ic.Shield), Name("198.51.100.7"), Name("5 hours left"), new StateTag("waiting"))])
+                { Foot = new LinkButton("/base/catalog", "catalog.nav.all", ButtonKind.Tonal) { IconName = Ic.Right } },
+            new RowWell("catalog.nav.done", [])
+                { Head = new NumberStrip("number.strip", new NumberBox(Ic.Check, 0, "catalog.nav.done")), Empty = new El(Tag.P, new Text("Nothing yet.")) });
+        // end
+    }
+
     [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
     private static IComponent RaisedNumberTilesExample()
     {
@@ -432,7 +484,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Progress and numbers", "A card with a tag and a line, the number trio (a number and its label, three side by side) and a meter under it. Markup and CSS only (card hero2, trio, meter, mfill).", typeof(El))]
+    [Example("Lists", "Progress and numbers", "A card with a tag and a line, the number trio (a number and its label, three side by side) and a meter under it. Markup and CSS only (card hero2, trio, meter, mfill).", typeof(El), Files = ["c/Meter.css"])]
     private static IComponent ProgressExample()
     {
         // show
@@ -456,7 +508,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Pill", "The bar of a phone: one floating box with the places as round icon buttons, the current one in the colour. The real bar is fixed at the bottom of the page; this one lies in the flow (pill inline). A place has its name for a screen reader.", typeof(Icon))]
+    [Example("Frame", "Pill", "The bar of a phone: one floating box with the places as round icon buttons, the current one in the colour. The real bar is fixed at the bottom of the page; this one lies in the flow (pill inline). A place has its name for a screen reader.", typeof(Icon), Files = ["c/Dock.css"])]
     private static IComponent PillExample()
     {
         // show
@@ -523,6 +575,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "State of a page", "The state of a whole page in one wide line under its title: Notice.State with a bold sentence, a quiet addition and at most one button (a form, or a link button). On a phone it is a card with the button in full width.", typeof(Notice), Wide = true)]
+    private static IComponent NoticeStateExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Notice.State(NoticeKind.Ok, "catalog.state.ok", "catalog.state.ok_more"),
+            Notice.State(NoticeKind.Danger, "catalog.state.bad", "catalog.state.bad_more", new Form("/base/catalog", new Button("catalog.state.retry", ButtonKind.Primary))),
+            // words of the data are a Text (encoded); a long sentence wraps
+            Notice.State(NoticeKind.Warn, new T("catalog.state.long"), new Text("backup.example.com has not answered since last night, the copies of the pictures, the documents and the database of every app are waiting on this machine until it does"),
+                new LinkButton("/base/catalog", "catalog.state.look", ButtonKind.Quiet))).Class("stack");
+        // end
+    }
+
     [Example("Frame", "Search results and sources", "The search of the desk (SHELL-03, decision 398): a field (a GET form, so it works without script), the hits grouped by source, and the form that switches the sources of the person. The live panel of the desk fetches the same groups from the server.", typeof(SearchField), typeof(SearchResults), typeof(SearchSourceForm))]
     private static IComponent SearchExample()
     {
@@ -539,7 +604,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app (on a phone as joined cards), newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one; it stays a few seconds and then fades.", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
+    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app (on a phone as joined cards), newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one, with a ring round its sign for the time left; it waits under the pointer and then fades (an error stays until it is closed).", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
     private static IComponent NoticeListExample()
     {
         // show
@@ -551,6 +616,38 @@ internal static partial class CatalogueExamples
             new(1, "Calendar", "The calendar could not be read", "", "https://calendar.example/status", "danger", now.AddDays(-1), true),
         };
         return new El(Tag.Div, new NoticeList(entries, "/base/catalog"), new El(Tag.Div, new NoticeToast(entries[0])).Class("toast-demo")).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "Notification buttons", "An app's own notification may carry up to two buttons (decision 949): each is a form of its own that posts to a page of the app with the session's token, in the list of the bell, the centre of the desk, the sheet of the phone and the toast. A card with buttons is not a link as a whole; its title is.", typeof(NoticeAction))]
+    private static IComponent NoticeButtonsExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var ask = new NoticeEntry(7, "Remote", "Test Ann asks to use this computer", "For 30 minutes, to install an update.", "/base/catalog", "info", now.AddMinutes(-2), false,
+            [new("Allow", "/base/catalog", true, Ic.Check), new("Refuse", "/base/catalog", false, Ic.X)]);
+        return new El(Tag.Div, new NoticeList([ask], "/base/catalog") { Bulk = false }, new NoticeTray([], [], [ask]), new El(Tag.Div, new NoticeToast(ask)).Class("toast-demo")).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "Notification keys", "The panel over the clock of an app that turns on DeskFrame.NoticeKeys (decision 1048): no head; under the list one plate with \"Mark all read\", \"Clear all\" and \"All notifications\". With nothing unread the first key is off, with no notification both posting keys are off; the plate keeps its place and height. On a phone it stands at the foot and only the list scrolls.", typeof(NoticeList), typeof(DeskFrame))]
+    private static IComponent NoticeKeysExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        NoticeEntry[] unread = [new(2, "Todo", "The backup is late", "It has not run since yesterday evening.", null, "warn", now.AddHours(-3), false)];
+        NoticeEntry[] read = [unread[0] with { Read = true }];
+        return new El(Tag.Div, new NoticeList(unread, "/base/catalog") { Keys = true }, new NoticeList(read, "/base/catalog") { Keys = true }, new NoticeList([], "/base/catalog") { Keys = true }).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "Open an app in the desk", "For a page of the desk's own server in a window of the desk (decision 1049): a plain click on such a link opens the app of its address as a window, as a click on its tile does. Outside the desk, with a modifier or for an address the desk has no tile for, it opens a new tab.", typeof(LinkButton), typeof(MenuItem))]
+    private static IComponent InDeskExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LinkButton("https://calendar.example.com/month", "catalog.nav.open", ButtonKind.Tonal) { NewTab = true, InDesk = true },
+            new Menu("bar.more", MenuItem.Link(null, "https://notes.example.com/", Ic.External, text: "notes.example.com") with { NewTab = true, InDesk = true })).Class("row");
         // end
     }
 
@@ -584,7 +681,7 @@ internal static partial class CatalogueExamples
     private static IComponent ErrorCardExample()
     {
         // show
-        return new El(Tag.Div, new ErrorCard(404), new ErrorCard(429, retryAfter: 30), new ErrorCard(500)).Class("cat-grid");
+        return new El(Tag.Div, new ErrorCard(404), new ErrorCard(429, retryAfter: 30), new ErrorCard(500) { Retry = true }).Class("cat-grid");
         // end
     }
 
@@ -594,6 +691,16 @@ internal static partial class CatalogueExamples
         // show
         return new AuthCard(Glyph.Alert, "catalog.auth.title", new T("catalog.auth.line"), null, 0, 0,
             new El(Tag.Div, new LinkButton("/", "catalog.auth.go", ButtonKind.Primary)).Class("state-actions"));
+        // end
+    }
+
+    [Example("Messages", "Hub account question", "The two questions of a sign-in through the hub for a person the app does not know yet (/sign-in/join): connect with the account the browser proves, or \"do you have an account here?\". The door writes them; they are here to be looked at.", typeof(AuthCard))]
+    private static IComponent HubQuestionExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Door.HubAskCards.Question(Glyph.Alert, "JulOS", "anna", "anna", Guid.Empty, Here),
+            Door.HubAskCards.Choice(Glyph.Alert, Door.HubAskCards.Have(Here), Here)).Class("cat-grid");
         // end
     }
 
@@ -607,11 +714,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Time zone pick", "A select of the zones a person is likely to need, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
+    [Example("Forms", "Time zone pick", "The time zone picker of the welcome step, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
     private static IComponent ZonePickExample()
     {
         // show
         return new ZonePick("zone", FormState.Empty, "Europe/Berlin");
+        // end
+    }
+
+    [Example("Forms", "Time zone picker", "Every zone of the system, each once, grouped by part of the world, with flag, city, offset and the time there; search, arrow keys and Enter; under the field on a computer, a sheet from below on a phone. Form A has two lines a zone (see Time zone pick), form B (PartForms(Zone: PartForm.B), or Form), shown here, is compact. Without script it is a plain select with the same groups.", typeof(ZoneChoice))]
+    private static IComponent ZoneChoiceExample()
+    {
+        // show
+        return new ZoneChoice("zone2", "settings.zone", FormState.Empty, "device") { WithDevice = true, DeviceZone = "Europe/Berlin", Form = PartForm.B };
         // end
     }
 
@@ -660,7 +775,7 @@ internal static partial class CatalogueExamples
 
     // ---- Icons and marks ----
 
-    [Example("Icons and marks", "Icons", "One icon per name from the sprite, in two packs (outline and filled); an app picks one for the whole app. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
+    [Example("Icons and marks", "Icons", "One icon per name from the sprite, drawn in two sizes: the 24 px drawing and one for 18 px and less. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
     private static IComponent IconsExample()
     {
         // show
@@ -691,7 +806,12 @@ internal static partial class CatalogueExamples
     {
         // show
         Choice[] months = [.. Enumerable.Range(1, 12).Select(n => new Choice(n.ToString(System.Globalization.CultureInfo.InvariantCulture), "catalog.month." + n))];
+        // nothing said: from 8 real choices on the list has its search (40 names here), under it the browser's own list stays (7 days)
+        Choice[] colours = [.. "Amber Azure Beige Black Blue Bronze Brown Coral Cream Crimson Cyan Gold Grau Green Grün Indigo Ivory Jade Khaki Lavender Lilac Lime Magenta Maroon Mint Navy Ochre Olive Orange Peach Pink Plum Purple Red Rose Ruby Salmon Silver Teal Violet".Split(' ').Select(static n => new Choice(n, "", Ic.Bookmark, Text: n))];
+        Choice[] days = [.. "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".Split(' ').Select(static n => new Choice(n, "", Text: n))];
         return new Form(Here,
+            new FormSelect("colour", "catalog.entry.colour", FormState.Empty, colours, start: "Olive"),
+            new FormSelect("day", "catalog.entry.repeat", FormState.Empty, days, start: "Friday"),
             new FormSelect("month", "catalog.dd.month", FormState.Empty, months, start: "6") { Search = true }.Hint("catalog.dd.hint"),
             new FormSelect("view", "catalog.dd.view", FormState.Empty, [new("list", "catalog.field.list_view"), new("grid", "catalog.field.grid_view")], start: "list") { Dropdown = true },
             // a second line (Sub), a quiet tag (Badge) and headers (Group, equal groups next to each other); without script it is the native select with optgroups and the label alone
@@ -706,12 +826,12 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Part that arrives later", "A Deferred holds a skeleton of a fixed height (a multiple of 40 px, here 40: the numbers are 49 px high, so the page hardly moves when they come) and, with script, fetches a Part right after the page: a class like a page, one component, its own permission and counts, answered without the shell. A failure keeps the room and offers Try again. Without script its room holds a quiet card of the same height with one line and a plain link to the part's address.", typeof(Deferred), typeof(Part))]
+    [Example("Parts with script", "Part with its own address", "Writes a Part into the page with the page; one the person may not see writes nothing, one that fails an error line.", typeof(Deferred), typeof(Part), Id = "part-that-arrives-later")]
     private static IComponent DeferredExample()
     {
         // show
         return new Deferred("/base/catalog/numbers", 40);
-        // a part is a class: [Part("/base/catalog/numbers", Permissions.Session)] ... Load(PageContext c) and Define() returns the component
+        // a part is a class with [Part(route, permission)]
         // end
     }
 
@@ -773,7 +893,7 @@ internal static partial class CatalogueExamples
     }
 }
 
-/// <summary>The numbers of the catalogue's deferred example: made-up counts, so the example needs no data. A part like any other: its own route, its permission, one component.</summary>
+/// <summary>The counts of the catalogue's deferred example: made up, so the example needs no data. A part like any other: its own route, its permission, one component.</summary>
 [Part("/base/catalog/numbers", Base.Service.Permissions.Session)]
 internal sealed class CatalogueNumbersPart : Part
 {
@@ -781,27 +901,23 @@ internal sealed class CatalogueNumbersPart : Part
 
     public override string? TitleKey => "catalog.title";
 
-    public override IComponent Define() =>
-        new NumberStrip("number.strip",
-            new NumberBox(Ic.Clock, 12, "catalog.nav.open", "/base/catalog?open=1"),
-            new NumberBox(Ic.Check, 5, "catalog.nav.done"),
-            new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"));
+    public override IComponent Define() => new El(Tag.P, new Text("12 · 5 · 17"));      // short: the catalogue writes it into its page
 }
 
-/// <summary>Every icon of the sprite with its name, in the outline pack and in the filled one. A part of the catalogue, not of the kit.</summary>
+/// <summary>Every icon of the sprite with its name, as the 24 px drawing and as the small one. A part of the catalogue, not of the kit.</summary>
 internal sealed class IconGrid : IComponent
 {
     public void Write(ref Html h)
     {
         var names = IconSprite.Names.Where(n => !n.EndsWith("-filled", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
-        foreach (var filled in new[] { false, true })
+        foreach (var small in new[] { false, true })
         {
-            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(filled ? "catalog.icons.filled" : "catalog.icons.outline"); h.Close(Tag.H3);
+            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(small ? "catalog.icons.small" : "catalog.icons.large"); h.Close(Tag.H3);
             h.Open(Tag.Div); h.Class("icon-grid"u8);
             foreach (var name in names)
             {
                 h.Open(Tag.Div); h.Class("icon-cell"u8);
-                Icon.Write(ref h, name, "l", filled);
+                if (small) Icon.WriteSmall(ref h, name, "s16"); else Icon.Write(ref h, name, "l");
                 h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span);
                 h.Close(Tag.Div);
             }

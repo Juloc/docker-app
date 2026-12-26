@@ -17,12 +17,4 @@
 .top-acts { display: flex; align-items: center; gap: var(--s1); flex: none; margin-left: auto; }
 .top-change { display: contents; }
 .top-change.unchanged { display: none; }
-.btn.top-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }     /* the label is the name for a screen reader on a phone */
-:is(.top-acts, .page-acts, .top-sel) .btn.top-act:not(.no-icon) { width: var(--touch); height: var(--touch); min-height: 0; min-width: 0; padding: 0; border-radius: 50%; position: relative; }
-.btn.top-act:not(.no-icon) .icon { width: 22px; height: 22px; }
-.btn.top-act.top-main { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; box-shadow: none; }
-.btn.top-act.top-main.no-icon { min-height: 40px; padding-inline: var(--s3); }
-.btn.top-act:not(.top-main):not(.go) { background: none; border-color: transparent; box-shadow: none; }
-.btn.page-more-btn { border-radius: 50%; }
-.btn.page-more-btn .icon { width: 22px; height: 22px; stroke-width: 2.6; }
 .top-acts .page-more-btn { display: none; }                /* the phone's "⋮" is the head's, which holds these actions */

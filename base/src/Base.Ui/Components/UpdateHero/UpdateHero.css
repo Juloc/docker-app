@@ -1,0 +1,31 @@
+/* ---------- Update hero (UpdateHero.cs): one 3D picture with the count, the state in words, the whole run's meter while something runs ---------- */
+.ur-hero { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); }
+.ur-hero-ico { position: relative; flex: none; width: 64px; height: 64px; }
+.ur-hero-img { width: 64px; height: 64px; display: block; }
+.ur-hero-sym { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent-ink); box-shadow: var(--raised); }
+.ur-hero-sym .icon { width: 30px; height: 30px; }
+.ur-hero-n { position: absolute; top: -6px; right: -8px; min-width: 26px; height: 26px; padding: 0 8px; border-radius: var(--r-full); display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font: 700 var(--text-s)/1 var(--font); box-shadow: var(--raised); }
+.ur-hero-n .icon { width: 14px; height: 14px; }
+.ur-hero.done .ur-hero-n { background: var(--tile-ok); }
+.ur-hero-text { min-width: 0; flex: 1; }
+.ur-hero-state { font: 650 var(--text-xl)/1.15 var(--font-head, var(--font)); letter-spacing: -0.02em; }
+.ur-hero-why { color: var(--text-2); font-size: var(--text-s); margin-top: 4px; min-height: 1.4em; }
+.ur-hero-meter { flex: 0 1 280px; display: grid; gap: 8px; }
+.ur-hero-meter .meter { margin: 0; height: 10px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.ur-hero-meter .mfill { --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); }
+.ur-hero-pct { font: 650 var(--text-l)/1 var(--font-head, var(--font)); font-variant-numeric: tabular-nums; }
+.ur-hero-now { font-size: var(--text-xs); }
+/* a phone: the picture beside two lines; while something runs the meter stands in the place of the second line, so the head keeps its height and the rows below never move */
+@media (max-width: 640px) {
+  .ur-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: var(--s4); row-gap: 4px; padding: var(--s4); }
+  .ur-hero-ico { grid-area: 1 / 1 / 3 / 2; width: 52px; height: 52px; }
+  .ur-hero-img, .ur-hero-sym { width: 52px; height: 52px; }
+  .ur-hero-text { display: contents; }
+  .ur-hero-state { grid-area: 1 / 2; align-self: end; font-size: var(--text-l); }
+  .ur-hero-why { grid-area: 2 / 2; align-self: start; margin-top: 0; }
+  .ur-hero-meter { grid-area: 2 / 2; align-self: center; grid-template-columns: minmax(0, 1fr) 4ch; align-items: center; }
+  .ur-hero-meter .meter { grid-area: 1 / 1; }
+  .ur-hero-pct { grid-area: 1 / 2; font-size: var(--text-s); text-align: end; }
+  .ur-hero-now { display: none; }
+  .ur-hero:has(> .ur-hero-meter:not([hidden])) .ur-hero-why { visibility: hidden; }
+}

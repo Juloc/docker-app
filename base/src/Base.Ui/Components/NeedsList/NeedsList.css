@@ -1,0 +1,84 @@
+/* "Braucht dich" (NeedsList.cs): a set-in tray with raised rows (ListRow), a sign, two words, two keys of one size. Every look of a row is set here under .nl, so a row takes no hover of its own. */
+b-needs.nl { display: block; position: relative; min-width: 0; --nl-sign: var(--surface-4); }
+.nl-tray, .nl-know { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; padding: 0; }
+ul.nl-tray { gap: 8px; padding: 8px; border-radius: calc(26px * var(--r-k)); background: var(--tray-fill); box-shadow: var(--set-in); }
+.nl-tray > li, .nl-know > li { display: flex; min-width: 0; margin: 0; padding: 0; border: 0; }
+.nl li > .row { flex: 1; min-width: 0; min-height: 0; margin: 0; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.nl .nl-tray > li > .row { padding: 10px 14px; border-radius: calc(18px * var(--r-k)); background: var(--surface); box-shadow: var(--raised); }
+.nl-sign { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: calc(12px * var(--r-k)); --own: var(--nl-sign); background: var(--own); color: var(--nl-on, var(--text)); box-shadow: var(--raised); }
+.nl-sign .icon { width: 20px; height: 20px; }
+.nl-sign.nl-done { --nl-sign: var(--tile-ok); --nl-on: var(--on-tile); }
+.nl .row > .g { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.nl .row .rn { overflow: visible; white-space: normal; overflow-wrap: anywhere; font-size: var(--text-m); font-weight: 650; line-height: 1.25; letter-spacing: normal; }
+.nl .row .rm { font-size: var(--text-s); line-height: 1.45; }
+/* a row that leads somewhere: the title is the link, its area is the whole row under the keys */
+.nl li > .row:has(.nl-to) { position: relative; }
+.nl-to { color: inherit; text-decoration: none; }
+.nl-to::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.nl .row:has(.nl-to) > .nl-keys { position: relative; z-index: 1; }
+/* the two keys: one size; under the words over the whole width, at the end where the row has room */
+.nl-keys { flex: 0 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 8px; min-width: 0; }
+.nl-keys form { display: contents; }
+.nl-keys b-swap { display: grid; min-width: 0; }
+.nl .nl-keys .jk { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+/* two columns: the place says how much it presses */
+b-needs.nl-columns { container: needs-box / inline-size; }
+.nl-lanes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.nl-lane { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; min-width: 0; container: needs / inline-size; }
+.nl-lanes > .nl-know { margin-top: -10px; }
+.nl-lanes > .nl-know:only-child { margin-top: 10px; }
+@container needs-box (min-width: 900px) {
+  .nl-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nl-two > .nl-know { grid-column: 1 / -1; }
+  /* the quiet lines fill the shorter column: the longer one spans both rows */
+  .nl-under-now, .nl-under-soon { grid-template-rows: auto 1fr; }
+  .nl-under-now > .nl-now { grid-area: 1 / 1; }
+  .nl-under-now > .nl-soon { grid-area: 1 / 2 / 3 / 3; }
+  .nl-under-now > .nl-know { grid-area: 2 / 1; }
+  .nl-under-soon > .nl-now { grid-area: 1 / 1 / 3 / 2; }
+  .nl-under-soon > .nl-soon { grid-area: 1 / 2; }
+  .nl-under-soon > .nl-know { grid-area: 2 / 2; }
+}
+/* the head of a column: sign, word, count, "Show all" at the end; one height with and without the link */
+.nl-head { display: flex; align-items: center; gap: 8px; height: 26px; padding-inline: 14px; }
+.nl-head h2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: var(--text-ml); font-weight: 650; }
+.nl-head h2 > .icon { flex: none; width: 22px; height: 22px; color: var(--nd); }
+.nl-count { display: grid; place-items: center; min-width: 26px; height: 26px; padding-inline: 8px; border-radius: var(--r-full); background: var(--nd); color: var(--nd-on, var(--on-tile)); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.nl .nl-more { flex: none; margin-inline: auto -8px; }
+.nl .nl-more .icon { width: 18px; height: 18px; color: inherit; }
+/* now: tinted rows, filled red sign; soon: white rows, amber sign */
+.nl-now { --nd: var(--tile-bad); --nl-sign: var(--tile-bad); --nl-on: var(--on-tile); }
+.nl-soon { --nd: var(--warn); --nd-on: light-dark(var(--on-tile), var(--on-cat)); --nl-sign: var(--warn); --nl-on: light-dark(var(--on-tile), var(--on-cat)); }
+.nl .nl-now .nl-tray > li > .row { padding: 14px; background: color-mix(in oklab, var(--danger) 9%, var(--surface)); }
+.nl .nl-now .nl-tray > li > .row:has(> .nl-done) { background: var(--surface); }
+.nl-now .nl-sign { width: 44px; height: 44px; border-radius: calc(14px * var(--r-k)); }
+.nl-now .nl-sign .icon { width: 24px; height: 24px; }
+.nl .nl-now .rn { font-size: var(--text-ml); }
+.nl .nl-tight { gap: 5px; }
+.nl .nl-now .nl-tight > li > .row { padding: 7px 12px; }
+.nl .nl-tight .nl-sign { width: 36px; height: 36px; border-radius: calc(12px * var(--r-k)); }
+.nl .nl-tight .nl-sign .icon { width: 20px; height: 20px; }
+.nl .nl-now .nl-tight .rn { font-size: var(--text-m); }
+/* good to know: a flat line, no plate, no key */
+.nl .nl-know > li > .row { padding: 4px 14px; background: none; box-shadow: none; }
+.nl-know .nl-sign { width: 30px; height: 30px; margin-inline: 4px; border-radius: calc(10px * var(--r-k)); background: none; box-shadow: none; color: var(--text-2); }
+.nl .nl-know .row > .g { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.nl .nl-know .rn { font-weight: 550; }
+/* a column alone (and the list) has room: the keys at the end of the row */
+@container needs (min-width: 600px) {
+  .nl .nl-side > li > .row { flex-wrap: nowrap; }
+  .nl .nl-side > li > .row > .nl-keys { flex: 0 0 var(--nl-keys, 312px); }
+}
+/* the list: heading with the count, one look for every row, the keys 296 px together */
+b-needs.nl-listform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; container: needs / inline-size; --nl-keys: 296px; }
+.nl-listform .nl-head { height: 32px; }
+.nl-open { color: var(--text-2); font-size: var(--text-s); font-weight: 500; font-variant-numeric: tabular-nums; }
+.nl-listform ul.nl-tray { gap: 6px; padding: 7px; border-radius: calc(24px * var(--r-k)); }
+b-needs.nl-listform .nl-tray > li > .row { padding: 10px 12px; }
+@media (max-width: 899px) {
+  .nl ul.nl-tray { padding: 0; background: none; box-shadow: none; }
+  .nl .nl-know > li > .row { padding-block: 6px; }
+}
+/* the row that left, while it fades at its old place (NeedsList.js) */
+.nl .nl-ghost { position: absolute; z-index: 1; pointer-events: none; }
+.nl .nl-ghost > .nl-tray { padding: 0; background: none; box-shadow: none; }

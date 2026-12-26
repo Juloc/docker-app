@@ -1,0 +1,7 @@
+/* The mark of a machine (ServerMark.cs, ServerMark.js, decision 963): the colour is a category class (cat-0 to cat-9) in the deeper tone --mark-0 to -9, so white letters stand on it (the owner's approved drawing, 23 Dec 2026). */
+.mk { --s: 36px; position: relative; display: inline-grid; flex: none; place-items: center; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .29); background: linear-gradient(160deg, color-mix(in oklab, var(--mc) 92%, white), color-mix(in oklab, var(--mc) 78%, black)); color: white; font: 700 calc(var(--s) * .32) / 1 var(--font); letter-spacing: .01em; box-shadow: var(--mark-shadow); vertical-align: middle; }
+.mk::before { content: attr(data-l); }
+.mk > i { position: absolute; right: calc(var(--s) * -.15); bottom: calc(var(--s) * -.13); display: grid; place-items: center; width: calc(var(--s) * .52); height: calc(var(--s) * .52); border-radius: calc(var(--s) * .16); background: var(--surface); color: var(--text); box-shadow: var(--raised); }
+.mk > i .icon { width: 78%; height: 78%; }
+.mk-s { --s: 28px; margin-inline-end: var(--s3); }
+@media (forced-colors: active) { .mk, .mk > i { border: 1px solid CanvasText; } }

@@ -1,0 +1,33 @@
+/* The remote groups of the taskbar (decision 969, DeskGroupsView.js; linked by DeskFrame after its own styles): a group per machine with its mark and its programs, pale marks for pinned machines that are closed. The colour is the
+ * machine's category class (cat-0 to cat-9, ServerMark). The group in front is tinted and raised, the others are set in; a full bar folds them to the mark with a number. */
+.d-gr { display: flex; flex: none; align-items: center; gap: 1px; box-sizing: border-box; height: min(50px, calc(var(--bar-h) - 10px)); margin: 0 2px; padding: 0 3px; border-radius: 16px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.d-gr.on { background: color-mix(in oklab, var(--mc, var(--cat)) 15%, var(--surface)); box-shadow: var(--raised); }
+.d-gps { display: flex; align-items: center; gap: 1px; height: 100%; }
+.d-gps[hidden], .d-gr.d-folded > .d-gps { display: none; }
+.d-gk { position: relative; display: grid; flex: none; place-items: center; width: 38px; height: calc(100% - 4px); padding: 0; border: 0; border-radius: 13px; background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.d-gmark { width: 44px; }
+.d-gpin { width: 44px; height: min(46px, calc(var(--bar-h) - 12px)); }
+.d-gk:hover { background: color-mix(in oklab, var(--mc, var(--cat, var(--accent))) 12%, var(--surface)); }
+.d-gk:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.d-gr.on > .d-gmark { background: none; }
+.d-gprog.on { background: color-mix(in oklab, var(--mc, var(--cat)) 20%, var(--surface)); }
+.d-gr .d-gk::after { content: ""; position: absolute; bottom: 0; width: 7px; height: 3px; border-radius: 3px; background: var(--text-3); }
+.d-gr.on > .d-gmark::after, .d-gr .d-gprog.on::after { width: 17px; background: var(--mc, var(--cat)); }
+.d-gk .mk { --s: 32px; margin: 0; }
+.d-gk .ico { --i: 28px; }
+/* a terminal's tab: a dark tile, as a terminal looks */
+.d-gk .ico.d-gterm { background: color-mix(in oklab, var(--text) 72%, var(--accent)); color: var(--surface); }
+.d-gimg { width: 28px; height: 28px; object-fit: contain; }
+.d-gpin .mk { opacity: 0.75; filter: saturate(0.55); }
+.d-gnum { display: none; position: absolute; z-index: 1; top: 0; left: 1px; box-sizing: border-box; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--text); color: var(--surface); font: 700 11.5px/19px var(--font); text-align: center; }
+.d-gr.d-folded .d-gnum { display: block; }
+/* a full bar: the app icons give way, the Remote key stays (DeskGroups.foldSteps) */
+.d-keys.d-few > b-context.d-item:not(.d-remote-key) { display: none; }
+/* the menu of a group: the pictures of its programs are small, the front one is marked, disconnecting is red */
+.d-wlist .d-ml-i img { width: 20px; height: 20px; object-fit: contain; }
+.d-wlist .d-ml-i .ico { --i: 20px; }
+.d-wlist [data-act="g-show"].cur { background: var(--accent-soft); }
+.d-wlist .d-ml.danger { color: var(--danger); }
+/* the phone's bar is as it was: no pale marks there */
+@media (max-width: 599px) { .d-keys > .d-gpin { display: none; } }
+@media (forced-colors: active) { .d-gr { border: 1px solid CanvasText; } .d-gr.on { border-width: 2px; } }

@@ -30,6 +30,19 @@ public readonly record struct Words
     /// <summary>Several pieces as one, with <paramref name="separator"/> (plain text, encoded when written) between them: a reason joined with "; ", a line joined with " · ". Where a part takes one <see cref="Words"/>, this is how it gets several.</summary>
     public static Words Join(string separator, params Words[] parts) => new(null, null, 0, false, null, parts, separator);
 
+    /// <summary>Whether both say the same: the values and pieces are compared one by one (the record's own equality compares the arrays by their reference).</summary>
+    internal bool Same(in Words other)
+    {
+        if (_key != other._key || _plural != other._plural || _count != other._count || _text != other._text || _separator != other._separator) return false;
+        if (!(_values ?? []).AsSpan().SequenceEqual(other._values ?? [])) return false;
+        var mine = _parts ?? [];
+        var theirs = other._parts ?? [];
+        if (mine.Length != theirs.Length) return false;
+        for (var i = 0; i < mine.Length; i++)
+            if (!mine[i].Same(theirs[i])) return false;
+        return true;
+    }
+
     internal void Write(ref Html h)
     {
         if (_parts is not null) { WriteAll(ref h, _parts, _separator ?? Separator); return; }

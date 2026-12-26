@@ -19,6 +19,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
 
     private AiToolList _tools = new([]);
     private bool _on = true;
+    private string _app = "";
 
     private static BadgeKind StateKind(string state) => state switch { AiToolState.Free => BadgeKind.Ok, AiToolState.DoAndTell => BadgeKind.Wait, _ => BadgeKind.Neutral };
 
@@ -41,6 +42,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _tools = result.Value;
+        _app = options.NameOnPage(c);
         _on = AiToolsSwitch.IsOn(c.Caller!.AiTools, options.AiToolsOffByDefault);          // came with the person's session: no trip of its own
     }
 
@@ -56,7 +58,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
         page.Title("aitools.title").Sub("aitools.intro").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, AiToolsPage.Address));
         page.Add(new Card(null, new Form(Address,
-            new FormSwitch("ai_tools", "aitools.switch", Form, _on, "aitools.switch_hint") { Words = [("app", options.Name)] },
+            new FormSwitch("ai_tools", "aitools.switch", Form, _on, "aitools.switch_hint") { Words = [("app", _app)] },
             new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))));
         if (_tools.Tools.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Bolt, "aitools.empty")) { Flush = true }); return; }
         page.Add(new Card(null, new RowList([.. _tools.Tools.Select(t => (IComponent)new ToolRow(t))])) { Flush = true });
@@ -186,7 +188,7 @@ internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUnd
             IComponent title = r.Tool.StartsWith("unknown", StringComparison.Ordinal) ? new T("aiact.result.unknown_tool") : new Inline<string>(AiToolsPage.Title, r.Tool);
             var undo = new Inline<ToolActivityRow>(static (ref Html w, ToolActivityRow row) =>
             {
-                if (row.CanUndo) PostButton.Write(ref w, AiActivityPage.Address, "aiact.undo", ButtonKind.Quiet, null, false, ("line", row.Line.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                if (row.CanUndo) PostButton.Write(ref w, AiActivityPage.Address, "aiact.undo", ButtonKind.Tonal, null, false, ("line", row.Line.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }, r);
             new FlatRow(null, LeadOf(r), title, new Sub(r), r.CanUndo ? undo : new Inline<ToolActivityRow>(Result, r)).Write(ref h);
         }
@@ -358,8 +360,8 @@ internal sealed class AiChangePage(ReadAiChange read, ReadToolUndo readUndo, Rea
             body.Add(new Side("aiact.before", change.Before));
             body.Add(new Side("aiact.after", change.After));
             if (change.ArchiveId is not null) body.Add(new Muted(!change.ArchiveKept ? "aiact.gone_hint" : change.RestoredAt is null ? "aiact.restore_hint" : "aiact.restored_hint"));
-            if (d.CanUndo) end.Add(new PostButton(AddressOf(change.Id), "aiact.undo") { Mini = false, Kind = ButtonKind.Quiet, IconName = Ic.Refresh, Fields = [("do", "undo")] });
-            if (change.ArchiveId is not null && change.ArchiveKept && change.RestoredAt is null) end.Add(new PostButton(AddressOf(change.Id), "aiact.restore") { Mini = false, Kind = ButtonKind.Primary, IconName = Ic.Refresh, Fields = [("do", "restore")] });
+            if (d.CanUndo) end.Add(new PostButton(AddressOf(change.Id), "aiact.undo") { IconName = Ic.Undo, Fields = [("do", "undo")] });
+            if (change.ArchiveId is not null && change.ArchiveKept && change.RestoredAt is null) end.Add(new PostButton(AddressOf(change.Id), "aiact.restore") { Kind = ButtonKind.Primary, IconName = Ic.Undo, Fields = [("do", "restore")] });
         }
         IComponent[] stacked = [new El(Tag.Div, [.. body]).Class("stack")];
         page.Title("aiact.title").AddDialog(new DialogCard("aiact.change_title", AiActivityPage.Address, stacked, [], [.. end]));
@@ -391,6 +393,8 @@ public static class AiTabs
             new(AiActivityPage.Address, "aimenu.activity", current == AiActivityPage.Address, Ic.Activity),
         });
         if (options.BaseApp.HasFlag(BasePageSet.Settings)) items.Add(new NavLink(AccessTokensPage.Address, "aimenu.tokens", current == AccessTokensPage.Address, Ic.Key));
+        // the person's own switch for the AI and its calls a day (AiCard) is a tab of the area, not a block an app writes on its settings page (decision 859: the list page holds only entries)
+        if (options.BaseApp.HasFlag(BasePageSet.Ai)) items.Add(new NavLink(AiCard.Address, "aimenu.use", current == AiCard.Address, Ic.Spark));
         return new Tabs("aimenu.title", [.. items]);
     }
 }
@@ -420,7 +424,7 @@ internal sealed class FlatRow(string? href, IComponent lead, IComponent title, I
         if (sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); sub.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
         foreach (var e in end) e.Write(ref h);
-        if (href is not null) { Icon.Write(ref h, Ic.Right, "chev"); h.Close(Tag.A); } else h.Close(Tag.Div);
+        if (href is not null) { Icon.WriteSmall(ref h, Ic.Right, "chev"); h.Close(Tag.A); } else h.Close(Tag.Div);
         h.Close(Tag.Li);
     }
 }

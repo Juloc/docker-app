@@ -3,13 +3,13 @@
 
 /* ---------- Dropdown.css ---------- */
 /* The dropdown with search (the 0.x dropdown()): a <b-dropdown> around a real <select>. The select stays the form's value and works alone. With script a button in the look of a field
- * lies exactly over it, so the room is the same before and after (SHELL-02); the list itself is the classes .dd-list, .dd-option ... of base.css. */
+ is the classes .dd-list, .dd-option ... of base.css. */
 b-dropdown { display: block; position: relative; }
-b-dropdown > .dd-native { visibility: hidden; }
-b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
+@media (scripting: enabled) { b-dropdown > select { visibility: hidden; } }     /* the button the server wrote lies over it (Field.css); without script the select itself is the control */
+@media (scripting: none) { b-dropdown > .dd-button { display: none; } }
 /* the multi-choice (select multiple): a check box before every entry (the kit's small set-in box that becomes the accent key when chosen); the entry itself keeps no fill, the box says it */
 .dd-multi .dd-option[aria-selected="true"] { background: none; color: inherit; font-weight: 500; }
 .dd-multi .dd-option.active[aria-selected="true"] { background: var(--accent-soft); }
 .dd-box { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-xs); background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: transparent; }
 .dd-box .icon { width: 14px; height: 14px; stroke-width: 3; }
-.dd-option[aria-selected="true"] .dd-box { background: var(--accent); box-shadow: var(--raised-accent-small); color: var(--on-accent-mark); }
+.dd-option[aria-selected="true"] .dd-box { --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); color: var(--on-accent-mark); }

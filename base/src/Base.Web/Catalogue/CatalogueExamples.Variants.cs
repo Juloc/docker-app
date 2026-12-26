@@ -81,7 +81,7 @@ internal static partial class CatalogueExamples
 
     private static string StateOf(Route r) { if (r.On) return "ok"; return "hidden"; }
 
-    [Example("Lists", "Explorer table", "The table as a file explorer (decision 421, 423): a card with ONE bar on top (the search, the filter chips that swipe on a phone, \"Select\" on a phone, and at the right end a status with one action: Status = new TableStatus(...)), dense rows with a tint on every second one, a header that sorts (plain links, ?sort=&dir=, the key checked against what the page declared with TableSort.Parse), check boxes, groups as a header row in the same columns as the rows (name and count, the switch of the group above the switches of its rows, one indent step), the state as a tag with icon and word in a column of its own (StateTag.Write), small switches, one \"⋯\" menu per row (one template for all rows; a link to the row's page without script) that a right click or a long press opens at the pointer, a foot, and a click on a row that opens its panel beside the table (Panel: fetched by script, ?panel=<id> written by the page without it). The columns can be widened by script, and the widths are kept per Key; a right click on the header hides or shows a column marked Hideable (Hidden: off at first), kept per Key too. Here the example links go back to the catalogue.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>), typeof(TableStatus), typeof(StateTag), Wide = true)]
+    [Example("Lists", "Explorer table", "The table as a file explorer (decisions 421, 423): a card with ONE bar on top (search, filter chips that swipe on a phone, Select on a phone, a status with one action), dense rows, headers that sort by plain links (checked against the page's TableSort.Parse), check boxes, groups in the same columns with their switch, the state as a tag with icon and word, small switches, one menu per row (a link to the row's page without script) that a right click or a long press opens, a foot, and a side panel on a click (Panel; ?panel=id without script). Columns can be widened and hidden by script, kept per Key.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>), typeof(TableStatus), typeof(StateTag), Wide = true)]
     private static IComponent ExplorerExample()
     {
         // show
@@ -201,6 +201,45 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Explorer = true };
         // end
     }
+    [Example("Parts with script", "Table with pinned columns", "For a list with many columns that must all stay (decision 941): Pinned = true on an explorer. From 640 px of its own width the table scrolls sideways inside its card, the check box and the name stay at the left and the row actions at the right, with one quiet edge at each side while something is under it. The app gives the table its least width with the CSS property --t-min (here 1760px). Not for a table that fits; the head does not stick to the window here.", typeof(Table<>), Wide = true)]
+    private static IComponent TablePinnedExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id) },
+            new("catalog.p7d.pin.image", static (ref Html h, Route r) => h.Text("example.com/web:1")),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { State = true },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { PhoneHide = true },
+            new("catalog.p7d.pin.uptime", static (ref Html h, Route r) => h.Text("21 d")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.restarts", static (ref Html h, Route r) => h.Text("0")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.cpu", static (ref Html h, Route r) => h.Text("0.4 %")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.memory", static (ref Html h, Route r) => h.Text("128 MB")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.network", static (ref Html h, Route r) => h.Text("1.2 MB/s")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.disk", static (ref Html h, Route r) => h.Text("3.4 GB")) { End = true, PhoneHide = true },
+            new("catalog.p7d.table.port", static (ref Html h, Route r) => h.Text(r.Target[(r.Target.LastIndexOf(':') + 1)..])) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.created", static (ref Html h, Route r) => h.Text("2026-12-01")) { PhoneHide = true },
+        ];
+        Route[] rows = [.. Enumerable.Range(0, 6).Select(static i => new Route(RouteId(20 + i), $"web-{i + 1}.example.com", $"192.0.2.{20 + i}:8080", i % 5 != 4))];
+        var table = new Table<Route>(rows, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            Pinned = true,
+            Key = "catalog-pinned",
+            Selection = new TableSelection<Route>(Here, "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            Actions = static (ref Html h, Route r) =>
+            {
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.open", Ic.External, RowKind.Quiet, newTab: true);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "common.edit", Ic.Edit);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.add", Ic.Plus);
+            },
+        };
+        // the class of the example sets --t-min
+        return new El(Tag.Div, table).Class("cat-pinned");
+        // end
+    }
+
     [Example("Parts with script", "Live table: list changed", "A live table (Live) also says when its rows changed: the server sends the mark of the whole list (LiveHub.PublishRows, never an id; TableLive.AllIds names the list before paging); if it differs from the page's, a polite status line in the card shows \"The list has changed.\" and a \"Show\" link that reloads. Hidden without script. This example has no stream.", typeof(TableLive<>))]
     private static IComponent TableLiveExample()
     {

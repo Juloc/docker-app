@@ -1,0 +1,31 @@
+/* ---------- Pinned columns (Table.Pinned, decision 941), a file of its own: only a page with such a table links it ----------
+ * The table scrolls sideways inside its card; the check box and the name stay at the left, the row's actions at the right. A pinned cell is square and opaque in the tray's ground, and its ::before draws the row's own plate over it (fill and
+ * the two edges, no drop: the row already throws it), so nothing shows through and no cell has a shadow of its own. Its ::after is one piece of the edge, as high as the row and the gap below it: the pieces join to one line per side. */
+.table-panel.t-explorer.t-pinned { background: linear-gradient(var(--tray-fill), var(--tray-fill)), var(--bg); }     /* the dark tray is see-through: a pinned cell can only match a card whose ground is known */
+@container t-table (min-width: 640px) {
+  .t-explorer.t-pinned .table-wrap { margin: 0 var(--s2) var(--s2); padding: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border-radius: 0; scroll-timeline: --t-pin inline; position: relative; }     /* the gutter is a margin: a pinned cell stands at the very edge of the scroll box and nothing passes beside it */
+  .t-explorer.t-pinned .table.rich { min-width: var(--t-min, 100%); }
+  .t-explorer.t-pinned .table.rich thead { position: relative; top: 0; }     /* the wrap is a scroll box: the head cannot stick to the window inside it */
+  .t-explorer.t-pinned .table.rich th.c-title:not(.c-w-n, .c-w-m, .c-w-w) { width: 14rem; }     /* 44 % of a wide table would pin half the card */
+  .t-explorer.t-pinned .table.rich :is(th, td):is(.c-sel, .c-title, .c-act) { position: sticky; z-index: 3; overflow: visible; --own: inherit; background: linear-gradient(var(--tray-fill), var(--tray-fill)), var(--bg); }
+  .t-explorer.t-pinned .table.rich :is(th, td):is(.c-sel, .c-title) { left: 0; }
+  .t-explorer.t-pinned.has-select .table.rich :is(th, td).c-title { left: calc(26px + 2 * var(--s3)); }
+  .t-explorer.t-pinned .table.rich :is(th, td).c-act { right: 0; }
+  .t-explorer.t-pinned .table.rich :is(tr.t-row, thead tr) > :is(.c-sel, .c-title, .c-act)::before { content: ""; display: block; position: absolute; inset: 0; z-index: -1; border-radius: 0; --own: inherit; background: var(--own); box-shadow: var(--raised-down); pointer-events: none; }     /* --own is set anew on every element (tokens.css): the row's fill is handed down */
+  .t-explorer.t-pinned .table.rich :is(tr.t-row, thead tr) > :first-child::before { border-radius: var(--r-s) 0 0 var(--r-s); }
+  .t-explorer.t-pinned .table.rich :is(tr.t-row, thead tr) > .c-act:last-child::before { border-radius: 0 var(--r-s) var(--r-s) 0; }
+  .t-explorer.t-pinned .table.rich tr.t-row.t-child:nth-child(even) > :is(.c-sel, .c-title, .c-act)::before { background: var(--surface-1); }
+  @media (hover: hover) { .t-explorer.t-pinned .table.rich tr.t-row.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > :is(.c-sel, .c-title, .c-act)::before { background: var(--surface-2); } }
+  .t-explorer.t-pinned .table.rich tr.t-row.t-child:is(.opened, .selected) > :is(.c-sel, .c-title, .c-act)::before { background: var(--accent-soft); }
+  /* the edge: a hairline and a soft fade beside the pinned column */
+  .t-explorer.t-pinned .table.rich tr > :is(.c-title, .c-act)::after { content: ""; display: block; position: absolute; z-index: 1; width: var(--s3); border-radius: 0; pointer-events: none; --t-edge: color-mix(in srgb, var(--text) 10%, transparent); --t-fade: color-mix(in srgb, var(--text) 6%, transparent); }
+  .t-explorer.t-pinned .table.rich tr > .c-title::after { inset: 0 auto calc(-1 * var(--s1)) 100%; background: linear-gradient(to right, var(--t-edge) 1px, transparent 1px), linear-gradient(to right, var(--t-fade), transparent); }
+  .t-explorer.t-pinned .table.rich tr > .c-act::after { inset: 0 100% calc(-1 * var(--s1)) auto; background: linear-gradient(to left, var(--t-edge) 1px, transparent 1px), linear-gradient(to left, var(--t-fade), transparent); }
+  /* an edge shows only while something is under it: the left one once scrolled, the right one while there is more. A table that fits has no timeline, so neither shows; without scroll timelines both stand */
+  @supports (animation-timeline: scroll()) {
+    .t-explorer.t-pinned .table.rich tr > .c-title::after { opacity: 0; animation: t-pin-left linear both; animation-timeline: --t-pin; animation-range: 0 var(--s3); }
+    .t-explorer.t-pinned .table.rich tr > .c-act::after { opacity: 0; animation: t-pin-right linear both; animation-timeline: --t-pin; animation-range: calc(100% - var(--s3)) 100%; }
+    @keyframes t-pin-left { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes t-pin-right { from { opacity: 1; } to { opacity: 0; } }
+  }
+}

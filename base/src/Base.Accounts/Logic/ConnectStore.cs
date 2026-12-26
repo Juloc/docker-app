@@ -7,7 +7,8 @@ using Npgsql;
 
 namespace Base.Accounts;
 
-public enum ConnectRedeem { Ok, Invalid, Reused }
+/// <summary><c>Unavailable</c>: the code and its proof were right, but none of its rights can be given now and the key holds none (decision 1057): nothing was made.</summary>
+public enum ConnectRedeem { Ok, Invalid, Reused, Unavailable }
 
 /// <summary>
 /// What redeeming a code came to. <see cref="Known"/>: there was a row for the code (so the failure is worth a line in the history; a code nobody ever issued is not, an attacker would only fill the history). <see cref="Why"/> is a short
@@ -40,13 +41,14 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
     /// <summary>
     /// Issues the one-time code of a grant: older codes of this origin go (an old code can never touch what a new grant makes), so do rows long past their end; then the new row is written. Only the hash of the code is stored.
     /// </summary>
-    public async Task IssueCodeAsync(SqlTx tx, ConnectGrantInput grant, Guid userId, string codeHash, CancellationToken ct)
+    public async Task IssueCodeAsync(SqlTx tx, ConnectGrantInput grant, Guid userId, string codeHash, CancellationToken ct, IReadOnlyList<ConnectMissing>? missing = null)
     {
         var now = clock.GetUtcNow();
         await tx.ExecAsync("delete from connect_codes where lower(origin) = lower($1) or expires_at < $2", ct, grant.Request.Origin, now - ConnectRules.CodeRetention);
         var extras = grant.Request.ExtraValues.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(grant.Request.ExtraValues);
-        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at, client_id, new_key, extras) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::text::jsonb)", ct,
-            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime, grant.Request.ClientId, grant.Request.NewKey, extras);
+        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at, client_id, new_key, extras, missing) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::text::jsonb, $14)", ct,
+            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime, grant.Request.ClientId, grant.Request.NewKey, extras,
+            missing is { Count: > 0 } ? missing.Select(m => m.Scope + ":" + m.Code).ToArray() : null);
     }
 
     /// <summary>One lock per origin, taken first by everything that changes a grant (the exchange, the revoke, the unlink, the replay): the order is always this lock, then the rows, so a "before" read under it is the state the change really changes.</summary>
@@ -111,8 +113,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
             return result;
         }
 
-        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId; string? clientId; bool newKey; string? extrasJson;
-        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id, client_id, new_key, extras::text", codeHash, now))
+        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId; string? clientId; bool newKey; string? extrasJson; string[] leftOut;
+        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id, client_id, new_key, extras::text, missing", codeHash, now))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct))
@@ -135,7 +137,7 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
                 if (revoked is not null) await NotifyChangedAsync(SqlTx.Over(conn, tx), revoked, revoked.Scopes, [], ct);
                 return await End(new ConnectRedeemResult(ConnectRedeem.Reused, Known: true, Why: "replayed", Revoked: revoked));
             }
-            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6); clientId = r.TextOrNull(7); newKey = r.GetBoolean(8); extrasJson = r.TextOrNull(9);
+            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6); clientId = r.TextOrNull(7); newKey = r.GetBoolean(8); extrasJson = r.TextOrNull(9); leftOut = r.IsDBNull(10) ? [] : r.GetFieldValue<string[]>(10);
         }
         // from here the code is used up, also when it is refused
         if (!string.Equals(canonicalReturn, ret, StringComparison.Ordinal) || !ConnectRules.VerifierMatches(verifier, challenge))
@@ -150,11 +152,32 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
 
         // ONE statement decides (see MakeAsync): the key is KEPT only when the asking app PROVED it holds it
         await using (var lk = conn.Cmd(tx, LockSql, origin)) await lk.ExecuteNonQueryAsync(ct);
+        // a right may have become impossible since the person allowed it (decision 1057): it is left out BEFORE anything is written, so no hook ever half-writes it
+        var off = await options.UnavailableAsync(scopes, origin, ct);
+        var missing = leftOut.Select(m => m.Split(':', 2)).Where(p => p.Length == 2).Select(p => new ConnectMissing(p[0], p[1])).Concat(scopes.Where(off.ContainsKey).Select(s => new ConnectMissing(s, off[s].Code))).ToList();
+        var asked = scopes;
+        scopes = [.. scopes.Where(s => !off.ContainsKey(s))];
+        if (scopes.Length == 0 && (newKey || !await HoldsAnyAsync(conn, tx, origin, asked, ct)))
+            return await End(new ConnectRedeemResult(ConnectRedeem.Unavailable, Known: true, Why: "nothing to give"));
         var extras = ReadExtras(extrasJson);
         var made = await MakeAsync(conn, tx, new Make(origin, name, ret, scopes, userId, baseUrl, clientId, newKey, heldKey, ConnectGrant.Consent, extras), declared, now, ct);
         // the row of the code keeps the app and the hash of the key THIS code made (null when it made none: a replay of it then takes nothing back)
         await using (var done = conn.Cmd(tx, "update connect_codes set app_id = $2, key_hash = $3 where hash = $1", codeHash, made.App.Id, made.Key is null ? null : ConnectRules.Hash(made.Key))) await done.ExecuteNonQueryAsync(ct);
-        return await End(new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra), Known: true));
+        return await End(new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra, Left(missing, made.App.Scopes)), Known: true));
+    }
+
+    /// <summary>What the answer names as missing: a right the key holds anyway (from an earlier connect) is not missing.</summary>
+    private static IReadOnlyList<ConnectMissing>? Left(List<ConnectMissing> missing, string[] holds)
+    {
+        var left = missing.Where(m => !holds.Contains(m.Scope, StringComparer.Ordinal)).DistinctBy(m => m.Scope).ToList();
+        return left.Count == 0 ? null : left;
+    }
+
+    /// <summary>Whether the live key of this origin already holds one of these rights (under the lock of the origin): then an answer still gives something of what was asked.</summary>
+    private static async Task<bool> HoldsAnyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string origin, string[] asked, CancellationToken ct)
+    {
+        await using var cmd = conn.Cmd(tx, "select scopes && $2 from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", origin, asked);
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     private static IReadOnlyDictionary<string, string> ReadExtras(string? json)
@@ -247,11 +270,17 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         if (problem is not null || checkedExtras.Count != extras.Count || options.CheckExtras?.Invoke(scopes, checkedExtras) is not null)
             throw new InvalidOperationException("Connect: the extras of the install grant are not valid.");
 
+        // what cannot be given now is left out (decision 1057); with nothing left nothing is committed, so the install code stays as it was
+        var off = await options.UnavailableAsync(scopes, input.Origin, ct);
+        var missing = scopes.Where(off.ContainsKey).Select(s => new ConnectMissing(s, off[s].Code)).ToList();
+        scopes = [.. scopes.Where(s => !off.ContainsKey(s))];
+        if (scopes.Length == 0) return new ConnectRedeemResult(ConnectRedeem.Unavailable, Known: true, Why: "nothing to give");
+
         // no person allowed it and no return address exists: the origin stands for it (a later consent through the page with another address then needs the person's tick)
         var made = await MakeAsync(conn, tx, new Make(input.Origin, name, input.Origin, scopes, null, baseUrl, grant.ClientId, NewKey: true, HeldKey: null, ConnectGrant.Install, checkedExtras), declared, now, ct);
         await audit.AddAsync(conn, tx, who, "connect.installed", ip, $"{made.App.Name} ({made.App.Origin}) scopes={string.Join(",", made.App.Scopes)}", ct);
         await tx.CommitAsync(ct);
-        return new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra), Known: true);
+        return new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra, Left(missing, made.App.Scopes)), Known: true);
     }
 
     /// <summary>

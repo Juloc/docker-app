@@ -2,7 +2,7 @@
    page's action pill (without one it stands at the edge). A phone: the whole screen, shrink at the left and the actions in the head; the bar stands over the pill of the places. Nothing moves on a page load. */
 b-window.cw { display: contents; }
 b-window.cw .cw-state, b-window.cw .cw-close { display: none; }
-.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(540px, calc(100vw - var(--s5) * 2)); height: min(620px, calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
+.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(max(540px, 28vw), calc(100vw - var(--s5) * 2)); height: min(max(620px, 60dvh), calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
 .cw[data-state="full"] .cw-win { left: calc(var(--side-w) + var(--s5)); top: var(--s5); width: auto; height: auto; }
 body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: var(--s5); }
 .cw[data-state="small"] .cw-win, .cw:not([data-state="small"]) .cw-bar, .cw[data-state="full"] .cw-tofull, .cw:not([data-state="full"]) .cw-toopen, .cw-phone, .cw-more { display: none; }
@@ -12,8 +12,6 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
 .cw-body { position: relative; grid-area: body; display: flex; flex-direction: column; align-self: stretch; min-width: 0; overflow: auto; padding: var(--s1) var(--s4) var(--s3); }
 .cw-body > form { display: flex; flex-direction: column; gap: var(--s3); flex: 1 0 auto; margin: 0; }
 /* the message field takes the room that is left */
-.cw-body .field:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 150px; }
-.cw-body .field textarea { flex: 1; min-height: 130px; resize: none; }
 .cw-acts { grid-area: acts; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4) var(--s4); }
 .cw-quiet { display: flex; gap: var(--s1); margin-left: auto; }
 .cw-bar { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: 320px; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font: inherit; text-align: left; cursor: pointer; }
@@ -30,18 +28,18 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
   body:has(:is(.actions-dock:not(.sel-only), .action-bar:not(.sel-only, .unchanged, .in-head-wide), .action-bar.selecting, .float-bar:not(.action-bar), .selection-bar)) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--s5) + var(--pill-h) + var(--s2)); }
   body:has(.side-panel:not(.held)) .cw:not(.cw-inline) :is(.cw-bar, .cw-win) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
   body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h) * 2 + var(--s2)); }
+  /* an open fold of the form (Cc and Bcc) gets its room from the window, not from the text: it grows upward, at most to the window's margins (decision 980) */
+  .cw[data-state="open"]:not(.cw-inline) .cw-win:has(.cw-body details[open]) { height: min(calc(max(620px, 60dvh) + 200px), calc(100dvh - var(--s5) * 2)); }
 }
 @media (max-width: 899px) {
   .cw:not(.cw-inline) .cw-win, body:has(.shell) .cw[data-state="full"]:not(.cw-inline) .cw-win { inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
   .cw-win { grid-template: "ctl title acts" auto "saved saved saved" auto "body body body" minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
   .cw-ctl { padding: var(--s2) 0 var(--s1) var(--s2); }
   .cw-title { padding-left: var(--s2); }
-  .cw-saved { justify-self: end; padding-inline: var(--s4); }
+  .cw-saved { justify-self: end; padding-inline: var(--s4); min-height: 1.5em; line-height: 1.5; }
   .cw-tofull, .cw-toopen, .cw-x, .cw-wide, .cw-quiet { display: none !important; }
   .cw-phone { display: block; }
   .cw-acts { padding: var(--s2) var(--s2) var(--s1) 0; gap: var(--s1); }
-  .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
-  .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
   .cw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cw-main { order: 2; }
   .cw-more { display: block; order: 1; }

@@ -58,7 +58,7 @@ public sealed class TickButton(string action, bool done, string labelKey) : ICom
         if (!string.IsNullOrEmpty(swapFocus)) h.Set(Swap.FocusAttr, swapFocus);
         if (values.IsEmpty) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
         else { h.AttrT(Attr.AriaLabel, labelKey, values); h.AttrT(Attr.Title, labelKey, values); } h.Set(Attr.AriaPressed, done ? "true" : "false");
-        Icon.Write(ref h, Ic.Check);
+        Icon.WriteSmall(ref h, Ic.Check);
         h.Close(Tag.Button);
     }
 }

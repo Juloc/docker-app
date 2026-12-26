@@ -17,7 +17,7 @@ internal sealed class ReallyStep(string purpose, string action, string cancelHre
         new DialogCard("stepup.title", cancelHref,
             [new PurposeLine(purpose), new Muted("stepup.press"), new SameForm(purpose, action, fields)],
             [],
-            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("stepup.confirm", ButtonKind.Danger) { FormId = FormId, IconName = Ic.Shield }],
+            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("stepup.confirm", ButtonKind.Confirm) { FormId = FormId, IconName = Ic.Shield }],
             size: 's') { Over = true }.Write(ref h);
     }
 

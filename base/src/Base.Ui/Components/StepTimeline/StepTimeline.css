@@ -1,0 +1,50 @@
+/* ---------- Step timeline (StepTimeline.cs): the five steps of an update, each its own set-in well; the running one rises out of it as a raised key ---------- */
+b-steptimeline { display: block; }
+.ud-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ud-step { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s3); }
+/* the track between the marks: set in; what is done fills it green */
+.ud-step::before { content: ""; position: absolute; left: 17px; width: 6px; top: 48px; bottom: -14px; border-radius: 3px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.ud-step:last-child::before { display: none; }
+.ud-step.ok::before { --own: var(--tile-ok); background: var(--own); box-shadow: var(--raised-small); }
+.ud-mark { position: relative; z-index: 1; margin-top: 8px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text-3); }
+.ud-mark > * { grid-area: 1 / 1; }
+.ud-mark .icon { width: 20px; height: 20px; display: none; }
+.ud-mark b { font: 650 var(--text-s)/1 var(--font); }
+.ud-step.run .ud-mark { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-step-glow); }
+.ud-step.ok .ud-mark { --own: var(--tile-ok); background: var(--own); color: var(--on-accent); box-shadow: var(--raised); }
+.ud-step.fail .ud-mark { --own: var(--danger); background: var(--own); color: var(--on-accent); box-shadow: var(--raised); }
+.ud-step.ok .ud-mark b, .ud-step.fail .ud-mark b { display: none; }
+.ud-step.ok .ud-mark .icon:first-of-type { display: block; }
+.ud-step.fail .ud-mark .icon:last-of-type { display: block; }
+/* the well: the same box in every state, only its surface changes, never its size */
+.ud-body { min-width: 0; padding: 12px 16px; border-radius: var(--r-l); display: grid; gap: 4px; background: var(--set-in-fill); box-shadow: var(--set-in); transition: background var(--dur-m, .3s) var(--ease, ease); }
+.ud-step.ok .ud-body { --own: color-mix(in oklab, var(--tile-ok) 6%, var(--set-in-fill)); background: var(--own); }
+.ud-step.run .ud-body { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-step-run); }
+.ud-step.fail .ud-body { --own: color-mix(in oklab, var(--danger) 9%, var(--surface)); background: var(--own); box-shadow: var(--raised-step-fail); }
+.ud-top { display: flex; align-items: baseline; gap: var(--s2); }
+.ud-title { font: 650 var(--text-m, 1rem)/1.2 var(--font); }
+.ud-time { margin-left: auto; min-width: 3em; text-align: right; font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.ud-what { margin: 0; color: var(--text-2); font-size: var(--text-s); }
+.ud-step.wait .ud-title { color: var(--text-2); }
+.ud-step.wait .ud-what { color: var(--text-3); }
+.ud-step.run .ud-title { color: var(--accent-ink); }
+/* the lines of a step: all there from the start, each a small mark that is set in until it is done */
+.ud-lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; font-size: var(--text-s); }
+.ud-lines:empty { display: none; }
+.ud-lines li { display: flex; align-items: center; gap: 8px; }
+.ud-lm { flex: none; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.ud-lm .icon { grid-area: 1 / 1; width: 11px; height: 11px; stroke-width: 3; display: none; color: var(--on-accent); }
+.ud-lines li.wait { color: var(--text-3); }
+.ud-lines li.ok .ud-lm { --own: var(--tile-ok); background: var(--own); box-shadow: var(--raised-small); }
+.ud-lines li.ok .ud-lm .icon:first-child { display: block; }
+.ud-lines li.fail { color: var(--danger); font-weight: 600; }
+.ud-lines li.fail .ud-lm { --own: var(--danger); background: var(--own); box-shadow: var(--raised-small); }
+.ud-lines li.fail .ud-lm .icon:last-child { display: block; }
+/* a step that moves a size: a set-in track with a raised fill */
+.ud-dl { display: grid; gap: 4px; margin-top: 4px; }
+.ud-dl .meter { margin: 0; max-width: 420px; }
+.ud-dl-t { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+/* the result line: room for two lines in every state, so nothing below it moves */
+.ud-result { margin: var(--s3) 0 0; padding: 12px 16px; border-radius: var(--r-l); font-weight: 600; line-height: 1.35; min-height: calc(2 * 1.35em + 24px); display: flex; align-items: center; color: var(--text-2); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.ud-result.ok { --own: color-mix(in oklab, var(--tile-ok) 14%, var(--surface)); background: var(--own); color: var(--ok); box-shadow: var(--raised-result-ok); }
+.ud-result.fail { --own: color-mix(in oklab, var(--danger) 10%, var(--surface)); background: var(--own); color: var(--danger); box-shadow: var(--raised-result-fail); }

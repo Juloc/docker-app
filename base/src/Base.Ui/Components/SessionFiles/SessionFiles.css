@@ -1,0 +1,66 @@
+/* The files of a session (SessionFiles.cs, decision 981): this device beside the computer in one menu, on a phone one at a time in the sheet; what runs as one line with a bar, what arrived below. The app's script builds the elements; the
+ * class names are the contract. Linked after the app's own stylesheet and in no layer (KitCss.AfterApp), after SessionBar and SessionPhone. */
+.fm .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fm .grow { flex: 1 1 auto; min-width: 0; }
+.fm { gap: 0; }
+.fm .fsw { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 6px; padding: 3px; border-radius: 999px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.fm .fsw[hidden] { display: none; }
+.fm .fsw button { height: 30px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font: 600 13px/1 var(--font); cursor: pointer; }
+.fm .fsw button.on { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+.fm .f2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fm .fc { min-width: 0; padding: 5px; border-radius: 14px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.fm .fh { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px; }
+.fm .fh b { font-weight: 650; }
+.fm .dv { display: grid; place-items: center; width: 22px; height: 22px; }
+.fm .fcl, .fm .fl-rows { height: 212px; overflow: auto; scrollbar-width: thin; }
+.fm .fce { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; height: 100%; min-height: 150px; padding: 10px; text-align: center; color: var(--text-2); font-size: 13px; }
+.fm .fce[hidden] { display: none; }
+.fm .fce p { flex: 1 1 100%; margin: 0; }
+.fm .ff, .fm .fl-row { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 8px; border-radius: 10px; font-weight: 550; cursor: default; }
+.fm .ff:hover, .fm .fl-row:hover { background: var(--accent-soft); }
+.fm .ff.on, .fm .fl-row.on { background: var(--key-fill); box-shadow: var(--raised); color: inherit; }
+.fm .ff small, .fm .fl-size, .fm .fx small { color: var(--text-2); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fm .xk { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in oklab, var(--cat-5) 20%, var(--surface)); color: color-mix(in oklab, var(--cat-5) 62%, var(--text)); }
+.fm .xk.dir { background: color-mix(in oklab, var(--cat-1) 26%, var(--surface)); color: color-mix(in oklab, var(--cat-1) 55%, var(--text)); }
+.fm .xk.im { background: color-mix(in oklab, var(--cat-2) 20%, var(--surface)); color: color-mix(in oklab, var(--cat-2) 58%, var(--text)); }
+.fm .xk .xi { width: 15px; height: 15px; }
+.fm .xib { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
+.fm .xib:hover { background: var(--accent-soft); }
+.fm .xib .xi { width: 16px; height: 16px; }
+.rs-pc .fm .mv { display: none; }
+.rs-pc .fm :is(.ff, .fl-row):is(:hover, .on) .mv { display: grid; }
+.rs-pc .fm :is(.ff, .fl-row):is(:hover, .on) :is(small, .fl-size) { display: none; }
+.fm .fl-main { gap: 9px; min-height: 0; height: 36px; padding: 0; font-size: inherit; font-weight: inherit; }
+.fm .fl-date, .fm .fl-crumbs { display: none; }
+.fm .fl-title { min-height: 34px; gap: 4px; padding: 0 4px; }
+.fm .fl-server { font-weight: 650; font-size: 14px; color: var(--text); background: none; box-shadow: none; }
+.rs2 .fm :is(.fl-tool, .fl-more) { width: 28px; height: 28px; min-width: 0; min-height: 0; }
+.rs-phone .fm .fl-more { display: none; }
+.fm .ftr { display: grid; gap: 1px; padding: 6px 2px 0; }
+.fm .fx { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 2px 0 8px; font-weight: 550; }
+.fm .fx[hidden] { display: none; }
+.fm .fx > .xi { width: 17px; height: 17px; color: var(--text-2); }
+.fm .fx.past { min-height: 28px; padding-right: 10px; color: var(--text-2); }
+.fm .xbar { height: 5px; margin-top: 4px; overflow: hidden; border-radius: 9px; background: var(--track, var(--surface-3)); }
+.fm .xbar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); transition: width .2s linear; }
+.fm .fb { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 5px; }
+.fm .mb { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: var(--btn-fill); box-shadow: var(--raised); color: var(--text); font: 600 13px/1 var(--font); white-space: nowrap; text-decoration: none; cursor: pointer; }
+.fm .mb:hover { color: var(--accent-ink); }
+.fm .mb .xi { width: 16px; height: 16px; }
+.fm .f-jobs { border-top: 0; padding: 6px 8px 0; }
+.rs2.rs-pc .rs-panel.sp-menu.sp-wide:has(.fm) { width: 660px; }
+.rs-phone .fm .f2 { grid-template-columns: minmax(0, 1fr); }
+.rs-phone .fm .fc:not(.show) { display: none; }
+.rs-phone .fm :is(.fcl, .fl-rows) { height: auto; max-height: 34dvh; }
+.rs2.rs-pc .rs-panel.sp-menu:has(.fm:not([hidden])) .sp-head { display: none; }
+.fm .mb[hidden] { display: none; }
+.fm .fn { display: flex; gap: 10px; min-width: 0; }
+.fm .fx.failed { min-height: 44px; }
+.fm .fx.failed .fn { flex-direction: column; gap: 0; }
+.fm .fx.failed small { color: var(--danger); white-space: normal; }
+.fm .fx > .xib { width: 32px; height: 32px; }
+.fm .xbar[hidden] { display: none; }
+/* why nothing can be copied, with the key that switches it on: one row, wrapping when narrow */
+.fm .fp-off { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fm .fp-off[hidden] { display: none; }
+.fm .fl-rows > a.mb { margin: var(--s2); }

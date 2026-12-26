@@ -32,6 +32,15 @@ internal sealed record ShownPages(BasePageSet Set);
 public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 {
     /// <summary>
+    /// The name a person reads, per language (decision 994), e.g. <c>new Localized("Machines", "Rechner")</c>. Null (the default): <see cref="Name"/> everywhere, nothing changes. <see cref="Name"/> stays the one name of the app where it is an identity or no person's language
+    /// is known (authenticator and passkey issuer, logs, history, the tool door, the connect ask, the service worker, file names). Each text is checked at start like <see cref="Name"/>.
+    /// </summary>
+    public Localized? LocalName { get; init; }
+
+    /// <summary>The name in a language (the page's): the local name of that language, else <see cref="Name"/>.</summary>
+    public string NameFor(string lang) => lang switch { "en" => LocalName?.En, "de" => LocalName?.De, _ => null } ?? Name;
+
+    /// <summary>
     /// The languages of the app (decision 561): German and English, which stay complete in every texts file. An app adds one (<c>"id"</c>) here and ships <c>texts/id.txt</c> with the keys it has a translation for: a key that file lacks reads as English, and
     /// the app stops at start when it lists a language without that file. The person's choice, the language cookie and the browser's <c>Accept-Language</c> pick only among these. Each language needs the text <c>lang.&lt;code&gt;</c> (its own name) in de and en.
     /// </summary>
@@ -62,12 +71,29 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
 
     /// <summary>
+    /// A step of the app that runs at every start right after the migrations, before the base looks whether anybody can sign in: an app brings its people in here, so the first setup code is logged only when there is still nobody.
+    /// It runs outside the lock of the migrations and before the emergency access is looked at. An exception stops the start, so a step that always throws closes that way back too. Null (the default): no step.
+    /// </summary>
+    public Func<Task>? AfterMigrations { get; init; }
+
+    /// <summary>
     /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).
     /// Only an app whose database already holds tables of its own sets this, so the base's tables stay out of their way. A plain lower-case identifier (not <c>public</c>, not <c>pg_*</c>), checked at the start.
     /// It becomes the Search Path of every connection the base opens, and the base creates it before the migrations when it is missing; a connection string that names another Search Path stops the start.
     /// The app's own SQL then sees only that schema: a table of the app in <c>public</c> must be named <c>public.name</c> there.
     /// </summary>
     public string? Schema { get; init; }
+
+    /// <summary>
+    /// The data folder when the environment variable <c>BASE_DATA</c> is not set: the bytes of the files, the made secret key, <c>install.json</c> and the file <c>emergency</c>. Default <c>data</c>. For a host that had a folder of its own before it served base.
+    /// </summary>
+    public string DataFolder { get; init; } = "data";
+
+    /// <summary>
+    /// The most connections EACH of base's two database pools (one writes, one reads) opens, so base takes at most twice this. Null (the default): the driver's 100 each. A <c>Maximum Pool Size</c> in <c>BASE_DB</c> wins.
+    /// For a host that shares its PostgreSQL with pools of its own.
+    /// </summary>
+    public int? PoolSize { get; init; }
 
     /// <summary>
     /// How long a person imported with an old password hash (<c>PeopleImport</c>, decision 757) can still move over by signing in with it: from the import, 30 days by default (between a moment and ten years). After that the old hash is refused as any wrong password is,
@@ -138,6 +164,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ErrorReports { get; init; } = true;
 
+    /// <summary>
+    /// A person of the hub whom this app does not know is asked first whether they have an account here, so that no empty twin of an older account is made (<see cref="IHubJoinProof"/> and docs/SIGN-IN-WITH-HUB.md). For an app whose accounts are not all joined yet. Off by default: then such a person is made at once, unless the
+    /// browser already proves an account that can be joined (then the app asks that one question).
+    /// </summary>
+    public bool HubAsksFirst { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 
@@ -161,13 +193,19 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string Icon { get; init; } = "grid";
 
     /// <summary>
-    /// Opt-in to the designed JulOS icons: the id of the app's set (for example <c>"finance"</c>; ids: julos, ai, to-do, school, mail, calendar, caddy, docker, pages, jularr, remote, nas, receipts,
+    /// Opt-in to the designed JulOS icons: the id of the app's set (for example <c>"finance"</c>; ids: julos, ai, to-do, school, mail, calendar, caddy, docker, pages, jularr, remote, nas, hosts, receipts,
     /// salary, purchases, products, photos, cookbook, health, life, meter, home, renovate, piano, kata, finance, files, paper, icon-studio). Default null: the icon is drawn from <see cref="Icon"/> as before.
     /// With an id the base serves that set at <c>/icon.svg</c>, <c>/icon-maskable.svg</c>, <c>/icon-192.png</c>, <c>/icon-512.png</c>, <c>/icon-maskable-512.png</c> and <c>/apple-touch-icon.png</c>, plus the small favicons
     /// <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>, and the pages link them. Only the app's own set is embedded: the app's <c>Directory.Build.props</c> must name the same id,
     /// <c>&lt;BaseAppIcon&gt;finance&lt;/BaseAppIcon&gt;</c>; an id that is not embedded stops the start. A file of the same name in the app's <c>wwwroot</c> still wins.
     /// </summary>
     public string? AppIcon { get; init; }
+
+    /// <summary>
+    /// Opt-in: serve the pictures of the family's apps at <c>/base/app-pictures/{id}.svg</c> for a page that lists other apps (<see cref="Base.Web.AppPictures.Href"/>). Only the sets embedded by the MSBuild property
+    /// <c>BaseAppIcon</c> answer (name several: <c>&lt;BaseAppIcon&gt;hosts;finance;mail&lt;/BaseAppIcon&gt;</c>). Anonymous like the app's own icons. Default false.
+    /// </summary>
+    public bool AppPictures { get; init; }
 
     /// <summary>
     /// The places of the app's menu (SHELL-01): path, text key, icon, permission. A place the signed-in person may not open is not shown; the place with <c>Foot</c> is the
@@ -199,10 +237,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool Installable { get; init; } = true;
 
-    /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings both keep the menu of the areas.</summary>
+    /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings the menu frame swaps its side menu to the areas (decision 859).</summary>
     public Base.Ui.AppFrame Frame { get; init; } = Base.Ui.AppFrame.Menu;
 
-    /// <summary>The app lays its settings out as <c>SettingsLayout</c> (UI-12): every page under the settings, the app's and the base's, shows the list of areas beside the page and the side menu keeps the app's places. False: the menu swaps to the areas (decision 745).</summary>
+    /// <summary>
+    /// No effect since decision 859: the settings and the administration always swap the side menu to their areas. Kept only so an app that still sets it builds (apps are lifted to a new base without a person; finance builds with warnings as errors,
+    /// so there is no [Obsolete] either). Delete the line; it will be removed in a later version.
+    /// </summary>
     public bool SettingsBeside { get; init; }
 
     /// <summary>
@@ -210,6 +251,16 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// while rows are chosen. A phone is unchanged (the top bar holds them). A page does nothing: it keeps writing its <c>ActionBar</c>. On by default (owner, 20 Dec, decision 837); off: the actions stand at the top of the page, in the head row.
     /// </summary>
     public bool ActionsDock { get; init; } = true;
+
+    /// <summary>With <see cref="AppFrame.TopBar"/>: on a phone the bar holds only the app's name, the page's own slot and the person; the bell, the settings and the administration are lines of the person's menu there (decision 982). Off by default.</summary>
+    public bool CalmPhoneBar { get; init; }
+
+    /// <summary>
+    /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
+    /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:
+    /// then links, back and forward change the page softly (GUIDE "A bar that stays"). Null (default): nothing is written and no file is linked.
+    /// </summary>
+    public Func<Base.Ui.IComponent>? FrameBar { get; init; }
 
     /// <summary>
     /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI
@@ -252,6 +303,25 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>. A worker's script gets the policy of ITS answer, so this is the app's, not a page's. Off by default.
     /// </summary>
     public bool AllowWasm { get; init; }
+
+    /// <summary>
+    /// The app records with the microphone (a remote session, dictation): every answer then has <c>microphone=(self)</c> in its <c>Permissions-Policy</c>, so its own pages may ask; the browser still asks the person each time it has no answer. Camera, place,
+    /// payment and USB stay forbidden. Inside a window of the hub the window must pass it on too. Off by default.
+    /// </summary>
+    public bool Microphone { get; init; }
+
+    /// <summary>
+    /// The page gets smaller when the keyboard of a phone opens, instead of being covered by it (<c>interactive-widget=resizes-content</c> in the viewport): for an app whose lower edge is worked with while the person types (a remote session, a desk that
+    /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
+    /// </summary>
+    public bool KeyboardResizes { get; init; }
+
+    /// <summary>
+    /// On a phone the app behaves like an installed app (decision 996): the page cannot be zoomed (viewport, <c>touch-action</c> and, for an iPhone, the gesture events), a field has at least 16 px where the pointer is coarse (so an iPhone does not zoom into it),
+    /// and the surface (bars, titles, tiles, keys, menus) cannot be selected while content and fields can. A part that zooms by itself is marked <c>data-zoom</c>; text of the app that must stay selectable gets the class <c>selectable</c>.
+    /// It takes a person's zoom away on purpose, so it is off by default and only an app that chooses it has it.
+    /// </summary>
+    public bool AppTouch { get; init; }
 
     /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
@@ -304,6 +374,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public FilesOptions? Files { get; init; }
 
     /// <summary>
+    /// The one "choose a file" of the family (decision 886): the field <c>FilePick.Field</c>, its dialog page <c>/base/pick</c> and <see cref="PickedFiles"/> that reads what was chosen. Null (the default): the page and the doors are not there; <c>FilePick.Field</c> then
+    /// is a plain file input that still works (PAGE-01). The source Files is shown only when the app is connected to the Files app.
+    /// </summary>
+    public FilePickOptions? FilePick { get; init; }
+
+    /// <summary>
     /// What the app tells a hosting platform (decision 782, CONTRACT-05): its numbers (<see cref="PlatformOptions.State"/>), its buttons (<see cref="PlatformOptions.Actions"/>) and the settings the platform may change (<see cref="PlatformOptions.Configure"/>). Every app answers <c>GET /api</c> and, with the platform's key in
     /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
     /// </summary>
@@ -315,6 +391,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<SetupStep>? Setup { get; init; }
 }
+
+/// <summary>What an app that uses the file pick says about it (<see cref="BaseAppOptions.FilePick"/>).</summary>
+public sealed record FilePickOptions;
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
 /// <param name="Share">Whether a person may share a file by link (the public door <c>/f/&lt;token&gt;</c>). Default true; false leaves that door and its pages out, the app's files are only for signed-in owners.</param>

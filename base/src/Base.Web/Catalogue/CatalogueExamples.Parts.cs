@@ -40,7 +40,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state (also in words for a screen reader). The entries are one array of structs, written straight into the buffer. An entry may have a title or a line under it that is several texts joined by a dot (TitleParts and MetaParts: a key with values, a count, or words of the data), a title that is a link, link buttons and a part that folds open (the browser's own details element, no script); the writer allocates nothing for them, the page allocates the component of an entry that has a fold.", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
+    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state. An entry may have a title or a line of several texts, a title that is a link, link buttons and a part that folds open (details, no script).", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
     private static IComponent TimelineExample()
     {
         // show
@@ -82,15 +82,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Filter bar", "The bar above a list with real filters: the search and, in the same row, a choice (a dropdown), a range of two dates, a yes or no and several choices in one dropdown with check boxes. It is a form with method get, so every filter lives in the address and works without script; the x of an active filter and Reset filters (written only while something is filtered) are links that keep the other parts of the address. Where the row does not fit (a phone, a narrow column) it is behind one Filter (n) button that opens a sheet. Every label stands above its control; when the controls do not fit the width of the bar, it becomes the phone mode.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
+    [Example("Lists", "Filter bar", "The bar above a list with real filters beside the search: a choice, a range of two dates, a yes or no, several choices. A GET form, so every filter lives in the address and works without script (only then is there an Apply button); the x of an active filter is a link without it. A field says its symbol and the chosen names, or its own name. The row is one line: the filters that do not fit the bar's width stand behind Filter in a sheet, and under 640 px all of them do, with round keys.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
     private static IComponent FilterBarExample()
     {
         // show
         return new FilterBar("catalog.p7a.toolbar.label", "/base/catalog", [
             FilterItem.Select("state", "catalog.filterbar.state", [new("all", "catalog.filterbar.all"), new("open", "catalog.filterbar.open")], "open", "all"),
-            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", ""),
+            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", "2027-01-15"),
+            FilterItem.Multi("person", "catalog.filterbar.person", [new("mia", "", Text: "Mia"), new("ben", "", Text: "Ben"), new("lea", "", Text: "Lea"), new("tom", "", Text: "Tom"), new("ida", "", Text: "Ida")], ["mia", "ben", "lea", "tom", "ida"]),
             FilterItem.Toggle("due", "catalog.filterbar.only_due", false),
-            FilterItem.Multi("created", "catalog.filterbar.created", [new("week", "catalog.filterbar.week", true), new("older", "catalog.filterbar.older")]),
         ])
         {
             SearchPlaceholderKey = "catalog.p7a.toolbar.search",
@@ -99,7 +99,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded.", typeof(FoldCard))]
+    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded. Quiet = true is no card: a few fields folded away behind one small accent line.", typeof(FoldCard))]
     private static IComponent FoldCardExample()
     {
         // show
@@ -111,7 +111,8 @@ internal static partial class CatalogueExamples
                 Values = new Text("1,240.50 EUR · 80.00 USD"),
                 Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet) { IconName = Ic.Right }],
             },
-            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true }).Class("stack");
+            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true },
+            new FoldCard("catalog.window.to", new FormControl("catalog-fold-to", "catalog.window.to", FormState.Empty)) { Quiet = true }).Class("stack");
         // end
     }
 
@@ -186,7 +187,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new PostButton(Here, "catalog.postbutton.resume") { IconName = Ic.Refresh, Kind = ButtonKind.Tonal, Fields = [("id", "42"), ("next", "/base/catalog")] },
+            new PostButton(Here, "catalog.postbutton.resume") { IconName = Ic.Refresh, Fields = [("id", "42"), ("next", "/base/catalog")] },
             new PostButton(Here, "catalog.postbutton.take_back") { Name = "do", Value = "take-back" },
             new PostButton(Here, "catalog.postbutton.forget") { Kind = ButtonKind.QuietDanger, IconName = Ic.Trash, ConfirmHref = "/base/catalog" }).Class("cluster");
         // end
@@ -237,9 +238,10 @@ internal static partial class CatalogueExamples
             Body = new El(Tag.Div,
                 new FormControl(key + "_to", "catalog.window.to", FormState.Empty, start: "lena@example.com"),
                 new FormControl(key + "_subject", "catalog.window.subject", FormState.Empty, start: "Re: Lunch on Thursday"),
-                new FormControl(key + "_text", "catalog.window.text", FormState.Empty, ControlKind.Multiline, start: "Thursday at noon suits me. See you there.")).Class("stack"),
+                new FormControl(key + "_text", "catalog.window.text", FormState.Empty, ControlKind.Multiline, start: "Thursday at noon suits me. See you there.").First(),
+                FilePick.Field(key + "_files", "catalog.window.file", [new HeldFile("1", "Agenda.pdf", 86_016)], bare: true)).Class("stack"),
             CloseHref = "/base/catalog",
-            Actions = [new("catalog.sheet.send", Ic.Send, WindowActionKind.Main) { Href = "#" }, new("catalog.window.file", Ic.Paperclip) { Href = "#" }, new("catalog.window.discard", Ic.Trash, WindowActionKind.Quiet) { Href = "#" }],
+            Actions = [new("catalog.sheet.send", Ic.Send, WindowActionKind.Main) { Href = "#" }, new("catalog.window.file", Ic.Paperclip) { PickField = key + "_files" }, new("catalog.window.discard", Ic.Trash, WindowActionKind.Quiet) { Href = "#" }],
         };
         return new El(Tag.Div,
             new FloatWindowView(Reply("catalog-open"), FloatState.Open) { Inline = true, Next = "/base/catalog" },
@@ -307,6 +309,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Check list with colours and sparks", "Rich rows with an icon in a category colour and a small line at the end, to choose what an import brings; the second line says in words what the line shows.", typeof(CheckList), typeof(CheckRow))]
+    private static IComponent CheckListSparkExample()
+    {
+        // show
+        return new Form(Here, new CheckList("kinds", "catalog.kinds.label", FormState.Empty,
+            [
+                new("weight", "catalog.kinds.weight", true, Sub: "212", Icon: Ic.Activity) { Cat = 1, Spark = [84, 83.5, 83, 83.4, 82.4] },
+                new("sleep", "catalog.kinds.sleep", true, Sub: "640", Icon: Ic.Moon) { Cat = 6, Spark = [6.5, 7.2, 6.1, 7.8, 7.0] },
+                new("water", "catalog.kinds.water", false, Sub: "3", Icon: Ic.Refresh) { Cat = 0, Spark = [1, 1.2, 0.8, 1.5] },
+            ]), Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Two forms on a page", "A page of several forms: each Form has an Id and posts it (hidden _form). After a failed post of the second form the first keeps its own values, and the error stands in the form that was sent.", typeof(Form))]
     private static IComponent TwoFormsExample()
     {
@@ -318,13 +333,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Head field", "A value in the head that is its own field; Note holds its hint and error.", typeof(HeadField))]
+    [Example("Forms", "Head field", "A value in the head that is its own field, at rest and with a wrong entry; Note holds its hint and error.", typeof(HeadField))]
     private static IComponent HeadFieldExample()
     {
         // show
         var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "head", ["total"] = "12,5x" }, new Dictionary<string, string> { ["total"] = "invalid" }, focus: false);
         var f = new HeadField("total", "catalog.field.amount", failed) { FormId = "head", Suffix = "€" };
-        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
+        var rest = new HeadField("sum", "catalog.field.amount", FormState.Empty, "12,50") { FormId = "head", Suffix = "€" };
+        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, rest.Input)), new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
         // end
     }
 
@@ -337,7 +353,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
+    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic; Badge.Fit ends a long one in dots inside its column), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
     private static IComponent BadgeTextExample()
     {
         // show
@@ -419,6 +435,24 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Building blocks", "Lessons of a day", "A day of lessons: the time as the lead, ListRow.State for the running lesson (Now, soft accent ground), a finished one (Past) and a cancelled one (Off, title struck through), always with a tag as well, and a CoverThumb at the end; under it the next test with a CountTile as the lead and the things to learn from, a CoverThumb stack as a lead.", typeof(CoverThumb), typeof(CountTile), typeof(RowState))]
+    private static IComponent LessonsExample()
+    {
+        // show
+        const string one = "/base/catalog/sample/doc-1.svg", two = "/base/catalog/sample/doc-2.svg", three = "/base/catalog/sample/doc-3.svg";
+        IComponent Time(string at) => new El(Tag.B, new Text(at));
+        return new El(Tag.Div,
+            new RowList(
+                new ListRow(Time("08:00"), new T("catalog.lessons.german"), new T("catalog.lessons.room"), new CoverThumb(one)) { Href = Here, State = RowState.Past },
+                new ListRow(Time("09:45"), new T("catalog.lessons.math"), new T("catalog.lessons.room"), Badge.Info("catalog.lessons.now"), new CoverThumb(two)) { Href = Here, State = RowState.Now },
+                new ListRow(Time("11:30"), new T("catalog.lessons.music"), new T("catalog.lessons.cancelled"), Badge.Gone("catalog.lessons.cancelled"), new CoverThumb(three)) { Href = Here, State = RowState.Off },
+                new ListRow(Time("12:15"), new T("catalog.lessons.art"), new T("catalog.lessons.room"), new CoverThumb(one)) { Href = Here }),
+            new RowList(
+                new ListRow(new CountTile(17, "catalog.lessons.days"), new T("catalog.lessons.test"), new T("catalog.lessons.when")),
+                new ListRow(new CoverThumb(one, two, three) { Large = true }, new T("catalog.lessons.books"), new T("catalog.lessons.pages")) { Href = Here })).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Marked field", "A text field whose recognised words an app's script can mark (a quiet highlight under the typed text), with an empty chip row under it for the same script (Chips). The script answers the event \"marks\" on the field: detail = { text, marks: [] }, a listener pushes { from, length }; the base paints the ranges, and the app fills the row with button.chip. Without a listener, as here (the catalogue has no place for an example's own script), it is a plain field; Rows above 1 makes a textarea.", typeof(MarkedField))]
     private static IComponent MarkedFieldExample()
     {
@@ -440,6 +474,20 @@ internal static partial class CatalogueExamples
                 new Tile("weekly", "catalog.p7a.tiles.weekly", "catalog.p7a.tiles.weekly_line"),
                 new Tile("never", "catalog.p7a.tiles.never", "catalog.p7a.tiles.never_line"),
             ], start: "weekly");
+        // end
+    }
+
+    [Example("Forms", "Choice tiles of kinds", "Up to twelve small tiles with an icon in its category colour over the name, the chosen one raised: what kind of thing is being added. As many in a row as have room, four on a phone; a long name breaks. Real radio buttons.", typeof(ChoiceTiles), typeof(Tile))]
+    private static IComponent ChoiceKindsExample()
+    {
+        // show
+        (string Value, string Icon, int Cat)[] kinds =
+        [
+            ("weight", Ic.Activity, 1), ("sleep", Ic.Moon, 6), ("pulse", Ic.Bolt, 3), ("steps", Ic.TrendUp, 2), ("water", Ic.Refresh, 0), ("food", Ic.Coin, 5),
+            ("sport", Ic.Clock, 4), ("mood", Ic.Sun, 7), ("medicine", Ic.Shield, 8), ("note", Ic.Edit, 9), ("photo", Ic.Image, 0), ("other", Ic.More, 6),
+        ];
+        return new ChoiceTiles("kind", "catalog.kinds.label", FormState.Empty,
+            [.. kinds.Select(k => new Tile(k.Value, "catalog.kinds." + k.Value) { Icon = k.Icon, Cat = k.Cat })], start: "weight");
         // end
     }
 

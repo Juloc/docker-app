@@ -1,0 +1,9 @@
+/* FilterBar.Strip: the bar of a list that is no table, in the set-in tray of an explorer table's strip; on a phone its keys stand in the top bar. Served only to a page that asks */
+@media (min-width: 900px) {
+  .fbar.strip > .fb-form { padding: var(--s2); border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); }
+  .fbar.strip .fb-search { max-width: 420px; }
+}
+@media (max-width: 899px) {
+  .fbar.strip > .fb-form:not(:has(.list-bar-search:is(:target, :focus-within), .list-bar-search input[value]:not([value=""]))) { display: none; }
+  .fbar.strip > .fb-form .btn.fb-open, .fbar.strip > .fb-form .fb-chips { display: none; }
+}

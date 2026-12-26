@@ -1,0 +1,19 @@
+/* AppTouch (decision 996): only linked by an app with BaseAppOptions.AppTouch, and by dock.js in a program whose desk asks for no zoom (html.app-nozoom). It is linked FIRST and served as it is (KitCss),
+   so the layer below is the lowest of all: any part that names its own touch-action keeps it. The rules after it stand in no layer and win over the base's layers. */
+
+/* no zoom: pinch and double tap are gestures that pan-x pan-y does not allow; scrolling stays */
+@layer apptouch {
+  :where(html:is(.app-touch, .app-nozoom), html:is(.app-touch, .app-nozoom) *) { touch-action: pan-x pan-y; }
+}
+
+/* an iPhone zooms into a field with text under 16 px; a field is as high as before (its height is a minimum). The mirror of a marked field has to keep the size of its field */
+@media (pointer: coarse) {
+  html:is(.app-touch, .app-nozoom) :is(input:not(.code, [type="checkbox"], [type="radio"], [type="range"]), select, textarea, [contenteditable]:not([contenteditable="false"]), .mf-mirror) { font-size: max(16px, 1rem) !important; }
+}
+
+/* the surface is not selected (only with the switch itself, never because a desk asked) ... */
+html.app-touch body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.app-touch img { -webkit-user-drag: none; }
+/* ... and content is: what a person reads or copies, and every field. A paragraph inside a key, a tile, a menu, a tab, a head or a table with selectable rows stays part of the surface */
+html.app-touch :where(.selectable, p, pre, code, kbd, samp, blockquote, address, article, td, dd, .code-lines, .logv, .mnote):not(:where(button, a, summary, label, nav, th, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .has-select) *, :where(.has-select td)),
+html.app-touch :where(input, textarea, select, [contenteditable]:not([contenteditable="false"])) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

@@ -1,0 +1,5 @@
+/* ActionPlace.Under: the dock stands in the content where the server wrote it (ActionBar.Here) and sticks to the bottom of its column while that place is further down. A file of its own, linked only by a page that has one */
+@media (min-width: 900px) {
+  .action-bar.actions-dock.under { position: sticky; inset: auto auto 16px auto; translate: none; transform: none; align-self: center; width: max-content; max-width: none; margin: var(--s3) auto 0; z-index: 20; }
+}
+@media (scripting: none) { .action-bar.actions-dock.under { width: auto; max-width: 100%; } }

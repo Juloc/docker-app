@@ -1,0 +1,8 @@
+/* QuietLink, form B (decision 984): a set-in row with a tile and an arrow: the question above, the way below. Form A is a .btn and needs nothing here. */
+.way-b { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); box-sizing: border-box; width: 100%; border-radius: 22px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text); text-decoration: none; text-align: left; }
+.way-b .way-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); color: var(--on-accent); }
+.way-b .way-ic .icon { width: 20px; height: 20px; }
+.way-b .way-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: var(--text-xs); line-height: 1.35; color: var(--text-2); }
+.way-b .way-t b { color: var(--accent-ink); font-size: var(--text-m); overflow-wrap: anywhere; }
+.way-b > .icon { flex: none; width: 18px; height: 18px; color: var(--accent-ink); }
+.way-b:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }

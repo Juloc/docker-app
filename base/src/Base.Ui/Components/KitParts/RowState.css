@@ -1,0 +1,6 @@
+/* ListRow.State: now (the soft accent ground), past (quieter text and pictures; the text stays --text-2, 4.5:1 and more), off (title struck through). The row's own tag or words say it too, never the colour alone.
+   :is(..., #_) gives the ground the weight of an id, so no list look (every second row tinted, tiles) paints over the running row. */
+.row:is(.is-now, #_) { background: var(--accent-soft); }
+.row.is-past .rn, .row.is-past > b { color: var(--text-2); font-weight: 400; }
+.row.is-past > :is(.dot, .app-lead, .cover-thumb) { opacity: 0.6; }
+.row.is-off .rn { color: var(--text-2); text-decoration: line-through; }

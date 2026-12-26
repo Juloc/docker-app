@@ -30,7 +30,7 @@ public static class HubCallerReader
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
         from users u
-        where u.hub_sub = $1 and {AccessTokenStore.PersonUsable}
+        where u.hub_sub = $1 and {AccessTokenStore.PersonUsable} and {UserStore.AtThisHubSql}
         """;
 
     // for share: a person who is blocked, changed or deleted at the same moment, or a key that is revoked at the same moment, waits for this transaction (or we see the change), so the check cannot go stale before the commit (AUTH-12)

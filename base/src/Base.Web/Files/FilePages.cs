@@ -184,7 +184,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
         public void Write(ref Html h)
         {
             IComponent end;
-            if (link.Live(now)) end = new Menu("file.actions", MenuItem.Link("files.revoke", FilePaths.RevokeLink(link.Id) + "?return=" + Uri.EscapeDataString(back), danger: true));
+            if (link.Live(now)) end = new RowKeys(null, MenuItem.Link("files.revoke", FilePaths.RevokeLink(link.Id) + "?return=" + Uri.EscapeDataString(back), Ic.X, danger: true));
             else end = Badge.Gone(EndedText());
             new ListRow(new Lead(Ic.Globe, link.Live(now) ? null : "f"), new Inline<DateTimeOffset>(static (ref Html w, DateTimeOffset at) => w.T("files.link_title", ("date", w.When(at))), link.CreatedAt), new Sub(link), end).Write(ref h);
         }

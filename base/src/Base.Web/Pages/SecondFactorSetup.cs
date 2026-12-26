@@ -35,7 +35,7 @@ internal static class SecondFactorSetup
             if (s.Recovery.Length > 0) parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
         parts.Add(new FormControl("totp", "setup.totp_code", form).LabelHidden().Code().Required().NoEcho().Autofocus());

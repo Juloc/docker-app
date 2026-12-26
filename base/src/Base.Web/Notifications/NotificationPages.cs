@@ -8,8 +8,10 @@ namespace Base.Web.Notifications;
 /// <summary>The stored rows as the shell shows them: the name of the app that sent one is its heading (this app's own name; another app's id until a hub names it).</summary>
 internal static class NoticeEntries
 {
-    public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, BaseAppOptions options, AppId app) =>
-        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? options.Name : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read))];
+    public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, string appName, AppId app) =>
+        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? appName : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read,
+            // only this app's own rows ever have a button: a button posts HERE (decision 949)
+            r.App == app.Value && r.Actions is { } actions ? [.. actions.Select(a => new NoticeAction(a.Text, a.Path, a.Kind == "primary", a.Icon, a.Confirms))] : null))];
 }
 
 /// <summary>
@@ -17,17 +19,26 @@ internal static class NoticeEntries
 /// field <c>do</c> (<c>read</c>, <c>dismiss</c>, <c>all</c>, <c>clear</c>) and come back here. Any signed-in person; every app has it.
 /// </summary>
 [Page(Bell.Address, Permissions.Session, MaxBody = 4096)]
-internal sealed class NotificationsPage(ReadNotifications read, MarkNotificationRead mark, MarkAllNotificationsRead markAll, DismissNotification dismiss, ClearNotifications clear, BaseAppOptions options, AppId app) : Page
+internal sealed class NotificationsPage(ReadNotifications read, MarkNotificationRead mark, MarkAllNotificationsRead markAll, DismissNotification dismiss, ClearNotifications clear, BaseAppOptions options, AppId app, ShellInfo info, Base.Web.LiveHub live) : Page
 {
+    private string _app = "";
     private const int PageSize = 50;
+    private const string ReadAllForm = "read-all";
     private NotificationList _list = new([], 0, null);
 
     public override async ValueTask Load(PageContext c)
     {
+        _app = options.NameOnPage(c);
         var before = long.TryParse(c.Query("before"), out var b) && b > 0 ? b : (long?)null;
         var result = await c.Run(read, new NotificationQuery(before, null, PageSize));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
+        if (c.Caller is { } who && info.Activity is { } activity)
+        {
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);        // what the row showed until now ...
+            if (!c.FromOutside) activity.Opened(who.UserId);                      // ... is seen from here on: the row is quiet again, the next opening drops it
+        }
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -41,6 +52,9 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
             "clear" => (await c.Run(clear, default)).Error,
             _ => Invalid(),
         };
+        // the person's other open pages follow (the list of this page in a window, the bells): the event carries the unread number only (decision 1055)
+        if (failed is null && c.Caller is { } who && await c.Run(read, new NotificationQuery(null, null, 1)) is { Ok: true } now)
+            live.Publish(Notifier.Topic(who.UserId), Notifier.EventName, Notifier.Changed(now.Value.Unread));
         return failed is null ? PageResult.Redirect(RequestChecks.LocalOrNull(form.Get("next")) ?? Bell.Address) : PageResult.From(failed);
     }
 
@@ -51,32 +65,43 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
         return v.Error!;
     }
 
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
     public override void Define(PageBody page)
     {
-        page.Title("notif.title").Layout("narrow stack");
-        page.Add(new NoticeList(NoticeEntries.Of(_list.Items, options, app), Bell.Address));
+        page.Title("notif.title").Back("/");        // a phone: the way back from the profile, as the draft has it (a computer shows none, NoticeTray.css)
+        var entries = NoticeEntries.Of(_list.Items, _app, app);
+        // "Mark all read" is the page's one key: in the dock (a computer) or an icon in the top bar (a phone), a form of the page that it names; never a button in the content
+        page.Add(new ActionBar(null, null, new Button("notif.read_all_short", ButtonKind.Quiet) { IconName = Ic.CheckAll, FormId = ReadAllForm, Disabled = _list.Unread == 0 }) { FirstIsHeadKey = true });
+        page.Add(new Form(Bell.Address, new HiddenField("do", "all")) { Id = ReadAllForm, Layout = "" });
+        page.Add(new NoticeTray(_running, _ended, entries));
         if (_list.Next is { } next) page.Add(new LinkButton(Bell.Address + "?before=" + next, "notif.older", ButtonKind.Tonal));
     }
 }
 
-/// <summary>The list alone, as the centre of the desk and the sheet of the phone fetch it when they open and when a notification arrives (a part, PERF-01); <c>?next=</c> is the page the forms come back to (a path of this server). Opened by its address, a small page.</summary>
+/// <summary>The list alone, the newest 100 (the most the service gives; older ones are on the page), as the centre of the desk and the sheet of the phone fetch it when they open and when a notification arrives (a part, PERF-01); <c>?next=</c> is the page the forms come back to (a path of this server). Opened by its address, a small page.</summary>
 [Part(NotifyHost.PanelAt, Permissions.Session)]
 internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOptions options, AppId app) : Part
 {
+    private string _app = "";
     private NotificationList _list = new([], 0, null);
     private string? _next;
+    private bool _keys;
 
     public override string? TitleKey => "notif.title";
 
     public override async ValueTask Load(PageContext c)
     {
+        _app = options.NameOnPage(c);
+        _keys = c.Query(DeskPanel.KeysQuery) == "1";
         _next = RequestChecks.LocalOrNull(c.Query("next"));
-        var result = await c.Run(read, new NotificationQuery(null, null, 30));
+        var result = await c.Run(read, new NotificationQuery(null, null, 100));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
     }
 
-    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, options, app), Bell.Address, _next);
+    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, _app, app), Bell.Address, _next) { Keys = _keys };
 }
 
 /// <summary>The toast of one of the person's own notifications (<c>?id=</c>), which <c>b-notify</c> fetches when the live channel names a new one; another person's id is "not found".</summary>
@@ -84,18 +109,126 @@ internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOpti
 internal sealed class NotificationToastPart(ReadNotifications read, BaseAppOptions options, AppId app) : Part
 {
     private NoticeEntry? _entry;
+    private string? _next;
 
     // opened by its address it is a small page that needs its heading too (PAGE-01, decision 462)
     public override string? TitleKey => "notif.title";
 
     public override async ValueTask Load(PageContext c)
     {
+        _next = RequestChecks.LocalOrNull(c.Query("next"));
         if (!long.TryParse(c.Query("id"), out var id) || id <= 0) { c.Fail(Base.Core.Error.NotFound()); return; }
         var result = await c.Run(read, new NotificationQuery(null, id, 1));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         if (result.Value.Items.Count == 0) { c.Fail(Base.Core.Error.NotFound()); return; }
-        _entry = NoticeEntries.Of(result.Value.Items, options, app)[0];
+        _entry = NoticeEntries.Of(result.Value.Items, options.NameOnPage(c), app)[0];
     }
 
-    public override IComponent Define() => new NoticeToast(_entry!);
+    public override IComponent Define() => new NoticeToast(_entry!) { Next = _next };
+}
+
+/// <summary>
+/// The state of the profile for the open pages (the sign at the avatar, the line under the name, the count): <c>b-notify</c> asks for it when the live channel says that something changed. Only the caller's own (the activity list and the
+/// notifications are asked for the caller, never for an id from the query). <c>?open=1</c> is sent by a page that shows the notifications: a result that arrives while the person looks at it is seen at once.
+/// </summary>
+[Part(NotifyHost.ProfileAt, Permissions.Session)]
+internal sealed class ProfileStatePart(ReadNotifications read, ShellInfo info) : Part
+{
+    private int _unread;
+    private Caller? _caller;
+
+    public override string? TitleKey => "notif.title";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _caller = c.Caller;
+        if (_caller is null) { c.Fail(Base.Core.Error.NotFound()); return; }
+        if (c.Query("open") == "1" && !c.FromOutside) info.Activity?.Opened(_caller.UserId, keepShown: true);
+        var result = await c.Run(read, new NotificationQuery(null, null, 1));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _unread = result.Value.Unread;
+    }
+
+    public override IComponent Define() => new ProfileSnapshot(info, _caller!, _unread);
+}
+
+/// <summary>The tray alone (what runs, what ended, the notifications by day) for the open page: <c>b-notify</c> asks for it when the live channel says something changed and swaps it in. The caller's own only; being asked from the open page, a result is seen at once.</summary>
+[Part(NotifyHost.TrayAt, Permissions.Session)]
+internal sealed class NotificationsTrayPart(ReadNotifications read, BaseAppOptions options, AppId app, ShellInfo info) : Part
+{
+    private string _app = "";
+    private NotificationList _list = new([], 0, null);
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
+    public override string? TitleKey => "notif.title";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _app = options.NameOnPage(c);
+        if (c.Caller is not { } who) { c.Fail(Base.Core.Error.NotFound()); return; }
+        var result = await c.Run(read, new NotificationQuery(null, null, 50));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _list = result.Value;
+        if (info.Activity is { } activity)
+        {
+            activity.Opened(who.UserId, keepShown: true);
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);
+        }
+    }
+
+    public override IComponent Define() => new NoticeTray(_running, _ended, NoticeEntries.Of(_list.Items, _app, app));
+}
+
+/// <summary>
+/// Every running and finished action of the person (decision 877), where "All actions" of the profile popover leads: what <see cref="ActivityList"/> holds now (in memory, nothing is stored; a restart starts empty). Only the caller's own and
+/// those for everyone: the list is asked for the caller, never for an id of the request. Opening it marks the ended ones seen, so the sign at the picture goes.
+/// </summary>
+[Page(NotifyHost.ActivitiesPageAt, Permissions.Session)]
+internal sealed class ActivitiesPage(ShellInfo info) : Page
+{
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (c.Caller is { } who && info.Activity is { } activity)
+        {
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);
+            if (!c.FromOutside) activity.Opened(who.UserId);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("profile.all").Back("/");
+        page.Add(new NoticeTray(_running, _ended, []) { Source = NotifyHost.ActivitiesAt });
+    }
+}
+
+/// <summary>The tray of <see cref="ActivitiesPage"/> alone, which <c>b-notify</c> swaps in when the live channel says something changed. The caller's own only; asked from the open page, a result is seen at once.</summary>
+[Part(NotifyHost.ActivitiesAt, Permissions.Session)]
+internal sealed class ActivitiesTrayPart(ShellInfo info) : Part
+{
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
+    public override string? TitleKey => "profile.all";
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (c.Caller is not { } who) { c.Fail(Base.Core.Error.NotFound()); return ValueTask.CompletedTask; }
+        if (info.Activity is { } activity)
+        {
+            activity.Opened(who.UserId, keepShown: true);
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    public override IComponent Define() => new NoticeTray(_running, _ended, []) { Source = NotifyHost.ActivitiesAt };
 }

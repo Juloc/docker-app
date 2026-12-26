@@ -20,7 +20,7 @@
 .item-box .facts :is(dt, dd):nth-child(n + 3) { border-top: 1px solid color-mix(in srgb, var(--text-3) 22%, transparent); }
 /* an empty box (no receipt): the tile, the sentence and one white "add" button, centred in the card (the drop without its dashed frame) */
 .item-box .card .drop { padding: var(--s3) var(--s2); border: 0; background: none; }
-.item-box .card .drop-pick { background: var(--btn-fill); color: var(--text); box-shadow: var(--shadow-btn); }
+.item-box .card .drop-pick { background: var(--btn-fill); color: var(--text); box-shadow: var(--raised); }
 @media (min-width: 900px) {
   .item-cols:has(> .item-box):has(> .item-col) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 }

@@ -58,3 +58,55 @@ internal sealed class PartPage(Part part) : Page
         page.Add(part.Define());
     }
 }
+
+/// <summary>
+/// The parts of the server by their routes, so a page writes a part of an address into itself (<see cref="Deferred"/>): the path, its route values and query as a request of its own would read them, with this request's headers and person. No HTTP call.
+/// </summary>
+internal sealed class InlineParts(Microsoft.AspNetCore.Routing.IInlineConstraintResolver constraints)
+{
+    private readonly List<(Microsoft.AspNetCore.Routing.Template.RouteTemplate Template, Microsoft.AspNetCore.Routing.Template.TemplateMatcher Matcher, PageRunner Runner)> _parts = [];
+
+    public void Add(string route, PageRunner runner)
+    {
+        var template = Microsoft.AspNetCore.Routing.Template.TemplateParser.Parse(route.TrimStart('/'));
+        _parts.Add((template, new Microsoft.AspNetCore.Routing.Template.TemplateMatcher(template, []), runner));
+    }
+
+    /// <summary>The part that answers this address and the request it would have been, or null.</summary>
+    public (PageRunner Runner, Microsoft.AspNetCore.Http.HttpContext Request)? Find(Microsoft.AspNetCore.Http.HttpContext from, string address)
+    {
+        var cut = address.IndexOf('#');
+        if (cut >= 0) address = address[..cut];
+        var q = address.IndexOf('?');
+        var path = Microsoft.AspNetCore.Http.PathString.FromUriComponent(q < 0 ? address : address[..q]);
+        // the order of the routes: a literal segment before a parameter, as routing does
+        foreach (var (template, matcher, runner) in _parts.OrderBy(p => p.Template.Parameters.Count))
+        {
+            var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary();
+            if (!matcher.TryMatch(path, values) || !Holds(template, values)) continue;
+            var asked = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = from.RequestServices };
+            var request = asked.Request;
+            foreach (var header in from.Request.Headers) request.Headers[header.Key] = header.Value;
+            request.Headers[Part.Marker] = "1";
+            request.Method = "GET";
+            request.Scheme = from.Request.Scheme;
+            request.Host = from.Request.Host;
+            request.PathBase = from.Request.PathBase;
+            request.Path = path;
+            request.QueryString = q < 0 ? default : new Microsoft.AspNetCore.Http.QueryString(address[q..]);
+            request.RouteValues = values;
+            asked.Connection.RemoteIpAddress = from.Connection.RemoteIpAddress;
+            asked.RequestAborted = from.RequestAborted;
+            return (runner, asked);
+        }
+        return null;
+    }
+
+    private bool Holds(Microsoft.AspNetCore.Routing.Template.RouteTemplate template, Microsoft.AspNetCore.Routing.RouteValueDictionary values)
+    {
+        foreach (var parameter in template.Parameters)
+            foreach (var inline in parameter.InlineConstraints)
+                if (values.ContainsKey(parameter.Name!) && constraints.ResolveConstraint(inline.Constraint) is { } constraint && !constraint.Match(null, null, parameter.Name!, values, Microsoft.AspNetCore.Routing.RouteDirection.IncomingRequest)) return false;
+        return true;
+    }
+}

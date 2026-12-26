@@ -34,6 +34,25 @@ public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumera
     /// <summary>The event the channel carries for a new notification: its data is <c>{"id":n,"unread":m}</c>, never a text of the notification (the toast is asked of the base's part).</summary>
     public const string EventName = "notify";
 
+    /// <summary>
+    /// What the notification of this kind and key asked is settled, here or elsewhere (decision 949): it stays in the list, read and without its buttons; the person's open pages take the new number. Call it after the write it follows, like
+    /// <see cref="SendAsync"/>. No such notification is no error.
+    /// </summary>
+    public async Task ResolveAsync(Guid person, string kind, string key, CancellationToken ct)
+    {
+        int unread;
+        await using (var tx = await SqlTx.BeginAsync(data.Write, ct))
+        {
+            if (await NotificationStore.ResolveAsync(tx, person, app.Value, kind, key, ct) == 0) return;
+            unread = (await tx.QueryAsync(NotificationStore.UnreadSql, static r => (int)r.GetInt64(0), ct, person))[0];
+            await tx.CommitAsync(ct);
+        }
+        live.Publish(Topic(person), EventName, Changed(unread));
+    }
+
+    /// <summary>The event of a change that is no new notification: id 0 makes no toast.</summary>
+    internal static string Changed(int unread) => "{\"id\":0,\"unread\":" + unread.ToString(CultureInfo.InvariantCulture) + "}";
+
     /// <summary>Stores a notification for a person and tells the channel and the sinks; the id of the new row.</summary>
     public async Task<long> SendAsync(Guid person, NotificationDraft draft, CancellationToken ct)
     {
@@ -52,11 +71,11 @@ public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumera
                 held = QuietHours.WindowEnd(who.Settings, time.GetUtcNow(), who.Zone);
             }
             heldUntil = held;
-            (id, unread) = await NotificationStore.AddAsync(tx, person, app.Value, draft, ct, held);
+            (id, unread) = await NotificationStore.AddAsync(tx, person, app.Value, draft, ct, held, ownActions: true);
             await tx.CommitAsync(ct);
         }
         live.Publish(Topic(person), EventName, "{\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"unread\":" + unread.ToString(CultureInfo.InvariantCulture) + "}");
-        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false), unread, heldUntil);
+        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false, draft.Actions is { Count: > 0 } ? draft.Actions : null), unread, heldUntil);
         foreach (var sink in sinks)
         {
             try { await sink.SentAsync(sent, ct); }

@@ -1,0 +1,21 @@
+/* TickRows (decision 990): rows with their own box; the box is a button of a form, the rest of the row opens what it names. */
+.tickrow-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tickrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 52px; border-radius: 15px; background: var(--glass, var(--surface)); box-shadow: var(--raised-small); }
+.tickrow.current { box-shadow: var(--raised-chosen); }
+.tickrow-box { display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; cursor: pointer; }
+.tickrow-box > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--on-accent); }
+.tickrow-box .icon { width: 18px; height: 18px; opacity: 0; }
+.tickrow-box:not([aria-checked="false"]) > span { background: var(--accent); box-shadow: var(--raised-small); }
+.tickrow-box:not([aria-checked="false"]) .icon { opacity: 1; }
+.tickrow-box:focus-visible > span, .tickrow-body:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.tickrow-body { grid-column: 2; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-width: 0; min-height: 52px; padding: 6px 12px 6px 0; color: inherit; text-decoration: none; }
+.tickrow:not(:has(> .tickrow-box)) > .tickrow-body { grid-column: 1 / -1; padding-left: 12px; }
+.tickrow-body > .tickrow-text:first-child { grid-column: 1 / 3; }
+.tickrow.off > .tickrow-body { opacity: .5; }
+.tickrow-text { display: block; min-width: 0; }
+.tickrow-text b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 14.5px; }
+.tickrow.unread .tickrow-text b { font-weight: 700; }
+.tickrow-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-2); }
+.tickrow-line .icon { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; color: var(--accent-ink); }
+.tickrow-end { padding-left: 4px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.tickrow.strong .tickrow-end { color: var(--text); font: 600 14px/1 var(--font); }

@@ -8,7 +8,7 @@ namespace Base.Web.Pages;
 /// script: the app's name, the date and one code per line, nothing else. The codes live only in this answer, as they do on the page: no request carries them, and the answer is <c>no-store</c>. Copy is a button the script of the kit wires to the
 /// clipboard (<c>kit.js</c>); it stays hidden until the script has marked the box, so without script there is nothing that could not work.
 /// </summary>
-internal sealed class RecoveryCodesBox(string appName, string date, IReadOnlyList<string> codes) : IComponent
+internal sealed class RecoveryCodesBox(Func<string, string> appName, string date, IReadOnlyList<string> codes) : IComponent
 {
     public const string FileName = "recovery-codes.txt";
 
@@ -24,5 +24,10 @@ internal sealed class RecoveryCodesBox(string appName, string date, IReadOnlyLis
         return b.ToString();
     }
 
-    public void Write(ref Html h) => new ShownOnceBox(codes, FileName, FileText(appName, date, codes)).Write(ref h);     // the general part since decision 460
+    /// <summary>Where the box leads on (<see cref="ShownOnceBox.GoOn"/>); null: the page has its own way on.</summary>
+    public string? GoOn { get; init; }
+
+    public string GoOnKey { get; init; } = "common.next";
+
+    public void Write(ref Html h) => new ShownOnceBox(codes, FileName, FileText(appName(h.Texts.Language), date, codes)) { GoOn = GoOn, GoOnKey = GoOnKey }.Write(ref h);     // the general part since decision 460
 }

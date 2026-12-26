@@ -33,9 +33,8 @@ class BPush extends HTMLElement {
   get #box() { return this.querySelector('.push-go'); }
 
   connectedCallback() {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { this.classList.add('unsupported'); return; }     // no push here: the part is not offered, and its room goes
-    for (const el of this.querySelectorAll('[hidden]:not(.push-msg)')) el.hidden = false;
-    this.classList.add('ready');
+    // no push here: the switch stays (nothing on a loaded page goes away), turns itself back and says so when it is pressed
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { this.#box.addEventListener('change', () => { this.#box.checked = false; this.#say(word(this, 'unavailable')); }); return; }
     this.#box.addEventListener('change', this.#onChange);
     this.#sync();
   }
@@ -63,12 +62,11 @@ class BPush extends HTMLElement {
     return registration ? registration.pushManager.getSubscription() : null;
   }
 
-  /** The switch shows what this browser has: a subscription and the permission. A denied permission cannot be asked again from here, so the switch is off and says why. */
+  /** The switch shows what this browser has: a subscription and the permission. A denied permission cannot be asked again from here: the switch is off, and a press says why (no line appears by itself). */
   async #sync() {
     try {
       const sub = await this.#subscription();
       this.#box.checked = !!sub && Notification.permission === 'granted';
-      if (Notification.permission === 'denied') this.#say(word(this, 'denied'));
     } catch { /* the switch stays off */ }
   }
 

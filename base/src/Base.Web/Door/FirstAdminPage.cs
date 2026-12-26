@@ -23,7 +23,7 @@ internal abstract class FirstAdminPage(DoorBrand brand, TimeProvider clock) : Pa
     protected abstract string TitleKey { get; }
     protected abstract string CodeKey { get; }
     protected abstract string CodePlaceholderKey { get; }
-    protected abstract IComponent Intro(string appName);
+    protected abstract IComponent Intro(Func<string, string> appName);
     /// <summary>What a post gets while the gate is closed.</summary>
     protected abstract Error ClosedError { get; }
     /// <summary>Is the gate open: asks the page's service.</summary>
@@ -77,7 +77,7 @@ internal abstract class FirstAdminPage(DoorBrand brand, TimeProvider clock) : Pa
         page.Door().Title(TitleKey);
         if (_started is null && !_retry)
         {
-            page.Add(new AuthCard(brand.Mark, TitleKey, Intro(brand.Name), Form.Problem, 1, 2,
+            page.Add(new AuthCard(brand.Mark, TitleKey, Intro(brand.NameFor), Form.Problem, 1, 2,
                 new Form(Address,
                     new FormControl("code", CodeKey, Form, maxLength: 64).LabelHidden(CodePlaceholderKey).Hints("off").Raw("characters").Required().Autofocus(),
                     new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden("setup.user_placeholder").Hints("username").Raw().Required(),
@@ -97,7 +97,7 @@ internal abstract class FirstAdminPage(DoorBrand brand, TimeProvider clock) : Pa
             parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());

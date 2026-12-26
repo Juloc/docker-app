@@ -1,0 +1,3 @@
+/* A key with its sign over its word, the measures of a key of the phone's bottom bar (Dock.css .tab: 20 px sign, 11.5 px word, gap 3); the look stays the button's (decision 1048) */
+.btn.stack-key { flex-direction: column; gap: 3px; min-height: 46px; padding: 6px 3px 5px; border-radius: var(--r-btn); font-size: var(--stack-word, 11.5px); line-height: calc(1em + 2.5px); font-weight: 500; letter-spacing: normal; text-align: center; }
+.btn.stack-key .icon { width: 20px; height: 20px; }

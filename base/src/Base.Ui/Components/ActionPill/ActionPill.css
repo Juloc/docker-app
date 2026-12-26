@@ -1,18 +1,38 @@
+/* Pill: the ONE definition of its look (layer parts.pill); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Styles/legacy-late-3.css */
+/* a phone has no side menu: the settings are the list of areas (.area-list) and the page of an area with its way back in the head; the pill of places has no place there, only the actions of the page */
+@media (max-width: 899px) {
+
+.settings-mode .action-pill { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+}
+/* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
+.action-pill { flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }
+
+.action-pill.selecting > :not(.pill-sel) { display: none; }
+
+/* from ActionPill.css */
 /* ActionsDock (BaseAppOptions.ActionsDock): the page's actions in ONE floating bar at the bottom of a wide screen; the selection pill of the same ActionBar replaces them while rows are chosen
    (the script marks the bar .selecting, and .action-pill.selecting > :not(.pill-sel) hides the actions). Position is the action bar's own (legacy.css); the look is the phone pill's (owner, 20 Dec: a floating 3D pill): --plate-fill, --plate, 7 px padding, 50 x 46 keys, every key is its icon and its name (the main action the accent key "+ New"; names go when they do not fit: .short, ActionPill.js), the plate a white one in light (the bar's `--surface`) and `--plate-fill` in dark, the menu opens upward. A phone keeps the top bar: the dock is not drawn. */
 .actions-dock { display: none; }
+/* the pill is a raised plate (the bar's own --plate / --plate-float) and every button in it is a raised KEY (owner, 21 Dec): the main one the accent key (.go), the others white; pressed one pixel down, no shadow */
 @media (min-width: 900px) {
   .actions-dock { display: flex; }
+  .action-bar.action-pill.sel-only, body:has(.split-view.two) .action-bar.actions-dock { max-width: none; }     /* as wide as its words ask (the dock too, below); ActionPill.js keeps it inside the content */
   .actions-dock.sel-only:not(.selecting) { display: none; }
+  .actions-dock:not(.selecting):has(> .dock-acts > .top-change.unchanged:only-child) { display: none; }     /* a form that is unchanged has no visible key: no dock, no empty plate */
   .actions-dock .dock-acts { display: flex; align-items: center; gap: 4px; }
-  .action-bar.actions-dock { gap: 4px; padding: 7px; border-radius: var(--r-btn); background: light-dark(var(--surface), var(--plate-fill)); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--plate); }
+  .action-bar.actions-dock { max-width: none; gap: 4px; padding: 7px; border-radius: var(--r-btn); background: light-dark(var(--surface), var(--plate-fill)); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--plate); }
   .actions-dock .page-more-btn[hidden] { display: none; }     /* the "⋮" shows only while it holds something */
-  .actions-dock .page-more-btn { width: 50px; height: 46px; min-height: 0; padding: 0; border-radius: var(--r-btn); }
-  /* a key is its icon and its name (the main action the accent key, "+ New"); the names show at once and go (ActionPill.js marks the dock .short) when they do not fit the room: then 50 x 46 icon keys, the names for a screen reader and the tooltip */
-  .actions-dock .btn.top-act:not(.no-icon) { width: auto; min-width: 50px; height: 46px; min-height: 0; gap: var(--s2); padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-btn); }
-  .actions-dock .btn.top-act:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: nowrap; }
-  .actions-dock.short .btn.top-act:not(.no-icon) { width: 50px; padding: 0; }
-  .actions-dock.short .btn.top-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-  body:has(.actions-dock:not(.sel-only)) .shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h)); }     /* the last row scrolls clear of the dock */
+  /* a key is its icon and its name (the main action the accent key, "+ New"); what has no room goes into the "⋮" (ActionPill.js) */
+  body .shell.docked-acts .shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h)); }     /* the last row scrolls clear of the dock */
   .actions-dock .menu.act-menu[popover] { inset: auto; position-area: top; margin: 0 0 var(--s2); min-width: 200px; }
+}
+
+/* the pill of chosen rows on a computer is one line (decision 977): what does not fit goes into its "⋮" (ActionPill.js), which opens upward as the dock's does */
+@media (min-width: 900px) {
+  .action-pill b-pillsel.pill-sel:not(.top-sel) { flex-wrap: nowrap; justify-content: safe center; }
+  .action-pill b-pillsel.pill-sel:not(.top-sel) > :not(.menu) { flex: none; white-space: nowrap; }
+  .action-pill:has(> b-pillsel) { justify-content: safe center; }
+  .action-pill b-pillsel .menu.act-menu[popover] { inset: auto; position-area: top; margin: 0 0 var(--s2); min-width: 200px; }
 }

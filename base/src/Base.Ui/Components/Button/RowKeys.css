@@ -1,0 +1,35 @@
+/* The two keys of a row of an updates page (UpdateRow.cs), served on their own (c/RowKeys.css). By the width of the LIST (container ur-list, UpdateRow.css), never by the window: a key with words becomes the round icon key, its words stay as
+   tooltip and for a screen reader; "Skip" first, then "Update" ("Try again" is longer and goes earlier), "Show it again" keeps its words */
+@container ur-list (max-width: 639px) {
+  .ur-skip > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-skip > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@container ur-list (max-width: 899px) {
+  .ur-row.is-retry .ur-one > form > .btn.phone-round, .ur-row.is-retry .ur-skip > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-row.is-retry .ur-one > form > .btn.phone-round > .icon, .ur-row.is-retry .ur-skip > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@container ur-list (max-width: 559px) {
+  .ur-one > form > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-one > form > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+/* a list with two places (UpdateRow.TwoPlaces, AppShelf.TwoPlaces): the same round key for a link and on a shelf */
+@container ur-list (max-width: 559px) {
+  .ur-two .ur-one > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-two .ur-one > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+/* a part of the caller's own (UpdateRow.Do): a key with PhoneRound in it is the same round key */
+@container ur-list (max-width: 559px) {
+  .ur-do > form > .btn.phone-round, .ur-do > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .ur-do > form > .btn.phone-round > .icon, .ur-do > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+/* the key of an ordinary row (ListRow) with PhoneRound: the same round key on a phone */
+@media (max-width: 599px) {
+  .row > form > .btn.phone-round, .row > .btn.phone-round, .rks > form > .btn.phone-round, .rks > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .row > form > .btn.phone-round > .icon, .row > .btn.phone-round > .icon, .rks > form > .btn.phone-round > .icon, .rks > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+@media (max-width: 599px) {
+  .as-two .as-do > form > .btn.phone-round, .as-two .as-do > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .as-two .as-do > form > .btn.phone-round > .icon, .as-two .as-do > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+/* the keys of a row (RowKeys) keep their words on one line */
+.rks .btn { white-space: nowrap; }

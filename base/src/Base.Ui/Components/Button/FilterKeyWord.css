@@ -1,0 +1,8 @@
+/* FilterBar.KeyWord: the one key of a folded bar says "Filter" on a computer, from 280 px of bar on. A file of its own, linked only by a page that has one */
+@media (min-width: 900px) {
+  @container fb (min-width: 280px) and (max-width: 639px) {
+    .fbar.key-word .fb-form .btn.fb-open { width: auto; min-width: 0; gap: var(--s2); padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-btn); font-size: var(--text-s); }
+    .fbar.key-word .fb-form .fb-open > span:not(.list-bar-count) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; }
+    .fbar.key-word .fb-form .fb-open > .list-bar-count { position: static; }
+  }
+}

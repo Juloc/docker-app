@@ -15,7 +15,7 @@ public sealed record ConnectStarted(string Url);
 public sealed record ConnectBackInput(string? Code, string? State, string? Iss, string? Error, string Origin);
 
 /// <summary>What a connect made, for the page that says so.</summary>
-public sealed record ConnectDone(string Name, string Kind, string[] Scopes, bool SignIn, bool Ai, string? AiHost = null);
+public sealed record ConnectDone(string Name, string Kind, string[] Scopes, bool SignIn, bool Ai, string? AiHost = null, IReadOnlyList<ConnectMissing>? Missing = null);
 
 /// <summary>What the page of the asking half shows: the connections of this app.</summary>
 public sealed record AskView(IReadOnlyList<ConnectionRow> Connections);
@@ -108,7 +108,7 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
     private const string ReportScopeName = AskRules.ReportScope;
 
     /// <summary>The path the granter sends the person back to: fixed for the app, so a granter that remembers a return address (CONTRACT-03) never sees it change.</summary>
-    public const string ReturnPath = "/connect/back";
+    public const string ReturnPath = ConnectRules.OwnReturnPath;
 
     protected override Error? Validate(ConnectStartInput input)
     {
@@ -182,7 +182,7 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
 /// answer is the fixed code <c>key_missing</c> and nothing is stored (the next start then asks for a new key). Every step is a line in the history, never the state, a code, a verifier or a key. Execute: it calls another server and the stores own their statements (a comment for the budget, PERF-02).
 /// </summary>
 [NoTool("part of the connect flow: it stores a key it just received")]
-public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit) : Service<ConnectBackInput, ConnectDone>
+public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit, OutsideHubClient outsideHub) : Service<ConnectBackInput, ConnectDone>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
 
@@ -236,6 +236,8 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
         // what is kept is what was asked AND granted: the granter may list more or less, and neither widens what this app uses
         var granted = answer.Scopes.Intersect(ask.Want, StringComparer.Ordinal).ToArray();
         if (granted.Length == 0) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "none of the asked rights granted");
+        // what was asked for and the granter could not give now (decision 1057): told to the person, never more than what was asked and is not granted
+        var missing = answer.Missing?.Where(m => ask.Want.Contains(m.Scope, StringComparer.Ordinal) && !granted.Contains(m.Scope, StringComparer.Ordinal)).ToList();
         var hub = ask.Kind == ConnectionKind.Hub;
         var signin = hub && granted.Contains("signin", StringComparer.Ordinal) ? answer.SignIn : null;
         var askedAi = hub && granted.Contains("ai", StringComparer.Ordinal);
@@ -285,9 +287,9 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
             if (!await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, new ConnectWrite(ask.Granter, ask.Kind, name, answer, scopes, issuer, clientId, aiBase, keyHash, aiKeyHash, signin, ai, askedAi, previous, current, own, cfg, c.UserId), done))
             { await tx.RollbackAsync(); return await Failed(ConnectOutcome.OtherKind, "This address is connected in another way. Unlink it first.", "another kind of connection is stored"); }
             var aiHost = ai is null ? null : AskRules.NameOf(ai.Base);
-            await audit.AddAsync(tx, who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}{(answer.KeyKept ? " key kept" : " new key")}", done);
+            await audit.AddAsync(tx, who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}{(answer.KeyKept ? " key kept" : " new key")}{(missing is { Count: > 0 } ? " missing=" + string.Join(",", missing.Select(m => m.Scope + ":" + m.Code)) : "")}", done);
             await tx.CommitAsync(done);
-            result = new ConnectDone(name, ask.Kind, scopes, signin is not null, ai is not null, aiHost);
+            result = new ConnectDone(name, ask.Kind, scopes, signin is not null, ai is not null, aiHost, missing is { Count: > 0 } ? missing : null);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -295,6 +297,7 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
             await audit.AddAsync(who, "connect.link.failed", ip, $"{ask.Granter} storing failed; nothing was stored", done);
             throw;
         }
+        outsideHub.AskAgain();          // a new right or a new key: the Google client of the hub is asked for at once (decision 1054)
         // the sign-in button reads the hub's settings from memory: tell it, after the commit
         if (signin is not null) { await hubSettings.RefreshAsync(done); directory.Forget(); }
         return result;
@@ -323,7 +326,7 @@ public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, Hub
                 var rows = (await tx.QueryAsync(Base.Web.Settings.SettingsStore.InstanceSql, r => (Key: r.GetString(0), Json: r.GetString(1)), ct)).ToDictionary(r => r.Key, r => r.Json);
                 var hub = hubKeys.From(rows);
                 if (row.KeyHash is not null && hub.Url == row.BaseUrl && hub.Key is not null && ConnectRules.Hash(hub.Key) == row.KeyHash)
-                { await DeleteAsync(tx, ct, HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey); removed.Add("key"); }
+                { await DeleteAsync(tx, ct, HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey, HubKeyStore.HubAiKey); removed.Add("key"); }
                 var cfg = hubSettings.From(rows);
                 if (row.SigninIssuer is not null && cfg.Url == row.SigninIssuer && cfg.ClientId is not null && cfg.ClientId == row.SigninClientId)
                 { await DeleteAsync(tx, ct, HubSettingsStore.UrlKey, HubSettingsStore.ClientKey, HubSettingsStore.SecretKey, HubSettingsStore.EnabledKey, HubSettingsStore.NameKey); removed.Add("signin"); }

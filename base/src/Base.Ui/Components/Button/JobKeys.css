@@ -1,0 +1,50 @@
+/* The look of the key of a job (JobKey.cs, decision 995): the usual key; running, a soft fill of the accent grows from the left inside it (--ring-p, the dial-p classes), an unknown share is a quiet turning ring. */
+.btn.jk-key, .btn.jk-link { position: relative; overflow: hidden; padding-inline: 26px; }
+.jk[data-state="waiting"] .btn.jk-key, .jk[data-state="done"] .btn.jk-key, .jk[data-state="back"] .btn.jk-key, .jk[data-state="running"] > .jk-form > .btn.jk-key, .jk[data-state="running"] > .btn.jk-key, .jk[data-state="starting"] .btn.jk-key { pointer-events: none; cursor: default; }
+.btn.jk-key[aria-disabled="true"] { opacity: 1; }   /* the kit's faded look is for locked alone */
+.jk[data-state="locked"] .btn.jk-key { opacity: 0.5; pointer-events: none; }
+.jk:is([data-state="waiting"], [data-state="back"]) .btn.jk-key { --btn-ink: var(--text-2); }
+.jk[data-state="failed"] .btn.jk-key { --btn-ink: var(--danger); }
+.btn.jk-key .jk-fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--ring-p, 0) * 1%); background: color-mix(in oklab, var(--accent) 22%, transparent); display: none; transition: width 0.4s linear; }
+.jk[data-state="running"] .btn.jk-key .jk-fill { display: block; }
+.btn.jk-key .jk-ring { position: absolute; inset-inline-start: 8px; inset-block-start: calc(50% - 7px); width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in oklab, var(--accent) 25%, transparent); border-block-start-color: var(--accent); animation: spin 0.9s linear infinite; display: none; }
+.jk[data-state="starting"] .btn.jk-key .jk-ring, .jk[data-state="running"] .btn.jk-key.jk-unknown .jk-ring { display: block; }
+/* a place of one width (JobKey.css): less room at the sides */
+/* ... and the size of the plain key that stands beside it there ("Open", a .btn.sm): small words, the same height (a finger's on a touch screen) */
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .btn:is(.jk-key, .jk-link) { padding-inline: 8px; min-width: 0; min-height: 40px; height: 40px; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+@media (pointer: coarse), (max-width: 899px) {
+  :is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .btn:is(.jk-key, .jk-link) { min-height: var(--touch); height: var(--touch); }
+}
+/* the round key: a place as small as a finger (a phone); the share is a ring round the sign, the percent stands in it */
+@container jk (max-width: 80px) {
+  .jk .btn:is(.jk-key, .jk-link) { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; border-radius: 50%; }
+  .jk .btn.jk-link .jk-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jk[data-state="running"] .btn.jk-key.jk-unknown .jk-running > .icon, .jk[data-state="starting"] .jk-starting > .icon { display: block; }
+  .jk .btn.jk-key .jk-fill { inset: 0; width: auto; background: conic-gradient(var(--accent) calc(var(--ring-p, 0) * 1%), color-mix(in oklab, var(--accent) 20%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 4px), black calc(100% - 3px)); }
+  .jk .btn.jk-key .jk-ring { inset: 1px; width: auto; height: auto; }
+  :is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .btn:is(.jk-key, .jk-link) .jk-l > .icon { width: 19px; height: 19px; }     /* the sign of a round plain key (RowKeys.css) */
+}
+@media (prefers-reduced-motion: reduce) { .btn.jk-key .jk-ring { animation: none; } .btn.jk-key .jk-fill { transition: none; } }
+/* the key as an action of a page's bar (decision 1027; its place and width: JobKey.css): the size of the key there */
+.dock-acts > .jk-bar .btn:is(.jk-key, .jk-link) { height: 46px; min-height: 0; border-radius: var(--r-btn); }
+/* in a menu (the "⋮") the key is a line like the others: the sign at the left, the word, no raised key; running, the quiet fill behind the line and the percent at its end */
+.menu > .jk-bar .btn:is(.jk-key, .jk-link) { width: 100%; justify-content: flex-start; min-height: var(--control-h); padding: 0 var(--s3); border-radius: var(--hl-r); background: none; box-shadow: none; --btn-edge: none; font: 500 var(--text-s)/1.3 var(--font); letter-spacing: 0.1px; }
+.menu > .jk-bar .jk-words { flex: 1; justify-items: stretch; }
+.menu > .jk-bar .jk-l { justify-content: flex-start; gap: var(--s3); }
+.menu > .jk-bar .jk-l > .icon { width: 20px; height: 20px; color: var(--text-2); }     /* the sign of a menu line: as large as its neighbours, so the words start alike */
+.menu > .jk-bar .jk-pct { margin-inline-start: auto; }
+.menu > .jk-bar .btn.jk-link { gap: var(--s3); }     /* done: the link is the line, with its sign and word where the others have them */
+.menu > .jk-bar .jk-link > .icon { width: 20px; height: 20px; color: var(--text-2); }
+.menu > .jk-bar .jk-l.jk-running > .icon, .menu > .jk-bar .jk-l.jk-starting > .icon { display: block; }     /* a line of a menu keeps its sign while it runs */
+.menu > .jk-bar > .jk-link:not([href]), .menu > .jk-bar:has(> .jk-link[href]) .jk-key { display: none; }     /* one of the two takes the line, the other none */
+/* the bar in place (a window of the desk): the large key of the floating bar */
+.float-bar > .jk-bar .btn:is(.jk-key, .jk-link) { height: 46px; min-height: 46px; }
+.float-bar > .jk-bar .jk-l > .icon { width: 16px; height: 16px; }
+@media (max-width: 899px) {
+  .top-acts > .jk-bar:not(.round) .btn:is(.jk-key, .jk-link) { width: 40px; height: 40px; min-height: 40px; }
+}
+/* the worded key in the place of a row's own key on a narrow list (UpdateRow.css): small words, a small sign and little room beside them, so "Jetzt neu starten" stands on one line in 10.25rem */
+@container ur-list (max-width: 559px) {
+  .ur-row.has-do.is-own .jk .btn:is(.jk-key, .jk-link) { font-size: var(--text-s); padding-inline: 6px; }
+  .ur-row.has-do.is-own .jk .btn:is(.jk-key, .jk-link) .jk-l > .icon { width: 16px; height: 16px; }
+}

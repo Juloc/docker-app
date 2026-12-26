@@ -6,9 +6,13 @@ namespace Base.Ui;
 /// </summary>
 public sealed class DialogCols(IComponent[] first, IComponent[] second) : IComponent
 {
+    /// <summary>One column up to 899 px and two from 900 px (decision 946, an entry sheet of <see cref="FoldRows"/>); without it the columns stand side by side from 760 px.</summary>
+    public bool LateColumns { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("sheet-cols"u8);
+        if (LateColumns) h.Use("c/DialogCols.css");
+        h.Open(Tag.Div); h.Class("sheet-cols"u8); if (LateColumns) h.Class("late"u8);
         Column(ref h, first);
         Column(ref h, second);
         h.Close(Tag.Div);

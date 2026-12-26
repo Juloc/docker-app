@@ -8,7 +8,7 @@ public readonly record struct PickerItem(string Id, string Name, string? ParentI
 /// <summary>
 /// Choose a category from a tree (<c>pickCategory()</c> of 0.x) as a page: a search field first, the latest used as chips, then the tree (a root and its children, each row with a round mark: the symbol on its category
 /// colour), "No category" at the top of a single choice, "New category" last as a link. Every row is a real radio button (one choice) or check box (several) in a plain form that posts to <c>action</c>, so it works without
-/// script. The search is a plain GET form (<c>?q=</c>): the page answers with the matches as a flat list, each with its parent's name in grey. Script (<c>CategoryPicker.js</c>) narrows the tree as you type, finishes a
+/// script. With <see cref="SearchAction"/> the search is a plain GET form (<c>?q=</c>): the page answers with the matches as a flat list, each with its parent's name in grey; without it, from 8 items on, the same field narrows the tree with script. Script (<c>CategoryPicker.js</c>) narrows the tree as you type, finishes a
 /// single choice at once, ticks a whole subtree when a root is ticked and offers to fold a root; the plain page is the fallback and the same data.
 /// <b>Recents</b> were kept in the browser's storage in 0.x; here the app passes them (<see cref="Recent"/>, it knows what was used), so they are the same on every device and there is nothing in the browser.
 /// The tree has two levels (a root and its children), as in 0.x.
@@ -20,8 +20,11 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
 {
     public const int MaxHits = 60;
 
-    /// <summary>The page's own address for the search (a GET form with the field <c>q</c>); null for a picker without a search field.</summary>
+    /// <summary>The page's own address for the search (a GET form with the field <c>q</c>): the server finds. Null: from 8 items on the field narrows the items on the page (with script only), see <see cref="Search"/>.</summary>
     public string? SearchAction { get; init; }
+
+    /// <summary>False: no field that narrows the items (a deliberate opt-out; without <see cref="SearchAction"/> only).</summary>
+    public bool Search { get; init; } = true;
 
     /// <summary>What was searched: the tree gives way to the flat list of matches.</summary>
     public string? Query { get; init; }
@@ -87,13 +90,16 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
             // the search is a form of its own that asks: a GET, what is typed lands in the address (the tree cannot be inside it, the choice is a POST)
             h.Open(Tag.Form); h.Class("cp-search"u8); h.Set(Attr.Method, "get"); h.Set(Attr.Action, SearchAction); h.Set(Attr.Role, "search");
             foreach (var f in Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
-            h.Open(Tag.Div); h.Class("search"u8);
-            Icon.Write(ref h, Ic.Search);
-            h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, "q"); h.Set(Attr.Value, query); h.AttrT(Attr.Placeholder, "picker.search"); h.AttrT(Attr.AriaLabel, "picker.search");
-            h.Set(Attr.Autocomplete, "off"); h.Set(EnterKeyHint, "search");
-            h.Close(Tag.Div);
+            WriteField(ref h, "q", query);
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("cp-find"u8); h.Set(Attr.Type, "submit"); h.T("common.search"); h.Close(Tag.Button);
             h.Close(Tag.Form);
+        }
+        else if (Search && items.Count >= FilterBar.SearchFrom)
+        {
+            // no address to ask: the field narrows what is here, so it stands in no form (nothing is sent) and only with script
+            h.Open(Tag.Div); h.Class("cp-search"u8); h.Class("cp-local"u8);
+            WriteField(ref h, null, "");
+            h.Close(Tag.Div);
         }
 
         Form.Begin(ref h, action, "stack");
@@ -123,7 +129,9 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
             for (var i = 0; i < items.Count; i++)
             {
                 if (!IsRoot(items[i])) continue;
-                WriteRow(ref h, items[i], child: false, note: null);
+                var folds = false;
+                foreach (var other in items) if (string.Equals(other.ParentId, items[i].Id, StringComparison.Ordinal)) { folds = true; break; }
+                WriteRow(ref h, items[i], child: false, note: null, folds);
                 shown++;
                 for (var k = 0; k < items.Count; k++)
                     if (string.Equals(items[k].ParentId, items[i].Id, StringComparison.Ordinal)) { WriteRow(ref h, items[k], child: true, note: null); shown++; }
@@ -160,6 +168,16 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         h.Close(Tag.BPicker);
     }
 
+    private static void WriteField(ref Html h, string? field, string value)
+    {
+        h.Open(Tag.Div); h.Class("search"u8);
+        Icon.Write(ref h, Ic.Search);
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); if (field is not null) { h.Set(Attr.NameOf, field); h.Set(Attr.Value, value); }
+        h.AttrT(Attr.Placeholder, "picker.search"); h.AttrT(Attr.AriaLabel, "picker.search");
+        h.Set(Attr.Autocomplete, "off"); h.Set(EnterKeyHint, "search");
+        h.Close(Tag.Div);
+    }
+
     // the six latest, as chips that are radio buttons of the same group (choosing one chooses it in the tree too: they share the name and the value)
     private bool WriteRecent(ref Html h)
     {
@@ -186,18 +204,26 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         return true;
     }
 
-    private void WriteRow(ref Html h, in PickerItem item, bool child, string? note)
+    private void WriteRow(ref Html h, in PickerItem item, bool child, string? note, bool folds = false)
     {
         h.Open(Tag.Div); h.Class("cp-row"u8); h.Class(child ? "child"u8 : "root"u8); h.Set(DataId, item.Id); if (child && !string.IsNullOrEmpty(item.ParentId)) h.Set(DataParent, item.ParentId);
         h.Open(Tag.Label); h.Class("cp-choose"u8);
         h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, Multiple ? "checkbox" : "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, item.Id); if (IsChosen(item.Id)) h.Flag(Attr.Checked);
-        if (Multiple) { h.Open(Tag.Span); h.Class("cp-tick"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
+        if (Multiple) { h.Open(Tag.Span); h.Class("cp-tick"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); }
         WriteMark(ref h, item);
         h.Open(Tag.Span); h.Class("cp-name"u8);
         h.Open(Tag.Span); h.Text(item.Name); h.Close(Tag.Span);
         if (note is not null) { h.Open(Tag.Span); h.Class("cp-path"u8); h.Text(note); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         h.Close(Tag.Label);
+        if (folds)
+        {
+            // the fold of a root with children, written finished (decision 878): drawn with script only; CategoryPicker.js wires it
+            var label = h.Plain("picker.fold").Replace("{name}", item.Name.ToLowerInvariant(), StringComparison.Ordinal);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("cp-fold"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaLabel, label);
+            Icon.WriteSmall(ref h, Ic.Down);
+            h.Close(Tag.Button);
+        }
         h.Close(Tag.Div);
     }
 
@@ -207,7 +233,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
         h.Open(Tag.Span); h.Class("avatar"u8);
         if (item.Colour is >= 0 and <= 9) { h.Class("cat-" + item.Colour.ToString(CultureInfo.InvariantCulture)); h.Class("cat-soft"u8); }
         h.Set(Attr.AriaHidden, "true");
-        if (item.Icon is not null) Icon.Write(ref h, item.Icon);
+        if (item.Icon is not null) Icon.WriteSmall(ref h, item.Icon);
         else if (item.Name.Length > 0) h.Text(item.Name.AsSpan(0, StringInfo.GetNextTextElementLength(item.Name)));
         h.Close(Tag.Span);
     }

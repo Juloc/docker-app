@@ -1,0 +1,4 @@
+/* The message field of the floating window takes the room that is left (FloatWindow, decision 930). Served on its own as c/FloatField.css, linked by FloatWindow. */
+.cw-body .field:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 122px; }
+/* a text field grows with its words elsewhere (field-sizing); here it takes the room that is left and scrolls inside, so what stands under it (files) stays in view */
+.cw-body .field textarea { flex: 1; min-height: 102px; resize: none; field-sizing: fixed; overflow: auto; }

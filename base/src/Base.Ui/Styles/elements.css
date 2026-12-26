@@ -6,10 +6,10 @@
 :where(a) { text-decoration-thickness: 1px; }
 :where(a:hover) { text-decoration-thickness: 2px; }
 
-/* button: RAISED, the white one; pressed one pixel down with no shadow */
-:where(button:not([class]), input:is([type="button"], [type="submit"], [type="reset"]):not([class]), ::file-selector-button) {
+/* button: RAISED, the white one; pressed one pixel down with no shadow. A pseudo-element cannot stand inside :where() (the browser drops it), so the file chooser's button stands beside it */
+:where(button:not([class]), input:is([type="button"], [type="submit"], [type="reset"]):not([class])), ::file-selector-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-h); padding: 0 var(--s4); border: 0; border-radius: var(--r-btn);
-  background: var(--btn-fill); color: var(--text); font-weight: 600; box-shadow: var(--raised-neutral); cursor: pointer; transition: transform 0.08s, box-shadow 0.1s;
+  background: var(--btn-fill); color: var(--text); font-weight: 600; box-shadow: var(--raised); cursor: pointer; transition: transform 0.08s, box-shadow 0.1s;
 }
 :where(button:not([class]):active, input:is([type="button"], [type="submit"], [type="reset"]):not([class]):active) { transform: translateY(1px); box-shadow: var(--raised-down); }
 :where(button:disabled, input:disabled, select:disabled, textarea:disabled) { opacity: 0.5; cursor: not-allowed; }
@@ -21,33 +21,36 @@
 }
 :where(textarea:not([class])) { padding-block: var(--s3); min-height: 5em; resize: none; field-sizing: content; overflow: hidden; border-radius: var(--r-l); }
 :where(select:not([class])) { appearance: none; padding-inline-end: var(--s6); background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-:where(input:not([class]):focus, textarea:not([class]):focus, select:not([class]):focus) { box-shadow: var(--set-in), inset 0 0 0 1.5px var(--accent); }
-:where(input:not([class]):user-invalid, textarea:not([class]):user-invalid, select:not([class]):user-invalid, [aria-invalid="true"]:not([class])) { box-shadow: var(--set-in), inset 0 0 0 1.5px var(--danger); background: var(--danger-soft); }
-:where(input:not([class])::placeholder, textarea:not([class])::placeholder) { color: var(--text-3); }
+:where(input:not([class]):focus, textarea:not([class]):focus, select:not([class]):focus) { box-shadow: var(--field-focus-in); }
+:where(input:not([class]):user-invalid, textarea:not([class]):user-invalid, select:not([class]):user-invalid, [aria-invalid="true"]:not([class])) { box-shadow: var(--field-error-in); background: var(--danger-soft); }
+:where(input:not([class]), textarea:not([class]))::placeholder { color: var(--text-3); }
 :where(input[type="file"]:not([class])) { max-width: 100%; color: var(--text-2); }
-:where(::file-selector-button) { margin-inline-end: var(--s3); min-height: 36px; }
+input::file-selector-button { margin-inline-end: var(--s3); min-height: 36px; }
 :where(input[type="range"]:not([class])) { width: 100%; accent-color: var(--accent); }
 :where(input[type="color"]:not([class])) { width: 44px; height: 44px; padding: 4px; border: 0; border-radius: var(--r-m); background: var(--set-in-fill); box-shadow: var(--set-in); }
 :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"], input[type="number"], input[type="search"]):not([class]) { font-variant-numeric: tabular-nums; }
 :where(input[type="search"]:not([class])) { border-radius: var(--r-btn); }
-:where(input::-webkit-calendar-picker-indicator) { cursor: pointer; opacity: 0.7; }
+/* no browser arrows in a number field */
+input[type="number"] { appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+:where(input)::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.7; }
 
 /* check box and radio: SET-IN, and when chosen a key in the colour of the accent */
 :where(input:is([type="checkbox"], [type="radio"]):not([class])) {
   appearance: none; display: inline-grid; place-content: center; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 8px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); cursor: pointer; vertical-align: middle;
 }
 :where(input[type="radio"]:not([class])) { border-radius: 50%; }
-:where(input:is([type="checkbox"], [type="radio"]):not([class]):checked) { background: var(--accent); box-shadow: var(--raised-accent); }
+:where(input:is([type="checkbox"], [type="radio"]):not([class]):checked) { --own: var(--accent); background: var(--own); box-shadow: var(--raised); }
 :where(input[type="checkbox"]:not([class]):checked)::after { content: ""; width: 6px; height: 11px; border: solid var(--on-accent-mark); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); }
 :where(input[type="radio"]:not([class]):checked)::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--on-accent-mark); }
-:where(input[type="checkbox"]:not([class]):indeterminate) { background: var(--accent); box-shadow: var(--raised-accent); }
+:where(input[type="checkbox"]:not([class]):indeterminate) { --own: var(--accent); background: var(--own); box-shadow: var(--raised); }
 :where(input[type="checkbox"]:not([class]):indeterminate)::after { content: ""; width: 10px; height: 2.4px; background: var(--on-accent-mark); }
 :where(input:is([type="checkbox"], [type="radio"]):not([class]):focus-visible) { outline: 1.5px solid var(--accent); outline-offset: 2px; }
 
 /* progress and meter: SET-IN track, the value a raised bar in the accent */
-:where(progress, meter) { appearance: none; width: 100%; height: 10px; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--set-in); overflow: hidden; vertical-align: middle; }
+:where(progress, meter) { --own: var(--accent); appearance: none; width: 100%; height: 10px; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--set-in); overflow: hidden; vertical-align: middle; }
 :where(progress::-webkit-progress-bar, meter::-webkit-meter-bar) { background: transparent; border: 0; }
-:where(progress::-webkit-progress-value, meter::-webkit-meter-optimum-value) { background: var(--accent); border-radius: var(--r-btn); box-shadow: var(--raised-accent); }
+:where(progress::-webkit-progress-value, meter::-webkit-meter-optimum-value) { background: var(--own); border-radius: var(--r-btn); box-shadow: var(--raised); }
 :where(meter::-webkit-meter-suboptimum-value) { background: var(--warn); border-radius: var(--r-btn); }
 :where(meter::-webkit-meter-even-less-good-value) { background: var(--danger); border-radius: var(--r-btn); }
 :where(progress::-moz-progress-bar, meter::-moz-meter-bar) { background: var(--accent); border-radius: var(--r-btn); }
@@ -73,9 +76,12 @@
 :where(code:not([class]), samp) { padding: 0.1em 0.4em; border-radius: var(--r-xs); background: var(--set-in-fill); box-shadow: var(--set-in); }
 :where(pre:not([class])) { padding: var(--s3) var(--s4); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); position: relative; overflow-x: auto; white-space: pre-wrap; }
 :where(pre:not([class]) > code) { padding: 0; background: none; box-shadow: none; }
-:where(kbd) { padding: 0.1em 0.5em; border-radius: var(--r-xs); background: var(--btn-fill); box-shadow: var(--raised-neutral); }
+:where(kbd) { padding: 0.1em 0.5em; border-radius: var(--r-xs); background: var(--btn-fill); box-shadow: var(--raised); }
 :where(mark) { padding: 0.05em 0.3em; border-radius: var(--r-xs); background: var(--accent-soft); color: var(--text); }
 
 /* dialog: RAISED, big, with the scrim behind (blur and a slight dim) */
 :where(dialog:not([class])) { max-width: min(560px, calc(100vw - 24px)); padding: var(--s4) var(--s5); border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--plate-float); }
 :where(dialog::backdrop) { background: var(--scrim); backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
+/* the line on top of a printed page (PageHost, decision 951): paper only, print.css shows it (not the hidden attribute: its !important would beat print.css from its layer) */
+.print-head { display: none; }
+b-print:not([hidden]) { display: contents; }     /* the script's element is no box of its own */

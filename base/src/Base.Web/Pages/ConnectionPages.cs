@@ -18,7 +18,7 @@ namespace Base.Web.Pages;
 [Budget(Calls = 3, Trips = 5)]
 [Page("/settings/connections", BasePermissions.Settings, MaxBody = 8192)]
 internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings saveHub, SetHubSecret setSecret, CheckHubSignIn checkHub, SaveAiAddress saveAi, SetAiKey setKey, CheckAiConnection checkAi, SaveAiOwnAddress saveOwn, SaveAiConnection saveOwnAll, RemoveAiOwnConnection removeOwn,
-    SaveInstallationSettings saveLevel, AppRoles roles, ShellInfo? shell = null, ShownPages? pages = null) : Page
+    SaveInstallationSettings saveLevel, AppRoles roles, AppInfo info, ShellInfo? shell = null, ShownPages? pages = null) : Page
 {
     public const string Address = "/settings/connections";
 
@@ -206,7 +206,9 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
         if (pages is not null && !pages.Set.HasFlag(BasePageSet.Ai)) return;     // an app that is itself the AI gateway: no AI through the centre
 
         // ---- the hub for the AI ----
-        var state = ai.Url is null ? Notice.Info("conn.state_none") : !ai.KeySet ? Notice.Warn("conn.state_no_key") : Notice.Ok(new Say("conn.state_ready", ("host", ai.Host ?? "")));
+        IComponent state = ai.Url is null ? Notice.Info("conn.state_none") : !ai.KeySet ? Notice.Warn("conn.state_no_key") : _view.HubIsAi ? Notice.Ok(new Say("conn.state_ready", ("host", ai.Host ?? "")))
+            : _view.Own?.Url is not null ? Notice.Info("conn.state_own")                 // the hub is linked for other things and the AI has its own address
+            : new OutsideMissing(new OutsideWay(OutsideWayKind.NeedsHubRight, MayAllow: true) { App = info.Name }, AiLink.Name);
         IComponent CheckNotice(bool ownCard) => _aiCheckError is not null && _checkedOwn == ownCard ? new ProblemNotice(_aiCheckError)
             : _aiChecked && _models is not null && _checkedOwn == ownCard ? Notice.Ok(new Say("conn.check_ok", ("host", _view.AiHost ?? ""))) : new Nothing();
         var aiCheckNotice = CheckNotice(false);

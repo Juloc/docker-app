@@ -1,0 +1,7 @@
+/* SwipeNav (decision 910): the two steps of a phone, unseen until a keyboard reaches one; a wide screen has its arrows. The area only keeps the page's own gap between its parts. */
+.swipe-area { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; touch-action: pan-y pinch-zoom; }
+.swipe-nav { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.swipe-nav:focus-within { position: static; display: flex; gap: var(--s2); width: auto; height: auto; overflow: visible; clip-path: none; }
+.swipe-step { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--s3); border-radius: var(--r-full); color: var(--accent-ink); }
+.swipe-step:focus-visible { outline: 2px solid var(--accent); }
+@media (min-width: 900px) { .swipe-nav, .swipe-nav:focus-within { display: none; } }

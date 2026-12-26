@@ -1,0 +1,28 @@
+/* DocBeside: the facts of a document at the left, the document at the right; on a phone the document first. */
+.doc-beside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.doc-beside-doc { display: flex; flex-direction: column; min-width: 0; max-height: 62vh; max-height: 62dvh; }
+/* what is in it gets no more than the height: a picture or any other part scrolls itself, a document view scrolls its pages */
+.doc-beside-doc > * { flex: 0 1 auto; min-height: 0; margin: 0; overflow: auto; }
+.doc-beside-doc .dv { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 0; overflow: hidden; }
+.doc-beside-doc .dv-pages { flex: 1 1 auto; min-height: 0; max-height: none; --dv-fit: max(16rem, calc(100dvh - 370px)); }
+.doc-beside-facts { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.doc-beside-facts > * { margin: 0; }
+/* a titled card elsewhere makes room above itself for its heading (CardTitle.css), which pushed it below the document and apart from the card before: here the heading stands inside the box, for every card */
+.doc-beside > .doc-beside-facts .card.card { margin: 0; }
+.doc-beside > .doc-beside-facts .card.card > :is(.ct, .card-head):first-child { position: static; margin-bottom: var(--s2); }
+.doc-beside > .doc-beside-facts .card.pad.card > .ct:first-child { padding: 0; }
+.doc-beside > .doc-beside-facts .card.flush.card > :is(.ct, .card-head):first-child { padding: var(--s3) var(--s4) 0; }
+.doc-beside > .doc-beside-facts .card.flush.card:has(> .list) > :is(.ct, .card-head):first-child { padding: 0; }
+.doc-beside > .doc-rail { display: none; }
+@media (min-width: 900px) {
+  .doc-beside { grid-template-columns: minmax(320px, 1fr) minmax(0, 1.25fr); }
+  .doc-beside-doc { grid-column: 2; grid-row: 1; position: sticky; top: var(--s4); max-height: max(20rem, calc(100vh - 285px)); max-height: max(20rem, calc(100dvh - 285px)); }
+  .doc-beside-facts { grid-column: 1; grid-row: 1; }
+}
+@media (min-width: 1600px) {
+  .doc-beside { grid-template-columns: 480px minmax(0, 1fr); }
+  .doc-beside.has-rail { grid-template-columns: 300px 520px minmax(0, 1fr); }
+  .doc-beside > .doc-rail { display: flex; grid-column: 1; grid-row: 1; position: sticky; top: var(--s4); max-height: max(20rem, calc(100dvh - 285px)); overflow: auto; padding: 4px; }
+  .has-rail > .doc-beside-facts { grid-column: 2; }
+  .has-rail > .doc-beside-doc { grid-column: 3; }
+}

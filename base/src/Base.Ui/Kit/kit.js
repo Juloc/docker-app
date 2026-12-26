@@ -1,3 +1,6 @@
+// Runs now and after each soft page change (event base:page); the same as onPage of dom.js, written here because this file imports nothing (the kit folder stands alone).
+const onPage = (run) => { run(); document.addEventListener('base:page', () => run()); };
+
 // A visit that landed with ?nodesk=1 (the desk led it here, decision 503): the mark is taken out of the address, the rest stays, so a copied address or a reload is the plain page (decision 509).
 {
   const u = new URL(location.href);
@@ -12,7 +15,7 @@ const share = (input) => {
   input.style.setProperty('--p', (span > 0 ? Math.min(100, Math.max(0, ((Number(input.value) - min) / span) * 100)) : 0) + '%');
 };
 document.addEventListener('input', (e) => { if (e.target instanceof HTMLInputElement && e.target.classList.contains("rng")) share(e.target); });
-for (const input of document.querySelectorAll('input.rng')) share(input);
+onPage(() => { for (const input of document.querySelectorAll('input.rng')) share(input); });
 
 // The sheet (class "sheet" on a <dialog>): a button with data-sheet-open="<id>" opens the sheet of that id (the open attribute: the page stays usable, DIALOG-01), a button with data-sheet-close inside it closes it.
 // A sheet that is a page of its own (class "as-page") is open already and needs none of this. The segmented choice (.mini) and the switch move without script.
@@ -45,7 +48,7 @@ const place = (m) => {
   if (!t) { t = document.createElement('span'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); m.prepend(t); }
   t.style.transform = 'translateX(' + Math.max(0, bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true')) * 100 + '%)';
 };
-for (const m of document.querySelectorAll('.mini')) place(m);
+onPage(() => { for (const m of document.querySelectorAll('.mini')) place(m); });
 document.addEventListener('click', (e) => {
   const t = e.target instanceof Element ? e.target : null;
   const seg = t?.closest('.mini > button');
@@ -56,8 +59,7 @@ document.addEventListener('click', (e) => {
   if (st) { const s = st.parentElement, n = s.querySelector('b'), bs = s.querySelectorAll(':scope > button'); if (!n) return; const v = Math.max(5, (parseInt(n.textContent) || 0) + (st === bs[0] ? -5 : 5)); n.replaceChildren(); const sp = document.createElement('span'); sp.textContent = String(v); n.append(sp); }
 });
 
-// The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The button stays hidden until this script has marked the page (data-live on the root), so without script the field is the plain password field.
-document.documentElement.setAttribute('data-live', '');     // on the page, not on each field: a field that comes later (a dialog fetched over the page) has its eye too
+// The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The stylesheet draws it only with script, from the first paint, so without script the field is the plain password field.
 document.addEventListener('click', (e) => {
   const eye = e.target instanceof Element ? e.target.closest('.pw-eye') : null;
   const input = eye ? document.getElementById(eye.getAttribute('aria-controls') || '') : null;
@@ -67,22 +69,34 @@ document.addEventListener('click', (e) => {
   eye.setAttribute('aria-pressed', String(show));
 });
 
-// The recovery codes (.rc, shown once): the Copy button puts the codes on the clipboard, one per line. It stays hidden until this script has marked the page (as the eye above); the Download link is a plain link and needs no script.
-// When the browser refuses the clipboard the codes are selected, so the person can copy them by hand.
+// A secret shown once (.rc, ShownOnceBox): the Copy button puts the values on the clipboard, one per line. It stays hidden until this script has marked the page (as the eye above); the Download link is a plain link and needs no script.
+// A copy or a download is the person having the secret, so the box "I kept it" (its own, or the form's "saved") is ticked for them. When the browser refuses the clipboard the values are selected, so the person can copy them by hand.
+// The values are only read from the page and written to the clipboard: never into an address, the history or storage.
+const kept = (box) => {
+  const tick = box.querySelector('.rc-ack') ?? box.closest('form')?.querySelector('input[type="checkbox"][name="saved"]');
+  if (!tick || tick.checked) return;
+  tick.checked = true;
+  tick.dispatchEvent(new Event('change', { bubbles: true }));
+};
 document.addEventListener('click', async (e) => {
-  const button = e.target instanceof Element ? e.target.closest('.rc-copy') : null;
-  const list = button?.closest('.rc')?.querySelector('.codes');
-  if (!button || !list) return;
+  const at = e.target instanceof Element ? e.target : null;
+  const box = at?.closest('.rc');
+  const list = box?.querySelector('.codes');
+  if (!box || !list) return;
+  if (at.closest('.rc-download')) { kept(box); return; }
+  if (!at.closest('.rc-copy')) return;
+  const line = box.querySelector('.rc-done');
+  const say = (ok) => { if (!line) return; line.textContent = (ok ? line.dataset.ok : line.dataset.no) ?? ''; line.classList.toggle('bad', !ok); };
   const text = [...list.children].map((c) => c.textContent).join('\n');
   try { await navigator.clipboard.writeText(text); }
-  catch { const r = document.createRange(); r.selectNodeContents(list); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; }
-  button.setAttribute('data-done', '');
-  setTimeout(() => button.removeAttribute('data-done'), 2500);
+  catch { const r = document.createRange(); r.selectNodeContents(list); const s = getSelection(); s.removeAllRanges(); s.addRange(r); say(false); return; }
+  say(true);
+  kept(box);
 });
 
 // A picture of an app icon (KIT-04, decision 824) that does not load is taken away, so the symbol or the letter under it (the icon's fallback) shows alone. The error event does not bubble, so one listener
 // on the document catches it in the capture phase. Without this script an empty alt already draws nothing for a failed picture; this only makes it certain.
 document.addEventListener('error', (e) => {
   const t = e.target;
-  if (t instanceof HTMLImageElement && t.classList.contains('ico-img')) t.remove();
+  if (t instanceof HTMLImageElement && t.classList.contains('ico-img')) { t.parentElement?.classList.remove('has-img'); t.remove(); }
 }, true);

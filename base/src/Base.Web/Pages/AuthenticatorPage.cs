@@ -87,7 +87,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                 [
                     Notice.Ok("account.totp_done"),
                     new Muted("setup.recovery_intro"),
-                    new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
+                    new RecoveryCodesBox(brand.NameFor, RecoveryCodesBox.Today(clock), _codes),
                 ],
                 [], [new LinkButton(Back, "account.codes_saved", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;

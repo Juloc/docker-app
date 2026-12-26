@@ -1,0 +1,60 @@
+/* The key of a job (JobKey.cs, decision 995): the form and the link of a done job stand in one cell, and all words of all states lie on each other in one cell, so the widest sets the width and no state moves anything.
+   The look of the key itself is Components/Button/JobKeys.css. */
+.jk { display: inline-grid; inline-size: max-content; position: relative; vertical-align: middle; grid-template-columns: max-content; }
+.jk > .jk-form { display: contents; }
+.jk :is(.jk-key, .jk-link) { grid-area: 1 / 1; }
+.jk .jk-words { display: grid; justify-items: center; align-items: center; position: relative; font-variant-numeric: tabular-nums; }
+.jk .jk-l { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; visibility: hidden; }
+.jk .jk-running > .icon, .jk .jk-starting > .icon { display: none; }
+.jk .jk-pct { min-width: 4ch; text-align: end; }
+.jk .jk-short { display: none; }
+.jk .jk-pct.none { display: none; }      /* no share to say: the word stands in the middle, the ring at the side */
+.jk[data-state="ready"] .jk-ready, .jk[data-state="waiting"] .jk-waiting, .jk[data-state="starting"] .jk-starting, .jk[data-state="running"] .jk-running, .jk[data-state="done"] .jk-done,
+.jk[data-state="back"] .jk-back, .jk[data-state="failed"] .jk-failed, .jk[data-state="locked"] .jk-locked { visibility: visible; }
+.jk .jk-link { visibility: hidden; }
+.jk .jk-link[href] { visibility: visible; }
+.jk .jk-link[href] ~ .jk-say { visibility: hidden; }
+.jk .jk-form:has(~ .jk-link[href]) .jk-key { visibility: hidden; }
+/* the sentence of a fault takes a line of its own under the key, only while it is shown, so it never covers another key; it is as wide as the key. The reason of a locked key is its title and is read, not shown */
+.jk .jk-say { grid-area: 2 / 1; contain: inline-size; margin-block-start: 4px; text-align: center; line-height: 1.25; font-size: var(--text-s); color: var(--danger); }
+.jk .jk-say:empty { display: none; }
+.jk:not([data-state="failed"], .jk-gone) .jk-say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.jk.jk-gone .jk-say { color: var(--text-2); }
+.jk .jk-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* In a place of one width (the two places of an app shelf or an update list) the key takes exactly that width: the words give way, "try again" is its short word, a total's "3 of 7" is left out; a word of an app that is still too long ends in dots.
+   A new fixed place is one more selector here. A place narrower than a word (a phone, and every round key) shows the round key (Components/Button/JobKeys.css). */
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk :is(.jk-words, .jk-l, .jk-text) { min-width: 0; max-width: 100%; }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-words { grid-template-columns: minmax(0, 1fr); }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-text { overflow: hidden; text-overflow: ellipsis; }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-of { display: none; }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-failed .jk-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-failed .jk-short { display: inline; }
+@media (max-width: 599px) {
+  .jk.jk-round { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+}
+@container jk (max-width: 80px) {
+  .jk .jk-say { contain: none; justify-self: end; width: max-content; max-width: 170px; text-align: end; }
+  .jk-words :is(.jk-text, .jk-short, .jk-of, .jk-reserve) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jk-pct { min-width: 0; font-size: 11px; letter-spacing: 0; }
+  .jk-pct.none { display: none; }
+}
+
+/* In a page's bar (decision 1027): the size and place the bar's other keys have; the look is JobKeys.css. Round where a button is an icon (a phone's top bar, "round", the icon places), and then the percent stands in the ring. */
+.jk-bar .jk-l > .icon { width: 22px; height: 22px; }
+.jk-bar:is(.round, .jk-icon) { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+.top-acts > .jk-bar.top-x { display: none; }
+/* in a bar the sentence lies over the page, so the bar does not grow: above the key in the dock (it is at the foot of the page), under it in a top bar */
+:is(.dock-acts, .top-acts) > .jk-bar:is([data-state="failed"], .jk-gone) .jk-say { position: absolute; grid-area: auto; contain: none; z-index: 3; margin: 0; width: max-content; max-width: min(16rem, 55vw); background: var(--surface); box-shadow: var(--raised); border-radius: var(--r-xs); padding: 2px 6px; }
+.dock-acts > .jk-bar .jk-say { inset: auto 0 calc(100% + 4px) auto; }
+.top-acts > .jk-bar .jk-say { inset: calc(100% + 4px) 0 auto auto; }
+.actions-dock.short .dock-acts > .jk-bar { width: 50px; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+/* moved into the "more" menu: a line of the menu that goes on running */
+.menu > .jk-bar { width: 100%; grid-template-columns: minmax(0, 1fr); flex-direction: column; }     /* a key that left the bar is shown as a flex box (TopBar.css): the sentence of a fault stays under it */
+@media (max-width: 899px) {
+  .top-acts > .jk-bar { width: 40px; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+  .top-acts > .jk-bar.round { width: var(--touch); }
+  .shell-head .top-acts > .jk-bar.top-key { display: var(--k, inline-grid); }
+}
+/* on a card of a shelf the sentence after a fault stands beside the key, over the card's own text: under the key it left the card (and a phone's screen) */
+.as-two .as-do .jk:is([data-state="failed"], .jk-gone) .jk-say { position: absolute; grid-area: auto; contain: none; margin: 0; inset: 50% calc(100% + 8px) auto auto; translate: 0 -50%; width: max-content; max-width: min(16rem, 55vw); z-index: 3; background: var(--surface); box-shadow: var(--raised); border-radius: var(--r-xs); padding: 2px 6px; }     /* on a ground of its own: it is read over the text */

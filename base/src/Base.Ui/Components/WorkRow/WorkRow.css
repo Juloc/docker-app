@@ -1,0 +1,21 @@
+/* WorkRow (decision 990): the one row at the top of a working page. */
+.work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0; }
+.work-row-name { margin-right: auto; min-width: 0; font: 600 24px/1.2 var(--font-head); letter-spacing: -.02em; overflow-wrap: break-word; }
+.work-row .btn, .work-row > .capsule.capsule { margin: 0; }
+@media (max-width: 899px) {
+  .work-row { gap: 8px 10px; }
+  .work-row-name { flex: 1; font-size: 19px; }
+  .work-row.bare .work-row-name { display: none; }
+  .work-row .work-row-key { padding-inline: 12px; } .work-row .work-row-key > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .work-row > .seg-post { flex: 1 0 100%; } .work-row > .seg-post button { flex: 1 1 auto; }
+  .work-row.bare > .capsule { flex: 1; min-width: 0; } .work-row.bare > .capsule.capsule > .capsule-item { flex: 1 1 auto; }
+  /* without its name the row is one line: the choice, then the key */
+  .work-row.bare > .seg-post { flex: 1 1 0; min-width: 0; } .work-row.bare > .seg-post .icon { display: none; } .work-row.bare > .work-row-key { order: 1; }
+}
+/* a page with the side menu says its name beside the arrow back (Return.css), so the row leaves both out; a wide screen has the row's keys on that same line, at its right end */
+@media screen and (min-width: 900px) {
+  .shell:not(.topbar, .in-desk) .work-row > :is(.work-row-name, .work-row-back) { display: none; }
+}
+@media screen and (min-width: 1280px) {
+  .shell:not(.topbar, .in-desk) .work-row { position: relative; z-index: 1; width: max-content; max-width: 66%; min-height: 44px; margin: -54px 0 0 auto; justify-content: flex-end; flex-wrap: nowrap; }
+}

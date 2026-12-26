@@ -55,12 +55,19 @@ public sealed class SecretBox
     public byte[] Encrypt(string plain, Guid ownerId)
     {
         var data = Encoding.UTF8.GetBytes(plain);
+        var result = EncryptBytes(data, ownerId);
+        CryptographicOperations.ZeroMemory(data);
+        return result;
+    }
+
+    /// <summary>The same for bytes, such as a file an app keeps sealed on disk (decision 1007): the same format and the same binding to the owner's id.</summary>
+    public byte[] EncryptBytes(ReadOnlySpan<byte> data, Guid ownerId)
+    {
         var result = new byte[NonceSize + TagSize + data.Length];
         var nonce = result.AsSpan(0, NonceSize);
         RandomNumberGenerator.Fill(nonce);
         using var aes = new AesGcm(_key, TagSize);
         aes.Encrypt(nonce, data, result.AsSpan(NonceSize + TagSize), result.AsSpan(NonceSize, TagSize), ownerId.ToByteArray());
-        CryptographicOperations.ZeroMemory(data);
         return result;
     }
 
@@ -78,15 +85,24 @@ public sealed class SecretBox
     /// <returns>The secret, or null when it cannot be decrypted (another key, another owner, damaged).</returns>
     public string? Decrypt(byte[] sealedValue, Guid ownerId)
     {
+        if (DecryptBytes(sealedValue, ownerId) is not { } plain) return null;
+        var text = Encoding.UTF8.GetString(plain);
+        CryptographicOperations.ZeroMemory(plain);
+        return text;
+    }
+
+    /// <summary>Opens what <see cref="EncryptBytes"/> sealed (decision 1007).</summary>
+    /// <returns>The bytes, or null when they cannot be decrypted (another key, another owner, damaged).</returns>
+    public byte[]? DecryptBytes(ReadOnlySpan<byte> sealedValue, Guid ownerId)
+    {
         if (sealedValue.Length < NonceSize + TagSize) return null;
         var plain = new byte[sealedValue.Length - NonceSize - TagSize];
         try
         {
             using var aes = new AesGcm(_key, TagSize);
-            aes.Decrypt(sealedValue.AsSpan(0, NonceSize), sealedValue.AsSpan(NonceSize + TagSize), sealedValue.AsSpan(NonceSize, TagSize), plain, ownerId.ToByteArray());
-            return Encoding.UTF8.GetString(plain);
+            aes.Decrypt(sealedValue[..NonceSize], sealedValue[(NonceSize + TagSize)..], sealedValue.Slice(NonceSize, TagSize), plain, ownerId.ToByteArray());
+            return plain;
         }
         catch (CryptographicException) { return null; }
-        finally { CryptographicOperations.ZeroMemory(plain); }
     }
 }

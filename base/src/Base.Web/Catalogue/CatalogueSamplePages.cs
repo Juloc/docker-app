@@ -12,7 +12,7 @@ internal static class CatalogueSamplePages
     public const string Prefix = "/base/catalog/sample/";
 
     /// <summary>The names served and their pixel sizes.</summary>
-    public static readonly (string Name, int Width, int Height)[] All = [("receipt-1", 360, 900), ("receipt-2", 360, 700), ("doc-1", 600, 849), ("doc-2", 600, 849), ("doc-3", 600, 849)];
+    public static readonly (string Name, int Width, int Height)[] All = [("receipt-1", 360, 900), ("receipt-2", 360, 700), ("doc-1", 600, 849), ("doc-2", 600, 849), ("doc-3", 600, 849), ("screen-1", 320, 200), ("screen-2", 320, 200), ("screen-3", 320, 200), .. CatalogueSampleArt.All];
 
     public static string Path(string name) => Prefix + name + ".svg";
 
@@ -20,6 +20,8 @@ internal static class CatalogueSamplePages
     {
         var size = Array.Find(All, a => a.Name == name);
         if (size.Name is null) return null;
+        if (name.StartsWith("poster-", StringComparison.Ordinal) || name.StartsWith("wide-", StringComparison.Ordinal)) return CatalogueSampleArt.Draw(name, size.Width, size.Height);
+        if (name.StartsWith("screen", StringComparison.Ordinal)) return Encoding.UTF8.GetBytes(Screen(name[^1] - '1'));
         var svg = new StringBuilder();
         svg.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {size.Width} {size.Height}\" width=\"{size.Width}\" height=\"{size.Height}\"><rect width=\"100%\" height=\"100%\" fill=\"#fffdf7\"/>");
         var lines = Lines(name);
@@ -32,6 +34,22 @@ internal static class CatalogueSamplePages
         }
         svg.Append("</svg>");
         return Encoding.UTF8.GetBytes(svg.ToString());
+    }
+
+    // a made-up screen of an app: a list, settings, a profile
+    private static string Screen(int kind)
+    {
+        var svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 160 100\" width=\"320\" height=\"200\"><rect width=\"160\" height=\"100\" fill=\"#f4f3fb\"/><rect width=\"34\" height=\"100\" fill=\"#e8e6f6\"/>");
+        void Bar(int x, int y, int w, string fill, int h = 5) => svg.Append(CultureInfo.InvariantCulture, $"<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"{h / 2}\" fill=\"{fill}\"/>");
+        void Sheet(int x, int y, int w, int h) => svg.Append(CultureInfo.InvariantCulture, $"<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"6\" fill=\"#ffffff\"/>");
+        const string accent = "#6b4ef5", strong = "#4b4860", soft = "#c9c6da";
+        Bar(6, 7, 10, accent, 10);
+        for (var i = 0; i < 4; i++) Bar(6, 26 + i * 11, 22, i == kind ? accent : soft);
+        Bar(42, 8, 48, strong, 8);
+        if (kind == 0) for (var i = 0; i < 3; i++) { Sheet(42, 24 + i * 24, 110, 19); Bar(49, 28 + i * 24, 52, strong); Bar(49, 36 + i * 24, 34, soft); Bar(128, 31 + i * 24, 17, accent); }
+        else if (kind == 1) { Sheet(42, 24, 52, 30); Sheet(100, 24, 52, 30); Sheet(42, 60, 110, 34); Bar(49, 31, 22, soft); Bar(107, 31, 22, soft); Bar(49, 41, 34, strong, 8); Bar(107, 41, 28, accent, 8); for (var i = 0; i < 7; i++) { var h = new[] { 12, 20, 9, 24, 16, 21, 14 }[i]; Bar(50 + i * 14, 90 - h, 8, accent, h); } }
+        else { Sheet(42, 24, 110, 70); Bar(50, 32, 18, accent, 18); Bar(76, 35, 44, strong); Bar(76, 43, 30, soft); for (var i = 0; i < 3; i++) { Bar(50, 62 + i * 11, 56, soft); Bar(128, 62 + i * 11, 15, i == 1 ? soft : accent, 7); } }
+        return svg.Append("</svg>").ToString();
     }
 
     private static (string Text, bool Bold)[] Lines(string name) => name switch

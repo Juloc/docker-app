@@ -8,6 +8,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Ui;
 using Base.Web.Settings;
 using Npgsql;
 
@@ -119,7 +120,11 @@ public sealed record AiModel(string Id, string? Provider, string? Name, string[]
 public sealed record AiModels(AiModel[] Models, string? Default, string[] Unavailable);
 
 /// <summary>What a person's settings page shows: whether a hub is set up, whether the person switched the AI on, and the calls of today against the limit.</summary>
-public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int Limit);
+public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int Limit)
+{
+    /// <summary>What stands between this app and the AI while <see cref="Configured"/> is false (decision 1059), for <see cref="OutsideMissing"/> with <see cref="AiLink.Name"/>; null when it is set up, and from <see cref="HubAi.StateAsync"/>.</summary>
+    public OutsideWay? Way { get; init; }
+}
 
 /// <summary>
 /// The one AI client of every app (AI-01): <c>await ai.AskAsync(person, "tasks.sort", system, text)</c> gives the answer text or a fixed error code, <see cref="DrawAsync(Guid, string, string, IReadOnlyList{AiImage}?, CancellationToken)"/> a picture.
@@ -284,13 +289,13 @@ public sealed partial class HubAi : IDisposable
     internal static string DerivedPerson(string hubSub) =>
         ("j_" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes("ai-person:v1:" + hubSub))).TrimEnd('=').Replace('+', '-').Replace('/', '_'))[..32];
 
-    /// <summary>The person's id towards the hub. A person of JulOS (<c>users.hub_sub</c>) has a DERIVED id, the same in every app, made on every call and never stored (<see cref="DerivedPerson"/>);
+    /// <summary>The person's id towards the hub. A person of JulOS (<c>users.hub_sub</c>, for a joined account only at the hub it was joined at, <see cref="UserStore.AtThisHubSql"/>) has a DERIVED id, the same in every app, made on every call and never stored (<see cref="DerivedPerson"/>);
     /// a person without it has 128 random bits, made at the first call and kept (<c>ai_people</c>, one per person and app); never derived from the user id or the name.</summary>
     internal async Task<string> PseudonymAsync(Guid userId, CancellationToken ct)
     {
         // one statement (a trip counts): the subject of a person of JulOS ('h' and the subject), else the kept random id ('r' and the id, made here if there is none yet)
-        var found = (await _db.ScalarAsync<string>("""
-            with s as (select hub_sub from users where id = $1),
+        var found = (await _db.ScalarAsync<string>($"""
+            with s as (select hub_sub from users u where id = $1 and {UserStore.AtThisHubSql}),
             i as (
               insert into ai_people (user_id, pseudonym) select $1, $2 where not exists (select 1 from s where coalesce(hub_sub, '') <> '')
               on conflict (user_id) do update set pseudonym = ai_people.pseudonym returning pseudonym)
