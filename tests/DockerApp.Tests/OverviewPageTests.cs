@@ -138,7 +138,7 @@ public partial class OverviewPageTests
     private static partial Regex MenuWords();
 
     /// <summary>The words of the actions behind the top bar's three dots: the text after each icon of a link or a button.</summary>
-    [GeneratedRegex(@"</svg>([^<]+)</(?:a|button)>")]
+    [GeneratedRegex(@"</svg>(?:<span class=""grow"">)?([^<]+)(?:</span>)?</(?:a|button)>")]
     private static partial Regex TopWords();
 
     [Fact]

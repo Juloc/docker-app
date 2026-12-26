@@ -90,7 +90,8 @@ public class NetworkTests
         Assert.Contains("demo-db-1, demo-web-1", list.Replace("&#44;", ","));                      // the containers on it, a few of them
         Assert.Contains("Intern<", list);                                                           // db-intern has no way out (the words come from the texts)
         Assert.DoesNotContain(FakeEngine.Secret, list);
-        Assert.Equal(2, Regex.Matches(list, "href=\"/networks/new\"").Count);                      // one per place (InHeadWide): the head on a computer, the pill on a phone
+        Assert.Equal(2, Regex.Matches(list, "<a class=\"(?![^\"]*fit-twin)[^\"]*\" href=\"/networks/new\"").Count);   // one per place (InHeadWide): the head on a computer, the pill on a phone
+        Assert.Single(Regex.Matches(list, "<a class=\"menu-item fit-twin[^\"]*\" href=\"/networks/new\""));   // and the base's stand-in in the head's menu, shown only when the key has no room
         Assert.Matches(@"/go/[0-9a-f-]+/remove", list);                                            // an empty network has its delete place
         var row = (string name) => { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); return list[i..list.IndexOf("</tr>", i, StringComparison.Ordinal)]; };
         Assert.DoesNotContain("/remove", row("demo_default"));                                    // one with containers does not
