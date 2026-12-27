@@ -31,6 +31,7 @@ class BSwitch extends HTMLElement {
   #open = false;                // the strip shows (Alt is held)
   #press = null;                // a swipe on a card
   #quiet = false;               // the click that follows a swipe is not a tap
+  #hidden = null;               // the window that lay behind the home screen when the phone was turned
 
   connectedCallback() {
     this.#desk = this.closest('b-desk');
@@ -324,7 +325,15 @@ class BSwitch extends HTMLElement {
 
   // ---- the events ----
 
-  #resized = () => { if (this.#mode) this.#leave(); this.#close(); };
+  // the width crosses the phone's limit, for example a phone is turned: on the wide side the app is a window of the desk; back on the phone the app in front fills the screen again (it had no size there before), unless the person was on the home screen
+  #resized = () => {
+    const app = this.#mode === 'sw-app';
+    if (this.#mode) this.#leave();
+    this.#close();
+    const front = this.#front();
+    if (!this.#phone) this.#hidden = app ? null : front;
+    else if (front && !front.classList.contains('st-min') && front !== this.#hidden) this.#enter('sw-app');
+  };
 
   #keydown = (e) => {
     if (e.key === 'Escape') {

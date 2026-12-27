@@ -50,11 +50,11 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.Button);
     }
 
-    // back means back (decision 1065): the arrow at the start of the title bar. A framed window keeps its room from the first paint, grey (Desk.js takes it from an app that stays silent); any other window has it hidden
-    private static void Back(ref Html h, bool room)
+    // back means back (decision 1065): the arrow at the start of the title bar. Hidden: every page has its own before its heading (decision 1074); Desk.js shows this one only in a tab that a desk of before has told its apps to hide theirs
+    private static void Back(ref Html h)
     {
         h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back");
-        if (room) h.Set(Attr.AriaDisabled, "true"); else h.Flag(Attr.Hidden);
+        h.Flag(Attr.Hidden);
         Icon.WriteSmall(ref h, Ic.ArrowLeft);
         h.Close(Tag.Button);
     }
@@ -81,10 +81,9 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
         else if (framed && Live) { h.Flag(DataFrame); DeskDock.MarkDock(ref h, filled); }      // data-dock: what the app's manifest says, when it is known
         var a = app;
-        var room = !Own && framed && Live;
         var title = new Inline((ref Html w) =>
         {
-            Back(ref w, room);
+            Back(ref w);
             new AppIcon(filled).Write(ref w);
             w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
             if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }

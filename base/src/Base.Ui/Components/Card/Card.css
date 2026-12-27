@@ -1,5 +1,5 @@
 /* Card: every rule whose subject is the card (.card as the rightmost compound selector) and its head (.card-head), in the order they had in legacy.css, with their at-rule contexts.
-   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty.
    The two definitions of `.card.flush` are folded (the later value wins).
    Stays in Styles/legacy.css on purpose:
    - the base rules `.card { ... }` (the frosted fill, its padding with the 900 px step and the one with --pad-card, the transition) and the list `.card, .panel, .empty, .timeline-card, .day { border: 0; box-shadow }`: `.delrow`

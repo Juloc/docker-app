@@ -37,11 +37,13 @@ public sealed record PickTile(string Title, string Icon, int Cat)
     /// <summary>The empty word tells of something done (in the colour of success).</summary>
     public bool Good { get; init; }
     public IReadOnlyList<PickExample> Examples { get; init; } = [];
+    /// <summary>The line under the examples when there are more than those ("See all 198", already written): the last example is cut then, so a part shows that it is a part. The tile itself is the link. Null: these are all.</summary>
+    public string? All { get; init; }
 }
 
 /// <summary>
 /// Tiles to choose from, each with a switch (<c>new PickBoard("tidy.board", tiles)</c>, decision 990). On a wide screen all of them stand on one screen: the board takes the height that is left under the page's head, three columns
-/// (four with more than six tiles), and the examples of a tile are as many as fit (never a cut line). On a narrow screen every tile is one low row. Without script the switches are check boxes of the form around the board;
+/// (four with more than six tiles), and the examples of a tile are as many as fit; what is not shown is told (<see cref="PickTile.All"/>). On a narrow screen every tile is one low row. Without script the switches are check boxes of the form around the board;
 /// with it <c>PickBoard.js</c> adds the counts of the tiles that are on into <c>[data-pick-sum]</c> and writes the addresses of <c>[data-pick-keep]</c> links with what is off (<c>off=a,b</c>).
 /// </summary>
 public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : IComponent
@@ -99,7 +101,7 @@ public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : 
         }
         if (t.Examples.Count > 0)
         {
-            h.Open(Tag.Span); h.Class("tboard-room"u8);
+            h.Open(Tag.Span); h.Class("tboard-room"u8); if (t.All is not null) h.Class("more"u8);
             h.Open(Tag.Span); h.Class("tboard-examples"u8);
             foreach (var e in t.Examples)
             {
@@ -110,6 +112,7 @@ public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : 
                 h.Close(Tag.Span);
             }
             h.Close(Tag.Span);
+            if (t.All is { } all) { h.Gap(); h.Open(Tag.Span); h.Class("tboard-all"u8); h.Text(all); Icon.WriteSmall(ref h, Ic.Right); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }
         h.Close(tag);

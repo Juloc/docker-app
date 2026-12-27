@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The UI guard of an app (KIT-07, docs/PLAN-UI-LAYER.md section 3): an app does not style. Two kinds of hit, each one line "kind<TAB>file<TAB>what":
+# The UI guard of an app (KIT-07): an app does not style. Two kinds of hit, each one line "kind<TAB>file<TAB>what":
 #   css    every *.css under the app's src/ (not bin, obj, base): a rule is allowed only when its selector is :root or :root[data-scheme=...]
 #          or :root:not([data-scheme]) (also inside @media (prefers-color-scheme: ...)) and every declaration is a custom property (--name: value). Anything else is a hit.
 #   class  every .Class("literal") or .Class("literal"u8) (El and the Html writer) in src/**/*.cs: a word that is not a layout helper is a hit, a call with an argument that is not a plain

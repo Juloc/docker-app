@@ -277,8 +277,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         && ctx.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) && site.ToString() == "same-origin";
 
     /// <summary>
-    /// Whether the page is shown in a frame of another origin that the app lets frame it (the hub's desk, decision 851): the browser says <c>Sec-Fetch-Dest: iframe</c> from another site and an ancestor is allowed. The phone shell has its own three buttons,
-    /// so such a page keeps its head but not its bottom bar of places (the class <c>hub-framed</c>, a phone width only); a direct visit never has it.
+    /// Whether the page is shown in a frame of another origin that the app lets frame it (the hub's desk, decision 851): the browser says <c>Sec-Fetch-Dest: iframe</c> from another site and an ancestor is allowed.
+    /// The class <c>hub-framed</c> keeps the place of the back arrow (Return.css); the page keeps its bar of places at every width (decision 1077); a direct visit never has the class.
     /// </summary>
     internal static bool HubFramed(HttpContext ctx) =>
         ctx.Request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe"
@@ -824,16 +824,16 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             ctx.Request.Cookies.TryGetValue(fromName, out var fromCookie);
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
-            // the arrow before the heading (decision 1061): only where the side menu is. A page with no heading but a calendar's bar has it in that bar; a way back to the list of the settings leads nowhere new on a computer (the menu is the list)
+            // the arrow before the heading (decision 1061): only where the side menu is, and in a window of the app's own desk (decision 1074). A page with no heading but a calendar's bar has it in that bar; a way back to the list of the settings leads nowhere new on a computer (the menu is the list)
             var barTitle = body.NoBarTitle || body.BarText is not null ? null : body.TitleKey;
             var barText = body.BarText ?? (body.NoBarTitle ? null : body.TitleText);
             BackArrow? arrow = null;
-            if (!inDesk && shell.Frame != AppFrame.TopBar)
+            if (shell.Frame != AppFrame.TopBar)
             {
                 var list = ShellFrame.SettingsBack(shell, path);
                 var toList = list is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == list);
                 arrow = new BackArrow(toList ? null : body.BackHref);
-                if (((barTitle is null && barText is null) || body.BarTitleOnPhoneOnly) && body.Children.OfType<CalendarBar>().FirstOrDefault() is { } calendar) { calendar.HeadArrow = arrow; arrow = null; }
+                if (!inDesk && ((barTitle is null && barText is null) || body.BarTitleOnPhoneOnly) && body.Children.OfType<CalendarBar>().FirstOrDefault() is { } calendar) { calendar.HeadArrow = arrow; arrow = null; }
             }
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, barTitle, barText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, ownHeading: body.OwnHeading, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body), arrow: arrow);
             if (body.Large || body.SearchStays || body.FitTitle || body.TabsInHead is not null) b.Use("c/PageOptions.css");

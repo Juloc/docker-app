@@ -10,7 +10,7 @@ internal interface IClosesTo
 }
 
 /// <summary>
-/// The page pattern for editing and adding (docs/PLAN-UI-LAYER.md, step 6): one form in a dialog, the default for every edit. <typeparamref name="T"/> is what the form edits (a row, a view, a plain record, or <c>object</c> when there is
+/// The page pattern for editing and adding: one form in a dialog, the default for every edit. <typeparamref name="T"/> is what the form edits (a row, a view, a plain record, or <c>object</c> when there is
 /// none); <c>fields</c> turns it into the controls, so the page keeps the fields with their keys and rules and the pattern keeps everything else: one column, one save (UI-26), the foot (Cancel, then the main button at the right,
 /// optionally a Delete set apart at the left), the form's id so the foot can send it, and the hidden fields (a version, a return address). Problems stand at the field and on top of the form (<see cref="Form"/>).
 /// It is a <see cref="DialogCard"/> inside: small is the standard dialog (720 px), large the large one; on a phone it is a sheet or a page like every dialog. Nothing in it sets a look; the values live in the tokens and the dialog's own rules.

@@ -34,6 +34,25 @@
     .shell.with-split-title:not(.topbar, .in-desk):has(.split-side > .split-title) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
   }
 }
+/* a window of the app's own desk (decision 1074): the arrow stands in the bar over the page, before the title; below 640 px the bar has the way back of a phone, as in a narrow tab */
+@media screen and (min-width: 640px) {
+  .shell.in-desk .shell-head > .head-arrow { display: grid; place-items: center; flex: none; order: -1; width: 38px; height: 38px; margin-right: 8px; border-radius: var(--r-full); color: var(--text); -webkit-user-select: none; user-select: none; }
+  .shell.in-desk .shell-head > .head-arrow:is(:hover, :focus-visible) { background: var(--surface-3); }
+  .shell.in-desk .shell-head > .head-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .shell.in-desk .shell-head:has(> .head-arrow) > a[data-back]:not(.head-arrow), .shell.in-desk:has(.shell-head > .head-arrow) :is(.page-head > .page-back, .media-hero-back) { display: none; }
+}
+/* a wide window of the own desk has its heading in the page and the bar at the right (TopBar.css): there the arrow stands before THAT heading, which keeps 50 px free for it on every page. The heading is the page's title (also with
+   tabs), the title of a form shown as a page, the name in a banner, and on a page with no heading to see the row of its search */
+@supports (anchor-name: --own-heading) {
+  @media screen and (min-width: 900px) {
+    :root:not(.desk-back) .shell.in-desk:has(> .shell-body > .shell-head > .head-arrow) > .shell-body > .shell-main :is(.page-head .page-title, dialog.as-page .sheet-title, .media-hero .h1, .page > .sr-only + .fbar .fb-row) { padding-left: 50px; anchor-name: --own-heading; }
+    .shell.in-desk > .shell-body > .shell-head:has(~ .shell-main :is(.page-head .page-title, dialog.as-page .sheet-title, .media-hero .h1, .page > .sr-only + .fbar .fb-row)) > .head-arrow { position: fixed; z-index: 1; margin: 0; position-anchor: --own-heading; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
+    .shell.in-desk > .shell-body > .shell-head:has(~ .shell-main dialog.as-page) { z-index: 41; }          /* over a form shown as a page, which keeps the layer of a sheet (40) */
+    .shell.in-desk:has(> .shell-body > .shell-main .media-hero .h1) > .shell-body > .shell-head > .head-arrow { background: var(--surface); box-shadow: var(--plate); }          /* over a banner's picture it needs a ground of its own */
+  }
+}
+/* in a window of a desk an arrow that leads nowhere is not drawn; its place stays, so the heading is where it is on every page */
+:root:not(.can-back) .shell:is(.in-desk, .hub-framed) .head-arrow:not([href]) { visibility: hidden; }
 /* a desk draws the arrow in its title bar: none in the page and in a narrow window none in the top bar either; the room for it is only made without .desk-back (above), so a heading keeps the normal padding of its row */
 .desk-back .shell .head-arrow { display: none !important; }
 .desk-back .shell > .shell-head > a[data-back], .desk-back .shell > .shell-body > .shell-head > a[data-back] { display: none; }

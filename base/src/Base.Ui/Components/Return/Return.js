@@ -212,7 +212,9 @@ function deskBack() {
   else if (before()[0]) nav().traverseTo(before()[0].key);
 }
 
+let barHeard = false;
 function deskBarShown() {
+  barHeard = true;
   document.documentElement.classList.add('desk-back');
   write('base.backbar', 1);
 }
@@ -222,6 +224,12 @@ function desk() {
   if (!api?.back) return;
   api.on('back', deskBack);
   api.on('backbar', deskBarShown);
+  // a desk of before is remembered for the tab (Arrow.first.js); one that does not say it again draws no arrow, and the page takes its own back (decision 1074)
+  if (document.documentElement.classList.contains('desk-back')) setTimeout(() => {
+    if (barHeard) return;
+    document.documentElement.classList.remove('desk-back');
+    write('base.backbar', null);
+  }, 1000);
   addEventListener('resize', () => { if (canBack() !== told) tellDesk(); });      // a narrow window hides the list beside the page
 }
 

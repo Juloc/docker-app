@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The style-diff check of the UI layer plan (docs/PLAN-UI-LAYER.md, step 1): proves that a CSS move changes nothing visible. It writes the computed style of every element of the catalogue, the door and the real
+# The style-diff check of the UI layer plan: proves that a CSS move changes nothing visible. It writes the computed style of every element of the catalogue, the door and the real
 # desktop (/base/catalog/desk with its windows, dock, start menu and, on a phone, launcher) at 375 and 1440 px, light and dark, for a clean checkout of <git ref> and for the working tree, and compares the two.
 #
 #   tools/style-diff.sh [<git ref>]      default origin/dev; the working tree is compared with that ref

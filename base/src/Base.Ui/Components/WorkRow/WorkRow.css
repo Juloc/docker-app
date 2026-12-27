@@ -12,10 +12,13 @@
   /* without its name the row is one line: the choice, then the key */
   .work-row.bare > .seg-post { flex: 1 1 0; min-width: 0; } .work-row.bare > .seg-post .icon { display: none; } .work-row.bare > .work-row-key { order: 1; }
 }
-/* a page with the side menu says its name beside the arrow back (Return.css), so the row leaves both out; a wide screen has the row's keys on that same line, at its right end */
+/* a page with the side menu says its name beside the arrow back (Return.css), so the row leaves both out and its keys stand on that same line, at its right end; a narrow window shows the key as its sign and the choice as words */
 @media screen and (min-width: 900px) {
   .shell:not(.topbar, .in-desk) .work-row > :is(.work-row-name, .work-row-back) { display: none; }
-}
-@media screen and (min-width: 1280px) {
+  .work-row > .capsule.capsule { flex: none; width: max-content; min-width: 0; grid-auto-columns: auto; } .work-row > .capsule.capsule > .capsule-item { min-width: 0; padding-inline: 16px; }
   .shell:not(.topbar, .in-desk) .work-row { position: relative; z-index: 1; width: max-content; max-width: 66%; min-height: 44px; margin: -54px 0 0 auto; justify-content: flex-end; flex-wrap: nowrap; }
+}
+@media screen and (min-width: 900px) and (max-width: 1279px) {
+  .work-row .work-row-key { padding-inline: 12px; } .work-row .work-row-key > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .work-row { gap: 12px; } .work-row > .seg-post .icon { display: none; } .work-row > .seg-post button { padding: 0 10px; }
 }

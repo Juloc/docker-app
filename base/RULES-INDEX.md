@@ -9,23 +9,17 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - CODE-01 (GUIDE) An app works without any other app or hub.
 - CODE-02 (GUIDE) .NET and ASP.NET Core, own code by default.
 - CODE-03 (MUST) Cryptography, password hashing, WebAuthn and TLS are never written by us: only .NET primitives and the...
-- CODE-04 (GUIDE) An expected failure is a Result with a stable error code; exceptions are for bugs.
-- CODE-05 (GUIDE) Time comes from a TimeProvider, never DateTime.Now.
-- CODE-06 (GUIDE) No build step in the browser: no npm, bundler or framework, nothing loaded from another server.
-- CODE-07 (GUIDE) The base reaches an app as a copy in base/; nothing is built twice: a missing shared part is built in the...
 - CODE-08 (GUIDE) A builder adds only what the task names (no unasked menu entry, setting, page, dashboard, shortcut,...
 
 ## DATA: PostgreSQL
 
 - DATA-01 (MUST) Plain SQL through the Base.Data helpers; values always travel as parameters, never inside the text; what...
-- DATA-02 (GUIDE) The schema changes only through numbered scripts (NNN_name.sql), applied at start, each once in its own...
 - DATA-03 (MUST) A row of a person is read and changed only with its owner: every statement names the signed-in person's...
 - DATA-04 (GUIDE) The table of applied scripts is schema_migrations.
 - DATA-05 (GUIDE) Every stored table has created_at, updated_at, created_by, updated_by; an id is never a secret: an access...
 
 ## SVC: the backend
 
-- SVC-01 (GUIDE) Three layers: Data (Validator), Logic (everything that writes), Service (the one door: one operation,...
 - SVC-02 (MUST) A service names its danger: none (a read), routine (a write), dangerous or critical (a step-up implies...
 
 ## TOOL: services for the owner's AI
@@ -71,36 +65,23 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - SEC-08 (MUST) The service worker keeps only /offline.html and the files under /a/<build id>/... that page needs, never a...
 - SEC-09 (MUST) Every connection to an address a person or hub names goes through Base.Web.Net.Outbound (CheckAddress),...
 
-## PAGE: pages
-
-- PAGE-01 (GUIDE) Every page works without script: readable, links lead somewhere, forms can be sent; other script needs a...
-- PAGE-02 (GUIDE) Load fetches all data before the first byte; Define builds the frame and touches no data.
-
 ## PERF: speed by construction
 
-- PERF-01 (GUIDE) A warm page answers within 30 ms on the server, a later part ([Part]) within 100 ms.
-- PERF-02 (GUIDE) One read connection per request; the session, the shell and the gate facts are read once.
 - PERF-03 (GUIDE) Files of the look are served from memory, compressed once, under /a/<build id>/....
-- PERF-04 (GUIDE) A page's HTML is at most 100 kB uncompressed unless its [Budget] says more; rows are streamed.
 
 ## OPS: running an app
 
-- OPS-01 (GUIDE) One container plus one PostgreSQL, two volumes: data (app folder, key file) and db.
-- OPS-02 (GUIDE) Compose is minimal: image or build, restart, ports, environment, volumes, networks, depends_on only; no...
 - OPS-03 (GUIDE) Configuration is a setting in the app, stored in the database and checked by a server rule.
-- OPS-04 (GUIDE) GET /api/health answers without a session: app id, versions, time and status ok, degraded (200) or down (503).
-- OPS-05 (GUIDE) SemVer in one place (base: VERSION; app: Directory.Build.props); every release has a CHANGELOG.md entry.
 - OPS-06 (MUST) Workflows use actions pinned by commit hash and ask for the fewest permissions.
 - OPS-07 (GUIDE) One LTS .NET line (today .NET 10), packages, actions and images kept current.
 
 ## CONTRACT: what an app says about itself
 
 - CONTRACT-01 (GUIDE) Health is {ok, db, app, version, base, status, contract, time, checks} as OPS-04; degraded comes from...
-- CONTRACT-02 (GUIDE) GET /api/about answers without a session with fixed fields only (contract, id, name, versions, icon,...
 - CONTRACT-03 (MUST) An app that lets other apps connect (BaseAppOptions.Connect; without it /connect and /api/connect/... are...
 - CONTRACT-04 (GUIDE) Hub messages go through the base's outbox (messages.QueueAsync), never an own client.
 - CONTRACT-05 (MUST) A platform app answers /api/health, /api/state, /api/connections, /api/configure and POST...
-- CONTRACT-06 (GUIDE) A hub-linked app sends its crashes, 5xx answers and worker exceptions to the hub...
+- CONTRACT-06 (GUIDE) A hub-linked app reports crashes and 5xx scrubbed: never a message, value, header, person, path or query;...
 
 ## AI: the AI through the hub
 
@@ -109,7 +90,6 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 ## SHELL: the frame of an app
 
 - SHELL-01 (GUIDE) Every app uses the base Shell: on a phone a head and ONE floating pill (fixed, round, frosted) that holds...
-- SHELL-02 (GUIDE) A page shows finished and does not change by itself: nothing appears, goes, moves or arrives after the...
 - SHELL-03 (GUIDE) A page with Workspace.Desktop gets the DeskFrame instead of the SHELL-01 frame; a phone shows a launcher.
 - SHELL-04 (GUIDE) A widget tile has a fixed size (1x1, 2x1, 2x2 cells; 172 px a cell on a desk, 160 on a phone).
 - SHELL-05 (GUIDE) An app notifies only through Notifier.SendAsync(person, NotificationDraft), stored in the person's own...
@@ -130,41 +110,29 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 ## FORM: forms
 
 - FORM-01 (GUIDE) Every control has a label (FormControl) above it; a placeholder is never the label.
-- FORM-02 (GUIDE) The server checks every input (Validator) and answers with all wrong fields at once, each error in words...
 
 ## LIST: lists
 
 - LIST-01 (GUIDE) A long list goes on by itself as it is scrolled (Pager, script; without it a link with a cursor or page...
-- LIST-02 (GUIDE) An empty list says what belongs here and offers the first step (EmptyState).
 
 ## DIALOG: dialogs
 
 - DIALOG-01 (GUIDE) A dialog is a page of its own address first (DialogCard): centred up to 940 px on a wide screen, a sheet...
 
-## COLOR: colours
-
-- COLOR-01 (GUIDE) Colours come from the tokens of the base only.
-
 ## MOBILE: phones
 
 - MOBILE-01 (GUIDE) Everything a finger presses is at least 44 px high and wide.
-- MOBILE-02 (GUIDE) Phone first: nothing scrolls sideways; a narrow table turns into two-line rows.
 
 ## A11Y: accessibility
 
 - A11Y-02 (withdrawn) The family has no rule of its own for accessibility.
-
-## I18N: languages
-
-- I18N-01 (GUIDE) Every text comes from Texts (h.T("key"), Texts/de.txt, Texts/en.txt) with the same keys and {placeholders}...
-- I18N-02 (GUIDE) A failure is a stable code plus an English message; a page shows the code in the person's language.
 
 ## KIT: the parts of the look
 
 - KIT-01 (GUIDE) Icons come from the base's icon files (Icon: icons.svg, and icons-16.svg for 18 px and less), one motif...
 - KIT-02 (GUIDE) Every part of the look has an entry in the catalogue /base/catalog (example and C# code).
 - KIT-03 (GUIDE) Text buttons in an action row (.form-actions), a sheet foot and a split button start with an icon (Cancel...
-- KIT-04 (GUIDE) An app's icon on the desk, in the dock, the launcher, the window title, the store tiles and AppLead is the...
+- KIT-04 (GUIDE) An app's icon is its own 3D picture, served by this server, without plate or border; else the kit symbol...
 - KIT-05 (GUIDE) A list entry's state (active, attention, blocked, hidden, waiting) is a StateTag: soft tag with icon,...
 - KIT-06 (GUIDE) Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (h.Gap()).
 - KIT-07 (MUST) No selector of the kit is redefined in the same context (the count in tests/Base.Tests/css-overrides.txt...
@@ -172,8 +140,6 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 ## TEST: tests and checking
 
 - TEST-01 (GUIDE) Tests cover what protects (sign-in, sessions, guard, migrations) and pure logic, never looks.
-- TEST-02 (GUIDE) Work is checked by running it, phone width and wide, light and dark; say plainly what was not checked.
-- TEST-03 (GUIDE) Before every push tools/check.sh (in an app base/tools/check.sh) runs build, file rules, budgets, tests,...
 - TEST-04 (GUIDE) The walkthrough (tools/walkthrough.sh) opens every menu place at 375 px and wide and reports overflow,...
 
 ## UI: the owner's rules for every screen
@@ -189,11 +155,10 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - UI-09 (GUIDE) A page has its title and at most three text sizes; monospace only for addresses and technical values.
 - UI-10 (GUIDE) The menu is a text side menu on a computer, the pill on a phone.
 - UI-11 (GUIDE) Sub-parts are tabs at the top, not menu entries.
-- UI-12 (GUIDE) Settings and administration are each a list page of areas (phone) and, on a wide screen, swap the side...
+- UI-12 (GUIDE) Settings and administration are a list of areas on a phone; on a wide screen the side menu becomes Back...
 - UI-13 (GUIDE) One way back at one fixed place (menu top, or top bar left on a phone).
 - UI-14 (GUIDE) The foot of the side menu holds only Settings and the person (Account, Look, Sign out); the bell is top right.
 - UI-15 (GUIDE) Settings areas: the app's own, System (people, connections, installation), Me (account, appearance, AI).
-- UI-16 (withdrawn) *Why:* merged into UI-14.
 - UI-17 (GUIDE) A table looks like a file explorer: rows 32-36 px, sortable, resizable columns, multi-select, right-click...
 - UI-18 (GUIDE) Every important fact is a text column; never only a dot or an icon.
 - UI-19 (GUIDE) Row actions are icons in fixed columns; a missing one leaves its place empty, so nothing shifts.
@@ -201,20 +166,16 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - UI-21 (GUIDE) At most one level of indent; no boxes in boxes.
 - UI-22 (GUIDE) A click on a row opens the item's own page: facts on top, actions in one row.
 - UI-23 (GUIDE) On a phone an entry has two lines (name, key fact) and the rest in a panel.
-- UI-24 (withdrawn) *Why:* merged into UI-03.
-- UI-25 (GUIDE) Page actions stand in the bottom dock, a floating pill, on a wide screen (BaseAppOptions.ActionsDock, on...
+- UI-25 (GUIDE) Page actions stand in the bottom dock on a wide screen (ActionsDock) and in the top bar on a phone; the...
 - UI-26 (GUIDE) One save per area, in the top bar.
 - UI-27 (GUIDE) Settings are one column of at most about 720 px.
 - UI-28 (GUIDE) The page keeps room at the bottom as high as the pill.
 - UI-29 (GUIDE) No chart without data: a short sentence instead.
-- UI-30 (GUIDE) On a phone the top bar holds the title, at most ONE main action, "⋮" for the others, then the profile;...
-- UI-31 (GUIDE) Every item kind has a list page and ONE page that creates, edits and deletes it (UI-22): actions in one...
+- UI-30 (GUIDE) On a phone the top bar holds title, at most one main action, "⋮", then the profile; chosen rows turn it...
+- UI-31 (GUIDE) Every item kind has a list page and ONE page that creates, edits and deletes it, Delete apart; a small...
 
 ## DOC: the README
 
 - DOC-01 (GUIDE) The README is the product page, not a work log.
-- DOC-02 (GUIDE) README: name and one sentence; one large screenshot; **What it does** (three to seven benefits); phone,...
-- DOC-03 (GUIDE) Not in the README: work state, plans, decisions, folder structure, class names, agent rules, dates.
-- DOC-04 (GUIDE) Screenshots show the real program with made-up data (SEC-06: example.com, documentation addresses,...
 - DOC-05 (GUIDE) Every release renews the README and is a GitHub Release.
 - DOC-06 (GUIDE) Mishaps are written in docs/LESSONS.md (the base's copied into apps as base/LESSONS.md).

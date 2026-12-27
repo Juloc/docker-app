@@ -16,7 +16,7 @@
 
 /* from Badge.css */
 /* Badge: every rule whose subject is the badge (.badge as the rightmost compound selector), in the order they had in legacy.css, with their at-rule contexts.
-   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty.
    Stays in Styles/legacy.css on purpose:
    - selector lists where the badge is not the subject or sets no style of its own: the user-select list (.badge among the controls), the icon rules `.badge > .icon`, `.badge.countdown .icon` and
      `:is(.btn, .chip, .badge, ...) > :is(.icon, svg.ic)`, `:is(.btn, .chip, .tab, .badge, ...):not(.nav-item) { align-items }`, `.row.wrap:has(> .badge)...` (the subject is the row) and `.nav-badge`, `.dd-badge` (other parts).

@@ -2944,8 +2944,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         });
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {
-            await OpenCatalogWith("b-dropdown[data-search]");
-            const string dd = "b-dropdown[data-search]";
+            // the months, by name: any list from eight choices on has a search (decision 1062), so the first one on the page may be another
+            await OpenCatalogWith("b-dropdown[data-search]:has(select[name=month])");
+            const string dd = "b-dropdown[data-search]:has(select[name=month])";
             expect(await Eval($"document.querySelector('{dd} .dd-button') !== null") == "true", "no dropdown button was made over the select");
             var room = await Q($"(() => {{ const a = document.querySelector('{dd} select').getBoundingClientRect(), b = document.querySelector('{dd} .dd-button').getBoundingClientRect(); return [a.width, a.height, b.width, b.height]; }})()");
             expect(Math.Abs((double)room![0]! - (double)room[2]!) < 1.5 && Math.Abs((double)room[1]! - (double)room[3]!) < 1.5, $"the button is not the size of the select ({room})");
@@ -2986,8 +2987,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await SetView(375, 812);
         await Behave("dropdown on a phone is a sheet from below with a scrim", async expect =>
         {
-            await OpenCatalogWith("b-dropdown[data-search]");
-            await Click("b-dropdown[data-search] .dd-button");
+            await OpenCatalogWith("b-dropdown[data-search]:has(select[name=month])");
+            await Click("b-dropdown[data-search]:has(select[name=month]) .dd-button");
             // the sheet slides up 24 px (sheet-in); under load it was measured mid-slide, 2 px below the edge, so wait for it to rest
             await Eval("Promise.all((document.querySelector('.dd-list')?.getAnimations() ?? []).map(a => a.finished)).then(() => 1)");
             var sheet = await Q("(() => { const l = document.querySelector('.dd-list'); if (!l) return null; const b = l.getBoundingClientRect(); return [getComputedStyle(l).position, b.bottom, innerHeight, b.width, innerWidth, document.querySelector('.dd-scrim') !== null, !!l.querySelector('.dd-title')]; })()");

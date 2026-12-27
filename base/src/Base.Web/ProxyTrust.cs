@@ -48,7 +48,8 @@ public sealed class ProxyTrust : IDisposable
     private string[] _fromSetting = [];
     private IPNetwork[] _literal = [];
     private string[] _names = [];
-    private Timer? _timer;
+    private readonly TimeProvider _time;
+    private ITimer? _timer;
     private bool _disposed;
     private Task _settled = Task.CompletedTask;
     private volatile IPNetwork[] _networks = Loopback;
@@ -63,9 +64,11 @@ public sealed class ProxyTrust : IDisposable
     /// <param name="refresh">How often names are looked up again (default <see cref="RefreshEvery"/>).</param>
     /// <param name="retry">How often while a name has never resolved (default <see cref="RetryEvery"/>).</param>
     /// <param name="limit">The overall limit of one round (default <see cref="LookupLimit"/>).</param>
-    public ProxyTrust(string? env = null, ILogger? log = null, Func<string, IPAddress[]>? resolve = null, TimeSpan? refresh = null, TimeSpan? retry = null, TimeSpan? limit = null)
+    /// <param name="time">The clock of the rounds (a test puts in its own).</param>
+    public ProxyTrust(string? env = null, ILogger? log = null, Func<string, IPAddress[]>? resolve = null, TimeSpan? refresh = null, TimeSpan? retry = null, TimeSpan? limit = null, TimeProvider? time = null)
     {
         _log = log;
+        _time = time ?? TimeProvider.System;
         _resolve = resolve ?? Dns.GetHostAddresses;
         _refresh = refresh ?? RefreshEvery;
         _retry = retry ?? RetryEvery;
@@ -208,7 +211,7 @@ public sealed class ProxyTrust : IDisposable
                 }
                 Publish();
                 if (_names.Length == 0) return;
-                _timer ??= new Timer(_ => { try { Round(); } catch (Exception) { /* the next round tries again */ } }, null, Timeout.Infinite, Timeout.Infinite);
+                _timer ??= _time.CreateTimer(_ => { try { Round(); } catch (Exception) { /* the next round tries again */ } }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 _timer.Change(_unresolved ? _retry : _refresh, Timeout.InfiniteTimeSpan);        // a name that never resolved is tried again soon, the others once a minute
             }
         }

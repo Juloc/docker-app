@@ -7,6 +7,7 @@
 }
 @media (min-width: 600px) {
   .sheet.like-sheet { width: min(560px, calc(100vw - 48px)); }
+  .sheet.like-sheet.size-l { width: min(940px, calc(100vw - 48px)); max-width: 100%; }     /* size 'l': many rows use the width of a computer instead of its height (decision 1075) */
   .sheet.like-sheet > .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
   .sheet.like-sheet > .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
 }
@@ -20,3 +21,5 @@
 .sheet-foot-line { flex: 1 0 100%; min-height: 1.4em; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; text-align: center; }
 .sheet.like-sheet > .sheet-foot { padding-inline: var(--s4); }
 @media (min-width: 600px) { .sheet.like-sheet > .sheet-foot.one-key { padding-inline: var(--s6); } }
+/* as a page of its own the menu takes its share of the width: one column until there is room for two */
+@media (min-width: 600px) and (max-width: 1239px) { .sheet.as-page.like-sheet.size-l .sheet-cols { grid-template-columns: minmax(0, 1fr); } }

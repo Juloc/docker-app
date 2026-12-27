@@ -73,7 +73,7 @@ const BAR = 44;
 const RECENT = 'base.desk.recent', RECENT_MAX = 6;
 // the arrow of a title bar (decision 1065): every framed window keeps its room from the start, only an app known to stay silent has none (SILENT, their ids); how long a page may be silent after its load before the grey arrow goes,
 // and how old a page's word may be at a load to be the new page's. ARROWS is the list of before, dropped.
-const SILENT = 'base.desk.silent', ARROWS = 'base.desk.arrows', BACK_WAIT = 600, BACK_FRESH = 5000;
+const ARROW_AT = 'base.desk.arrow-at', SILENT = 'base.desk.silent', ARROWS = 'base.desk.arrows', BACK_WAIT = 600, BACK_FRESH = 5000;
 function recentApps() {
   try { const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []; } catch { return []; }
 }
@@ -271,7 +271,7 @@ class BDesk extends HTMLElement {
     if (bar) bar.tabIndex = 0;
     if (win.hasAttribute('data-frame') && !win.hasAttribute('data-own')) {
       const button = win.querySelector(':scope > .d-wbar > .d-wback');
-      if (button && (matchMedia(PHONE).matches || this.#silentApps().includes(win.dataset.app))) button.hidden = true;
+      if (button && (!this.#inBar || matchMedia(PHONE).matches || this.#silentApps().includes(win.dataset.app))) button.hidden = true;
       else this.#arrow(win, false);      // its room before the page speaks
     }
     if (!win.querySelector('.d-rs')) {
@@ -310,7 +310,7 @@ class BDesk extends HTMLElement {
     if (!body || !win.hasAttribute('data-frame') || win.hasAttribute('data-own') || body.querySelector('iframe') || !web(href)) return;
     const frame = document.createElement('iframe');
     frame.src = href;
-    frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): the page in it leaves out its own bar of places
+    frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): no second window there
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
     frame.allow = allowOf(this.#asks()[win.dataset.app]);
@@ -1148,8 +1148,22 @@ class BDesk extends HTMLElement {
 
   // ---- back means back: the arrow in the title bar (decision 1065) ----
 
+  // Every page has its arrow before its own heading, so the title bar has none (decision 1074). The one exception is a tab a desk of before was open in: it told the apps to hide theirs, they remember it as long as the tab lives, and a
+  // newer desk cannot take that back; so in such a tab (a reload without the mark, or the mark an own page of before left) the title bar keeps the arrow until the tab is closed. A new tab never has it
+  #inBar = (() => {
+    try {
+      let at = sessionStorage.getItem(ARROW_AT);
+      if (!at) {
+        const old = sessionStorage.getItem('base.backbar') !== null || ['reload', 'back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type);
+        sessionStorage.setItem(ARROW_AT, at = old ? 'bar' : 'page');
+      }
+      return at === 'bar';
+    } catch { return false; }
+  })();
+
   // the page says whether it can go back: the window shows the arrow and the page hears that it may hide its own. No address either way
   #backSaid(win, can) {
+    if (!this.#inBar) return;
     const state = this.#backs.get(win) ?? { said: -Infinity, timer: 0 };
     this.#backs.set(win, state);
     if (state.timer) { clearTimeout(state.timer); state.timer = 0; }      // the word of the page that just loaded

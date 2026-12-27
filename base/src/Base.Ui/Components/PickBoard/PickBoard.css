@@ -34,22 +34,16 @@
   .tboard-mid.none { min-height: 36px; justify-content: flex-start; font-size: 15px; } .tboard-mid.none .icon { width: 20px; height: 20px; }
   a.tboard-open:hover .tboard-to { color: var(--accent-ink); }
   .tboard-tile > .switch.tboard-switch { top: 23px; right: 16px; translate: none; }
-  /* the examples take what is left; a line that does not fit is not shown at all */
-  .tboard-room { display: block; flex: 1 1 0; min-height: 0; container-type: size; }
-  .tboard-examples { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
+  /* the examples take what is left. A tile shows a part of its mails and says so (rule: a part shows that it is a part): the last line is cut and fades, and the line under it says how many there are */
+  .tboard-room { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; container-type: size; }
+  .tboard-all { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 24px; color: var(--accent-ink); font-weight: 600; font-size: 14px; } .tboard-all .icon { width: 14px; height: 14px; }
+  .tboard-examples { display: grid; align-content: start; flex: 0 1 auto; min-height: 0; overflow: hidden; gap: 6px; padding: 8px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
   .tboard-example { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 38px; padding: 0 10px; border-radius: 13px; background: var(--glass, var(--surface)); box-shadow: var(--raised-small); font-size: 14px; }
   .tboard-example .avatar { width: 26px; height: 26px; font-size: 12px; }
   .tboard-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tboard-when { color: var(--text-2); font-size: 12.5px; }
-  @container (max-height: 53px) { .tboard-examples { display: none; } }
-  @container (max-height: 97px) { .tboard-example:nth-child(n+2) { display: none; } }
-  @container (max-height: 141px) { .tboard-example:nth-child(n+3) { display: none; } }
-  @container (max-height: 185px) { .tboard-example:nth-child(n+4) { display: none; } }
-  @container (max-height: 229px) { .tboard-example:nth-child(n+5) { display: none; } }
-  @container (max-height: 273px) { .tboard-example:nth-child(n+6) { display: none; } }
-  @container (max-height: 317px) { .tboard-example:nth-child(n+7) { display: none; } }
-  @container (max-height: 361px) { .tboard-example:nth-child(n+8) { display: none; } }
-  @container (max-height: 405px) { .tboard-example:nth-child(n+9) { display: none; } }
+  .tboard-room.more > .tboard-examples { padding-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; -webkit-mask-image: linear-gradient(black calc(100% - 46px), transparent); mask-image: linear-gradient(black calc(100% - 46px), transparent); }
+  @container (max-height: 96px) { .tboard-examples { display: none; } }
   /* the page is the screen: the board takes what is left below its head */
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page .tboard.fill) { height: 100dvh; }
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page .tboard.fill) > .shell-body { min-height: 0; }
