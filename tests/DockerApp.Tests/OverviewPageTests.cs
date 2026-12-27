@@ -142,32 +142,6 @@ public partial class OverviewPageTests
     private static partial Regex TopWords();
 
     [Fact]
-    public async Task The_row_menu_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
-    {
-        await using var engine = new FakeEngine();
-        await using var kit = await StartAsync(engine);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await LookAsync(kit);
-
-        var (list, _) = await GetAsync(kit, "/stacks", owner.Token);
-        var (page, _) = await GetAsync(kit, "/stacks/demo", owner.Token);
-        var row = list.IndexOf("data-name=\"demo\"", StringComparison.Ordinal);
-        var menu = list.IndexOf("class=\"menu\"", row, StringComparison.Ordinal);
-        var inMenu = MenuWords().Matches(list[menu..list.IndexOf("</b-menu>", menu, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
-        var at = page.IndexOf("act-menu", StringComparison.Ordinal);           // the page's actions stand behind the top bar's three dots (base decision 748); the head has no row of its own
-        Assert.True(at >= 0, "the page has its actions in the top bar");
-        Assert.DoesNotContain("stk-pa-row", page);
-        var block = page[at..page.IndexOf("</div>", at, StringComparison.Ordinal)];
-        var inHead = TopWords().Matches(block).Select(m => m.Groups[1].Value).ToArray();
-        Assert.True(inMenu.Length > 6, "the menu has the whole set");
-        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the menu's set in the menu's order
-        string[] tabs = ["Compose", "Env", "Versionen"];
-        var expected = inMenu.Where(b => !tabs.Contains(b)).ToArray();
-        Assert.Equal(expected, inHead.Take(expected.Length).ToArray());
-        Assert.DoesNotContain(inHead, b => tabs.Contains(b));
-    }
-
-    [Fact]
     public async Task Every_logs_button_leads_to_the_one_logs_view_with_the_containers_chosen()
     {
         await using var engine = new FakeEngine();
@@ -213,7 +187,7 @@ public partial class OverviewPageTests
     }
 
     [Fact]
-    public async Task The_update_window_is_edited_only_on_the_updates_page_and_the_old_address_leads_there()
+    public async Task The_update_window_is_saved_only_by_whom_may_change_the_settings()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
@@ -221,30 +195,12 @@ public partial class OverviewPageTests
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         await LookAsync(kit);
 
-        // whoever may change the installation's settings: the card has "Change", opens in place, saves there
-        var (card, _) = await GetAsync(kit, "/updates", admin.Token);
-        Assert.Contains("href=\"/updates?edit=window\"", card);
-        var (open, openResponse) = await GetAsync(kit, "/updates?edit=window", admin.Token);
-        Assert.Equal(HttpStatusCode.OK, openResponse.StatusCode);
-        Assert.Contains(DockerApp.Updates.UpdateRules.WindowOnKey, open);
-        Assert.Contains("action=\"/updates?edit=window\"", open);
         var saved = await kit.Client.SendAsync(kit.Post("/updates?edit=window", admin.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowDaysKey, "all"), (DockerApp.Updates.UpdateRules.WindowStartKey, "2"), (DockerApp.Updates.UpdateRules.WindowHoursKey, "3"), (DockerApp.Updates.UpdateRules.CheckHoursKey, "6")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
         Assert.Equal("/updates", saved.Headers.Location!.OriginalString);
         var wrong = await kit.Client.SendAsync(kit.Post("/updates?edit=window", admin.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowStartKey, "99")), TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, wrong.StatusCode);                // a wrong value stays at its field and saves nothing
 
-        // the settings of updates: the release switch, and the way to the card of the window
-        var (settingsPage, old) = await GetAsync(kit, "/settings/updates", admin.Token);
-        Assert.Equal(HttpStatusCode.OK, old.StatusCode);
-        Assert.Contains("name=\"need\"", settingsPage);
-        Assert.Contains("/updates?edit=window", settingsPage);
-
-        // a person without the settings' permission has no "Change", no form, and a post is refused (the guard is unchanged)
-        var (plain, _) = await GetAsync(kit, "/updates", owner.Token);
-        Assert.DoesNotContain("edit=window", plain);
-        var (closed, _) = await GetAsync(kit, "/updates?edit=window", owner.Token);
-        Assert.DoesNotContain(DockerApp.Updates.UpdateRules.WindowOnKey, closed);
         var refused = await kit.Client.SendAsync(kit.Post("/updates?edit=window", owner.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1")), TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
     }

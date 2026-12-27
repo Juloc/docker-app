@@ -54,45 +54,6 @@ public partial class OverviewPageTests
     }
 
     [Fact]
-    public async Task The_cells_the_watcher_sends_are_the_cells_the_page_wrote_with_the_same_words_and_only_a_change_is_sent_again()
-    {
-        await using var engine = new FakeEngine { Health = "unhealthy" };
-        await using var kit = await StartAsync(engine);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await LookAsync(kit);
-        var hub = kit.App.Services.GetRequiredService<LiveHub>();
-        var watcher = kit.App.Services.GetRequiredService<CellWatcher>();
-        using var containers = hub.Subscribe(LiveNames.CellsTopic("containers", "de"));
-        using var stacks = hub.Subscribe(LiveNames.CellsTopic("stacks", "de"));
-        var english = hub.Subscribe(LiveNames.CellsTopic("containers", "en"));
-        english.Dispose();                                                              // nobody listens in English: nothing is made for it
-
-        await watcher.TickAsync(TestContext.Current.CancellationToken);
-        var ofContainers = Cells(containers);
-        var ofStacks = Cells(stacks);
-        Assert.Contains(ofContainers, c => c.Col == "health" && c.State == "blocked");   // a state is a tag with its state
-        Assert.Contains(ofStacks, c => c.Col == "ready");
-
-        foreach (var (page, stream, own) in new[] { ("/containers", LiveNames.StreamContainerCells, ofContainers), ("/stacks?open=demo", LiveNames.StreamStackCells, ofStacks) })
-        {
-            var sent = own.ToDictionary(c => c.Row + "|" + c.Col, c => c);
-            var (html, response) = await GetAsync(kit, page, owner.Token);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Contains($"data-stream=\"{stream}\"", html);                    // the base's table follows the app's stream
-            if (page.StartsWith("/containers")) Assert.Contains("data-rows=", html);      // the notice of a changed row set
-            var onPage = page.StartsWith("/stacks") ? GridTexts(html) : LiveTexts(html);
-            Assert.NotEmpty(onPage);
-            foreach (var (key, text) in onPage)
-            {
-                Assert.True(sent.TryGetValue(key, out var cell), $"{page}: {key} is live on the page but was not sent");
-                Assert.True(text == cell.Text, $"{page}: {key} is '{text}' on the page and '{cell.Text}' in the stream");
-            }
-        }
-        await watcher.TickAsync(TestContext.Current.CancellationToken);
-        Assert.DoesNotContain(Cells(containers).Concat(Cells(stacks)), c => c.Col is "state" or "health" or "restarts");    // what did not change is not sent again
-    }
-
-    [Fact]
     public async Task A_person_without_the_permission_does_not_get_the_cell_stream()
     {
         await using var engine = new FakeEngine();

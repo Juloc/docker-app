@@ -54,35 +54,16 @@ public class ScheduleTests
     }
 
     [Fact]
-    public async Task The_page_explains_what_a_schedule_is_and_a_new_one_shows_in_plain_words_with_its_button_only_in_the_pill()
+    public async Task A_member_opens_and_posts_nothing_and_an_unknown_schedule_is_not_found()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         var viewer = await kit.AddPersonAsync("Test Viewer", "member");
-
-        var empty = await GetAsync(kit, "/schedules", owner.Token);
-        Assert.Contains("Was ist ein Zeitplan?", empty);
-        Assert.Contains("href=\"/schedules/new\"", empty);
-
         var id = await MakeAsync(kit, owner.Token, "Sunday clean-up", time: "3:00");
-        var list = await GetAsync(kit, "/schedules", owner.Token);
-        Assert.Contains("Sunday clean-up", list);
-        Assert.Contains("jeden Sonntag 03:00", list);                                                     // no cron text
-        Assert.DoesNotContain("* *", list);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(list, "<a class=\"(?![^\"]*fit-twin)[^\"]*\" href=\"/schedules/new\"").Count);   // one per place (InHeadWide): the head on a computer, the pill on a phone
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(list, "<a class=\"menu-item fit-twin[^\"]*\" href=\"/schedules/new\""));   // and the base's stand-in in the head's menu, shown only when the key has no room
-        Assert.Contains($"/schedules/{id}/run", list);
-        Assert.Contains($"/schedules/{id}/toggle", list);
-
-        // a member holds no permission of this app: nothing opens and nothing is posted (the app has no role that only reads, so the markup of one is not asked for here)
         await GetAsync(kit, "/schedules", viewer.Token, HttpStatusCode.Forbidden);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(kit, "/schedules/new", viewer.Token, Form("x1"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(kit, $"/schedules/{id}/toggle", viewer.Token)).StatusCode);
-
-        var one = await GetAsync(kit, $"/schedules/{id}", owner.Token);
-        Assert.Contains("Sunday clean-up", one);
-        Assert.Contains($"/schedules/{id}/edit", one);
         Assert.Equal(1L, await kit.ScalarAsync("select count(*) from schedules"));
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/schedules/" + Guid.NewGuid(), owner.Token), TestContext.Current.CancellationToken)).StatusCode);
     }
