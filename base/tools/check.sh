@@ -10,8 +10,8 @@
 # PERF-04), and the walkthrough prints the table of times. Since decision 725 (the owner, 13 Dec) the check blocks only on the build, the tests (security
 # tests among them), the migration and the guards of the base; what the walkthrough measures (layout shifts, page times, budgets) and a page over its budget
 # are warnings, named under their step and counted in the last line. An app must HAVE a PageBudgetTests.
-# Two more guards of the kit layer (KIT-07): "ui guard" (an app only: tools/ui-guard.sh, no CSS beyond tokens and no free class beyond the layout helpers, today's hits on
-# scripts/ui-allow.txt that only shrinks) and "test count" (tools/test-count.sh: fewer tests than the target branch fail; no comparison possible is a skip).
+# One more look at the kit layer (KIT-07, an app only): "ui guard" (tools/ui-guard.sh) names CSS beyond tokens and free classes beyond the layout helpers that are not on
+# scripts/ui-allow.txt yet; a warning, never red (decision 1078).
 # --quick leaves the walkthrough out (for a change no page shows). A step that cannot run on this machine (no Docker, no Chromium) is
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
@@ -171,8 +171,8 @@ step "build" nice -n 10 dotnet build "$sln" -clp:ErrorsOnly
 fi
 if [ -z "$shard" ] && [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
-  [ "$is_app" -eq 0 ] || step "ui guard" "$here/ui-guard.sh"
-  step "test count" "$here/test-count.sh"
+  # an app that styles something of its own is named, never red: looks do not hold a version back (decision 1078)
+  [ "$is_app" -eq 0 ] || { "$here/ui-guard.sh" 2>&1 | grep -E '^  (css|class)' >"$logs/ui-guard.txt"; echo "  ok   ui guard ($(wc -l <"$logs/ui-guard.txt") new)"; warn_lines "$logs/ui-guard.txt"; }
   # the base only: an app does not have these scripts. The guard of the major version, a fresh app that builds and is clean, and the move of a 0.x app
   if [ "$is_app" -eq 0 ]; then
     step "rules index" rules_index

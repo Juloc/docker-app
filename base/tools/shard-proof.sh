@@ -4,7 +4,7 @@
 #   tools/shard-proof.sh <folder>      one sub folder per shard, with the files shard, classes.all, classes.ran, listed, total and skipped
 #
 # Green only when every shard of 1..n is there once, all listed the same classes and tests, every listed class ran in exactly one shard, and the tests run over
-# all shards are as many as the tests listed.
+# all shards are at least as many as the tests listed.
 set -uo pipefail
 export LC_ALL=C
 
@@ -29,5 +29,6 @@ twice="$(uniq -d <<<"$ran")"
 [ -z "$twice" ] || red "classes in more than one shard: $(head -n 5 <<<"$twice" | tr '\n' ' ')"
 [ "$ran" = "$(sort "$first/classes.all")" ] || red "not every listed class is in a shard"
 listed="$(cat "$first/listed")"
-[ "$total" = "$listed" ] || red "$total tests ran, $listed are listed"
+# a theory whose data cannot be written down is listed once and runs once per row, so more may run than are listed; fewer never
+[ "$total" -ge "$listed" ] || red "$total tests ran, $listed are listed"
 echo "shard proof: green ($n shards, $(grep -c . "$first/classes.all") classes, $listed tests listed, $total run, $skipped skipped)"

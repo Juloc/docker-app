@@ -29,6 +29,6 @@ One page, the same in every app (`base/START.md`). An app's own `CLAUDE.md` says
 
 1. A plan of at most ten lines: what he sees afterwards, which page and parts, when it is finished.
 2. Build the real page with made-up data. Run it and look: 390, about 900 and 1440 px, light and dark, long texts, many rows. Press every key you changed.
-3. Tests of what changed: `dotnet test --project tests/<App>.Tests/<App>.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. A new behaviour and every fixed fault get a test. All tests run on GitHub when `dev` is pushed, the long walk at night.
+3. Tests of what changed: `dotnet test --project tests/<App>.Tests/<App>.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. A test proves what would hurt: rights, other people's data, money, saving, and a key that must do what it says (send the form that stands in the page). No test for words, order, looks or source text, no waiting for a clock; one that was red without a fault is mended or deleted the same day. All tests run on GitHub when `dev` is pushed, the long walk at night.
 4. Commit small, docs in the same commit, push to `dev`. How it gets onto the owner's server stands in his own rules, not here.
 5. `docs/STATE.md` says in one page what runs, what is open and what comes next. A finished plan, a review or a report is deleted: git keeps it.

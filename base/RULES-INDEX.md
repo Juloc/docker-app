@@ -139,7 +139,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 
 ## TEST: tests and checking
 
-- TEST-01 (GUIDE) Tests cover what protects (sign-in, sessions, guard, migrations) and pure logic, never looks.
+- TEST-01 (GUIDE) Tests cover what protects (sign-in, sessions, guard, migrations) and what computes or writes; never words,...
 - TEST-04 (GUIDE) The walkthrough (tools/walkthrough.sh) opens every menu place at 375 px and wide and reports overflow,...
 
 ## UI: the owner's rules for every screen
