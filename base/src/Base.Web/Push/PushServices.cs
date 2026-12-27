@@ -1,6 +1,8 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Ui;
+using Base.Web.Notifications;
 using Microsoft.Extensions.Logging;
 
 namespace Base.Web.Push;
@@ -41,7 +43,7 @@ public sealed class ReadPushKey(PushStore store, PasskeySite site) : Service<Non
 /// field stands at its name. An endpoint of ANOTHER person is refused; at most <see cref="PushStore.MaxPerPerson"/> devices per person. The history says a device was added, never its endpoint or keys.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class SubscribePush(PushStore store, PasskeySite site, AuditStore audit) : Service<PushSubscribeInput, PushSubscribed>
+public sealed class SubscribePush(PushStore store, PasskeySite site, AuditStore audit, Notifier notifier, TextCatalog texts) : Service<PushSubscribeInput, PushSubscribed>
 {
     private static readonly Error Taken = Error.Conflict("push.taken", "This device is already connected to another person.");
     private static readonly Error Limit = Error.Conflict("push.limit", "At most 10 devices.");
@@ -67,7 +69,13 @@ public sealed class SubscribePush(PushStore store, PasskeySite site, AuditStore 
         {
             case PushSubscribeResult.Taken: return Taken;
             case PushSubscribeResult.TooMany: return Limit;
-            case PushSubscribeResult.Created: await audit.AddAsync(c.Caller.Name, "push.added", c.Client.Address, label, CancellationToken.None); break;
+            case PushSubscribeResult.Created:
+                await audit.AddAsync(c.Caller.Name, "push.added", c.Client.Address, label, CancellationToken.None);
+                // a message at once: the person sees that it works and what it looks like (decision 1079)
+                var words = texts.For(c.Caller.Language);
+                string Word(string key) => System.Text.Encoding.UTF8.GetString(words.Get(key));
+                await notifier.SendAsync(c.UserId, new NotificationDraft(QuietHours.Test, Word("push.test_title"), Word("push.test_text"), "/account", "ok", QuietHours.Test), CancellationToken.None);
+                break;
         }
         return new PushSubscribed(id, result == PushSubscribeResult.Created);
     }

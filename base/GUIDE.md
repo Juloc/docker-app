@@ -230,9 +230,9 @@ base/tools/check.sh
 
 - `X-Forwarded-*` is believed only from `BASE_PROXY_TRUSTED` / `proxy.trusted`; this machine always is, no private network by default. Publish the app's port only to the proxy.
 
-## Installable: manifest, icons, offline
+## Installable: manifest, icons, push
 
-- Nothing to write: `/manifest.webmanifest`, icons and `/sw.js` come from `BaseAppOptions`. The worker keeps only the offline page and its files; `Installable = false` leaves it out.
+- Nothing to write: `/manifest.webmanifest`, icons and `/sw.js` come from `BaseAppOptions`. The worker only shows the phone push: no page goes through it and it keeps nothing (decision 1081); `Installable = false` leaves it out.
 
 ## Your own icons in the one icon file
 

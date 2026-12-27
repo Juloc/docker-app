@@ -21,6 +21,8 @@ b-groupcols { display: none; }
 /* a task: the raised row; the link lies over the whole row, the ring over the link */
 .ur-list > li.task-li { flex-direction: column; border-radius: var(--r-l); }
 .ur-list > li > .row.task-row { position: relative; flex-wrap: nowrap; height: auto; min-height: 58px; gap: var(--s3); padding: 4px 12px 4px 16px; cursor: pointer; }
+/* positioned wherever a row stands: the title's press area (the ::after below) must end at its row, in a list without this it covered the whole page and every click opened a task (27 Dec) */
+.task-row { position: relative; }
 .task-row > .tick-cell { flex: 1; min-width: 0; align-items: center; }
 .task-row .tick-button { position: relative; z-index: 1; }
 .task-row .tick-main { padding: 6px 0; }

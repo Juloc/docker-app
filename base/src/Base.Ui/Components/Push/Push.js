@@ -67,6 +67,7 @@ class BPush extends HTMLElement {
     try {
       const sub = await this.#subscription();
       this.#box.checked = !!sub && Notification.permission === 'granted';
+      if (this.dataset.offer !== undefined) this.hidden = this.#box.checked;
     } catch { /* the switch stays off */ }
   }
 
@@ -79,6 +80,7 @@ class BPush extends HTMLElement {
     this.#say(word(this, 'busy'));
     try {
       if (wanted) await this.#turnOn(); else await this.#turnOff();
+      if (this.dataset.offer !== undefined) { this.#say(wanted ? word(this, 'on') : ''); return; }      // the desk with its open apps stays as it is
       location.reload();           // the account page lists the devices now
     } catch (error) {
       box.checked = !wanted;

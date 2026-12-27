@@ -62,7 +62,10 @@ public static class QuietHours
     /// The kinds of notification that pass the quiet hours at once, the ONE list: the approvals of an AI, security and sign-in. A kind counts when it is one of these words or starts with one followed by a dot
     /// (<c>security.new-device</c>, <c>signin.code</c>, <c>ai.approval.asked</c>).
     /// </summary>
-    public static readonly IReadOnlyList<string> UrgentKinds = ["ai.approval", "security", "signin"];
+    public static readonly IReadOnlyList<string> UrgentKinds = ["ai.approval", "security", "signin", Test];
+
+    /// <summary>The message that shows a device works, sent when push is switched on there: the person waits for it, also at night.</summary>
+    public const string Test = "push.test";
 
     /// <summary>The settings of the quiet hours as rules (OPS-03): the switch, the two times as <c>HH:MM</c> and the weekdays as a list of <c>1</c> to <c>7</c>.</summary>
     public static IReadOnlyList<Base.Web.Settings.SettingRule> Rules { get; } =

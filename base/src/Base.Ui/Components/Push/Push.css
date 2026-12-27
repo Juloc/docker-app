@@ -1,4 +1,6 @@
 /* The switch of the phone push (Push.cs): it works only with script, so it is there with script from the first paint (decision 878) and not there without. Only tokens. */
 b-push { display: flex; flex-direction: column; gap: var(--s2); }
 @media (scripting: none) { b-push > .switch { display: none; } }
-b-push > .push-msg[hidden] { display: none; }
+b-push > .push-msg[hidden], b-push[hidden] { display: none; }
+.d-notices b-push { margin-top: var(--s3); padding: var(--s3); border-radius: var(--r-card, var(--s4)); background: var(--surface); box-shadow: var(--raised-small); }
+@media (min-width: 600px) { .d-notices b-push { display: none; } }      /* the offer is for the phone; a computer has the switch in the account */

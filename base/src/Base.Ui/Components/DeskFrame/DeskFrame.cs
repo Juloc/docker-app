@@ -189,6 +189,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// (<see cref="Notices"/> null); a host that writes its own list sets <see cref="NoticeList.Keys"/> on it. Default false.</summary>
     public bool NoticeKeys { get; init; }
 
+    /// <summary>The panel of the notices offers push on this device while it has none (decision 1079); set it only where push can work (<c>PasskeySite.Available</c>).</summary>
+    public bool OfferPush { get; init; }
+
     public int NoticeCount { get; init; }
 
     /// <summary>The unread notices per app (<see cref="TrayText.PerApp"/>): the phone's status bar shows each as a small icon; none: only the total.</summary>
@@ -558,6 +561,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         var panel = new AnchoredPopover(NoticesId, new Inline((ref Html p) =>
         {
             WritePhoneHead(ref p, caller, settings);
+            if (OfferPush) new PushSwitch { Offer = true }.Write(ref p);
             if (Notices is { } n) n.Write(ref p);
             else DeskPanel.Write(ref p, unread, NoticeKeys);
             DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });

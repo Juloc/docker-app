@@ -481,7 +481,7 @@ public static class BaseApp
     }
 
     /// <summary>
-    /// Maps the pages of the base (the door, the account, the people, the settings) and of the app, the files under the build id, the contract of the family (<c>/api/health</c> and <c>/api/about</c>, CONTRACT-01, CONTRACT-02) and the installable frame (the manifest, the icons, <c>/sw.js</c>, <c>/offline.html</c>, OPS-04).
+    /// Maps the pages of the base (the door, the account, the people, the settings) and of the app, the files under the build id, the contract of the family (<c>/api/health</c> and <c>/api/about</c>, CONTRACT-01, CONTRACT-02) and the installable frame (the manifest, the icons, <c>/sw.js</c>, OPS-04).
     /// </summary>
     public static void MapBase(this WebApplication app)
     {
@@ -525,7 +525,7 @@ public static class BaseApp
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;
         AppIcons.MapFamily(endpoints);       // GET /base/app-icons/{name}.svg: the family's 3D pictures, once, same origin (decision 843)
-        endpoints.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets), () => Pwa.PagesOfflineHtml(options, assets, glyph)), glyph);
+        endpoints.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info)), glyph);
     }
 }
 

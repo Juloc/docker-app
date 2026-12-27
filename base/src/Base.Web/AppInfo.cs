@@ -232,8 +232,8 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string? AccentColor { get; init; }
 
     /// <summary>
-    /// The app can be installed on a phone or a computer (1.0): its pages link the manifest and the icons and register the worker with one small module, and the base serves <c>/manifest.webmanifest</c>, the icons, <c>/sw.js</c> and
-    /// <c>/offline.html</c>. On by default. An app that must not be installed says so with false and its pages carry no script at all unless a part needs one.
+    /// The app can be installed on a phone or a computer (1.0): its pages link the manifest and the icons and register the worker with one small module, and the base serves <c>/manifest.webmanifest</c>, the icons and
+    /// <c>/sw.js</c>. On by default. An app that must not be installed says so with false and its pages carry no script at all unless a part needs one.
     /// </summary>
     public bool Installable { get; init; } = true;
 

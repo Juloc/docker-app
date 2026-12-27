@@ -460,7 +460,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Battery = 78, Online = true,
             Quick = [new QuickTile(Word("deskdemo.q.dark"), Ic.Moon, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.dnd"), Ic.Bell, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.ai"), Ic.Spark, Path, Word("deskdemo.q.ask"))],
             Glance = new ByLanguage((l, now) => new GlanceCard(WidgetsDemo.Appointments(l, now))),
-            NoticeKeys = _keys,       // ?keys=1: the base's own panel with the keys under its list (decision 1048), fed by the person's notifications
+            OfferPush = true, NoticeKeys = _keys,       // ?keys=1: the base's own panel with the keys under its list (decision 1048), fed by the person's notifications
             Notices = _noNotices && !_keys ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
         });
     }
