@@ -120,7 +120,7 @@ public sealed class StacksPage(ReadOverview read) : Page
 
     private void Top(ref Html h, StackCounts counts)
     {
-        h.Open(Tag.Div); h.Class("stk-top");
+        h.Open(Tag.Div); h.Class("stk-top"); if (!string.IsNullOrEmpty(_query)) h.Class("find-open");       // a search in the address shows its field from the first picture
         h.Open(Tag.H1); h.Class("stk-h1"); h.T("stacks.title"); h.Close(Tag.H1);
         h.Open(Tag.Span); h.Class("stk-count"); h.Number(counts.All); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("grow"); h.Close(Tag.Span);

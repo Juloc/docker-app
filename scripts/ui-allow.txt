@@ -194,6 +194,7 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	stk-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	stopped
 class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksPage.cs	find-open
 class	src/DockerApp/Pages/Machine/StacksPage.cs	on
 class	src/DockerApp/Pages/Machine/StacksPage.cs	on
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-chip
@@ -431,10 +432,10 @@ css	src/DockerApp/Assets/app.css	.stk-top .grow
 css	src/DockerApp/Assets/app.css	.stk-top .list-bar
 css	src/DockerApp/Assets/app.css	.stk-top .list-bar
 css	src/DockerApp/Assets/app.css	.stk-top .list-bar-search
+css	src/DockerApp/Assets/app.css	.stk-top .stk-find-btn
 css	src/DockerApp/Assets/app.css	.stk-top .stk-group:not(.stk-group-p)
 css	src/DockerApp/Assets/app.css	.stk-top > .btn
-css	src/DockerApp/Assets/app.css	.stk-top.js .stk-find-btn
-css	src/DockerApp/Assets/app.css	.stk-top.js:not(.find-open) .list-bar
+css	src/DockerApp/Assets/app.css	.stk-top:not(.find-open) .list-bar
 css	src/DockerApp/Assets/app.css	.stk-up.hi .ab
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .badge.fixed
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-img
@@ -476,4 +477,5 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	@media (scripting: enabled)
 css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main

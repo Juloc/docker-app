@@ -92,8 +92,6 @@ if (document.querySelector('.stk-group')) {
 const top = document.querySelector('.stk-top');
 const find = top?.querySelector('.stk-find-btn');
 if (top && find) {
-  top.classList.add('js');
-  if (new URL(location.href).searchParams.get('q')) top.classList.add('find-open');
   find.addEventListener('click', () => {
     const open = top.classList.toggle('find-open');
     find.setAttribute('aria-expanded', String(open));

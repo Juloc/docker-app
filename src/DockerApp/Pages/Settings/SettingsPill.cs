@@ -14,5 +14,5 @@ internal static class SettingsPill
     public static SettingsGroup Group(string titleKey, IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, string> stored, FormState state, string action) =>
         new(titleKey, fields, stored, state, action) { Id = FormId, Save = false };
 
-    public static ActionBar Save() => new(null, null, new Button("common.save") { FormId = FormId, IconName = Ic.Check }) { Pill = true, ShowOnChangeOf = FormId };
+    public static ActionBar Save() => new(null, null, new Button("common.save") { FormId = FormId, IconName = Ic.Check }) { Pill = true };       // the key stands from the first picture: nothing comes or goes after the load (rule 30)
 }

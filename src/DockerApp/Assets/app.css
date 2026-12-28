@@ -196,8 +196,10 @@
   .stk-chips .stk-group-p { display: inline-flex; flex: none; padding: 2px 4px 2px 12px; font-size: 13px; }
   .stk-top .btn { display: none; }
   /* F11: the head is the title and an icon for the search; the field opens under it */
-  .stk-top.js .stk-find-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
-  .stk-top.js:not(.find-open) .list-bar { display: none; }
+  @media (scripting: enabled) {   /* said by the browser before the first picture, so nothing comes or goes after the load */
+    .stk-top .stk-find-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
+    .stk-top:not(.find-open) .list-bar { display: none; }
+  }
   .stk-strip { gap: 4px 14px; font-size: 12px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; margin: 8px 2px 8px; }
   .stk-strip > span { flex: none; }
   .stk-strip b { font-size: 14px; }
