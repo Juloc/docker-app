@@ -131,7 +131,10 @@ public static class DockerAppHost
         DemoMachine.Apply(builder.Configuration, File.Exists);          // the invented machine of a demonstration, off in every normal install
         builder.Services.AddDockerApp();
         if (DemoMachine.On(builder.Configuration)) builder.Services.AddHostedService<DemoSeed>();
-        builder.AddBase(options is null ? Options : options(Options));
+        // the place of the databases is in the menu only where there is a shared database server (the string may be put there without a restart); its page stays at its address
+        var shared = new SharedDb(builder.Configuration);
+        var defined = Options with { Places = [.. Options.Places.Select(place => place.Path == "/databases" ? place with { Check = _ => shared.Configured } : place)] };
+        builder.AddBase(options is null ? defined : options(defined));
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

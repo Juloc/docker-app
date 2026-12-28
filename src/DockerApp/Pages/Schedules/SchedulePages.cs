@@ -135,13 +135,12 @@ public sealed class SchedulesPage(ReadSchedules read, TimeProvider time) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("sch.title").Sub("sch.sub");
-        if (_view.Lines.Count == 0 && _query is null) page.Add(ScheduleWords.Help("sch.help"));      // said only while there is none yet
+        page.Title("sch.title").HeadUnseen().SearchInPage();
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var head = Explorer.Head("sch.search", "/schedules", _query, "sch.search", keep, null);
-        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, new Text("")), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
-        if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Calendar, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, new Text("")), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
+        if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
     }
 }
 

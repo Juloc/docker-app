@@ -49,7 +49,7 @@ public sealed class UpdateStore
     {
         var stored = (await IconsAsync(sql, ct)).ToHashSet(StringComparer.Ordinal);
         return names.Distinct(StringComparer.Ordinal)
-            .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
+            .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name == "todo" ? "to-do" : name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
             .Where(x => x.Path is not null).ToDictionary(x => x.Name, x => x.Path!, StringComparer.Ordinal);
     }
 

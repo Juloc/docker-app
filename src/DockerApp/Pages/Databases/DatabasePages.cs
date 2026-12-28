@@ -57,7 +57,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         if (_view.Error is { } error) page.Add(new Notice(_view.Databases.Count == 0 ? "danger" : "warn", new T(ErrorKey(error))));
         if (!_view.Configured && _view.Error is null)
         {
-            page.Add(new EmptyState(Ic.Monitor, "db.none", "db.none.text"));
+            page.Add(new EmptyState("database", "db.none", "db.none.text"));
             return;
         }
         var foot = _view.Server is { } server ? new El(Tag.Div, new Say("table.shown", ("n", _view.Databases.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))), new TWith("db.server", "server", server)).Class("table-foot-row") : null;
