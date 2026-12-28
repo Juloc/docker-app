@@ -98,8 +98,8 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk 
     }
 }
 
-/// <summary>The services that run another image than the stored version, when the running state cannot be read (decision 214).</summary>
-public sealed record RunningImages(IReadOnlyList<ImageGap> Gaps);
+/// <summary>The services that run another image than the stored version, when the running state cannot be read (decision 214), and the exceptions that alone keep it from being taken over (decision 257).</summary>
+public sealed record RunningImages(IReadOnlyList<ImageGap> Gaps, IReadOnlyList<StackException> Needs);
 
 /// <summary>The edit pages' own step before they read a stack's file or settings (decision 213): what runs becomes the stored version, so an edit never starts from an image that no longer runs.</summary>
 [NoTool("the pages' own step before they read a file for an edit; a tool's save is refused stale_base when the stack changed outside")]
@@ -112,7 +112,7 @@ public sealed class TakeRunningForEdit(DeployDesk desk) : Service<StackName, Run
     protected override async ValueTask<Result<RunningImages>> Run(Call<StackName> c)
     {
         var found = await desk.TakeRunningAsync(Actor.Of(c.Caller), c.In.Name, c.Ct);
-        return new RunningImages(found.Gaps ?? []);
+        return new RunningImages(found.Gaps ?? [], found.Needs);
     }
 }
 

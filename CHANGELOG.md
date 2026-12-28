@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- When a change made outside the app cannot be taken over only because an exception is missing, the page says which one and offers to allow it, instead of asking you to paste the file that runs.
 - Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.

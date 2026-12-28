@@ -52,6 +52,39 @@ public partial class DriftTests
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
     }
 
+    private static async Task<(string Html, System.Net.HttpStatusCode Status)> PageAsync(Rig rig, string token, HttpRequestMessage request)
+    {
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await rig.Kit.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return (System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)), response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/stacks/dr/edit")]
+    [InlineData("/stacks/dr/edit?tab=env")]
+    [InlineData("/stacks/dr/env/new")]
+    public async Task The_page_names_the_missing_exception_and_offers_its_key(string url)
+    {
+        await using var rig = await UpdatedBesideAsync();
+        var (_, token) = await rig.Kit.AddPersonAsync("Test Owner", "admin");
+        var (html, _) = await PageAsync(rig, token, rig.Kit.Get(url, token));
+        Assert.Contains("the folder /srv/share of the machine", html);
+        Assert.Contains("/stacks/dr/exceptions/new?kind=bind_mount&value=%2Fsrv%2Fshare&target=%2Fshare&ro=1", html);
+        Assert.DoesNotContain("cannot be read", html);
+    }
+
+    [Fact]
+    public async Task A_refused_save_says_the_same()
+    {
+        await using var rig = await UpdatedBesideAsync();
+        var (_, token) = await rig.Kit.AddPersonAsync("Test Owner", "admin");
+        var (html, status) = await PageAsync(rig, token, rig.Kit.Post("/stacks/dr/env/new", token, ("name", "B"), ("value", "1"), ("base", "1")));
+        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, status);
+        Assert.Contains("Allow as an exception", html);
+        Assert.DoesNotContain("Put the file that runs", html);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_versions"));
+    }
+
     [Fact]
     public async Task A_refusal_no_exception_can_allow_names_no_exception()
     {

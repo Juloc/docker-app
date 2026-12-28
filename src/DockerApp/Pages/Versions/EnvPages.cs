@@ -47,17 +47,38 @@ internal static class EnvTab
     public static string? LandingHint(SaveResult s) => s.DeployError is null ? Hint(s) : "env.saved_not_rolled";
 }
 
+/// <summary>
+/// What a page says when the app cannot take over what runs because an exception is missing (decision 257): one notice for each, what the stack uses and the key that leads to the question of the exception. The app never allows anything by itself.
+/// </summary>
+internal static class MissingExceptions
+{
+    public static IEnumerable<IComponent> Notices(string stack, IReadOnlyList<StackException> needs) => needs.Select(need =>
+    {
+        var key = "edit.needs." + need.Kind + (need.Kind == "bind_mount" ? need.ReadOnly ? "_ro" : "_rw" : "");
+        IComponent detail = new T("edit.needs.why");
+        // two services with two images need one each: the image tells them apart
+        if (needs.Count(n => (n.Kind, n.Value, n.Target) == (need.Kind, need.Value, need.Target)) > 1) detail = new Sequence().Add(detail).Add(new Text(" ")).Add(DockerApp.Exceptions.ExceptionBodies.ImageLine(need));
+        return (IComponent)Notice.State(NoticeKind.Warn, new Say(key, ("value", need.Value), ("target", need.Target ?? "")), detail,
+            new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(stack, need, "edit"), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" });
+    });
+
+    /// <summary>The error of a refused save says the same thing with less: the notices stand for it.</summary>
+    public static bool Says(IReadOnlyList<StackException> needs, Error? problem) => needs.Count > 0 && problem?.Code == "running_newer";
+}
+
 /// <summary>Add a variable.</summary>
 [Page("/stacks/{name}/env/new", "docker.write", MaxBody = 16_384)]
 public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
 {
     private EnvView? _v;
     private string _name = "", form0 = "";
+    private IReadOnlyList<StackException> _needs = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 213)
+        var taken = await c.Run(take, new StackName(_name));            // the settings of what runs (decision 213)
+        _needs = taken.Ok ? taken.Value!.Needs : [];
         var r = await c.Run(read, new StackEnvIn(_name));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -65,8 +86,8 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRu
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        await Load(c);                                                  // what stands in the way is shown again
         form0 = form.Get("base");
-        _name = c.Route("name") ?? "";
         int? basis = int.TryParse(form.Get("base"), out var b) ? b : null;
         var r = await c.Run(save, new EnvSaveInput(_name, "add", form.Get("name").Trim(), form.Get("value"), basis));
         return !r.Ok ? Failed(r.Error!) : PageResult.Redirect(EnvTab.Landing(r.Value, _name), EnvTab.LandingHint(r.Value));
@@ -75,7 +96,8 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRu
     public override void Define(PageBody page)
     {
         page.Title("env.new.title").Back("/stacks/" + _name + "/edit?tab=env").Layout("narrow stack");
-        page.Add(new Card(null, new ProblemNotice(Form.Problem),
+        foreach (var notice in MissingExceptions.Notices(_name, _needs)) page.Add(notice);
+        page.Add(new Card(null, MissingExceptions.Says(_needs, Form.Problem) ? new Text("") : new ProblemNotice(Form.Problem),
             new Form("/stacks/" + _name + "/env/new",
                 new HiddenField("base", _v?.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? form0),
                 new FormControl("name", "env.field.name", Form, maxLength: 128, start: "").Required().Hint("env.field.name_hint").Hints("off").Raw(),
@@ -92,12 +114,14 @@ public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save, Tak
     private EnvView _v = null!;
     private EnvRow _row = null!;
     private string _name = "", _var = "";
+    private IReadOnlyList<StackException> _needs = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
         _var = c.Route("var") ?? "";
-        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 213)
+        var taken = await c.Run(take, new StackName(_name));            // the settings of what runs (decision 213)
+        _needs = taken.Ok ? taken.Value!.Needs : [];
         var r = await c.Run(read, new StackEnvIn(_name, null, _var));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -117,7 +141,8 @@ public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save, Tak
     public override void Define(PageBody page)
     {
         page.TitleOf(_var).Sub("env.change.sub").Back("/stacks/" + _name + "/edit?tab=env").Layout("narrow stack");
-        page.Add(new Card(null, new ProblemNotice(Form.Problem),
+        foreach (var notice in MissingExceptions.Notices(_name, _needs)) page.Add(notice);
+        page.Add(new Card(null, MissingExceptions.Says(_needs, Form.Problem) ? new Text("") : new ProblemNotice(Form.Problem),
             new Form("/stacks/" + _name + "/env/" + Uri.EscapeDataString(_var) + "/edit",
                 new FormControl("value", "env.field.value", Form, maxLength: 4000, start: _row.Secret ? "" : _row.Value ?? "").Hint(_row.Secret ? "env.field.secret_hint" : "env.field.value_hint").Hints("off").Raw()) { Id = "env-change" }));
         page.Add(new ActionBar(null, null, new LinkButton("/stacks/" + _name + "/edit?tab=env", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("env.save", ButtonKind.Primary) { FormId = "env-change", IconName = "check" }) { Pill = true });
