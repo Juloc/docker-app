@@ -39,9 +39,9 @@ internal sealed class ZonedLog(LogsView logs, string? stream, string? download) 
 }
 
 /// <summary>
-/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container, like Dockhand. A list of check boxes in a plain form that sends <c>?c=a&amp;c=b</c> (so it works without script). One container: its live
-/// log, with the terminal one link beside, as before. Several (decision 90, up to <see cref="LogMerge.MaxContainers"/>): their last lines merged by time, each line with its container's name in front, not followed live. Without <c>?c=</c> the first
-/// container that needs a look, else the first one that runs.
+/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container. One bar above the log, as the lists have: base's pick of several containers (searchable, the chosen names shown; choosing loads the page,
+/// <c>?c=a&amp;c=b</c>, so it works without script), and the log's own search, times, pause and download. One container: its live log, with "Terminal" as the one key of the pill where the stacks offer it. Several (decision 90, up to
+/// <see cref="LogMerge.MaxContainers"/>): their last lines merged by time, each line with its container's name in front, not followed live. Without <c>?c=</c> the first container that needs a look, else the first one that runs.
 /// </summary>
 [Page("/logs", "docker.read", MaxBody = 4096)]
 public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogsByPerson readMerged, StackHeads heads) : Page
@@ -73,31 +73,19 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedL
         if (logs.Ok) _logs = logs.Value;
     }
 
-    private IComponent Chooser()
-    {
-        var names = _view.Lines.Select(l => l.Row.Name).ToList();
-        var chips = new CheckChips("c", "logs.choose", [.. names.Select(n => new CheckChip(n, n))], [.. _chosen.Select(l => l.Row.Name)]);
-        var go = new El(Tag.Div, new Muted(new Say("logs.pick_hint", ("n", LogMerge.MaxContainers.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new Button("logs.show", ButtonKind.Primary)).Class("cluster");
-        return new El(Tag.Form, chips, go).Set(Attr.Method, "get").Set(Attr.Action, "/logs").Class("stack").Class("s");
-    }
-
     public override void Define(PageBody page)
     {
-        page.Title("logs.title").Sub("logs.sub");
+        page.Title("logs.title").HeadUnseen();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, _view.Catalog)) page.Add(p);
         if (_chosen.Count == 0) { page.Add(new EmptyState(Ic.Search, "logs.none", "logs.none.text")); return; }
-        var links = new List<IComponent>();
-        if (_chosen.Count == 1)
-        {
-            var one = _chosen[0];
-            var name = one.Row.Name;
-            links.Add(new LinkButton("/containers/" + name, "logs.open", ButtonKind.Quiet) { IconName = "list" });
-            // the terminal beside the log (owner's decision): where the stacks list offers it (the one rule, MUI-3)
-            if (heads.Of(one.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid && StackRules.KidActions(stack, kid, _canWrite).Any(a => a.Act == RowAct.Terminal)) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
-        }
-        page.Add(new El(Tag.Div, Chooser(), new El(Tag.Div, [.. links]).Class("cluster")).Class("stack").Class("s"));
-        if (_chosen.Count == 1) { page.Add(LogBodies.Box(_chosen[0].Row.Name, _logs, _canWrite)); return; }
-        page.Add(new Muted("logs.merged_note"));
-        page.Add(LogBodies.Merged(_logs));
+        var chosen = _chosen.Select(l => l.Row.Name).ToHashSet(StringComparer.Ordinal);
+        page.Add(new FilterBar("logs.choose", "/logs", [FilterItem.Multi("c", "col.containers", [.. _view.Lines.Select(l => new CheckRow(l.Row.Name, null, chosen.Contains(l.Row.Name), l.Row.Name))])]) { HasSearch = false });
+        if (_chosen.Count > 1) { page.Add(LogBodies.Merged(_logs)); return; }
+        var one = _chosen[0];
+        var name = one.Row.Name;
+        page.Add(LogBodies.Box(name, _logs, _canWrite));
+        // the terminal of the one container whose log is shown: where the stacks offer it (the one rule, MUI-3)
+        if (heads.Of(one.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid && StackRules.KidActions(stack, kid, _canWrite).Any(a => a.Act == RowAct.Terminal))
+            page.Add(new ActionBar(null, null, new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = Signs.Terminal }) { Pill = true });
     }
 }

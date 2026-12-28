@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Logs have one bar and start right under it; the updates page is a list like the others.
 - The lists are much lighter, and "Search for updates" no longer keeps the page waiting: it shows how far it is and fills in.
 - The app is blue and wears its own sign, in the menu, the tab and on the home screen.
 - **Stacks, containers, images, volumes and networks are one kind of list:** search and filters in one bar, one line per entry on a computer and two on a phone, filters that say their numbers, names in full as a tooltip. A stack's row leads to its page. Clean-up has its own sign.

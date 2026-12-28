@@ -89,8 +89,8 @@ public class LiveLogTests
         var (page, response) = await GetAsync(kit, "/logs?c=demo-web-1", owner.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("method=\"get\" action=\"/logs\"", page);               // the chooser is a plain form: it works without script
-        Assert.Matches("<input [^>]*name=\"c\" value=\"demo-web-1\" checked", page);       // the chosen container is ticked, the others can be
-        Assert.Contains("name=\"c\" value=\"demo-db-1\"", page);
+        Assert.Matches("<option value=\"demo-web-1\" selected", page);                 // the chosen container is picked, the others can be
+        Assert.Contains("<option value=\"demo-db-1\"", page);
         Assert.DoesNotContain("value=\"hand-made\"", page);                           // not ours to show
         Assert.Contains("<b-log", page);                                              // the base's live log
         Assert.Contains("class=\"logv\"", page);                                      // the first lines are in the page
