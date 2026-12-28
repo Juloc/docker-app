@@ -97,14 +97,4 @@ internal static class VersionBodies
 
     /// <summary>A part of a flush card that needs the room the list beside it has of its own.</summary>
     private static IComponent Padded(IComponent part) => new El(Tag.Div, part).Class("dk-pad");
-
-    /// <summary>What a roll-out would do: the images that change, and how it runs (under a guard or plainly).</summary>
-    public static IComponent Effects(EditPreview p)
-    {
-        var pad = new El(Tag.Div).Class("stack");
-        if (p.Changes.Count == 0) pad.Add(new QuietLine("info", new T("edit.effects.no_images")));
-        else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new Muted(new MonoText((c.Old.Length == 0 ? "–" : c.Old) + " → " + c.New)) { Inline = true }))]).Class("mini-list"));
-        pad.Add(new QuietLine(p.Guarded ? "check-circle" : "info", new T(p.Guarded ? "edit.effects.guarded" : "edit.effects.plain")));
-        return new Card("edit.effects", pad);
-    }
 }

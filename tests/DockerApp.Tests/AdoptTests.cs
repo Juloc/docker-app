@@ -504,11 +504,11 @@ public partial class AdoptTests
     {
         await using var rig = await StartAsync();
         var ct = TestContext.Current.CancellationToken;
-        // user test F32: the versions tab and the Compose editor exist for a stack the app does not keep
+        // user test F32: the versions tab and the text page exist for a stack the app does not keep
         var (versions, versionsResponse) = await rig.GetAsync("/stacks/notes?tab=versions");
         Assert.Equal(HttpStatusCode.OK, versionsResponse.StatusCode);
         Assert.Contains("No versions yet", versions);
-        var (editor, editorResponse) = await rig.GetAsync("/stacks/notes/edit?tab=text");
+        var (editor, editorResponse) = await rig.GetAsync("/stacks/notes/text");
         Assert.Equal(HttpStatusCode.OK, editorResponse.StatusCode);
         Assert.Contains("registry.example.com/notes/web:1.0", editor);
         Assert.Contains("does not keep this stack yet", editor);
@@ -516,10 +516,8 @@ public partial class AdoptTests
         Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
         // looking and checking change nothing
-        await rig.PostAsync("/stacks/notes/edit?tab=text", ("do", "check_text"), ("base", ""), ("compose", NotesCompose.Replace(":1.0", ":1.1")));
-        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
         // the first save takes the stack over (version 1) and saves the edit as the next version
-        var (_, saved) = await rig.PostAsync("/stacks/notes/edit?tab=text", ("do", "save"), ("base", ""), ("compose", NotesCompose.Replace(":1.0", ":1.1")), ("note", "first edit"));
+        var (_, saved) = await rig.PostAsync("/stacks/notes/text", ("base", ""), ("compose", NotesCompose.Replace(":1.0", ":1.1")));
         Assert.NotEqual(HttpStatusCode.NotFound, saved.StatusCode);
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
         Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = 'notes'", ct) >= 2);

@@ -550,7 +550,7 @@ public partial class ExceptionTests
         var list = "/stacks/edge2?tab=exceptions";
         var tabResponse = (await rig.GetAsync(list)).Response;
         Assert.Equal(HttpStatusCode.SeeOther, tabResponse.StatusCode);
-        Assert.Equal("/stacks/edge2/edit#exceptions", tabResponse.Headers.Location!.OriginalString);
+        Assert.Equal("/stacks/edge2/settings#exceptions", tabResponse.Headers.Location!.OriginalString);
         var id = (await rig.Db.QueryAsync("select id from stack_exceptions where kind = 'port'", r => r.GetGuid(0), default)).Single().ToString("N");
 
         var remove = $"/stacks/edge2/exceptions/{id}/remove";

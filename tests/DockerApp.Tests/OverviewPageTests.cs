@@ -105,16 +105,16 @@ public partial class OverviewPageTests
         // a stack's page opens on its overview (C11): the head, its containers with their row actions, the facts; Compose is the editor's page and the old tab address leads there
         var (overview, overviewResponse) = await GetAsync(kit, "/stacks/demo", owner.Token);
         Assert.Equal(HttpStatusCode.OK, overviewResponse.StatusCode);
-        Assert.Contains("stk-ph", overview);
+        Assert.Contains("/stacks/demo/settings", overview);
         Assert.Contains(">demo-web-1<", overview);
         Assert.Contains("stk-ov-facts", overview);
-        Assert.Contains("stk-tabs", overview);
+        Assert.Contains("class=\"tabbar", overview);
         var (_, composeResponse) = await GetAsync(kit, "/stacks/demo?tab=compose", owner.Token);
         Assert.Equal(HttpStatusCode.SeeOther, composeResponse.StatusCode);
-        Assert.Equal("/stacks/demo/edit", composeResponse.Headers.Location!.OriginalString);
+        Assert.Equal("/stacks/demo/settings", composeResponse.Headers.Location!.OriginalString);
         var (stack, stackResponse) = await GetAsync(kit, "/stacks/demo?tab=history", owner.Token);
         Assert.Equal(HttpStatusCode.OK, stackResponse.StatusCode);
-        Assert.Contains("stk-ph", stack);
+        Assert.Contains("class=\"tabbar", stack);
         Assert.DoesNotContain(">demo-web-1<", stack);                            // the history is not the overview
         Assert.Contains("stk-tabs", stack);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope?tab=versions", owner.Token)).Response.StatusCode);

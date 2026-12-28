@@ -88,7 +88,7 @@ public sealed class StackVersionRestorePage(RestoreStackVersion restore, DeployD
         var result = await c.Run(restore, new RestoreInput(name, N(c), WithData: _data, SkipBackup: form.Get("skip") == "1"));
         if (!result.Ok) return Failed(result.Error!);
         if (result.Value.DeployError == "backup_space") return PageResult.Again(Error.Conflict("backup_space", "There is no room for the backup before the update."));
-        return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
+        return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : Saved.Hint(result.Value));
     }
 
     public override void Define(PageBody page)

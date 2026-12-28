@@ -52,7 +52,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         var isStack = path.StartsWith("/stacks/", StringComparison.Ordinal);
         var what = c.Route("what");
         // a container's "edit" is the edit page of its stack (the containers list has it in its fixed places)
-        if (!isStack && what == "edit" && DockerApp.Machine.StackMath.FindContainer(machine.Current, path["/containers/".Length..]) is { } found && found.Stack.Name != DockerApp.Machine.StackMath.Apps) { c.Redirect("/stacks/" + Uri.EscapeDataString(found.Stack.Name) + "/edit"); return ValueTask.CompletedTask; }
+        if (!isStack && what == "edit" && DockerApp.Machine.StackMath.FindContainer(machine.Current, path["/containers/".Length..]) is { } found && found.Stack.Name != DockerApp.Machine.StackMath.Apps) { c.Redirect("/stacks/" + Uri.EscapeDataString(found.Stack.Name) + "/settings"); return ValueTask.CompletedTask; }
         // the logs are one view: the container (or the containers of the stack) chosen in it
         if (what == "logs")
         {
@@ -108,7 +108,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
             // a core stack is put back only after the short question on the version's own page (decision 183)
             if (deploy.IsCore(parts[1])) return PageResult.Redirect("/stacks/" + parts[1] + "/versions/" + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/restore");
             var done = await c.Run(restoreVersion, new DockerApp.Deploy.RestoreInput(parts[1], n));
-            return done.Ok ? PageResult.Redirect("/stacks/" + parts[1] + "?tab=versions", done.Value.DeployError is not null ? "edit.saved_not_started" : DockerApp.Versions.EnvTab.Hint(done.Value)) : PageResult.From(done.Error!);
+            return done.Ok ? PageResult.Redirect("/stacks/" + parts[1] + "?tab=versions", done.Value.DeployError is not null ? "edit.saved_not_started" : DockerApp.Versions.Saved.Hint(done.Value)) : PageResult.From(done.Error!);
         }
         return PageResult.From(Error.NotFound());
     }

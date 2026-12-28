@@ -60,9 +60,9 @@ public partial class DriftTests
     }
 
     [Theory]
-    [InlineData("/stacks/dr/edit")]
-    [InlineData("/stacks/dr/edit?tab=env")]
-    [InlineData("/stacks/dr/env/new")]
+    [InlineData("/stacks/dr/settings")]
+    [InlineData("/stacks/dr/text")]
+    [InlineData("/stacks/dr/change/var")]
     public async Task The_page_names_the_missing_exception_and_offers_its_key(string url)
     {
         await using var rig = await UpdatedBesideAsync();
@@ -80,7 +80,7 @@ public partial class DriftTests
     {
         await using var rig = await UpdatedBesideAsync(image: image);
         var (_, token) = await rig.Kit.AddPersonAsync("Test Owner", "admin");
-        var (html, status) = await PageAsync(rig, token, rig.Kit.Post("/stacks/dr/env/new", token, ("name", "B"), ("value", "1"), ("base", "1")));
+        var (html, status) = await PageAsync(rig, token, rig.Kit.Post("/stacks/dr/change/var", token, ("name", "B"), ("value", "1"), ("base", "1")));
         Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, status);
         Assert.Contains("Allow as an exception", html);
         Assert.DoesNotContain("Put the file that runs", html);

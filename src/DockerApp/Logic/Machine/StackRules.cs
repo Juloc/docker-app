@@ -4,7 +4,7 @@ namespace DockerApp.Machine;
 public enum StackLabel { Core, App, Foreign, Update }
 
 /// <summary>What a row can do. The order here is the order of the buttons and of the sheet.</summary>
-public enum RowAct { Logs, Terminal, Restart, Stop, Start, Pause, Resume, Update, Pull, Forget, Down, Compose, Env, Versions, Exceptions, Adopt, TakeIn, Uninstall, UninstallData, Inspect }
+public enum RowAct { Logs, Terminal, Restart, Stop, Start, Pause, Resume, Update, Pull, Forget, Down, Compose, Versions, Exceptions, Adopt, TakeIn, Uninstall, UninstallData, Inspect }
 
 /// <summary>How an action is offered: <see cref="Post"/> is a button that does it (the button is the confirmation), <see cref="Link"/> leads to a page, <see cref="Disabled"/> is shown, greyed, with a reason.</summary>
 public enum ActMode { Post, Link, Disabled }
@@ -76,7 +76,7 @@ public static class StackRules
         // (decisions 246, 248) a stack no update is rolled out for has no update key
         if (!l.Held) r.Add(l.Own ? new(RowAct.Update, ActMode.Disabled, "sk.why.own") : new(RowAct.Update, l.Update is not null ? ActMode.Post : ActMode.Link));
         r.Add(new(RowAct.Pull, ActMode.Post));
-        if (l.Adopted) { r.Add(new(RowAct.Compose, ActMode.Link)); r.Add(new(RowAct.Env, ActMode.Link)); }
+        if (l.Adopted) { r.Add(new(RowAct.Compose, ActMode.Link)); }
         else if (!Core(l) && !l.Own) r.Add(new(RowAct.Adopt, ActMode.Link));
         if (l.TakeIn) r.Add(new(RowAct.TakeIn, ActMode.Link));
         r.Add(new(RowAct.Versions, ActMode.Link));

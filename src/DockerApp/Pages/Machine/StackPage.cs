@@ -35,9 +35,8 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         _name = c.Route("name") ?? "";
         _canWrite = c.Allows("docker.write");
         var asked = c.Query("tab");
-        // Compose and Env are the editor's pages; the old tabs "overview" (the file) and "exceptions" lead there for a person who may write
-        if (_canWrite && asked is "compose" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/edit" + (asked == "exceptions" ? "#exceptions" : "")); return; }
-        if (_canWrite && asked == "env") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/edit?tab=env"); return; }
+        // the old tabs "Compose", "Env" and "exceptions" are the settings now (decision 264)
+        if (_canWrite && asked is "compose" or "env" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/settings" + (asked == "exceptions" ? "#exceptions" : "")); return; }
         _tab = asked is "history" or "versions" ? asked : "overview";
         _ran = StacksPage.ReadNote(c);
         _ctx = StacksPage.Ctx(c, "/stacks/" + Uri.EscapeDataString(_name), new HashSet<string>());
@@ -152,11 +151,10 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
 
     public override void Define(PageBody page)
     {
-        page.TitleOf(_name == StackMath.Apps ? "Apps" : _name).WithoutHead();
+        StackHead.Apply(page, _name, _head, _canWrite, _tab);
         if (Form.Problem is { Code: "backup_space" }) page.AddDialog(NoRoomDialog.Of("/stacks/" + Uri.EscapeDataString(_name), "/stacks/" + Uri.EscapeDataString(_name), "backup.nospace.yes_update", ("do", "update")));
         else page.Add(new ProblemNotice(Form.Problem));
         if (_ran is { } ran) page.Add(StacksPage.NoteView(ran));
-        page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
         foreach (var part in StacksMarkup.PageActions(_head, _canWrite)) page.Add(part);
         if (_tab == "overview")
         {
@@ -189,6 +187,35 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         }
         var head = new El(Tag.Div, new El(Tag.B, new T("stack.tab_history")), new El(Tag.A, new T("history.all")).Set(Attr.Href, HistoryBodies.Address(null, _name))).Class("table-bar-head");
         page.Add(HistoryBodies.Body(_history!, time.GetUtcNow(), _canWrite, head, cursor => "/stacks/" + _name + "?tab=history&c=" + Uri.EscapeDataString(cursor)));
+    }
+}
+
+/// <summary>
+/// The head of a stack's pages (decision 264): base's own head with one way back and the name once, the tabs beside it, and its state as one badge.
+/// </summary>
+internal static class StackHead
+{
+    public static void Apply(PageBody page, string name, StackLine? line, bool canWrite, string tab)
+    {
+        var here = "/stacks/" + Uri.EscapeDataString(name);
+        var tabs = new List<NavLink> { new(here, "sk.tab.overview", tab == "overview") };
+        if (canWrite) tabs.Add(new(here + "/settings", "sk.tab.settings", tab == "settings"));
+        tabs.Add(new(here + "?tab=versions", "sk.tab.versions", tab == "versions"));
+        tabs.Add(new(here + "?tab=history", "sk.tab.history", tab == "history"));
+        page.TitleOf(name == StackMath.Apps ? "Apps" : name).Back("/stacks");
+        // the state as one badge right under the name, then the tabs, both at the left
+        page.Add(new Raw((ref Html h) =>
+        {
+            h.Open(Tag.P); h.Open(Tag.Span);
+            if (line is null) { StackTags.Badge(ref h, "hidden"); h.T("stack.not_running"); }
+            else
+            {
+                var state = StackCells.Cell(ref h, "state", new StackEntry(line));
+                StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text + " · " + StackRules.Ready(line) + " "); h.T("sk.ready");
+            }
+            h.Close(Tag.Span); h.Close(Tag.P);
+        }));
+        page.Add(new Tabs("stack.tabs", [.. tabs]));
     }
 }
 

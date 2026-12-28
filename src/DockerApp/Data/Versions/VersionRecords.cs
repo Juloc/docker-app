@@ -1,3 +1,4 @@
+using DockerApp.Deploy;
 using DockerApp.Stacks;
 
 namespace DockerApp.Versions;
@@ -20,42 +21,20 @@ public sealed record StackFile(string Stack, string Kind, VersionRow Row, string
 /// <summary>The file of a live stack that the app does not keep (F32): what runs now, read from its file (reach in place) or rebuilt from the containers. It is the basis of a first edit, which takes the stack over (decision 103).</summary>
 public sealed record Unkept(string Compose, string Env, string Kind, bool Rebuilt);
 
-/// <summary>What the form sends: the version the edit starts from and, for each service, what it wants (a field left null is not touched).</summary>
-public sealed record StackFormInput(string Stack, int? BaseVersion, IReadOnlyList<ServiceEdit> Edits);
+// ---- the settings of a stack (decisions 89, 264)
 
-/// <summary>The text the form made, with its new values for .env still sealed; <see cref="Note"/> is read by the save only.</summary>
-public sealed record StackSealedInput(string Stack, string Compose, string Note, int? BaseVersion, string Sealed);
+/// <summary>A stack and the one secret whose value may be shown (<c>service/NAME</c>, <c>/NAME</c> for a variable of no service; every other secret stays masked).</summary>
+public sealed record StackSettingsIn(string Stack, string? Show = null, string? Service = null, string? Name = null);
 
-// ---- the settings of a stack (decision 89)
-
-/// <summary>A stack, the variable whose value may be shown (the one named in the address; every other secret stays masked) and, for the page of one variable, its name.</summary>
-public sealed record StackEnvIn(string Stack, string? Show = null, string? Name = null);
-
-/// <summary>
-/// A variable as the page shows it. <see cref="Value"/> is null for one that looks like a secret (the name has PASSWORD, SECRET, KEY, TOKEN and the like in it) unless the person asked to see exactly this one: the service never hands a secret's value to
-/// a page that did not ask. <see cref="Secret"/> says it is masked or could be.
-/// </summary>
-public sealed record EnvRow(string Name, string? Value, bool Secret, bool Shown);
-
-/// <summary>The settings of the version that runs: whether there is a file at all, why it cannot be edited here (<c>multiline</c>), and its variables.</summary>
-public sealed record EnvView(string Stack, int Version, bool Exists, string? Why, IReadOnlyList<EnvRow> Rows, bool Guarded)
+/// <summary>The settings of the version that runs (<see cref="Version"/> null: a stack the app does not keep yet). <see cref="Why"/>: the file can only be read as text; <see cref="EnvWhy"/>: the .env cannot be changed here.</summary>
+public sealed record StackSettingsView(string Stack, int? Version, string? Why, string? EnvWhy, StackSettings Settings, bool Guarded)
 {
-    /// <summary>The services of the file, for the choice of a new variable; empty when the file cannot be read by the form.</summary>
-    public IReadOnlyList<string> Services { get; init; } = [];
-
-    /// <summary>With a name asked: removing it also takes the line <c>NAME: ${NAME}</c> out of the file.</summary>
-    public bool Listed { get; init; }
-
-    /// <summary>With a name asked: the places of the file that would still name it after it is removed.</summary>
+    /// <summary>With a variable asked: the places of the file that would still name it after it is removed (decision 258).</summary>
     public IReadOnlyList<EnvPlace> Places { get; init; } = [];
 }
 
-/// <summary>
-/// One change of the settings: <c>add</c> a new variable, <c>set</c> a value of one that exists, <c>remove</c> one. The value is never kept anywhere but in the sealed version. <see cref="Service"/> is, for <c>add</c>, the service that gets
-/// <c>NAME: ${NAME}</c> in the file (<see cref="EveryService"/>: each of them; null: the only one).
-/// </summary>
-public sealed record EnvSaveInput(string Stack, string Op, string Name, string? Value, int? BaseVersion, string? Service = null)
-{
-    public static readonly string[] Ops = ["add", "set", "remove"];
-    public const string EveryService = "*";
-}
+/// <summary>One change from a window, started from <see cref="BaseVersion"/>; <see cref="Sure"/> answers the question about what would be lost.</summary>
+public sealed record SettingSaveInput(string Stack, SettingChange Change, int? BaseVersion, bool Sure = false);
+
+/// <summary>What a change came to: saved; or refused by the check; or a question first (what would be lost as <c>service word</c>, or an older image would start).</summary>
+public sealed record SettingSaved(SaveResult? Saved, IReadOnlyList<Finding> Refusals, IReadOnlyList<string> Loses, bool Older);

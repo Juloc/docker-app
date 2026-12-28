@@ -181,28 +181,6 @@ public partial class VersionTests
         Assert.Equal("required", (await rig.RunAsync(rig.Service<PreviewStackText>(), new StackTextInput("demo", " "))).Error!.Fields!["compose"]);
     }
 
-    [Fact]
-    public async Task The_form_becomes_text_that_changes_only_the_touched_lines_and_every_wrong_field_is_named_at_once()
-    {
-        await using var rig = await StartAsync();
-        await rig.SeedAsync();
-        rig.Compose.Config(Rendered(Web2));
-        var edits = new[] { new ServiceEdit("web", Image: Web2, Ports: ["127.0.0.1:8080:8080"], Environment: [new("MODE", "fast"), new("DB_PASSWORD", null)]) };
-        var look = await rig.RunAsync(rig.Service<PreviewStackForm>(), new StackFormInput("demo", null, edits));
-        Assert.True(look.Error is null, look.Error?.Code);
-        Assert.Equal(File1.Replace(Web1, Web2), look.Value!.Compose);              // the secret was kept by its name, the healthcheck and the other service stand as they were
-        Assert.Equal((1, 1), (look.Value.Added, look.Value.Removed));
-
-        var bad = await rig.RunAsync(rig.Service<PreviewStackForm>(), new StackFormInput("demo", null, [new ServiceEdit("web", Image: "a b", Restart: "sometimes", Volumes: ["x:/x"]), new ServiceEdit("db", Image: "")]));
-        Assert.Equal("invalid", bad.Error!.Fields!["s0_image"]);
-        Assert.Equal("invalid", bad.Error.Fields["s0_restart"]);
-        Assert.Equal("required", bad.Error.Fields["s1_image"]);
-        Assert.False(bad.Error.Fields.ContainsKey("s0_volumes"));
-
-        await rig.SeedAsync("anchored", second: "services:\n  web: &w\n    image: a:1\n");
-        Assert.Equal("text_only", (await rig.RunAsync(rig.Service<PreviewStackForm>(), new StackFormInput("anchored", null, [new ServiceEdit("web", Image: "a:2")]))).Error!.Code);
-    }
-
     // ------------------------------------------------------------------ save and roll out
 
     [Fact]
@@ -432,79 +410,11 @@ public partial class VersionTests
         await using var rig = await StartAsync();
         await rig.SeedAsync();
         rig.Compose.Config("{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + Web1 + "\"},\"db\":{\"image\":\"postgres:18\"},\"cache\":{\"image\":\"redis:7.4\"}}}");
-        var (review, _) = await rig.PostAsync("/stacks/demo/edit?tab=text", ("do", "check_text"), ("base", "2"), ("compose", File1 + "  cache:\n    image: redis:7.4\n"));
-        Assert.Contains("– → redis:7.4", review);
+        var review = await rig.RunAsync(rig.Service<PreviewStackText>(), new StackTextInput("demo", File1 + "  cache:\n    image: redis:7.4\n", 2));
+        Assert.Contains(review.Value!.Changes, c => c.New == "redis:7.4" && c.Old.Length == 0);
     }
 
     // ------------------------------------------------------------------ the pages
-
-    [Fact]
-    public async Task The_edit_page_works_without_script_shows_a_secret_as_dots_and_leads_through_the_check_to_the_save()
-    {
-        await using var rig = await StartAsync();
-        await rig.SeedAsync();
-        var (form, response) = await rig.GetAsync("/stacks/demo/edit");
-        KeepsItsBudget("/stacks/demo/edit", response);
-        Assert.Contains("name=\"s0_image\"", form);
-        Assert.Contains("DB_PASSWORD=" + StackEditPage.Mask, form);
-        Assert.DoesNotContain("hunter2", form);
-        Assert.DoesNotContain("TOPSECRET", form);
-        Assert.Contains("MODE=fast", form);
-        Assert.Contains("name=\"_token\"", form);
-        var (text, textResponse) = await rig.GetAsync("/stacks/demo/edit?tab=text");
-        KeepsItsBudget("/stacks/demo/edit?tab=text", textResponse);
-        Assert.Contains("name=\"compose\"", text);
-        Assert.Contains("healthcheck:", text);
-        Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/stacks/nothing/edit")).Response.StatusCode);
-
-        // the form's check: the image changed, the secret was left as dots and is kept
-        rig.Compose.Config(Rendered(Web2));
-        var fields = new List<(string, string)> { ("do", "check_form"), ("base", "2"), ("s0_image", Web2), ("s0_restart", "unless-stopped"), ("s0_ports", "127.0.0.1:8080:8080"), ("s0_env", "MODE=fast\nDB_PASSWORD=" + StackEditPage.Mask), ("s0_volumes", ""), ("s1_image", "postgres:18"), ("s1_restart", ""), ("s1_ports", ""), ("s1_env", ""), ("s1_volumes", "") };
-        var (review, reviewResponse) = await rig.PostAsync("/stacks/demo/edit", [.. fields]);
-        Assert.Equal(HttpStatusCode.OK, reviewResponse.StatusCode);
-        Assert.Contains("1 lines new, 1 lines gone", review);
-        Assert.Contains("web:2.0", review);
-        Assert.Contains("The file passes the check.", review);
-        Assert.Contains("name=\"do\" value=\"save\"", review);
-        Assert.Contains("DB_PASSWORD: &quot;hunter2&quot;", review.Replace("DB_PASSWORD: \"hunter2\"", "DB_PASSWORD: &quot;hunter2&quot;"));   // the file is kept whole in the hidden field
-        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));
-
-        // a wrong field is shown at its field and nothing is checked
-        var (wrong, wrongResponse) = await rig.PostAsync("/stacks/demo/edit", [("do", "check_form"), ("base", "2"), ("s0_image", "a b"), ("s0_restart", "unless-stopped"), ("s0_ports", ""), ("s0_env", ""), ("s0_volumes", ""), ("s1_image", "postgres:18"), ("s1_restart", ""), ("s1_ports", ""), ("s1_env", ""), ("s1_volumes", "")]);
-        Assert.NotEqual(HttpStatusCode.SeeOther, wrongResponse.StatusCode);
-        Assert.Contains("This is not valid.", wrong);
-
-        // the save leads to the list of versions
-        rig.Compose.Effect("up", 1, ("demo-web-1", Web2));
-        var (_, saved) = await rig.PostAsync("/stacks/demo/edit", ("do", "save"), ("base", "2"), ("compose", File1.Replace(Web1, Web2)), ("note", "from the page"));
-        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
-        Assert.Equal("/stacks/demo?tab=versions", saved.Headers.Location!.OriginalString);
-        Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
-        Assert.Equal("from the page", (await rig.VersionAsync(3)).Note);
-    }
-
-    [Fact]
-    public async Task A_refusal_on_the_review_has_the_button_for_an_exception_and_no_save_and_a_file_the_form_cannot_hold_is_text_only()
-    {
-        await using var rig = await StartAsync();
-        await rig.SeedAsync();
-        rig.Compose.Config(Rendered(Web1, ",\"cap_add\":[\"NET_ADMIN\"]"));
-        var (review, _) = await rig.PostAsync("/stacks/demo/edit?tab=text", ("do", "check_text"), ("base", "2"), ("compose", File1 + "\n"));
-        Assert.Contains("/stacks/demo/exceptions/new?kind=cap_add&amp;value=NET_ADMIN&amp;image=registry.example.com%2Fdemo%2Fweb&amp;from=edit", review);
-        Assert.DoesNotContain("name=\"do\" value=\"save\"", review);
-        Assert.Contains("name=\"do\" value=\"back\"", review);
-        var (back, _) = await rig.PostAsync("/stacks/demo/edit", ("do", "back"), ("base", "2"), ("compose", File1 + "# a draft\n"));
-        Assert.Contains("# a draft", back);                                                                       // back leads to the editor with the draft
-        Assert.Equal("/stacks/demo/edit", (await rig.PostAsync("/stacks/demo/exceptions/new", ("kind", "cap_add"), ("value", "NET_ADMIN"), ("target", ""), ("note", ""), ("from", "edit"))).Response.Headers.Location!.OriginalString);
-
-        await rig.SeedAsync("anchored", second: "services:\n  web: &w\n    image: a:1\n");
-        var (only, onlyResponse) = await rig.GetAsync("/stacks/anchored/edit");
-        KeepsItsBudget("/stacks/anchored/edit", onlyResponse);
-        Assert.Contains("This file can be edited as text only.", only);
-        Assert.Contains("It uses anchors, aliases, merge keys or tags.", only);
-        Assert.DoesNotContain("name=\"s0_image\"", only);
-        Assert.Contains("name=\"compose\"", only);
-    }
 
     [Fact]
     public async Task The_versions_tab_lists_every_version_a_version_page_shows_its_difference_and_putting_back_is_one_click()
@@ -518,7 +428,7 @@ public partial class VersionTests
         Assert.DoesNotContain("/panels/versions/", tab);                                                         // a row opens the version's own page, no side panel (UI-22 is gone)
         var (own1, _) = await rig.GetAsync("/stacks/demo/versions/1");                                             // its page has the way to put it back
         Assert.Contains("/stacks/demo/versions/1/restore", own1);
-        Assert.Contains("/stacks/demo/edit", tab);
+        Assert.Contains("/stacks/demo/settings", tab);
         Assert.DoesNotContain("TOPSECRET", tab);
 
         var (one, oneResponse) = await rig.GetAsync("/stacks/demo/versions/1");

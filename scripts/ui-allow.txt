@@ -109,7 +109,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	ab
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
-class	src/DockerApp/Pages/Machine/StacksList.cs	btn
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-act
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-act
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-cpu
@@ -135,14 +134,12 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	gap
 class	src/DockerApp/Pages/Machine/StacksList.cs	hi
 class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
-class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
 class	src/DockerApp/Pages/Machine/StacksList.cs	k
 class	src/DockerApp/Pages/Machine/StacksList.cs	kimg
 class	src/DockerApp/Pages/Machine/StacksList.cs	l3
 class	src/DockerApp/Pages/Machine/StacksList.cs	links
 class	src/DockerApp/Pages/Machine/StacksList.cs	mono
 class	src/DockerApp/Pages/Machine/StacksList.cs	mono
-class	src/DockerApp/Pages/Machine/StacksList.cs	mut
 class	src/DockerApp/Pages/Machine/StacksList.cs	mut
 class	src/DockerApp/Pages/Machine/StacksList.cs	mut
 class	src/DockerApp/Pages/Machine/StacksList.cs	mut
@@ -158,10 +155,8 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	num
 class	src/DockerApp/Pages/Machine/StacksList.cs	num
 class	src/DockerApp/Pages/Machine/StacksList.cs	off
 class	src/DockerApp/Pages/Machine/StacksList.cs	off
-class	src/DockerApp/Pages/Machine/StacksList.cs	on
 class	src/DockerApp/Pages/Machine/StacksList.cs	open
 class	src/DockerApp/Pages/Machine/StacksList.cs	open
-class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
 class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
@@ -180,8 +175,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	stk-facts
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ff
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-foot
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-grp
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-h1
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-h1
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-head
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-kids
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-kids
@@ -190,15 +183,12 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	stk-nm
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-none
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ov-facts
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pacts
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ph
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-port
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ports
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pt
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-row
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-row
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-s
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-s
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-tabs
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-tag
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	stopped
@@ -226,18 +216,14 @@ class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-sub
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-title
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	upd-busy
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-grid
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-text
-class	src/DockerApp/Pages/Versions/EditPages.cs	field-hint
+class	src/DockerApp/Pages/Versions/TextPage.cs	dk-edit
+class	src/DockerApp/Pages/Versions/TextPage.cs	dk-text
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-pad
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	ml-find
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	rm
@@ -399,15 +385,8 @@ css	src/DockerApp/Assets/app.css	.stk-pa.off
 css	src/DockerApp/Assets/app.css	.stk-pacts
 css	src/DockerApp/Assets/app.css	.stk-pacts .stk-f
 css	src/DockerApp/Assets/app.css	.stk-pacts, .stk-row .c-line
-css	src/DockerApp/Assets/app.css	.stk-ph
 css	src/DockerApp/Assets/app.css	.stk-port
 css	src/DockerApp/Assets/app.css	.stk-ports
-css	src/DockerApp/Assets/app.css	.stk-pt
-css	src/DockerApp/Assets/app.css	.stk-pt .mut
-css	src/DockerApp/Assets/app.css	.stk-pt .st
-css	src/DockerApp/Assets/app.css	.stk-pt .st.bad
-css	src/DockerApp/Assets/app.css	.stk-pt .st.ok
-css	src/DockerApp/Assets/app.css	.stk-pt .st.warn
 css	src/DockerApp/Assets/app.css	.stk-row
 css	src/DockerApp/Assets/app.css	.stk-row .c-act
 css	src/DockerApp/Assets/app.css	.stk-row .c-act
@@ -444,11 +423,6 @@ css	src/DockerApp/Assets/app.css	.stk-strip b
 css	src/DockerApp/Assets/app.css	.stk-strip b
 css	src/DockerApp/Assets/app.css	.stk-strip b.bad
 css	src/DockerApp/Assets/app.css	.stk-strip b.warn
-css	src/DockerApp/Assets/app.css	.stk-tabs
-css	src/DockerApp/Assets/app.css	.stk-tabs
-css	src/DockerApp/Assets/app.css	.stk-tabs a
-css	src/DockerApp/Assets/app.css	.stk-tabs a
-css	src/DockerApp/Assets/app.css	.stk-tabs a.on
 css	src/DockerApp/Assets/app.css	.stk-tag
 css	src/DockerApp/Assets/app.css	.stk-top
 css	src/DockerApp/Assets/app.css	.stk-top
@@ -496,7 +470,6 @@ css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
 css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)

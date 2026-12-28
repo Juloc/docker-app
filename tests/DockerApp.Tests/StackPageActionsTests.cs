@@ -33,7 +33,7 @@ public class StackPageActionsTests
     public void The_set_of_addresses_and_fields_is_the_set_of_the_stack_actions()
     {
         var l = Kept();
-        var expected = StackRules.StackActions(l, true).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled).Count();
+        var expected = StackRules.StackActions(l, true).Where(a => a.Act is not (RowAct.Compose or RowAct.Versions) && a.Mode != ActMode.Disabled).Count();
         var acts = StacksMarkup.PageActionList(l, true);
         Assert.Equal(expected, acts.Count);
         Assert.Equal(

@@ -165,7 +165,7 @@ public partial class DriftTests
         await rig.SeedAsync("dr", compose: Full);
         rig.Compose.Config(Rendered());
         var admin = await rig.Kit.AddPersonAsync("admin", "admin");
-        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/edit?tab=text", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/text", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
         Assert.Contains(New, page);
     }
@@ -235,7 +235,7 @@ public partial class DriftTests
         Assert.DoesNotContain("up", rig.Compose.Commands());
 
         var admin = await rig.Kit.AddPersonAsync("admin", "admin");
-        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/edit?tab=text", admin.Token), ct)).Content.ReadAsStringAsync(ct);
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/text", admin.Token), ct)).Content.ReadAsStringAsync(ct);
         Assert.Contains("Gespeichert ist " + Old + ", es", page);                                   // the notice at the top names both images
         Assert.Contains("aber " + New + ".", page);
 

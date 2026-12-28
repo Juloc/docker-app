@@ -181,7 +181,7 @@ public class StackRulesTests
     [InlineData("/containersx", "/stacks")]
     [InlineData("/stacks/demo", "/stacks/demo")]                  // a stack's page: its overview is a place actions come back to (C11)
     [InlineData("/stacks/demo?sheet=c%3Ademo-web-1", "/stacks/demo?sheet=c%3Ademo-web-1")]
-    [InlineData("/stacks/demo/edit", "/stacks")]
+    [InlineData("/stacks/demo/settings", "/stacks")]
     [InlineData("/stacks/bad%20name", "/stacks")]
     [InlineData("/stacks//evil.example", "/stacks")]
     [InlineData("https://evil.example", "/stacks")]

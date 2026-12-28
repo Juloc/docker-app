@@ -169,7 +169,7 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet) : 
         var other = found.FirstOrDefault(r => r.State == "runs_other" && !r.Candidate.IsUpdate) ?? hand;
         var services = found.Select(r => r.Candidate.Service).Distinct(StringComparer.Ordinal).ToList();
         var running = view.Running is not null && item is { State: StepState.Wait or StepState.Run };
-        var detail = running ? "/updates/runs/" + view.Running!.Id : hand is not null ? path + "/edit" : path;
+        var detail = running ? "/updates/runs/" + view.Running!.Id : hand is not null ? path + "/settings" : path;
 
         string? from = shown?.Candidate.From, to = shown?.Candidate.To, brief = null, now = null, done = null;
         var state = UpdateRowState.Ready;
@@ -206,7 +206,7 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet) : 
                 _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
             };
             to = null;
-            key = new UpdateRowKey("upd.open", "file", canWrite ? path + "/edit" : null);      // without a question and an action no key is drawn, and the head still does not count the row
+            key = new UpdateRowKey("upd.open", "file", canWrite ? path + "/settings" : null);      // without a question and an action no key is drawn, and the head still does not count the row
         }
         else if (failed is not null)
         {

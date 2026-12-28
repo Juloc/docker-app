@@ -181,7 +181,7 @@ public partial class UpdateStaleTests
         Assert.Equal("runs_other", rows.Single(r => r.GetProperty("candidate").GetProperty("service").GetString() == "web" && r.GetProperty("candidate").GetProperty("stack").GetString() == "gap").GetProperty("state").GetString());
         var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
         var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/updates", admin.Token), Ct)).Content.ReadAsStringAsync(Ct);
-        Assert.Contains("/stacks/gap/edit", page);
+        Assert.Contains("/stacks/gap/settings", page);
         Assert.True(page.Contains("runs other") || page.Contains("läuft anders"), "the state is not named");
 
         rig.Kit.App.Configuration["DOCKER_DRIFT"] = "off";                                   // the stand-in renders one file per project, so the roll-out of "dr" is checked without it

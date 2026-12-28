@@ -58,8 +58,8 @@ public static class StacksMarkup
     private static Look LookOf(RowAct a) => a switch
     {
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", Ic.Restart), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
-        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", Ic.Refresh), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
-        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"), RowAct.UninstallData => new("sk.act.uninstall_data", "trash"),
+        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", Ic.Refresh), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.settings", "sliders"),
+        RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"), RowAct.UninstallData => new("sk.act.uninstall_data", "trash"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
 
@@ -81,10 +81,9 @@ public static class StacksMarkup
                 RowAct.Pull => ("/stacks/" + n, [("do", "pull")]),
                 RowAct.Forget => ("/stacks/" + n, [("do", "forget")]),
                 RowAct.Down => ("/stacks/" + n, [("do", "down")]),
-                RowAct.Compose => ("/stacks/" + n + "/edit", null),
-                RowAct.Env => ("/stacks/" + n + "/edit?tab=env", null),
+                RowAct.Compose => ("/stacks/" + n + "/settings", null),
                 RowAct.Versions => ("/stacks/" + n + "?tab=versions", null),
-                RowAct.Exceptions => ("/stacks/" + n + "/edit#exceptions", null),
+                RowAct.Exceptions => ("/stacks/" + n + "/settings#exceptions", null),
                 RowAct.Adopt => ("/adopt/" + n, null),
                 RowAct.TakeIn => ("/stacks/" + n + "/take-over", null),
                 RowAct.Uninstall => ("/stacks/" + n + "/uninstall", [("do", "uninstall")]),
@@ -342,8 +341,7 @@ public static class StacksMarkup
         h.Open(Tag.Span); h.Class("links");
         if (s.Name != StackMath.Apps && c.CanWrite && s.Adopted)
         {
-            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "/edit"); h.T("sk.act.compose"); h.Close(Tag.A);
-            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "/edit?tab=env"); h.T("sk.act.env"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "/settings"); h.T("sk.act.settings"); h.Close(Tag.A);
         }
         if (s.Name != StackMath.Apps) { h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "?tab=versions"); h.T("sk.act.versions"); h.Close(Tag.A); }
         if (StackRules.LogNames(s).Count > 0) { h.Open(Tag.A); h.Set(Attr.Href, Target(RowAct.Logs, ActMode.Link, s, null).Url); h.T("sk.act.logs_all"); h.Close(Tag.A); }
@@ -352,12 +350,6 @@ public static class StacksMarkup
     }
 
     // ------------------------------------------------------------------ the page of one stack
-
-    /// <summary>
-    /// The head of a stack's page (owner's decision of 11 Dec 2026): its name with its tags and state, the actions that fit it (the buttons are the confirmation), the link to its containers on the list, and the four tabs Compose, Env, Versions, History.
-    /// The same head stands on the editor's page, so the tabs are one page to a person.
-    /// </summary>
-    private static void TabLink(ref Html h, string tab, string key, string href, string name) { h.Open(Tag.A); h.Set(Attr.Href, href); if (tab == name) { h.Class("on"); h.Set(Attr.AriaCurrent, "page"); } h.T(key); h.Close(Tag.A); }
 
     /// <summary>One action of a stack's page bar: what it is, the component the base gets, whether it is a destructive one, and where it leads (a post names its field).</summary>
     public sealed record PageAct(RowAct Act, IComponent Comp, bool Danger, string Url, (string Name, string Value)? Field);
@@ -374,7 +366,7 @@ public static class StacksMarkup
         const string formId = "stack-acts";
         var n = Esc(l.Name);
         List<PageAct> acts = [];
-        var all = StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled).ToList();
+        var all = StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Versions) && a.Mode != ActMode.Disabled).ToList();
         foreach (var a in all.Where(a => IsMain(a.Act)).Concat(all.Where(a => !IsMain(a.Act) && !IsDestructive(a.Act))).Concat(all.Where(a => IsDestructive(a.Act))))
         {
             var look = LookOf(a.Act);
@@ -390,7 +382,7 @@ public static class StacksMarkup
     }
 
     /// <summary>
-    /// The actions of a stack's page (the same set as the "..." sheet of the list, without Compose, Env and Versions, which are this page's tabs) as ONE bar of the page: the base turns it into the top bar (decision 748, UI-25, UI-30).
+    /// The actions of a stack's page (the same set as the "..." sheet of the list, without Settings and Versions, which are this page's tabs) as ONE bar of the page: the base turns it into the top bar (decision 748, UI-25, UI-30).
     /// None is primary. The main four (Logs, Restart, Stop or Start, Update) stand first, so the dock shows them as keys with icon and name; the destructive ones (Down, Uninstall, Uninstall with data, Forget) are
     /// <see cref="ButtonKind.QuietDanger"/>, which base keeps behind "..." from the start; the others keep their order after the main four and are keys that the dock moves behind "..." when the room is short (decision 199).
     /// On a phone all stand behind "...". A link is a LinkButton; a post is a Button that names the one small form after the bar (it carries the token); the button is the confirmation.
@@ -401,33 +393,6 @@ public static class StacksMarkup
         var acts = PageActionList(l, canWrite);
         if (acts.Count == 0) return [];
         return [new ActionBar(null, null, [.. acts.Select(a => a.Comp)]), new Form("/stacks/" + Esc(l!.Name)) { Id = "stack-acts", Layout = "" }];
-    }
-
-    public static void Header(ref Html h, string name, StackLine? line, bool canWrite, string tab)
-    {
-        var n = Esc(name);
-        var here = "/stacks/" + n;
-        h.Open(Tag.Div); h.Class("stk-ph");
-        h.Open(Tag.Div); h.Class("stk-pt");
-        h.Open(Tag.A); h.Class("btn"); h.Class("quiet"); h.Class("icon-only"); h.Set(Attr.Href, "/stacks"); h.AttrT(Attr.AriaLabel, "common.back"); h.AttrT(Attr.Title, "common.back"); Icn(ref h, "left"); h.Close(Tag.A);
-        if (line is { } s)
-        {
-            var e = new StackEntry(s);
-            h.Open(Tag.H1); h.Class("stk-h1"); if (name == StackMath.Apps) h.T("stack.apps"); else h.Text(name); h.Close(Tag.H1);
-            TagsOf(ref h, s);
-            var state = StackCells.Cell(ref h, "state", e);
-            h.Open(Tag.Span); StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("mut"); h.Text(StackRules.Ready(s)); h.Text(" "); h.T("sk.ready"); h.Close(Tag.Span);
-        }
-        else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }
-        h.Close(Tag.Div);
-        h.Open(Tag.Nav); h.Class("stk-tabs"); h.AttrT(Attr.AriaLabel, "stack.tabs");
-        TabLink(ref h, tab, "sk.tab.overview", here, "overview");
-        if (canWrite) { TabLink(ref h, tab, "sk.tab.compose", here + "/edit", "compose"); TabLink(ref h, tab, "sk.tab.env", here + "/edit?tab=env", "env"); }
-        TabLink(ref h, tab, "sk.tab.versions", here + "?tab=versions", "versions");
-        TabLink(ref h, tab, "sk.tab.history", here + "?tab=history", "history");
-        h.Close(Tag.Nav);
-        h.Close(Tag.Div);
     }
 
     /// <summary>

@@ -25,7 +25,7 @@ internal static class ExceptionBodies
     public static string AskAddress(string stack, StackException e, string from) =>
         "/stacks/" + stack + "/exceptions/new?kind=" + Uri.EscapeDataString(e.Kind) + "&value=" + Uri.EscapeDataString(e.Value) + (e.Target is { } t ? "&target=" + Uri.EscapeDataString(t) : "") + (e.ReadOnly ? "&ro=1" : "") + (e.Image is { } im ? "&image=" + Uri.EscapeDataString(im) : "") + (from.Length > 0 ? "&from=" + from : "");
 
-    public static string BackAddress(string stack, string from) => from == "adopt" ? "/adopt/" + stack : from == "edit" ? "/stacks/" + stack + "/edit" : "/stacks/" + stack + "?tab=exceptions";
+    public static string BackAddress(string stack, string from) => from == "adopt" ? "/adopt/" + stack : from == "edit" ? "/stacks/" + stack + "/settings" : "/stacks/" + stack + "?tab=exceptions";
 
     public static IComponent List(ExceptionList list, bool canWrite)
     {

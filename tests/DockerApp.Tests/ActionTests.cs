@@ -230,7 +230,7 @@ public class ActionTests
         var stack = await Page("/stacks?open=demo");
         Assert.Contains("href=\"/containers/demo-db-1?from=stack\"", stack);
         var versions = await Page("/stacks/demo?tab=history");
-        Assert.Contains("stk-tabs", versions);                                                          // the head of the stack's page: its actions and the four tabs
+        Assert.Contains("class=\"tabbar", versions);                                                  // the head of the stack's page: the four tabs
         var container = await Page("/containers/demo-web-1");
         Assert.Contains("name=\"do\" value=\"stop\"", container);                                       // the button does it, no question page between
         Assert.Contains("class=\"bars\"", await Page("/containers/demo-web-1?tab=load"));

@@ -65,15 +65,14 @@
 /bulk/stacks?do=restart&t=demo
 /bulk/containers?do=stop&t=demo-web-1
 # exceptions per stack (slice 3c): the tab, the question that allows one (what a refusal needs is in the address) and the question that takes one back; without Docker no stack is found, so these are the tab lists the two made-up rows of the seed
-/stacks/demo/edit#exceptions
+/stacks/demo/settings#exceptions
 /stacks/demo/exceptions/new?kind=port&value=81
 /stacks/demo/exceptions/new?kind=bind_mount&value=%2Fsrv%2Fdemo&target=%2Fdata
 /stacks/demo/exceptions/00000000-0000-7000-8000-0000000000f1/remove
-# editing and versions (slice 4): the edit page as a form and as text (the check needs Compose, which the walkthrough does not have, so the review is walked by the tests), the versions tab, one version with its difference and the question that puts one back
-/stacks/demo/edit
-/stacks/demo/edit?tab=text
-/stacks/demo/edit?tab=env
-/stacks/demo/env/new
+# settings and versions (slice 4, decision 264): the settings page, its windows and the text page (a save needs Compose, which the walkthrough does not have, so it is walked by the tests), the versions tab, one version with its difference and the question that puts one back
+/stacks/demo/settings
+/stacks/demo/text
+/stacks/demo/change/var
 /stacks/demo?tab=versions
 /stacks/demo/versions/1
 /stacks/demo/versions/3

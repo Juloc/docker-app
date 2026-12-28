@@ -7,6 +7,10 @@ As of 27 Dec 2026.
 - v0.2.1-dev.57, since 26 Dec 2026. Last release: 0.2.0.
 - Stacks and containers, store installs, updates with guard and way back, backup and restore, images, volumes, networks, databases, terminal and logs, AI tools for reading and writing.
 
+## In work
+
+- `feat/stack-settings` (not merged, not deployed): base 2.0.1-dev.156, the look of `lift/base-74` merged, the settings tab of a stack (decision 264).
+
 ## Open
 
 - All updates in one place in JulOS (apps and machines, one press, no second confirmation here).
