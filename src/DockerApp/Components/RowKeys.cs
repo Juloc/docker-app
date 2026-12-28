@@ -12,7 +12,13 @@ public static class RowKeys
     private const string FormId = "row-keys";
 
     /// <summary>The page's one form for the keys of its rows; <paramref name="here"/> is where a key comes back to.</summary>
-    public static IComponent Form(string here) => new Base.Ui.Form("/go", new HiddenField("next", here)) { Id = FormId, Layout = "" };
+    public static IComponent Form(string here) => new Unseen(new Base.Ui.Form("/go", new HiddenField("next", here)) { Id = FormId, Layout = "" });
+
+    /// <summary>The form has nothing to show: hidden, so it takes no gap above the list. The keys name it by its id and send it all the same.</summary>
+    private sealed class Unseen(IComponent form) : IComponent
+    {
+        public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Hidden, ""); form.Write(ref h); h.Close(Tag.Div); }
+    }
 
     public static void Post(ref Html h, Guid id, string what, string labelKey, string icon, RowKind kind = RowKind.Quiet)
     {

@@ -1,0 +1,20 @@
+src/DockerApp/Assets/app.css	.check.dk-copy .field-hint
+src/DockerApp/Assets/app.css	.dk-edit .textarea
+src/DockerApp/Assets/app.css	.dk-edit.dk-text .textarea
+src/DockerApp/Assets/app.css	.dk-grid .card > .kv
+src/DockerApp/Assets/app.css	.dk-grid .card > .meter-row
+src/DockerApp/Assets/app.css	.dk-grid > .stack
+src/DockerApp/Assets/app.css	.dk-pad > form .form-actions
+src/DockerApp/Assets/app.css	.dk-up .icon
+src/DockerApp/Assets/app.css	.dk-who .icon
+src/DockerApp/Assets/app.css	.exc-find .t
+src/DockerApp/Assets/app.css	.mini-list .d .icon
+src/DockerApp/Assets/app.css	.mini-list .icon
+src/DockerApp/Assets/app.css	.mini-list .w .icon
+src/DockerApp/Assets/app.css	.ml-exc .t
+src/DockerApp/Assets/app.css	.ml-find .t
+src/DockerApp/Assets/app.css	.rm
+src/DockerApp/Assets/app.css	.row:has(> .t-check[name=""]) .rn
+src/DockerApp/Assets/app.css	.row:has(> .t-check[name=""]) > b
+src/DockerApp/Assets/app.css	.shell .dk-grid > .stack
+src/DockerApp/Assets/app.css	.table-panel > .muted

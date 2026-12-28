@@ -105,10 +105,3 @@
 /* F38: the clean-up's groups: a label may wrap (nothing cut) and a size stays on one line */
 .row:has(> .t-check[name="g"]) .rn { white-space: normal; overflow: visible; text-overflow: clip; }
 .row:has(> .t-check[name="g"]) > b { flex: none; white-space: nowrap; }
-/* F14: a question page on a phone is a card in the middle of a normal page (with the way back in the head), not an empty page with a sheet at its foot */
-@media (max-width: 639px) {
-  .shell-main:has(.sheet.as-page.size-s) { display: block; }
-  .shell-main .sheet.as-page.size-s { margin: var(--s4) 0; border: 1px solid var(--line); border-radius: var(--r-xl); min-height: 0; }
-  .shell-main .sheet.as-page.size-s .sheet-foot { padding-bottom: var(--s4); }
-  body:has(.sheet.as-page.size-s) .shell-main { padding-bottom: calc(var(--pill-h, 70px) + var(--s5)); }
-}

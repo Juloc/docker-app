@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Logs: the choice of the container stands in the one bar above the log; no empty band above the lists.
 - The keys of a row stand there from the first picture; images can be ticked again; a container row folds open to its health and restarts.
 - Logs have one bar and start right under it; the updates page is a list like the others.
 - The lists are much lighter, and "Search for updates" no longer keeps the page waiting: it shows how far it is and fills in.
