@@ -6,6 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - **Changing a stack without knowing Compose:** the tab "Settings" shows per service its variables, storage places, ports and program; each change is one small window that saves and rolls out. "As text" is one page with one key; secrets stay dots. The tabs "Compose" and "Env" are gone.
 - The updates page has the finished look; an offered update can be skipped, apps show their pictures, and updating and restarting each have one sign.
+- A new variable reaches its program with two presses; a missing permission is named with the key that allows it; a password is hidden from every AI whatever its name is
 - **A password is hidden whatever its name is:** Docker knows a secret by its value too and never shows it to an AI (decision 259).
 - A new variable now really reaches the container: it is written into `.env` and, in the same step, into the service of your choice in the Compose file; removing it takes that line out again. The first variable makes the `.env` file.
 - A password typed into the Compose form arrives exactly as typed, also with a `$` in it, and goes into `.env` instead of the Compose file.
