@@ -59,9 +59,8 @@ public static class ImagesTable
             if (l.UsedBy.Count > 0) StateTag.Write(ref h, "ok", "store.in_use"); else StateTag.Write(ref h, "hidden", "store.unused", null, Ic.Minus);
         }) { SortKey = "state", Width = ColumnWidth.Narrow },
         new("col.size", static (ref Html h, ImageLine l) => h.Text(Fmt.Bytes(ref h, l.Image.Size))) { End = true, SortKey = "size", Width = ColumnWidth.Small },
-        new("col.used_by", static (ref Html h, ImageLine l) => UsedBy(ref h, l)) { PhoneHide = true, SortKey = "used", Wrap = true, Width = ColumnWidth.Small, Priority = ColumnPriority.Medium },
+        new("col.used_by", static (ref Html h, ImageLine l) => UsedBy(ref h, l)) { PhoneHide = true, SortKey = "used", Wrap = true, Width = ColumnWidth.Medium, Priority = ColumnPriority.Medium },
         new("col.date", static (ref Html h, ImageLine l) => { if (MachineBuild.Time(l.Image.Created) is { } at) h.On(at); }) { PhoneHide = true, SortKey = "date", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
-        new("col.source", static (ref Html h, ImageLine l) => { if (Registry(l) is { } registry) h.Text(registry); else h.T("images.built_here"); }) { PhoneHide = true, SortKey = "source", Wrap = true, Width = ColumnWidth.Small, Priority = ColumnPriority.Medium },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<ImageLine>.IdMark + "/" + what;

@@ -6,29 +6,29 @@ namespace DockerApp.Machine;
 public static class LogBodies
 {
     /// <summary>The box of a container's log: the live log with its download, or the words of why Docker gave none. <paramref name="trusted"/> (the person may write) picks the stream that carries the logs of protected containers too.</summary>
-    public static IComponent Box(string name, LogsView logs, bool trusted, IComponent? lead = null)
+    public static IComponent Box(string name, LogsView logs, bool trusted)
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
         // the base's LiveLog (decision 447): the first lines in the base's LogLine (level, text, the clock of the line as Docker wrote it)
-        return new ZonedLog(logs, logs.Live ? LiveNames.LogsStream(name, trusted) : null, LogDoors.DownloadHref(name), lead);
+        return new ZonedLog(logs, logs.Live ? LiveNames.LogsStream(name, trusted) : null, LogDoors.DownloadHref(name));
     }
 
     /// <summary>The merged lines of several containers (decision 90): the base's log box without a stream (the lines carry their container's name) and without a download.</summary>
-    public static IComponent Merged(LogsView logs, IComponent? lead = null)
+    public static IComponent Merged(LogsView logs)
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
-        return new ZonedLog(logs, null, null, lead);
+        return new ZonedLog(logs, null, null);
     }
 }
 
 /// <summary>The base's LiveLog with the first lines' clock in the person's zone, as the live lines are (base decision 448): the zone is known only while writing.</summary>
-internal sealed class ZonedLog(LogsView logs, string? stream, string? download, IComponent? lead) : IComponent
+internal sealed class ZonedLog(LogsView logs, string? stream, string? download) : IComponent
 {
     public void Write(ref Html h)
     {
         var zone = h.Context.Zone;
         var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, ClockIn(l.Time, zone))).ToList();
-        new LiveLog("livelog.label", lines) { Stream = stream, DownloadHref = download, Lead = lead }.Write(ref h);
+        new LiveLog("livelog.label", lines) { Stream = stream, DownloadHref = download }.Write(ref h);
     }
 
     private static string ClockIn(string stamp, TimeZoneInfo zone)
@@ -39,7 +39,7 @@ internal sealed class ZonedLog(LogsView logs, string? stream, string? download, 
 }
 
 /// <summary>
-/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container. One bar, the log's own: base's pick of several containers (searchable, the chosen names shown; choosing loads the page,
+/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container. One bar above the log, as the lists have: base's pick of several containers (searchable, the chosen names shown; choosing loads the page,
 /// <c>?c=a&amp;c=b</c>, so it works without script), and the log's own search, times, pause and download. One container: its live log, with "Terminal" as the one key of the pill where the stacks offer it. Several (decision 90, up to
 /// <see cref="LogMerge.MaxContainers"/>): their last lines merged by time, each line with its container's name in front, not followed live. Without <c>?c=</c> the first container that needs a look, else the first one that runs.
 /// </summary>
@@ -79,13 +79,11 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedL
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, _view.Catalog)) page.Add(p);
         if (_chosen.Count == 0) { page.Add(new EmptyState(Ic.Search, "logs.none", "logs.none.text")); return; }
         var chosen = _chosen.Select(l => l.Row.Name).ToHashSet(StringComparer.Ordinal);
-        // the pick stands in the log's own bar (base decision 1124); where Docker gave no log there is no such bar, so it stands alone
-        var pick = new FilterBar("logs.choose", "/logs", [FilterItem.Multi("c", "col.containers", [.. _view.Lines.Select(l => new CheckRow(l.Row.Name, null, chosen.Contains(l.Row.Name), l.Row.Name))])]) { HasSearch = false };
-        if (_logs.Error is not null) page.Add(pick);
-        if (_chosen.Count > 1) { page.Add(LogBodies.Merged(_logs, pick)); return; }
+        page.Add(new FilterBar("logs.choose", "/logs", [FilterItem.Multi("c", "col.containers", [.. _view.Lines.Select(l => new CheckRow(l.Row.Name, null, chosen.Contains(l.Row.Name), l.Row.Name))])]) { HasSearch = false });
+        if (_chosen.Count > 1) { page.Add(LogBodies.Merged(_logs)); return; }
         var one = _chosen[0];
         var name = one.Row.Name;
-        page.Add(LogBodies.Box(name, _logs, _canWrite, pick));
+        page.Add(LogBodies.Box(name, _logs, _canWrite));
         // the terminal of the one container whose log is shown: where the stacks offer it (the one rule, MUI-3)
         if (heads.Of(one.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid && StackRules.KidActions(stack, kid, _canWrite).Any(a => a.Act == RowAct.Terminal))
             page.Add(new ActionBar(null, null, new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = Signs.Terminal }) { Pill = true });
