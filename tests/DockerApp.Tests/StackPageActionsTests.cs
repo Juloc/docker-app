@@ -37,7 +37,7 @@ public class StackPageActionsTests
         var acts = StacksMarkup.PageActionList(l, true);
         Assert.Equal(expected, acts.Count);
         Assert.Equal(
-            [("/logs", null), ("/stacks/shop", "restart"), ("/stacks/shop", "stop"), ("/stacks/shop", "update"), ("/stacks/shop", "pull"), ("/stacks/shop/edit#exceptions", null), ("/stacks/shop", "down")],
+            [("/logs", null), ("/stacks/shop", "restart"), ("/stacks/shop", "stop"), ("/stacks/shop", "update"), ("/stacks/shop", "pull"), ("/stacks/shop/settings#exceptions", null), ("/stacks/shop", "down")],
             acts.Take(7).Select(a => (a.Url, a.Field?.Value)));
         Assert.Equal(2, StacksMarkup.PageActions(l, true).Length);   // one bar and the one small form
     }

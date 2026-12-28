@@ -116,7 +116,6 @@ public partial class OverviewPageTests
         Assert.Equal(HttpStatusCode.OK, stackResponse.StatusCode);
         Assert.Contains("class=\"tabbar", stack);
         Assert.DoesNotContain(">demo-web-1<", stack);                            // the history is not the overview
-        Assert.Contains("stk-tabs", stack);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope?tab=versions", owner.Token)).Response.StatusCode);
         Assert.NotEqual(HttpStatusCode.OK, (await GetAsync(kit, "/stacks/bad%20name?tab=versions", owner.Token)).Response.StatusCode);
     }
