@@ -39,7 +39,10 @@ public static class BackupDoors
         scope.Enter();
         var request = ctx.Request;
         var app = ctx.RequestServices.GetRequiredService<AppId>();
-        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted);
+        // the session of a window of the desk counts too, and a renewed one goes back to the browser (as in the base's own doors)
+        var cookie = Cookies.ReadSession(app, request);
+        var caller = await scope.ResolveCallerAsync(cookie.Value, ctx.RequestAborted);
+        if (scope.NewSessionToken is { } fresh) Cookies.WriteSession(ctx.Response, request, app, fresh, cookie.Framed);
         if (caller is null) { await errors.WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
         if (!scope.Allows(BasePermissions.Settings)) { await errors.WriteAsync(ctx, Error.Forbidden("forbidden", "Not allowed."), caller); return Results.Empty; }
         await scope.Sql.ReleaseAsync();
