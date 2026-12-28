@@ -113,7 +113,7 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
             if (view.CheckedAt is null) new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);
             else new UpdateFacts { Done = true, Checked = head }.Write(ref h);
         }
-        else Table(lines, head).Write(ref h);
+        else { if (canWrite) RowKeys.Form("/updates").Write(ref h); Table(lines, head).Write(ref h); }
         History(ref h);
     }
 
@@ -124,12 +124,12 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
         IReadOnlyList<Line> shown = query is null ? all : [.. all.Where(l => l.Stack.Contains(query, StringComparison.OrdinalIgnoreCase))];
         static string Go(string what) => "/go/" + TableMenu<Line>.IdMark + "/" + what;
         var menu = new TableMenu<Line>(Id,
-            MenuItem.Post("upd.row.update", Go("run"), Signs.Update).Only("start").Icon(),
-            MenuItem.Post("upd.row.skip", Go("skip"), Ic.X).Only("skip").Icon(),
-            MenuItem.Post("upd.row.back", Go("unskip"), "undo").Only("back").Icon(),
-            MenuItem.Link("upd.open", Go("settings"), "sliders").Only("hand").Icon(),
+            MenuItem.Post("upd.row.update", Go("run"), Signs.Update).Only("start"),
+            MenuItem.Post("upd.row.skip", Go("skip"), Ic.X).Only("skip"),
+            MenuItem.Post("upd.row.back", Go("unskip"), "undo").Only("back"),
+            MenuItem.Link("upd.open", Go("settings"), "sliders").Only("hand"),
             MenuItem.Link("row.open", Go("page"), Ic.Eye))
-        { KeepColumn = 160, Flags = l => (l.Start ? "start " : "") + (l.Skipped ? "back" : l.Skip ? "skip" : "") + (l.Hand && canWrite ? " hand" : "") };
+        { PhoneOnly = true, Flags = l => (l.Start ? "start " : "") + (l.Skipped ? "back" : l.Skip ? "skip" : "") + (l.Hand && canWrite ? " hand" : "") };
         Column<Line>[] columns =
         [
             new("col.name", (ref Html h, Line l) => Name(ref h, l.Stack)) { Link = static (ref Html h, Line l) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack)) },
@@ -143,6 +143,15 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
             Head = new FilterBar("upd.search", "/updates", []) { SearchValue = query ?? "", SearchPlaceholderKey = "upd.search" },
             Status = canSet ? new TableStatus(new Text(head), "/settings/updates", "upd.settings") : new TableStatus(new Text(head)),
             RowMenu = canWrite ? menu : null,
+            // fixed places: update, then skip, "offer again" or the way to the settings of a stack that needs a hand; a place a row lacks stays empty
+            Actions = canWrite ? (ref Html h, Line l) =>
+            {
+                if (l.Start) RowKeys.Post(ref h, Id(l), "run", "upd.row.update", Signs.Update); else RowAction.Gap(ref h);
+                if (l.Skipped) RowKeys.Post(ref h, Id(l), "unskip", "upd.row.back", "undo");
+                else if (l.Skip) RowKeys.Post(ref h, Id(l), "skip", "upd.row.skip", Ic.X);
+                else if (l.Hand) RowAction.Link(ref h, "/go/", Id(l), "/settings", "upd.open", "sliders");
+                else RowAction.Gap(ref h);
+            } : null,
             Panel = new TablePanel<Line>("", "", Id)
             {
                 IsOpen = l => Id(l) == open, Has = static l => l.Sentence is not null || l.Notes is not null,

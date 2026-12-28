@@ -7,7 +7,9 @@ namespace DockerApp.Machine;
 /// The stacks list, the first page of the app: base's one bar (search, state, whose, update) over base's explorer table (<see cref="StacksTable"/>). Everything lives in the address: <c>f</c> (running, problems, stopped), <c>tag</c> (core, app,
 /// foreign), <c>u</c> (yes: an update is offered), <c>q</c> and the sort. Live by VALUES only (base decision 446).
 /// </summary>
+// the server writes the keys of every row (rule 30): 80 rows with them are about 200 kB
 [Page("/stacks", "docker.read")]
+[Budget(Kb = 210)]
 public sealed class StacksPage(ReadOverview read, TextCatalog texts) : Page
 {
     private OverviewView _all = OverviewView.NotRead;
@@ -92,6 +94,7 @@ public sealed class StacksPage(ReadOverview read, TextCatalog texts) : Page
         page.Title("stacks.title").HeadUnseen().SearchInPage();
         if (_ran is { } r) page.Add(NoteView(r));
         foreach (var p in OverviewBodies.Problems(_all.Error, _all.Stacks.Count > 0, _all.Catalog)) page.Add(p);
+        if (_canWrite) page.Add(RowKeys.Form(Here()));
         page.Add(StacksTable.Build(_shown, _all, _canWrite, _host, new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"),
             Lists.Bar("stacks.search", "/stacks", _query, _filters, _sort), Lists.Foot(_count, _all.Stacks.Count, _next is null ? null : Lists.Address("/stacks", _sort, ("f", _state), ("tag", _tag), ("u", _update), ("q", _query), ("after", _next)), new EngineLine(_all.At, _all.Catalog)),
             new TableSort(_sort.Key, _sort.Descending, Lists.Address("/stacks", ("name", false), ("f", _state), ("tag", _tag), ("u", _update), ("q", _query)))));

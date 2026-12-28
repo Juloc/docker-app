@@ -24,15 +24,15 @@ public static class StacksTable
 
     /// <summary>ONE menu for the page (base's <c>TableMenu</c>): script puts its entries as keys into every row where the table is wide enough, and behind "⋯" on a phone, so a row carries no form of its own. Every other act stands on the stack's page.</summary>
     private static readonly TableMenu<StackLine> Menu = new(Id,
-        MenuItem.Post("sk.act.update", Go("update"), Signs.Update, false, Back("update")).Only("update").Icon(),
-        MenuItem.Link("sk.act.logs", Go("logs"), Signs.Logs).Icon(),
-        MenuItem.Post("act.restart", Go("restart"), Signs.Restart, false, Back("restart")).Only("restart").Icon(),
-        MenuItem.Post("act.stop", Go("stop"), Signs.Stop, false, Back("stop")).Only("stop").Icon(),
-        MenuItem.Post("act.start", Go("start"), Signs.Start, false, Back("start")).Only("start").Icon())
-    { KeepColumn = 160 };
+        MenuItem.Post("sk.act.update", Go("update"), Signs.Update, false, Back("update")).Only("update"),
+        MenuItem.Link("sk.act.logs", Go("logs"), Signs.Logs),
+        MenuItem.Post("act.restart", Go("restart"), Signs.Restart, false, Back("restart")).Only("restart"),
+        MenuItem.Post("act.stop", Go("stop"), Signs.Stop, false, Back("stop")).Only("stop"),
+        MenuItem.Post("act.start", Go("start"), Signs.Start, false, Back("start")).Only("start"))
+    { PhoneOnly = true };
 
     /// <summary>A person who may only read gets the logs alone: the menu is one template for every row, so it holds no act they may not do.</summary>
-    private static readonly TableMenu<StackLine> ReadMenu = new(Id, MenuItem.Link("sk.act.logs", Go("logs"), Signs.Logs).Icon()) { KeepColumn = 160 };
+    private static readonly TableMenu<StackLine> ReadMenu = new(Id, MenuItem.Link("sk.act.logs", Go("logs"), Signs.Logs)) { PhoneOnly = true };
 
     private static string Flags(StackLine s, bool canWrite)
     {
@@ -44,6 +44,21 @@ public static class StacksTable
         if (Has(RowAct.Stop)) flags.Add("stop");
         if (Has(RowAct.Start)) flags.Add("start");
         return string.Join(' ', flags);
+    }
+
+    /// <summary>The fixed places of a row: update (a place only while some stack has one), logs, restart, and one place for stop or start; what a row lacks leaves its place empty.</summary>
+    private static void Keys(ref Html h, StackLine s, bool canWrite, bool updates)
+    {
+        var id = Id(s);
+        var acts = StackRules.StackActions(s, canWrite);
+        ActionSlot? Of(RowAct act) => acts.FirstOrDefault(a => a.Act == act);
+        if (updates) { if (Of(RowAct.Update) is { Mode: ActMode.Post }) RowKeys.Post(ref h, id, "update", "sk.act.update", Signs.Update); else RowAction.Gap(ref h); }
+        RowAction.Link(ref h, "/go/", id, "/logs", "sk.act.logs", Signs.Logs);
+        if (!canWrite) return;
+        if (Of(RowAct.Restart) is not null) RowKeys.Post(ref h, id, "restart", "act.restart", Signs.Restart); else RowAction.Gap(ref h);
+        if (Of(RowAct.Stop) is { } stop) { if (stop.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, stop, true); else RowKeys.Post(ref h, id, "stop", "act.stop", Signs.Stop); }
+        else if (Of(RowAct.Start) is not null) RowKeys.Post(ref h, id, "start", "act.start", Signs.Start);
+        else RowAction.Gap(ref h);
     }
 
     private static IReadOnlyList<PortMap> Published(StackLine s) => [.. ContainerCells.Published([.. (s.Kids ?? []).SelectMany(k => k.Row.Ports ?? [])]).DistinctBy(p => p.HostPort)];
@@ -108,6 +123,7 @@ public static class StacksTable
             LabelKey = "stacks.label", Explorer = true, Key = "stacks", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Live = new TableLive<StackLine>(LiveNames.StreamStackCells, StackCells.LiveId),
             RowMenu = canWrite ? Menu with { Flags = s => Flags(s, true) } : ReadMenu,
+            Actions = (ref Html h, StackLine s) => Keys(ref h, s, canWrite, updates),
         };
     }
 }

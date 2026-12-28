@@ -88,13 +88,12 @@ public static class ContainersTable
 
     /// <summary>ONE menu for the page (base's <c>TableMenu</c>): its entries stand as keys in every row where the table is wide enough (pause and remove only behind "⋯"), so a row carries no form of its own.</summary>
     private static readonly TableMenu<ContainerLine> Menu = new(Id,
-        MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs).Icon(),
-        MenuItem.Link("container.tab_terminal", Go("terminal"), Signs.Terminal).Only("terminal").Icon(),
-        Post("restart", "act.restart", Signs.Restart).Icon(), Post("pause", "act.pause", Signs.Pause), Post("unpause", "act.unpause", Signs.Resume).Icon(), Post("stop", "act.stop", Signs.Stop).Icon(), Post("start", "act.start", Signs.Start).Icon(),
-        MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Signs.Remove, danger: true, dialog: true).Only("remove"))
-    { KeepColumn = 160 };
+        MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs),
+        MenuItem.Link("container.tab_terminal", Go("terminal"), Signs.Terminal).Only("terminal"),
+        Post("restart", "act.restart", Signs.Restart), Post("pause", "act.pause", Signs.Pause), Post("unpause", "act.unpause", Signs.Resume), Post("stop", "act.stop", Signs.Stop), Post("start", "act.start", Signs.Start),
+        MenuItem.Separator(), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("act.remove", Go("remove"), Signs.Remove, danger: true, dialog: true).Only("remove"));
 
-    private static readonly TableMenu<ContainerLine> ReadMenu = new(Id, MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs).Icon()) { KeepColumn = 160 };
+    private static readonly TableMenu<ContainerLine> ReadMenu = new(Id, MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs), MenuItem.Link("row.open", Go("page"), Ic.Eye)) { PhoneOnly = true };
 
     private static IReadOnlyList<ActionSlot> Acts(ContainerLine l, bool canWrite, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>
         kid(l) is { } f ? StackRules.KidActions(f.Line, f.Kid, canWrite) : [];
@@ -109,12 +108,58 @@ public static class ContainersTable
         return string.Join(' ', flags);
     }
 
+    /// <summary>The fixed places of a row: logs, terminal, restart, and one place for stop, start or "go on"; what a row lacks leaves its place empty. Pause and remove stand in "⋯".</summary>
+    private static void Keys(ref Html h, ContainerLine l, bool canWrite, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid)
+    {
+        var id = Id(l);
+        var acts = Acts(l, canWrite, kid);
+        ActionSlot? Of(RowAct act) => acts.FirstOrDefault(a => a.Act == act);
+        RowAction.Link(ref h, "/go/", id, "/logs", "container.tab_logs", Signs.Logs);
+        if (!canWrite) return;
+        if (Of(RowAct.Terminal) is not null) RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", Signs.Terminal); else RowAction.Gap(ref h);
+        void Press(ref Html h, ActionSlot? act, string verb, string label, string icon)
+        {
+            if (act is null) RowAction.Gap(ref h);
+            else if (act.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, act, true);
+            else RowKeys.Post(ref h, id, verb, label, icon);
+        }
+        Press(ref h, Of(RowAct.Restart), "restart", "act.restart", Signs.Restart);
+        if (Of(RowAct.Resume) is { } resume) Press(ref h, resume, "unpause", "act.unpause", Signs.Resume);
+        else if (Of(RowAct.Stop) is { } stop) Press(ref h, stop, "stop", "act.stop", Signs.Stop);
+        else Press(ref h, Of(RowAct.Start), "start", "act.start", Signs.Start);
+    }
+
+    /// <summary>What a row folds open to: the health and the restarts, the traffic, the address, the image; and the way to the container's page.</summary>
+    private static IComponent Details(ContainerLine l, string page)
+    {
+        var c = l.Row;
+        List<(string, IComponent)> facts =
+        [
+            ("col.health", new T(Display.HealthKey(c.Health))),
+            ("col.restarts", new Text(c.Restarts.ToString(CultureInfo.InvariantCulture))),
+        ];
+        if (l.Load is { } load)
+        {
+            facts.Add(("col.net", new Written((ref Html h) => "↓ " + Fmt.Bytes(ref h, (long)load.NetIn) + "/s ↑ " + Fmt.Bytes(ref h, (long)load.NetOut) + "/s")));
+            facts.Add(("col.disk_io", new Written((ref Html h) => "↓ " + Fmt.Bytes(ref h, (long)load.DiskRead) + "/s ↑ " + Fmt.Bytes(ref h, (long)load.DiskWrite) + "/s")));
+        }
+        if (c.Ip is { } ip) facts.Add(("col.ip", new MonoText(ip)));
+        if (c.Image is { } image) facts.Add(("col.image", new MonoText(image)));
+        return new Sequence().Add(new FactList(facts)).Add(Explorer.PanelFoot(new LinkButton(page, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye }));
+    }
+
     public static Table<ContainerLine> Build(IReadOnlyList<ContainerLine> lines, HostLoad? hostLoad, bool canWrite, IComponent empty, string host, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid,
-        IComponent? head = null, IComponent? foot = null, TableSort? sort = null, bool withStack = true) =>
+        IComponent? head = null, IComponent? foot = null, TableSort? sort = null, bool withStack = true, string page = "/containers", Guid? open = null) =>
         new(lines, Columns(hostLoad, host, withStack), "containers.none")
         {
             LabelKey = "containers.label", Explorer = true, Key = withStack ? "containers" : "stack-containers", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
             RowMenu = canWrite ? Menu with { Flags = l => Flags(l, true, kid) } : ReadMenu,
+            Actions = (ref Html h, ContainerLine l) => Keys(ref h, l, canWrite, kid),
+            Panel = new TablePanel<ContainerLine>("", "", Id)
+            {
+                IsOpen = l => Id(l) == open,
+                Under = new TableUnder<ContainerLine>(page, (ref Html h, ContainerLine l) => Details(l, "/containers/" + Uri.EscapeDataString(l.Row.Name) + (withStack ? "" : ContainerBodies.FromStack)).Write(ref h)),
+            },
         };
 }

@@ -3,9 +3,9 @@ using Base.Ui;
 namespace DockerApp.Machine;
 
 /// <summary>The containers of this machine: the one bar (search, state, stack) over base's explorer table (<see cref="ContainersTable"/>). Live by VALUES only: see <see cref="LiveCells"/>.</summary>
-// a full page of 80 rows is about 140 kB (the shell of the list is 28 kB, a row a good 1 kB)
+// a full page of 80 rows with the keys the server writes (rule 30) is about 250 kB (the shell of a list is 28 kB, a row 2 to 3 kB)
 [Page("/containers", "docker.read")]
-[Budget(Kb = 150)]
+[Budget(Kb = 260)]
 public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCatalog texts) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
@@ -17,6 +17,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
     private (string Key, bool Descending) _sort = ("name", false);
     private FilterItem[] _filters = [];
     private readonly Dictionary<string, StackLine?> _stacks = [];
+    private Guid? _open;
     private string? _next;
     private int _count;
 
@@ -40,6 +41,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
         _state = Lists.Pick(c.Query("f"), "running", "stopped", "look");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _sort = Explorer.ParseSort(c, ContainersTable.SortKeys, "name");
+        if (Guid.TryParse(c.Query(TablePanel<ContainerLine>.Query), out var id)) _open = id;
         if (Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin)) _host = origin.Host;
         var result = await c.Run(read, new ContainerFilter(null, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -63,9 +65,10 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
     {
         page.Title("containers.title").HeadUnseen().SearchInPage();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, _view.Catalog)) page.Add(p);
+        if (_canWrite) page.Add(RowKeys.Form(Here()));
         page.Add(ContainersTable.Build(_shown, _view.Host, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host, Kid,
             Lists.Bar("containers.search", "/containers", _query, _filters, _sort), Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/containers", _sort, ("f", _state), ("stack", _stack), ("q", _query), ("after", _next)), new EngineLine(_view.At, _view.Catalog)),
-            new TableSort(_sort.Key, _sort.Descending, Lists.Address("/containers", ("name", false), ("f", _state), ("stack", _stack), ("q", _query)))));
+            new TableSort(_sort.Key, _sort.Descending, Lists.Address("/containers", ("name", false), ("f", _state), ("stack", _stack), ("q", _query))), page: Here(), open: _open));
         page.Add(new LiveRows(LiveNames.StreamContainerCells, _view.Counts.All, Here()));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = Signs.Update }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true });
     }
@@ -73,7 +76,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
 
 /// <summary>The images of this machine as the approved draft has them: search, origin, state and stack in one bar; image, origin, state, size, used by, date and source in the table; a row folds open to its facts. The images are counted every five minutes, and the foot says when.</summary>
 [Page("/images", "docker.read")]
-[Budget(Kb = 160)]
+[Budget(Kb = 230)]
 public sealed class ImagesPage(ReadImages read, TextCatalog texts) : Page
 {
     private ImagesView _view = ImagesView.NotRead;
@@ -121,9 +124,11 @@ public sealed class ImagesPage(ReadImages read, TextCatalog texts) : Page
         page.Title("images.title").HeadUnseen().SearchInPage();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, CatalogState.Ok)) page.Add(p);
         var here = Lists.Address("/images", _sort, [.. Words(), ("after", _after)]);
+        if (_canWrite) page.Add(RowKeys.Form(here));
+        var selection = _canWrite ? ImagesTable.Selection() : null;
         page.Add(ImagesTable.Build(_shown, _canWrite, here, _open, new EmptyState(Ic.Search, "images.none", "images.none.text"), Lists.Bar("images.search", "/images", _query, _filters, _sort),
-            Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/images", _sort, [.. Words(), ("after", _next)]), new EngineLine(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/images", ("name", false), Words()))));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true });
+            Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/images", _sort, [.. Words(), ("after", _next)]), new EngineLine(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/images", ("name", false), Words())), selection));
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
     }
 }
 
@@ -175,6 +180,7 @@ public sealed class VolumesPage(ReadVolumes read, TextCatalog texts) : Page
         if (_view.Space is { Warn: true } space) page.Add(new Notice("warn", new Say("copies.warn", ("percent", space.UsedPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         var here = Lists.Address("/volumes", _sort, Words(_after));
         var selection = _canWrite ? VolumesTable.Selection() : null;
+        if (_canWrite) page.Add(RowKeys.Form(here));
         page.Add(VolumesTable.Build(_shown, _canWrite, here, _open, new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"), Lists.Bar("volumes.search", "/volumes", _query, _filters, _sort),
             Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/volumes", _sort, Words(_next)), new EngineLine(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/volumes", ("name", false), Words())), selection));
         if (_canWrite && _view.Space is { Configured: false }) page.Add(new Muted("copies.no_dir"));

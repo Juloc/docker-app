@@ -5,7 +5,7 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The images as the approved draft has them: image, origin (own: built on this machine, so it has no digest of a registry; else pulled), state, size, the stacks that use it, date and source. A row folds open to its facts
-/// (<see cref="ListPanels.Image"/>); the keys pull it again and remove it. No ticks, as in the draft: many are removed by the clean-up and pulled by "Update all".
+/// (<see cref="ListPanels.Image"/>); the keys pull it again and remove it. Ticks remove or pull several at once.
 /// </summary>
 public static class ImagesTable
 {
@@ -67,16 +67,24 @@ public static class ImagesTable
     private static string Go(string what) => "/go/" + TableMenu<ImageLine>.IdMark + "/" + what;
 
     private static readonly TableMenu<ImageLine> Menu = new(Id,
-        MenuItem.Post("act.pull", Go("pull"), Signs.Pull, false, ("next", TableMenu<ImageLine>.HereMark)).Only("pull").Icon(),
-        MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<ImageLine>.HereMark)).Icon())
-    { KeepColumn = 100, Flags = l => Own(l) || l.Dangling ? "" : "pull" };
+        MenuItem.Post("act.pull", Go("pull"), Signs.Pull, false, ("next", TableMenu<ImageLine>.HereMark)).Only("pull"),
+        MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<ImageLine>.HereMark)))
+    { PhoneOnly = true, Flags = l => Own(l) || l.Dangling ? "" : "pull" };
 
-    public static Table<ImageLine> Build(IReadOnlyList<ImageLine> lines, bool canWrite, string here, Guid? open, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
+    public static TableSelection<ImageLine> Selection() => new("/bulk/images/ask", "t", static (ref Html h, ImageLine l) => h.Set(Attr.Value, Explorer.Hex(l.Image.Id)),
+        new BulkAction("act.remove", "remove", Signs.Remove, ButtonKind.QuietDanger), new BulkAction("act.pull", "pull", Signs.Pull));
+
+    public static Table<ImageLine> Build(IReadOnlyList<ImageLine> lines, bool canWrite, string here, Guid? open, IComponent empty, IComponent head, IComponent foot, TableSort sort, TableSelection<ImageLine>? selection) =>
         new(lines, Columns(here), "images.none")
         {
             LabelKey = "images.label", Explorer = true, Key = "images", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Panel = new TablePanel<ImageLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<ImageLine>(here, (ref Html h, ImageLine l) => ListPanels.Image(l, canWrite).Write(ref h)) },
-            RowMenu = canWrite ? Menu : null,
+            RowMenu = canWrite ? Menu : null, Selection = selection,
+            Actions = canWrite ? (ref Html h, ImageLine l) =>
+            {
+                if (!Own(l) && !l.Dangling) RowKeys.Post(ref h, Id(l), "pull", "act.pull", Signs.Pull); else RowAction.Gap(ref h);
+                RowKeys.Post(ref h, Id(l), "remove", "act.remove", Signs.Remove, RowKind.Danger);
+            } : null,
         };
 }
 
@@ -114,9 +122,9 @@ public static class VolumesTable
     private static string Go(string what) => "/go/" + TableMenu<VolumeLine>.IdMark + "/" + what;
 
     private static readonly TableMenu<VolumeLine> Menu = new(Id,
-        MenuItem.Post("act.copy", Go("copy"), Signs.Copy, false, ("next", TableMenu<VolumeLine>.HereMark)).Icon(),
-        MenuItem.Link("act.delete", Go("delete"), Signs.Remove, danger: true, dialog: true).Only("delete").Icon())
-    { KeepColumn = 100, Flags = l => l.CanDelete ? "delete" : "" };
+        MenuItem.Post("act.copy", Go("copy"), Signs.Copy, false, ("next", TableMenu<VolumeLine>.HereMark)),
+        MenuItem.Link("act.delete", Go("delete"), Signs.Remove, danger: true, dialog: true).Only("delete"))
+    { PhoneOnly = true, Flags = l => l.CanDelete ? "delete" : "" };
 
     public static TableSelection<VolumeLine> Selection() => new("/bulk/volumes/ask", "t", static (ref Html h, VolumeLine l) => h.Set(Attr.Value, l.Volume.Name), new BulkAction("act.copy", "copy", Signs.Copy));
 
@@ -126,5 +134,10 @@ public static class VolumesTable
             LabelKey = "volumes.label", Explorer = true, Key = "volumes", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
             Panel = new TablePanel<VolumeLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<VolumeLine>(here, (ref Html h, VolumeLine l) => ListPanels.Volume(l, canWrite).Write(ref h)) },
             RowMenu = canWrite ? Menu : null,
+            Actions = canWrite ? (ref Html h, VolumeLine l) =>
+            {
+                RowKeys.Post(ref h, Id(l), "copy", "act.copy", Signs.Copy);
+                if (l.CanDelete) RowAction.Link(ref h, "/go/", Id(l), "/delete", "act.delete", Signs.Remove, RowKind.Danger, dialog: true); else RowAction.Gap(ref h);
+            } : null,
         };
 }

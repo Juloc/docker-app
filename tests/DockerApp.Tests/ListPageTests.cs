@@ -139,6 +139,49 @@ public partial class OverviewPageTests
     }
 
     [Fact]
+    public async Task The_server_writes_the_keys_each_in_its_fixed_place_and_a_key_comes_back_to_the_list()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        foreach (var url in new[] { "/stacks", "/containers" })
+        {
+            var (html, _) = await GetAsync(kit, url, owner.Token);
+            // every row has the same number of places, a place a row lacks is empty
+            var places = System.Text.RegularExpressions.Regex.Matches(html, "<div class=\"t-acts\">(.*?)</div>")
+                .Select(m => System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, "<(a |button |span class=\"t-gap|span class=\"btn)").Count).ToList();
+            var apps = url == "/stacks" ? 1 : 0;                                              // the loose containers' row is no stack: it has its logs only
+            Assert.True(places.Count(n => n != places.Max()) <= apps, url + ": " + string.Join(",", places));
+            Assert.Contains("form=\"row-keys\"", html);
+            Assert.Contains("id=\"row-keys\"", html);
+        }
+        var id = DockerApp.RowIds.Of("/stacks/demo");
+        var (list, _) = await GetAsync(kit, "/stacks", owner.Token);
+        Assert.Contains("formaction=\"/go/" + id + "/restart\"", list);
+        var pressed = await kit.Client.SendAsync(kit.Post("/go/" + id + "/restart", owner.Token, ("next", "/stacks")), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, pressed.StatusCode);
+        Assert.StartsWith("/stacks", pressed.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task A_container_row_folds_open_to_its_health_and_restarts()
+    {
+        await using var engine = new FakeEngine { Health = "unhealthy" };
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        foreach (var url in new[] { "/containers", "/stacks/demo" })
+        {
+            var (html, response) = await GetAsync(kit, url + "?panel=" + DockerApp.RowIds.Of("/containers/demo-web-1"), owner.Token);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, url);
+            Assert.Contains("class=\"facts", html);
+            Assert.Contains("Nicht gesund", html);
+            Assert.Contains("Neustarts", html);
+        }
+    }
+
+    [Fact]
     public async Task Thirty_five_stacks_stay_light_and_no_row_carries_a_form()
     {
         await using var engine = new FakeEngine();
@@ -147,8 +190,8 @@ public partial class OverviewPageTests
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
         var (html, _) = await GetAsync(kit, "/stacks", owner.Token);
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(html), 1, 70_000);
-        Assert.DoesNotContain("name=\"do\"", html.Split("<tbody>")[1].Split("</tbody>")[0]);      // the keys come from the one menu of the page
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(html), 1, 110_000);
+        Assert.DoesNotContain("name=\"do\"", html.Split("<tbody>")[1].Split("</tbody>")[0]);      // the keys share the one form of the page
     }
 
     [Fact]

@@ -2579,3 +2579,7 @@ upd.row.back = Wieder anbieten
 upd.search = Stack suchen
 upd.settings = Einstellungen
 upd.current = Alles aktuell
+col.health = Gesundheit
+col.restarts = Neustarts
+col.net = Netz
+col.disk_io = Disk

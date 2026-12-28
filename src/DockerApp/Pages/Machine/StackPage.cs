@@ -25,6 +25,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private VersionList? _versions;
     private string _tab = "overview";
     private string _host = "localhost";
+    private Guid? _openRow;
     private (string Verb, bool Ok, string? Job, string Name)? _ran;
     private bool _canWrite, _forgettable;
     private string _name = "";
@@ -39,6 +40,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (_canWrite && asked is "compose" or "env" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/settings" + (asked == "exceptions" ? "#exceptions" : "")); return; }
         _tab = asked is "history" or "versions" ? asked : "overview";
         _ran = StacksPage.ReadNote(c);
+        if (Guid.TryParse(c.Query("panel"), out var panel)) _openRow = panel;
         if (Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin)) _host = origin.Host;
         if (_tab == "versions")
         {
@@ -186,8 +188,10 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             var shownStack = _head;
             var kids = (shownStack.Kids ?? []).GroupBy(k => k.Row.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             List<ContainerLine> lines = [.. (shownStack.Kids ?? []).Select(k => new ContainerLine(k.Row, shownStack.Name, k.Tag, k.Load, shownStack.CanAct && !k.Own, shownStack.Adopted))];
+            var here = "/stacks/" + Uri.EscapeDataString(_name);
+            if (_canWrite) page.Add(RowKeys.Form(here));
             page.Add(ContainersTable.Build(lines, heads.Host, _canWrite, new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"), _host,
-                l => (shownStack, kids[l.Row.Name]), withStack: false));
+                l => (shownStack, kids[l.Row.Name]), withStack: false, page: here, open: _openRow));
             page.Add(StackFacts(shownStack));
             if (_head.Catalog && _canWrite)
                 page.Add(new Card(_address is null ? "stack.address.set" : "stack.address.move",
