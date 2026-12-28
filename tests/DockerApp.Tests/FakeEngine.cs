@@ -429,6 +429,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>When set, a pull is answered with an error in the stream.</summary>
     public bool PullFails { get; set; }
 
+    /// <summary>An image a test puts on the machine (nothing uses it).</summary>
+    public void AddImage(string name, long size) { lock (_imgs) _imgs[ImageId(1000 + _imgs.Count)] = ([name], size); }
+
     public string[] ImageTags(string id) { lock (_imgs) return _imgs.TryGetValue(id, out var i) ? [.. i.Tags] : []; }
 
     public bool HasImage(string id) { lock (_imgs) return _imgs.ContainsKey(id); }

@@ -34,11 +34,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, StackStore stacks, Update
             .OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.IsUpdate).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
         var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
         var said = core.Activity();
-        // the pictures: the family's own of the base, else the icon the catalog or a source of apps stored for this app (served to a signed-in person by StoreImageDoors)
-        var stored = (await store.IconsAsync(c.Sql, c.Ct)).ToHashSet(StringComparer.Ordinal);
-        var images = rows.Select(r => r.Candidate.Stack).Concat(done.Select(d => d.Stack)).Concat(scan.Skipped.Select(s => s.Stack)).Distinct(StringComparer.Ordinal)
-            .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
-            .Where(x => x.Path is not null).ToDictionary(x => x.Name, x => x.Path!, StringComparer.Ordinal);
+        var images = await store.PicturesAsync(c.Sql, rows.Select(r => r.Candidate.Stack).Concat(done.Select(d => d.Stack)).Concat(scan.Skipped.Select(s => s.Stack)), c.Ct);
         var running = runner.Running;
         var last = runner.Latest;
         if (last is { Finished: { } ended } && now - ended > TimeSpan.FromMinutes(1)) last = null;      // its keys have said how it ended

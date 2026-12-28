@@ -16,8 +16,6 @@ public sealed record StackFoot(int? Version, int Volumes, long VolumeBytes);
 /// <summary>One container of a stack as a folded row of the stacks list: its state tag, its load (the CPU share is worked out against the host), and its one short note (a text key, or null when it is fine).</summary>
 public sealed record StackKid(ContainerRow Row, StackTag Tag, ContainerLoad? Load, double Cpu, string? Hint, bool Own = false);
 
-/// <summary>A row of the stacks table: a stack, or (when <see cref="Kid"/> is set) one container of it shown under it.</summary>
-public sealed record StackEntry(StackLine Stack, StackKid? Kid = null);
 
 /// <summary>The numbers of the status strip. A number the app does not know (no load yet, no count of the stores) is null, and the strip leaves it out.</summary>
 public sealed record StripView(string? Machine, string? DockerVersion, double? CpuPercent, long? MemUsed, long? MemTotal, long? DiskUsed, long? DiskTotal, int Running, int Total, int Unhealthy, int? Images, long? ImageBytes, int? Volumes, long? VolumeBytes);
@@ -25,6 +23,11 @@ public sealed record StripView(string? Machine, string? DockerVersion, double? C
 /// <summary>What the first page and the page of the stacks show: the strip, the stacks, the briefing of the first page (what is to be done and what is risky, only when asked for), what needs a look (the containers that are not in order now, and in <paramref name="Needs"/> the open events of Docker and the failed updates that are held back), the day of the load.</summary>
 public sealed record OverviewView(string? Error, DateTimeOffset? At, StripView Strip, IReadOnlyList<StackLine> Stacks, IReadOnlyList<LookItem> Look, IReadOnlyDictionary<LoadSeries, SeriesView> History, CatalogState Catalog, NeedList Needs, Briefing? Brief = null)
 {
+    /// <summary>The pictures of the stacks that have one (the family's own, else the stored icon), and the sign the catalog names; only when the read was asked for them.</summary>
+    public IReadOnlyDictionary<string, string> Pictures { get; init; } = new Dictionary<string, string>();
+
+    public IReadOnlyDictionary<string, string> Symbols { get; init; } = new Dictionary<string, string>();
+
     public static readonly OverviewView NotRead = new("not_read", null, new StripView(null, null, null, null, null, null, null, 0, 0, 0, null, null, null, null), [], [], new Dictionary<LoadSeries, SeriesView>(), CatalogState.Missing, NeedList.Empty);
 }
 

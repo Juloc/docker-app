@@ -26,84 +26,8 @@ public static class ContainerBodies
         return string.Join(", ", shown) + (ports.Count > show ? " +" + N(ports.Count - show) : "");
     }
 
-    // ------------------------------------------------------------------ the list
-
-    public static IComponent StateChips(ContainersView v, string? state, string? query)
-    {
-        string Href(string? s) => Chips.Pick("/containers", "f", s) + (string.IsNullOrWhiteSpace(query) ? "" : (s is null ? "?" : "&") + "q=" + Uri.EscapeDataString(query.Trim()));
-        return new FilterChips("containers.filter",
-            new CountChip(Href(null), "chip.all", v.Counts.All, state is null),
-            new CountChip(Href("running"), "chip.running", v.Counts.Running, state == "running"),
-            new CountChip(Href("stopped"), "chip.stopped", v.Counts.Stopped, state == "stopped"),
-            new CountChip(Href("look"), "chip.look", v.Counts.Look, state == "look"));
-    }
-
-    // the columns of the containers (UI-17, UI-18, the owner's C2: more information, in words): the name leads to the container's page; the stack is plain text; the state and the health are tags in words; the widths are in app.css
-    // (a column of a table written for this key); the name, the stack, the state, the health and the load stay beside an open panel, the image and the memory from 800 px, the ports from 1000 px, the start from 1200 px
-    /// <summary>A container opened from its stack's page says so, so that the way back on its page leads to the stack and not to the list of containers.</summary>
+    /// <summary>A container opened from its stack's page says so, so that the way back on its page leads to the stack's page and not to the list of containers.</summary>
     public const string FromStack = "?from=stack";
-
-    private static Column<ContainerLine>[] Columns(HostLoad? host, bool withStack)
-    {
-        var columns = new List<Column<ContainerLine>>
-        {
-            new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name) + (withStack ? "" : FromStack)), SortKey = "name" },
-        };
-        if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { Hideable = true, SortKey = "stack" });
-        columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { Hideable = true, SortKey = "state" });
-        columns.Add(new("col.health", static (ref Html h, ContainerLine l) => HealthCell(ref h, l.Row.Health)) { Hideable = true, PhoneHide = true });
-        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { new MonoText(ImageText(l.Row)).Write(ref h); }) { Hideable = true, From = ColumnFrom.M, PhoneHide = true });
-        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { new MonoText(t).Write(ref h); } else h.Text("–"); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true });
-        columns.Add(new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { Hideable = true, End = true, PhoneHide = true });
-        columns.Add(new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { Hideable = true, End = true, From = ColumnFrom.M, PhoneHide = true });
-        columns.Add(new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { Hideable = true, From = ColumnFrom.Xl, PhoneHide = true });
-        return [.. columns];
-    }
-
-    /// <summary>The health as a tag in words; a container without a check says so in plain words.</summary>
-    private static void HealthCell(ref Html h, string health)
-    {
-        switch (health)
-        {
-            case "healthy": StateTag.Write(ref h, "ok", "health.healthy", null, "check-circle"); break;
-            case "unhealthy": StateTag.Write(ref h, "blocked", "health.unhealthy", null, "alert"); break;
-            case "starting": StateTag.Write(ref h, "warn", "health.starting", null, "refresh"); break;
-            default: h.T("health.none"); break;
-        }
-    }
-
-    public static readonly IReadOnlyDictionary<string, Func<ContainerLine, IComparable>> Sorts = new Dictionary<string, Func<ContainerLine, IComparable>>
-    {
-        ["name"] = l => l.Row.Name, ["stack"] = l => l.Stack, ["state"] = l => l.Row.State,
-    };
-
-    public static readonly IReadOnlyDictionary<string, string> SortKeys = Sorts.Keys.ToDictionary(k => k, k => k);
-
-    private static string Go(string what) => "/go/" + TableMenu<ContainerLine>.IdMark + "/" + what;
-
-    private static readonly TableMenu<ContainerLine> MenuRead = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"));
-
-    private static readonly TableMenu<ContainerLine> MenuWrite = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)),
-        MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"),
-        MenuItem.Separator(),
-        MenuItem.Post("act.restart", Go("restart"), Ic.Restart), MenuItem.Post("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
-        MenuItem.Separator(),
-        MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true, dialog: true));
-
-    /// <summary>The containers as the base's explorer table (decision 424).</summary>
-    public static IComponent Explorer(ContainersView v, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<ContainerLine>? selection) =>
-        Explorer(v.Lines, v.Host, canWrite, empty, open, head, foot, sort, selection, true, "containers");
-
-    /// <summary>The same table for the containers of one stack (no stack column), under its own key.</summary>
-    public static IComponent Explorer(IReadOnlyList<ContainerLine> lines, HostLoad? host, bool canWrite, IComponent empty, Guid? open, IComponent? head, IComponent? foot, TableSort? sort, TableSelection<ContainerLine>? selection, bool withStack, string key)
-    {
-        return new Table<ContainerLine>(lines, Columns(host, withStack), "containers.none")
-        {
-            LabelKey = "containers.label", Explorer = true, Key = key, Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
-            Panel = new TablePanel<ContainerLine>("/panels/containers/", "", static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name))) { IsOpen = l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)) == open },
-            RowMenu = canWrite ? MenuWrite : MenuRead,
-        };
-    }
 
     private static IComponent StackLink(string stack) =>
         new El(Tag.A, stack == StackMath.Apps ? new T("stack.apps") : new Text(stack)).Set(Attr.Href, "/stacks/" + stack);

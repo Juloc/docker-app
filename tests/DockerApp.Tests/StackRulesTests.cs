@@ -25,15 +25,15 @@ public class StackRulesTests
     }
 
     [Fact]
-    public void Chips_and_tags_cut_the_list_and_combine()
+    public void The_filters_cut_the_list_and_combine()
     {
         var lines = new[] { Line("a", "core", prot: true), Line("b", "family", update: "2"), Line("c", tag: Off, running: 0), Line("d", "family", tag: Warn, running: 1) };
         Assert.Equal(["a", "b"], lines.Where(l => StackRules.Matches(l, "running", null)).Select(l => l.Name));
-        Assert.Equal(["c", "d"], lines.Where(l => StackRules.Matches(l, "problems", null)).Select(l => l.Name));
-        Assert.Equal(["b"], lines.Where(l => StackRules.Matches(l, "update", null)).Select(l => l.Name));
+        Assert.Equal(["d"], lines.Where(l => StackRules.Matches(l, "problems", null)).Select(l => l.Name));
+        Assert.Equal(["c"], lines.Where(l => StackRules.Matches(l, "stopped", null)).Select(l => l.Name));
+        Assert.Equal(["b"], lines.Where(l => StackRules.Matches(l, "", null, true)).Select(l => l.Name));
         Assert.Equal(["d"], lines.Where(l => StackRules.Matches(l, "problems", StackLabel.App)).Select(l => l.Name));
-        Assert.Equal(4, lines.Count(l => StackRules.Matches(l, null, null)));
-        Assert.Null(StackRules.ParseChip("junk"));
+        Assert.Equal(4, lines.Count(l => StackRules.Matches(l, "", null)));
         Assert.Equal(StackLabel.Foreign, StackRules.ParseTag("foreign"));
         Assert.Null(StackRules.ParseTag("update"));
     }
@@ -44,20 +44,6 @@ public class StackRulesTests
         var lines = new[] { Line("a", "core", prot: true, total: 3, running: 3), Line("b", "family", update: "2", total: 1, running: 1), Line("c", tag: Off, running: 0, total: 1), Line("d", "family", tag: Warn, running: 1, total: 3) };
         var n = StackRules.Count(lines);
         Assert.Equal(new StackCounts(4, 2, 1, 1, 2, 1, 1, 2, 1, 8), n);
-    }
-
-    [Fact]
-    public void Grouping_by_tag_makes_core_app_foreign_and_leaves_out_empty_groups()
-    {
-        var lines = new[] { Line("z", "family"), Line("a", "core", prot: true), Line("m"), Line("b", "family") };
-        var groups = StackRules.Group(lines, "tag");
-        Assert.Equal([StackLabel.Core, StackLabel.App, StackLabel.Foreign], groups.Select(g => g.Label!.Value));
-        Assert.Equal(["b", "z"], groups[1].Lines.Select(l => l.Name));
-        var plain = Assert.Single(StackRules.Group(lines, null));
-        Assert.Null(plain.Label);
-        Assert.Equal(["a", "b", "m", "z"], plain.Lines.Select(l => l.Name));
-        Assert.Equal(["a"], StackRules.Group([Line("a", "core", prot: true), Line("b", "core", prot: true)], "tag").Single().Lines.Select(l => l.Name).Take(1));
-        Assert.Null(StackRules.ParseGroup("x"));
     }
 
     private static ActionSlot Of(IReadOnlyList<ActionSlot> acts, RowAct a) => acts.Single(x => x.Act == a);
@@ -187,13 +173,4 @@ public class StackRulesTests
     [InlineData("https://evil.example", "/stacks")]
     [InlineData(null, "/stacks")]
     public void A_part_is_given_back_only_an_address_of_the_list(string? here, string expected) => Assert.Equal(expected, StacksPage.SafeHere(here));
-
-    [Fact]
-    public void Opening_a_stack_rewrites_only_the_open_words_of_the_address()
-    {
-        var open = new HashSet<string> { "a" };
-        Assert.Equal("/stacks?f=running&open=a%2Cb", StacksPage.FoldAddress("/stacks?f=running&open=a", open, "b"));
-        Assert.Equal("/stacks?f=running", StacksPage.FoldAddress("/stacks?f=running&open=a", open, "a"));
-        Assert.Equal("/stacks?q=x&open=a", StacksPage.FoldAddress("/stacks?q=x&sheet=s%3Aa", new HashSet<string>(), "a"));
-    }
 }

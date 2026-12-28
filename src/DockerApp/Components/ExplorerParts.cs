@@ -35,12 +35,14 @@ public static class RowIds
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
 public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Images.PullImage pullImage, DockerApp.Images.RemoveImage removeImage, DockerApp.Networks.RemoveNetwork removeNetwork,
-    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Page
+    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, DockerApp.Deploy.UpdateStackByPerson updateStack, ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Page
 {
+    private string? _noRoom;      // the stack whose update found no room for its copy: the question stands over an empty page
+
     private static readonly Dictionary<string, string> Ends = new()
     {
         ["page"] = "", ["restart"] = "", ["pause"] = "", ["stop"] = "", ["remove"] = "/confirm/remove", ["pull"] = "", ["copy"] = "", ["delete"] = "/confirm/delete",
-        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["remove-env"] = "/remove", ["limit-db"] = "/limit", ["run"] = "", ["restore"] = "/restore",
+        ["versions"] = "?tab=versions", ["update"] = "", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["remove-env"] = "/remove", ["limit-db"] = "/limit", ["run"] = "", ["restore"] = "/restore",
     };
 
     private static string? Resolve(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? RowIds.PathOf(id) : null;
@@ -82,6 +84,14 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
             var started = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, what, parts[1]));
             return started.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], started.Value.Id) : PageResult.From(started.Error!);
         }
+        if (parts.Length == 2 && parts[0] == "stacks" && what == "update")
+        {
+            var done = await c.Run(updateStack, new DockerApp.Deploy.StackCallInput(parts[1]));
+            if (done.Ok) return await Stay.Came(c, runner, form, "/stacks", done.Value.Job);
+            if (done.Error!.Code != "backup_space") return PageResult.From(done.Error);
+            _noRoom = parts[1];
+            return PageResult.Again(done.Error);
+        }
         if (parts.Length == 2 && parts[0] == "images" && what is "pull" or "remove")
         {
             var input = new DockerApp.Images.ImageIdInput(parts[1]);
@@ -113,7 +123,13 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         return PageResult.From(Error.NotFound());
     }
 
-    public override void Define(PageBody page) { }
+    public override void Define(PageBody page)
+    {
+        if (_noRoom is null) return;
+        var stack = "/stacks/" + Uri.EscapeDataString(_noRoom);
+        page.TitleOf(_noRoom).Back("/stacks");
+        page.AddDialog(NoRoomDialog.Of(stack, "/stacks", "backup.nospace.yes_update", ("do", "update")));
+    }
 }
 
 /// <summary>

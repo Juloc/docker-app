@@ -15,19 +15,12 @@ public sealed record ActionSlot(RowAct Act, ActMode Mode, string? Reason = null)
 /// <summary>The numbers of the strip over the stacks list and of its chips.</summary>
 public sealed record StackCounts(int All, int Running, int Partly, int Stopped, int Problems, int Updates, int Core, int App, int Foreign, int Containers);
 
-/// <summary>A group of the list: its label (null for the one group of "no grouping") and its rows.</summary>
-public sealed record StackGroup(StackLabel? Label, IReadOnlyList<StackLine> Lines);
-
 /// <summary>
 /// The rules of the stacks list as pure functions (tested): the tags of a stack, which stacks a chip shows, the counts of the strip, the grouping, and which actions a row offers (shown, disabled with a reason, or asked once). The app's own
 /// stack and containers can be restarted but never stopped, taken down or paused; stopping a core stack and taking anything down go to the one question page; everything else is done by the button (base decisions 465, 466).
 /// </summary>
 public static class StackRules
 {
-    public static readonly string[] Chips = ["running", "problems", "update"];
-
-    public static string? ParseChip(string? text) => text is "running" or "problems" or "update" ? text : null;
-
     public static StackLabel? ParseTag(string? text) => text switch { "core" => StackLabel.Core, "app" => StackLabel.App, "foreign" => StackLabel.Foreign, _ => null };
 
     public static string TagWord(StackLabel l) => l switch { StackLabel.Core => "core", StackLabel.App => "app", StackLabel.Foreign => "foreign", _ => "update" };
@@ -43,22 +36,14 @@ public static class StackRules
 
     public static bool IsStopped(StackLine l) => l.Running == 0;
 
-    public static bool Matches(StackLine l, string? chip, StackLabel? tag) =>
-        (chip switch { "running" => IsRunning(l), "problems" => !IsRunning(l), "update" => l.Update is not null, _ => true }) && (tag is null || Primary(l) == tag);
+    /// <summary>Whether a stack is shown: its state (<c>running</c>, <c>problems</c>, <c>stopped</c>), whose it is and whether an update is offered.</summary>
+    public static bool Matches(StackLine l, string? state, StackLabel? tag, bool update = false) =>
+        (state switch { "running" => IsRunning(l), "problems" => !IsRunning(l) && !IsStopped(l), "stopped" => !IsRunning(l) && IsStopped(l), _ => true })
+        && (tag is null || Primary(l) == tag) && (!update || l.Update is not null);
 
     public static StackCounts Count(IReadOnlyList<StackLine> all) => new(
         all.Count, all.Count(IsRunning), all.Count(l => !IsRunning(l) && !IsStopped(l)), all.Count(IsStopped), all.Count(l => !IsRunning(l)), all.Count(l => l.Update is not null),
         all.Count(l => Primary(l) == StackLabel.Core), all.Count(l => Primary(l) == StackLabel.App), all.Count(l => Primary(l) == StackLabel.Foreign), all.Sum(l => l.Total));
-
-    /// <summary>The rows in groups: no grouping is one group by name; "tag" makes Core, App, Foreign (a group without rows is left out).</summary>
-    public static IReadOnlyList<StackGroup> Group(IReadOnlyList<StackLine> lines, string? by)
-    {
-        var sorted = lines.OrderBy(l => l.Name, StringComparer.Ordinal).ToList();
-        if (by != "tag") return [new(null, sorted)];
-        return [.. new[] { StackLabel.Core, StackLabel.App, StackLabel.Foreign }.Select(t => new StackGroup(t, [.. sorted.Where(l => Primary(l) == t)])).Where(g => g.Lines.Count > 0)];
-    }
-
-    public static string? ParseGroup(string? text) => text == "tag" ? "tag" : null;
 
     // ------------------------------------------------------------------ the actions of a row
 

@@ -24,7 +24,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private HistoryPageView? _history;
     private VersionList? _versions;
     private string _tab = "overview";
-    private ListCtx _ctx = null!;
+    private string _host = "localhost";
     private (string Verb, bool Ok, string? Job, string Name)? _ran;
     private bool _canWrite, _forgettable;
     private string _name = "";
@@ -39,7 +39,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (_canWrite && asked is "compose" or "env" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/settings" + (asked == "exceptions" ? "#exceptions" : "")); return; }
         _tab = asked is "history" or "versions" ? asked : "overview";
         _ran = StacksPage.ReadNote(c);
-        _ctx = StacksPage.Ctx(c, "/stacks/" + Uri.EscapeDataString(_name), new HashSet<string>());
+        if (Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin)) _host = origin.Host;
         if (_tab == "versions")
         {
             var listed = await c.Run(readVersions, new StackName(_name));
@@ -149,6 +149,24 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     public static string Noted(string here, string verb, string? job, bool ok, string name) =>
         Explorer.Address(here, ("ran", verb), ("res", ok ? "ok" : "failed"), ("job", job), ("stack", name));
 
+    /// <summary>What the list's row says about a stack and what stands behind it: its load, address and ports, the version of its file and its volumes.</summary>
+    private static Card StackFacts(StackLine s)
+    {
+        var ports = ContainerCells.Published([.. (s.Kids ?? []).SelectMany(k => k.Row.Ports ?? [])]).Select(p => p.HostPort).Distinct().ToList();
+        // a fact with nothing to say is left out
+        List<(string, IComponent)> facts = [];
+        if (s.Running > 0)
+        {
+            facts.Add(("col.cpu", new Written((ref Html h) => StackCells.Cell(ref h, "cpu", s).Text)));
+            facts.Add(("col.memory", new Written((ref Html h) => StackCells.Cell(ref h, "ram", s).Text)));
+        }
+        if (ports.Count > 0) facts.Add(("col.ports", new Text(string.Join(", ", ports))));
+        if (s.Address is { Length: > 0 } host) facts.Add(("col.address", new El(Tag.A, new Text(host)).Set(Attr.Href, "https://" + host)));
+        if (s.Foot is { Version: { } version }) facts.Add(("sk.foot.version", new Text(version.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        if (s.Foot is { Volumes: > 0 } foot) facts.Add(("sk.foot.volumes", new Written((ref Html h) => foot.Volumes.ToString(System.Globalization.CultureInfo.InvariantCulture) + (foot.VolumeBytes > 0 ? " · " + Fmt.Bytes(ref h, foot.VolumeBytes) : ""))));
+        return new Card("stack.facts", new Base.Ui.Facts([.. facts]) { Cells = true });
+    }
+
     public override void Define(PageBody page)
     {
         StackHead.Apply(page, _name, _head, _canWrite, _tab);
@@ -164,7 +182,13 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
                 if (_forgettable) page.Add(new PostButton("/stacks/" + Uri.EscapeDataString(_name), "sk.act.forget") { Kind = ButtonKind.Danger, Mini = false, IconName = "trash", Fields = [("do", "forget")] });
                 return;
             }
-            page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
+            // the stack's containers in the same table as the list of all containers (rule 24), then its facts
+            var shownStack = _head;
+            var kids = (shownStack.Kids ?? []).GroupBy(k => k.Row.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            List<ContainerLine> lines = [.. (shownStack.Kids ?? []).Select(k => new ContainerLine(k.Row, shownStack.Name, k.Tag, k.Load, shownStack.CanAct && !k.Own, shownStack.Adopted))];
+            page.Add(ContainersTable.Build(lines, heads.Host, _canWrite, new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"), _host, "/stacks/" + Uri.EscapeDataString(_name),
+                l => (shownStack, kids[l.Row.Name]), withStack: false));
+            page.Add(StackFacts(shownStack));
             if (_head.Catalog && _canWrite)
                 page.Add(new Card(_address is null ? "stack.address.set" : "stack.address.move",
                     new Muted(new T(_address is null ? "stack.address.set_text" : "stack.address.move_text")),
@@ -210,7 +234,7 @@ internal static class StackHead
             if (line is null) { StackTags.Badge(ref h, "hidden"); h.T("stack.not_running"); }
             else
             {
-                var state = StackCells.Cell(ref h, "state", new StackEntry(line));
+                var state = StackCells.Cell(ref h, "state", line);
                 StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text + " · " + StackRules.Ready(line) + " "); h.T("sk.ready");
             }
             h.Close(Tag.Span);
@@ -224,6 +248,9 @@ internal static class StackHead
 /// <summary>The line of a stack for the head of its page, from the last look at the machine (memory only: no call, no trip). Null when the stack has no container shown (it is down or unknown): the head then shows only its name and the tabs.</summary>
 public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, CatalogFile catalog, DockerApp.Updates.UpdateScanner updates)
 {
+    /// <summary>The machine's own numbers of the last look at the load.</summary>
+    public HostLoad? Host => load.Current.Host;
+
     /// <summary>True when the last look at the machine shows a container of this project.</summary>
     public bool Runs(string name) => StackMath.Find(machine.Current, name) is { } s && s.Containers.Any();
 

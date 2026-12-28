@@ -77,8 +77,7 @@ public sealed class CellWatcher(MachineSnapshot machine, LoadSnapshot load, Text
         else
         {
             foreach (var stack in OverviewBuild.Lines(view, now, [], none))
-                foreach (var entry in (StackEntry[])[new(stack), .. (stack.Kids ?? []).Select(k => new StackEntry(stack, k))])
-                    foreach (var col in StackCells.Keys(entry)) Note(StackCells.LiveId(entry), col, StackCells.Cell(ref h, col, entry));
+                foreach (var col in StackCells.ListKeys) Note(StackCells.LiveId(stack), col, StackCells.Cell(ref h, col, stack));
         }
         var total = view.Stacks.Sum(s => s.Containers.Count);
         if (everything || _rows.GetValueOrDefault(topic) != total) { _rows[topic] = total; hub.Publish(topic, "rows", total.ToString(System.Globalization.CultureInfo.InvariantCulture)); }

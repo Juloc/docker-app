@@ -27,7 +27,7 @@ public sealed class DockerSearch(MachineSnapshot machine, CatalogFile catalog, S
     [
         ("/install", "install.heading", "download", "docker.read"),
         ("/settings/updates", "upd.settings.card", "refresh", "docker.read"),
-        ("/cleanup", "cleanup.title", "trash", "docker.write"),
+        ("/cleanup", "cleanup.title", Signs.CleanUp, "docker.write"),
         ("/foreign/add", "foreign.title", "download", "docker.write"),
         ("/install/sources", "install.src.title", "globe", Base.Accounts.BasePermissions.Settings),
     ];

@@ -8,14 +8,14 @@ using DockerApp.Updates;
 namespace DockerApp.Machine;
 
 /// <summary>The filter of the stack list: a kind (family, foreign, core) and a word in the name (both come from the address, so the page works without script), and whether the open events and failed updates are wanted too (the first page asks, the list does not: it keeps its trips).</summary>
-public sealed record StackFilter(string? Kind = null, string? Query = null, bool Needs = false);
+public sealed record StackFilter(string? Kind = null, string? Query = null, bool Needs = false, bool Pictures = false);
 
 /// <summary>
 /// The first page and the page of the stacks in one read: the last look at the machine and at the load (from memory), the app's own table of stacks (one read of the request's connection) and the protected list of the machine. Nothing
 /// here asks Docker. A page that shows the load says so, and the worker then looks every 5 seconds (DECISIONS 35).
 /// </summary>
 [NoTool("it only feeds the pages")]
-public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, UpdateScanner scanner, TimeProvider time, CatalogFile catalog) : Service<StackFilter, OverviewView>
+public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, UpdateScanner scanner, TimeProvider time, CatalogFile catalog, UpdateStore pictures) : Service<StackFilter, OverviewView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -34,6 +34,12 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
         var view = machine.Current;
         var built = OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query, docker.OwnOf(view), null, catalog.Read());
         built = built with { Stacks = [.. built.Stacks.Select(l => l with { Held = scanner.Current.Stopped(l.Name), Update = scanner.Current.OnlySkipped(l.Name) ? null : l.Update })] };
+        if (c.In.Pictures)
+            built = built with
+            {
+                Pictures = await pictures.PicturesAsync(c.Sql, built.Stacks.Select(s => s.Name), c.Ct),
+                Symbols = catalog.Read().Installs.Where(i => i.Symbol is not null).ToDictionary(i => i.AppId, i => i.Symbol!, StringComparer.Ordinal),
+            };
         if (!c.In.Needs) return built;
         // the first page: what must be done and what is risky (the last lines of the history come as a part of their own, to keep the trips)
         var needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct);

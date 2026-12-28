@@ -431,8 +431,8 @@ public partial class AdoptTests
     public async Task The_line_the_note_and_the_link_on_a_stack_lead_to_the_take_over_and_go_when_all_are_taken()
     {
         await using var rig = await StartAsync();
-        // the row menu of a stack that runs and is not kept leads to the take over; when every stack is in the table the link is gone
-        var sheet = "/stacks";
+        // the page of a stack that runs and is not kept leads to the take over; when every stack is in the table the link is gone
+        var sheet = "/stacks/demo";
         var (before, _) = await rig.GetAsync(sheet);
         Assert.Contains(@"href=""/adopt/demo""", before);
         foreach (var name in new[] { "notes", "bad", "gone", "tasks", "demo", "shop", "caddy", "docker-app" })

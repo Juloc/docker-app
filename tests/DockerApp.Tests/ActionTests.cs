@@ -214,21 +214,18 @@ public class ActionTests
             return html;
         }
 
-        // the first page leads to the stacks; the list has the strip, the chips and a row per stack that opens its containers
+        // the first page leads to the stacks; the list has the bar of filters and a row per stack that leads to the stack's page, where its containers are
         var home = await kit.Client.SendAsync(kit.Get("/", admin.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, home.StatusCode);
         Assert.Equal("/stacks", home.Headers.Location!.OriginalString);
         var list = await Page("/stacks");
-        Assert.Contains("stk-strip", list);
-        Assert.Contains("stk-chips", list);
-        Assert.Contains("data-name=\"shop\"", list);
-        Assert.Contains("href=\"/containers/shop-api-1?from=stack\"", await Page("/stacks?open=shop"));
-        // a container opened from its stack goes back to that stack's open row; opened from the list it goes back to the list
+        Assert.Contains("class=\"fbar", list);
+        Assert.Contains("href=\"/stacks/shop\"", list);
+        Assert.Contains("href=\"/containers/shop-api-1?from=stack\"", await Page("/stacks/shop"));
+        // a container opened from its stack goes back to the stack's page; opened from the list it goes back to the list
         static string Head(string html) => html[html.IndexOf("shell-head", StringComparison.Ordinal)..][..500];
-        Assert.Contains("href=\"/stacks?open=shop\"", Head(await Page("/containers/shop-api-1?from=stack")));
+        Assert.Contains("href=\"/stacks/shop\"", Head(await Page("/containers/shop-api-1?from=stack")));
         Assert.Contains("href=\"/containers\"", Head(await Page("/containers/shop-api-1")));
-        var stack = await Page("/stacks?open=demo");
-        Assert.Contains("href=\"/containers/demo-db-1?from=stack\"", stack);
         var versions = await Page("/stacks/demo?tab=history");
         Assert.Contains("class=\"tabbar", versions);                                                  // the head of the stack's page: the four tabs
         var container = await Page("/containers/demo-web-1");
@@ -247,7 +244,7 @@ public class ActionTests
         Assert.Contains("data-stream=\"/api/live/logs", container);
         Assert.Contains("href=\"/api/logs/demo-web-1/download\"", container);
         // the parts the live regions ask for answer on their own
-        foreach (var part in new[] { "/parts/stacks-list/demo", "/parts/containers/demo-web-1/load", "/parts/actions/" + id })
+        foreach (var part in new[] { "/parts/containers/demo-web-1/load", "/parts/actions/" + id })
             Assert.Contains("class=\"", await Page(part));
     }
 
@@ -257,7 +254,7 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/stacks/demo?tab=history", "/parts/stacks-list/demo", "/actions/" + new string('0', 32) })
+        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/stacks/demo?tab=history", "/networks", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }

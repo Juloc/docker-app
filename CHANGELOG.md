@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Stacks, containers, images, volumes and networks are one kind of list:** search and filters in one bar, one line per entry on a computer and two on a phone, filters that say their numbers, names in full as a tooltip. A stack's row leads to its page. Clean-up has its own sign.
 - A folder of the machine is allowed and saved with one key, and after saving the page says whether the stack really runs.
 - Nothing on a page comes or goes after it has loaded: the Save key of the settings stands from the start, and the search of the stacks list on a phone is there at once.
 - **Changing a stack without knowing Compose:** the tab "Settings" shows per service its variables, storage places, ports and program; each change is one small window that saves and rolls out. "As text" is one page with one key; secrets stay dots. The tabs "Compose" and "Env" are gone.

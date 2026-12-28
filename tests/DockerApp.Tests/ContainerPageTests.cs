@@ -112,11 +112,10 @@ public partial class ContainerPageTests
         Assert.DoesNotContain("/panels/containers/", list);
         Assert.Contains("class=\"t-gap\"", list);                                                          // a place a row lacks is a gap, so the icons keep their places
         Assert.Contains("badge ok", list);
-        Assert.DoesNotContain("class=\"t-menu\"", list);                                                      // no menu of its own: the "..." is the base's row menu, the same entries as a stack's (C12)
         Assert.DoesNotContain("data-sheet", list);                                                           // the app's own sheet is gone
-        Assert.Contains("class=\"t-more row-more cl-sheet\"", list);                                        // base's row menu (top layer, phone sheet), decision 539
+        Assert.Contains("class=\"t-menu\"", list);                                                        // base's row menu: the "⋯" of a phone
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
-        Assert.Contains("href=\"/logs?c=demo-web-1\"", Row("demo-web-1"));                                    // its Logs lead to the one logs view
+        Assert.Contains("href=\"/go/" + DockerApp.RowIds.Of("/containers/demo-web-1") + "/logs\"", Row("demo-web-1"));   // its Logs lead on to the one logs view
         // no stop asks (decision 165): the button is the confirmation, the core's too; only removing a container opens a dialog
         Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));
         Assert.Contains("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
@@ -167,8 +166,8 @@ public partial class ContainerPageTests
         var (images, imagesResponse) = await GetAsync(kit, "/images", owner.Token);
         KeepsItsBudget("/images", imagesResponse);
         Assert.Contains("x/y:1", images);
-        Assert.Contains("badge gone", images);   // the image without a name is flagged
-        Assert.Contains("demo-web-1", images);                            // who uses it (plain words: a click on the row opens the panel)
+        Assert.Contains("(ohne Namen)", images);   // the image without a name is flagged
+        Assert.Contains("demo", images);                                  // who uses it: the stacks (a click on the row folds open the containers' stacks)
         var (oneImage, _) = await GetAsync(kit, "/images?q=y:2", owner.Token);
         Assert.Contains("x/y:2", oneImage);
         Assert.DoesNotContain("x/y:1<", oneImage);
@@ -184,7 +183,7 @@ public partial class ContainerPageTests
         Assert.DoesNotContain(">orphan<", (await GetAsync(kit, "/volumes?q=demo", owner.Token)).Html);
 
         // the parts that the live regions ask for answer on their own
-        foreach (var part in new[] { "/panels/containers/" + DockerApp.RowIds.Of("/containers/demo-web-1"), "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/load?view=load" })
+        foreach (var part in new[] { "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/load?view=load" })
             Assert.Contains("class=\"", (await GetAsync(kit, part, owner.Token)).Html);
     }
 
@@ -208,7 +207,7 @@ public partial class ContainerPageTests
         var (word, _) = await GetAsync(kit, "/containers?q=shop", owner.Token);
         Assert.Contains(">shop-api-1<", word);
         Assert.DoesNotContain(">demo-web-1<", word);
-        Assert.Contains("aria-current=\"true\"", (await GetAsync(kit, "/containers?f=running&q=demo", owner.Token)).Html);
+        Assert.Matches("<option value=\"running\" selected[^>]*>Läuft \\(2\\)<", (await GetAsync(kit, "/containers?f=running&q=demo", owner.Token)).Html);     // the choice says its number for the word searched
         var (tooLong, response) = await GetAsync(kit, "/containers?q=" + new string('x', 81), owner.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);              // a search that is too long is left out, not an error page
         Assert.Contains(">demo-web-1<", tooLong);
@@ -255,7 +254,7 @@ public partial class ContainerPageTests
         foreach (var url in new[] { "/containers/demo-web-1/confirm/stop", "/containers/demo-web-1/confirm/restart", "/stacks/demo/confirm/down", "/stacks/demo/confirm/forget" })
             Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, url, owner.Token)).Response.StatusCode);
         // the buttons post the action to the page itself; no row of the list links to a question except the removal of a container
-        var (list, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
+        var (list, _) = await GetAsync(kit, "/stacks/demo", owner.Token);
         Assert.DoesNotContain("/confirm/", list);
         Assert.Contains("name=\"do\" value=\"stop\"", list);
         // a core stack's stop is done at once, and so is a take down of any stack
@@ -344,7 +343,7 @@ public partial class ContainerPageTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/containers", "/images", "/volumes", "/containers/demo-web-1?tab=settings", "/container/demo-web-1", "/panels/containers/" + DockerApp.RowIds.Of("/containers/demo-web-1"), "/parts/containers/demo-web-1/load" })
+        foreach (var url in new[] { "/containers", "/images", "/volumes", "/containers/demo-web-1?tab=settings", "/container/demo-web-1", "/parts/containers/demo-web-1/load" })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
     }
 }

@@ -61,7 +61,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start, StackHe
     public override void Define(PageBody page)
     {
         var v = _view!;
-        page.TitleOf(_name).Back(_fromStack ? "/stacks?open=" + Uri.EscapeDataString(v.Stack) : "/containers");
+        page.TitleOf(_name).Back(_fromStack ? "/stacks/" + Uri.EscapeDataString(v.Stack) : "/containers");
         page.Sub(v.Stack == StackMath.Apps ? "container.sub_apps" : "container.sub");
         page.Add(new ProblemNotice(Form.Problem));
         // Logs and Terminal lead to their own views; Settings is this page (owner's C3)

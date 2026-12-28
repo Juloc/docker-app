@@ -44,6 +44,15 @@ public sealed class UpdateStore
         "select app from app_catalog_assets where kind = 'icon' union select e.app_id from app_source_assets a join app_source_entries e on e.source_id = a.source_id and e.path = a.path where a.kind = 'icon' and e.app_id is not null",
         r => r.GetString(0), ct);
 
+    /// <summary>The pictures of these stacks: the family's own of the base, else the icon the catalog or a source of apps stored for this app (served to a signed-in person by StoreImageDoors).</summary>
+    public async ValueTask<Dictionary<string, string>> PicturesAsync(SqlScope sql, IEnumerable<string> names, CancellationToken ct)
+    {
+        var stored = (await IconsAsync(sql, ct)).ToHashSet(StringComparer.Ordinal);
+        return names.Distinct(StringComparer.Ordinal)
+            .Select(name => (Name: name, Path: Base.Web.FamilyIcons.Path(name) ?? (stored.Contains(name) ? DockerApp.Install.StoreImageDoors.PagePath(name) : null)))
+            .Where(x => x.Path is not null).ToDictionary(x => x.Name, x => x.Path!, StringComparer.Ordinal);
+    }
+
     /// <summary>The newest updates that were done, newest first: when, which stack, from which words, how it ended and who did it.</summary>
     public async ValueTask<List<UpdateDone>> DoneAsync(SqlScope sql, int count, CancellationToken ct) =>
         await sql.QueryAsync("select at, coalesce(stack, ''), target, result, who_kind from history where action = $1 order by id desc limit $2",

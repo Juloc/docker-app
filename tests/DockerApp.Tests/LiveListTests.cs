@@ -17,21 +17,7 @@ public partial class OverviewPageTests
     [GeneratedRegex("<td[^>]*data-live=\"([^\"]+)\"[^>]*>(.*?)</td>", RegexOptions.Singleline)]
     private static partial Regex LiveCells();
 
-    /// <summary>The words of every live cell of the table cells (not of the phone line) by <c>row|column</c>, without tags.</summary>
-    /// <summary>The grid of the stacks list writes its live cells as spans after the id of the row.</summary>
-    private static Dictionary<string, string> GridTexts(string html)
-    {
-        var found = new Dictionary<string, string>();
-        var starts = Regex.Matches(html, "class=\"stk-row[^\"]*\"[^>]*?data-id=\"([0-9a-f-]{36})\"");
-        for (var i = 0; i < starts.Count; i++)
-        {
-            var end = i + 1 < starts.Count ? starts[i + 1].Index : html.Length;
-            foreach (Match cell in Regex.Matches(html[starts[i].Index..end], "data-live=\"(\\w+)\"[^>]*>([^<]*)<"))
-                if (cell.Groups[1].Value != "bar") found[starts[i].Groups[1].Value + "|" + cell.Groups[1].Value] = WebUtility.HtmlDecode(cell.Groups[2].Value).Trim();
-        }
-        return found;
-    }
-
+    /// <summary>The words of every live cell of the table cells by <c>row|column</c>, without tags.</summary>
     private static Dictionary<string, string> LiveTexts(string html)
     {
         var found = new Dictionary<string, string>();
