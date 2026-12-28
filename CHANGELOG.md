@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - The newest shared base (2.0.1-dev.135): one look with the other apps, back leads where you came from, and a refused permission says why.
 - A version of an own app can be held: it is offered nowhere and no update, install or renewal starts it, and an update that was already listed is gone at once (decision 253). Under Settings → Updates you can also decide that new versions appear only after a release, and whether AI chats may release them without asking; both are off until you turn them on (decisions 254 to 256). The store's list no longer promises that all apps may be renewed by themselves.
