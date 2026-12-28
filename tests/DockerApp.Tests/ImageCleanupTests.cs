@@ -177,7 +177,7 @@ public class ImageCleanupTests
     }
 
     [Fact]
-    public async Task The_image_pages_have_ticks_row_buttons_and_a_question_that_works_without_script()
+    public async Task The_image_pages_have_row_buttons_and_a_question_that_works_without_script()
     {
         using var folder = new Folder();
         await using var engine = new FakeEngine { ExtraImages = true };
@@ -187,13 +187,11 @@ public class ImageCleanupTests
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
         var list = await BodyAsync(kit, "/images", owner.Token);
-        Assert.Contains("form=\"bulk-t\"", list);                                              // a tick box of a row names the form that only asks
-        Assert.Contains("name=\"t\"", list);
-        Assert.Contains("value=\"" + Hex(FakeEngine.UnusedId) + "\"", list);
-        Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" leads to the question
-        var panel = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/remove", panel);              // and so does the panel of the row (a post)
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/pull", panel);
+        Assert.DoesNotContain("form=\"bulk-t\"", list);                                        // no ticks, as the approved draft: many go by the clean-up
+        Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" of a phone
+        Assert.Contains("/go/" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)) + "/remove", list);     // and its key in the row
+        var details = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
+        Assert.Contains("class=\"facts", details);                                                      // the row folds open to its facts
         Assert.Contains("href=\"/cleanup\"", list);
 
         // a get leads to the list; only the post acts (decision 165)
@@ -207,7 +205,7 @@ public class ImageCleanupTests
         Assert.False(engine.HasImage(FakeEngine.UnusedId));
 
         var reader = await kit.AddPersonAsync("Test Reader", "member");
-        Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, "/images", reader.Token));      // a person who may only read has no boxes and no buttons
+        Assert.DoesNotContain("/remove", await BodyAsync(kit, "/images", reader.Token));      // a person who may only read has no buttons
         Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.TwoTagsId) + "/remove", reader.Token), TestContext.Current.CancellationToken)).StatusCode);
     }
 
@@ -472,7 +470,7 @@ public class ImageCleanupTests
         await LookAsync(kit);
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
-        foreach (var (url, kind) in new[] { ("/images", "images"), ("/volumes", "volumes") })
+        foreach (var (url, kind) in new[] { ("/volumes", "volumes") })
         {
             var html = await BodyAsync(kit, url, owner.Token);
             Assert.Contains("id=\"bulk-t\"", html);                                            // the form of the base's table beside the list
@@ -480,7 +478,8 @@ public class ImageCleanupTests
             Assert.Contains("form=\"bulk-t\"", html);
             Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, url, reader.Token));
         }
-        // the stacks and the containers lists have no boxes any more (the test branch: the fixed places of a row act instead); the question pages of /bulk/stacks and /bulk/containers stay
+        // the stacks, containers and images lists have no boxes (the keys of a row act; images as the approved draft); the question pages of /bulk/... stay
+        Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/images", owner.Token));
         Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/stacks", owner.Token));
         Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/containers", owner.Token));
         Assert.Contains("href=\"/cleanup\"", await BodyAsync(kit, "/stacks", owner.Token));

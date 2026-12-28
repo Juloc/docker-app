@@ -71,85 +71,114 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
     }
 }
 
-/// <summary>The list of the images as the base's explorer table: a search, sortable headers, the state in words, "⋯" with fetch again and remove, a panel on a click, and the pill with "Clean up" and the actions of the ticked images. The images are counted every five minutes, and the foot says when.</summary>
+/// <summary>The images of this machine as the approved draft has them: search, origin, state and stack in one bar; image, origin, state, size, used by, date and source in the table; a row folds open to its facts. The images are counted every five minutes, and the foot says when.</summary>
 [Page("/images", "docker.read")]
-public sealed class ImagesPage(ReadImages read) : Page
+[Budget(Kb = 220)]
+public sealed class ImagesPage(ReadImages read, TextCatalog texts) : Page
 {
     private ImagesView _view = ImagesView.NotRead;
+    private IReadOnlyList<ImageLine> _shown = [];
+    private string _origin = "", _state = "", _stack = "";
     private string? _query;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
     private Guid? _open;
+    private FilterItem[] _filters = [];
+    private string? _after, _next;
+    private int _count;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _after = Lists.After(c);
+        _origin = Lists.Pick(c.Query("o"), "own", "pulled");
+        _state = Lists.Pick(c.Query("f"), "used", "unused");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        _sort = Explorer.ParseSort(c, StoreBodies.ImageSortKeys, "name");
+        _sort = Explorer.ParseSort(c, ImagesTable.SortKeys, "name");
+        if (Guid.TryParse(c.Query(TablePanel<ImageLine>.Query), out var id)) _open = id;
         var result = await c.Run(read, new ImageFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, StoreBodies.ImageSorts) };
-        if (Guid.TryParse(c.Query(TablePanel<ImageLine>.Query), out var id)) _open = id;
+        _view = result.Value;
+        var stacks = _view.Lines.SelectMany(l => ImagesTable.Stacks(l)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        _stack = Lists.Pick(c.Query("stack"), [.. stacks]);
+        _shown = Explorer.Sorted([.. _view.Lines.Where(l => (_origin.Length == 0 || ImagesTable.Own(l) == (_origin == "own")) && (_state.Length == 0 || (l.UsedBy.Count > 0) == (_state == "used"))
+            && (_stack.Length == 0 || ImagesTable.Stacks(l).Contains(_stack)))], _sort.Key, _sort.Descending, ImagesTable.Sorts);
+        _count = _shown.Count;
+        (_shown, _next) = Lists.Cut(_shown, _after, l => Explorer.Hex(l.Image.Id));
+        var words = new Lists.Words(texts, c);
+        _filters =
+        [
+            FilterItem.Select("o", "col.origin", [words.Plain("", "chip.all"), words.Counted("own", "images.origin.own", _view.Lines.Count(ImagesTable.Own)), words.Counted("pulled", "images.origin.pulled", _view.Lines.Count(l => !ImagesTable.Own(l)))], _origin),
+            FilterItem.Select("f", "col.stand", [words.Plain("", "chip.all"), words.Counted("used", "store.in_use", _view.Lines.Count(l => l.UsedBy.Count > 0)), words.Counted("unused", "store.unused", _view.Lines.Count(l => l.UsedBy.Count == 0))], _state),
+            FilterItem.Select("stack", "col.stack", [words.Plain("", "chip.all"), .. stacks.Select(n => new Choice(n, "", Text: (n == StackMath.Apps ? words["stack.apps"] : n) + " (" + _view.Lines.Count(l => ImagesTable.Stacks(l).Contains(n)).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"))], _stack),
+        ];
     }
 
-    private string Here(bool withSort = true) => Explorer.Address("/images", ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
+    private (string, string?)[] Words() => [("o", _origin), ("f", _state), ("stack", _stack), ("q", _query)];
 
     public override void Define(PageBody page)
     {
-        page.Title("images.title").Sub("images.sub");
+        page.Title("images.title").HeadUnseen().SearchInPage();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, CatalogState.Ok)) page.Add(p);
-        List<(string, string)> keep = [];
-        if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("images.search", "/images", _query, "images.search", keep, null);
-        var selection = _canWrite ? StoreBodies.ImageSelection() : null;
-        page.Add(StoreBodies.ImageExplorer(_view.Lines, _canWrite, new EmptyState(Ic.Search, "images.none", "images.none.text"), _open, head, Explorer.Foot(_view.Lines.Count, null, StoreBodies.Counted(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
-        if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))) == open) is { } line) page.Add(ListPanels.Image(line, _canWrite, Here()));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true, InHeadWide = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
+        var here = Lists.Address("/images", _sort, [.. Words(), ("after", _after)]);
+        page.Add(ImagesTable.Build(_shown, _canWrite, here, _open, new EmptyState(Ic.Search, "images.none", "images.none.text"), Lists.Bar("images.search", "/images", _query, _filters, _sort),
+            Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/images", _sort, [.. Words(), ("after", _next)]), new EngineLine(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/images", ("name", false), Words()))));
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true });
     }
 }
 
-/// <summary>The list of the volumes as the base's explorer table: a search, sortable headers, the state in words, "⋯" with copy and delete (a volume that nothing uses can be deleted, with its copy first), a panel on a click and the ticked volumes copied from the pill. A warning shows when the backup folder is 80 per cent full.</summary>
+/// <summary>The volumes: search, state and stack in one bar; name, state, size, stack, who uses it and the newest copy in the table; a row folds open to its facts. A warning shows when the backup folder is 80 per cent full.</summary>
 [Page("/volumes", "docker.read")]
-public sealed class VolumesPage(ReadVolumes read) : Page
+[Budget(Kb = 220)]
+public sealed class VolumesPage(ReadVolumes read, TextCatalog texts) : Page
 {
     private VolumesView _view = VolumesView.NotRead;
+    private IReadOnlyList<VolumeLine> _shown = [];
+    private string _state = "", _stack = "";
     private string? _query, _after, _next;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
     private Guid? _open;
-    private IReadOnlyList<VolumeLine> _shown = [];
+    private int _count;
+    private FilterItem[] _filters = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _state = Lists.Pick(c.Query("f"), "used", "unused");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        _after = c.Query("after") is { Length: > 0 and <= 200 } a ? a : null;
-        _sort = Explorer.ParseSort(c, StoreBodies.VolumeSortKeys, "name");
+        _after = Lists.After(c);
+        _sort = Explorer.ParseSort(c, VolumesTable.SortKeys, "name");
+        if (Guid.TryParse(c.Query(TablePanel<VolumeLine>.Query), out var id)) _open = id;
         var result = await c.Run(read, new VolumeFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
-        var lines = Explorer.Sorted(_view.Lines, _sort.Key, _sort.Descending, StoreBodies.VolumeSorts);
-        // a long list is cut by a cursor: the name of the last row shown
-        if (_after is not null && lines.ToList().FindIndex(l => l.Volume.Name == _after) is >= 0 and var at) lines = [.. lines.Skip(at + 1)];
-        if (lines.Count > StoreBodies.VolumePage) { lines = [.. lines.Take(StoreBodies.VolumePage)]; _next = lines[^1].Volume.Name; }
-        _shown = lines;
-        if (Guid.TryParse(c.Query(TablePanel<VolumeLine>.Query), out var id)) _open = id;
+        var stacks = _view.Lines.Select(l => l.Stack).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        _stack = Lists.Pick(c.Query("stack"), [.. stacks]);
+        var lines = Explorer.Sorted([.. _view.Lines.Where(l => (_state.Length == 0 || (l.UsedBy.Count > 0) == (_state == "used")) && (_stack.Length == 0 || l.Stack == _stack))], _sort.Key, _sort.Descending, VolumesTable.Sorts);
+        _count = lines.Count;
+        (_shown, _next) = Lists.Cut(lines, _after, l => l.Volume.Name);
+        var words = new Lists.Words(texts, c);
+        _filters =
+        [
+            FilterItem.Select("f", "col.stand", [words.Plain("", "chip.all"), words.Counted("used", "store.in_use", _view.Lines.Count(l => l.UsedBy.Count > 0)), words.Counted("unused", "store.unused", _view.Lines.Count(l => l.UsedBy.Count == 0))], _state),
+            FilterItem.Select("stack", "col.stack", [words.Plain("", "chip.all"), .. stacks.Select(n => new Choice(n, "", Text: (n == StackMath.Apps ? words["stack.apps"] : n) + " (" + _view.Lines.Count(l => l.Stack == n).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"))], _stack),
+        ];
     }
 
-    private string Here(bool withSort = true, string? after = null) => Explorer.Address("/volumes", ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null), ("after", after));
+    private (string, string?)[] Words(string? after = null) => [("f", _state), ("stack", _stack), ("q", _query), ("after", after)];
 
     public override void Define(PageBody page)
     {
-        page.Title("volumes.title").Sub("volumes.sub");
+        page.Title("volumes.title").HeadUnseen().SearchInPage();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, CatalogState.Ok)) page.Add(p);
         if (_view.Space is { Warn: true } space) page.Add(new Notice("warn", new Say("copies.warn", ("percent", space.UsedPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
-        List<(string, string)> keep = [];
-        if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("volumes.search", "/volumes", _query, "volumes.search", keep, null);
-        var selection = _canWrite ? StoreBodies.VolumeSelection() : null;
-        page.Add(StoreBodies.VolumeExplorer(_shown, _canWrite, new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"), _open, head, Explorer.Foot(_shown.Count, _next is null ? null : Here(true, _next), StoreBodies.Counted(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
-        if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name)) == open) is { } line) page.Add(ListPanels.Volume(line, _canWrite, Here()));
+        var here = Lists.Address("/volumes", _sort, Words(_after));
+        var selection = _canWrite ? VolumesTable.Selection() : null;
+        page.Add(VolumesTable.Build(_shown, _canWrite, here, _open, new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"), Lists.Bar("volumes.search", "/volumes", _query, _filters, _sort),
+            Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/volumes", _sort, Words(_next)), new EngineLine(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/volumes", ("name", false), Words())), selection));
         if (_canWrite && _view.Space is { Configured: false }) page.Add(new Muted("copies.no_dir"));
-        if (_canWrite) page.Add(new ActionBar(null, null, new Text("")) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
+        // the pill has its key from the first picture, so nothing comes after the load (rule 30)
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
     }
 }
