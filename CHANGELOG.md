@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- All lists look alike and are blue as the sign, updates and logs are new, a search for updates no longer holds the page
 - No empty band above the lists; the images list has room for what uses an image (its registry stands in its name and in the row's facts).
 - The keys of a row stand there from the first picture; images can be ticked again; a container row folds open to its health and restarts.
 - Logs have one bar and start right under it; the updates page is a list like the others.
