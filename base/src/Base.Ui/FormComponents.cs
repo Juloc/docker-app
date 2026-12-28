@@ -147,7 +147,7 @@ public sealed class FormControl : IComponent
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
-    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first;
+    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first, _dial;
     private static readonly Attr DataFirst = Attr.Data("first");
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern, _unit;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
@@ -199,6 +199,9 @@ public sealed class FormControl : IComponent
     /// <summary>The smallest and largest value of a number or a date, for the browser.</summary>
     /// <summary>The field the person starts in when this form stands in the floating window (<c>data-first</c>): a multiline text gets the cursor at its very top. Without the window it changes nothing.</summary>
     public FormControl First() { _first = true; return this; }
+
+    /// <summary>A time (<see cref="ControlKind.Time"/>) chosen on the clock face (<see cref="ClockPick"/>): the field is a key that says the time and opens the face; without script the native field.</summary>
+    public FormControl Dial() { _dial = true; return this; }
 
     public FormControl Range(string? min, string? max) { _min = min; _max = max; return this; }
 
@@ -305,6 +308,7 @@ public sealed class FormControl : IComponent
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
             if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
+            if (_dial && _kind == ControlKind.Time) ClockPick.Begin(ref h, value, _placeholderKey ?? "clock.empty", false);
             if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteField(ref h, value, null, _placeholderKey ?? "datepicker.empty", _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
@@ -322,6 +326,7 @@ public sealed class FormControl : IComponent
                 h.Close(Tag.Datalist);
             }
             if (_kind == ControlKind.Date) h.Close(Tag.BDate);
+            if (_dial && _kind == ControlKind.Time) h.Close(Tag.BClockPick);
             if (_unit is not null) { h.Open(Tag.Span); h.Class("amount-unit"u8); h.Text(_unit); h.Close(Tag.Span); h.Close(Tag.Div); }
             if (_kind == ControlKind.Search) h.Close(Tag.Div);
             if (_reveal)

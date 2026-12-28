@@ -559,6 +559,10 @@ sealed class ReceiptConsumer : IPaperlessConsumer
 
 - Needs only access to the server, nothing in code; the README made by `new-app.sh` says the three lines. The new account is local; the hub never changes its role.
 
+## Choose from a list: the pick field and the check tree
+
+One of many (a category, an account, a contract) is `new PickField(name, labelKey, Form, rows) { Start, NoneKey, NewHref, Source }`; several are `new CheckTree(name, labelKey, rows) { Selected }` (decision 1102). A row is `new PickRow(id, name, parentId) { Icon, Colour, Sign, Sub, Choosable, EditHref, AddHref }`, the list flat in the order shown. The app gives the addresses of its own dialog pages for new and edit; `Source` is a page of the app whose content is a `PickList` of the same rows, and the page that saves a new one redirects to an address with `?made=<id>`, so the new one is chosen. A window whose only question is the choice is a `PickList` in a `Form` in a `DialogCard`: with script a press on a row sends it. Without script the field is radio buttons under its label. `CategoryPicker` is the old page form of both and stays only for the pages that have it.
+
 ## Choose a file: the pick with its sources
 
 - `BaseAppOptions.FilePick = new FilePickOptions()` maps `/base/pick`; never write an upload dialog and never read `Request.Form.Files` of that field yourself (other sources and the intake would be missed). A failed source is an error with a code and text.
@@ -592,7 +596,7 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 ## Finished parts with their own page in the catalogue
 
 - `MarkChoice` (colour and symbol in a form; every symbol must be in the sprite), `ItemBar` (bar over the pages of one item), `JobPanel` / `JobKey` (a long job), `PickBoard`, `WorkRow`, `TriPane`, `RuleCards` (sorting many things).
-- `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `SwitchTable`, `WidgetBoard` (start page cards).
+- `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `ClockPick` (a time on a clock face; `FormControl.Dial()`), `CalendarPick` (the date picker open in a card), `SwitchTable`, `WidgetBoard` (start page cards).
 
 ## Sign-in through the hub without a page
 

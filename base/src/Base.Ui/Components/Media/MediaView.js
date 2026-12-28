@@ -1,15 +1,19 @@
 // <b-viewsize> stands round the size slider of the list bar's view panel and the "Apply" button under it. Without this script the button sends the bar's form and the server keeps the size in the cookie. With it the slider acts live:
 // one property (--media-size) on the element that holds the rows, at most once per frame, that every card and row reads, so nothing is loaded again and what is loaded later has the size too; the card or row at the top of the view stays where it is. On release the size goes into the
 // cookie, so the server writes it into the first byte of the next page, and to the app's address when it gave one (data-action), which may keep it with the account. The address and the links then no longer need a size: one in them would
-// win over the cookie, so it is taken out.
+// win over the cookie, so it is taken out. A slider of the episodes (data-of="episodes") moves the tiles of the episode grids in the same way, through a property of its own (--episode-size).
+// While the slider is held only the size moves: the arrows of the rows are measured (MediaRow.js, the event b-sized) and further titles are read (a pager that is not drawn asks for nothing) when it is let go.
 const YEAR = 365 * 24 * 60 * 60;
 
+const TITLES = { list: '.media-row', title: '.media-list > li, .media-items > li', size: '--media-size' };
+const EPISODES = { list: '.episode-wrap.sized', title: '.episode-grid > li', size: '--episode-size' };
+
 // the first card or row that can be seen, and where it stands
-function topOfView() {
+function topOfView(kind) {
   const seen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? r : null; };
-  for (const row of document.querySelectorAll('.media-row')) {        // the row first, then the places in it: the inside of a row that is not seen is never measured (content-visibility)
+  for (const row of document.querySelectorAll(kind.list)) {        // the row first, then the places in it: the inside of a row that is not seen is never measured (content-visibility)
     if (!seen(row)) continue;
-    for (const el of row.querySelectorAll('.media-list > li, .media-items > li')) { const r = seen(el); if (r) return { el, top: r.top }; }
+    for (const el of row.querySelectorAll(kind.title)) { const r = seen(el); if (r) return { el, top: r.top }; }
   }
   return null;
 }
@@ -62,6 +66,7 @@ class BViewSize extends HTMLElement {
     if (!input) return;
     this.#off = new AbortController();
     const signal = this.#off.signal;
+    const kind = this.dataset.of === 'episodes' ? EPISODES : TITLES;
     this.#name = input.name;
     input.removeAttribute('name');       // the cookie carries the size: a search sent by the bar needs none in its address
     for (const b of this.querySelectorAll('[type="submit"]')) b.hidden = true;
@@ -70,13 +75,13 @@ class BViewSize extends HTMLElement {
       if (this.#frame) cancelAnimationFrame(this.#frame);
       this.#frame = 0;
       if (!this.#hold) {        // the first move: what is measured is measured before anything is written
-        const rows = [...document.querySelectorAll('.media-row')], parent = commonParent(rows);
-        this.#hold = topOfView() ?? {};
-        if (this.#parent && this.#parent !== parent) this.#parent.style.removeProperty('--media-size');
+        const rows = [...document.querySelectorAll(kind.list)], parent = commonParent(rows);
+        this.#hold = topOfView(kind) ?? {};
+        if (this.#parent && this.#parent !== parent) this.#parent.style.removeProperty(kind.size);
         this.#parent = parent;
         for (const row of rows) row.classList.add('sized');       // a row in its own columns takes the size from the first move on
       }
-      this.#parent.style.setProperty('--media-size', input.value);
+      this.#parent.style.setProperty(kind.size, input.value);
       const { el, top } = this.#hold;
       if (!el) return;
       const moved = el.getBoundingClientRect().top - top;
@@ -86,7 +91,7 @@ class BViewSize extends HTMLElement {
       resize();
       this.#hold = null;
       document.cookie = `${this.dataset.cookie}=${input.value}; Path=/; Max-Age=${YEAR}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
-      clearAddresses([this.#name, this.dataset.old]);
+      clearAddresses([this.#name, this.dataset.old].filter(Boolean));
       const wide = [];
       for (const img of document.querySelectorAll(':is(.media-card, .media-item) img[srcset]')) {        // a larger cover takes the larger file; measured first, then written, and only what is drawn (a lazy picture is measured by the browser when it comes near)
         if (img.checkVisibility?.({ contentVisibilityAuto: true }) !== false) wide.push([img, img.clientWidth]);
@@ -95,6 +100,14 @@ class BViewSize extends HTMLElement {
       const { action, tokenName, token } = this.dataset;
       if (action && token) fetch(action, { method: 'POST', body: new URLSearchParams({ [tokenName]: token, [this.#name]: input.value }), redirect: 'manual', credentials: 'same-origin', keepalive: true }).catch(() => {});
     };
+    const hold = (on) => {
+      if (this.hasAttribute('data-held') === on) return;
+      this.toggleAttribute('data-held', on);
+      for (const pager of document.querySelectorAll('b-pager')) pager.hidden = on;
+      if (!on) dispatchEvent(new Event('b-sized'));
+    };
+    input.addEventListener('pointerdown', () => hold(true), { signal });
+    for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, () => hold(false), { signal });
     input.addEventListener('input', () => { if (!this.#frame) this.#frame = requestAnimationFrame(resize); }, { signal });
     input.addEventListener('change', release, { signal });
   }

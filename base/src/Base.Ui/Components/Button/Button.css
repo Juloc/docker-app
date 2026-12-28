@@ -104,6 +104,8 @@
 /* the delete key of a page (decision 1015, PageActions): from 900 px a red key with its word, last and set apart by a clear gap; below that it is only the last line of the "⋮", with a gap before it */
 .del-line { margin-top: var(--s3); }
 @media (max-width: 899px) { .btn.btn.bar-del, .bar-del.jk-bar.jk-bar, .bar-del-form { display: none; } }
+/* the main key of a phone's bar takes one place of 44 px, like every key there (decision 1101) */
+@media (max-width: 899px) { .shell-head > .top-acts > .btn.top-act.top-main:not(.no-icon) { width: var(--touch); height: var(--touch); } }
 @media (min-width: 900px) {
   .btn.top-act.bar-del:not(.no-icon) { display: inline-flex; width: auto; height: auto; min-height: var(--control-h); gap: var(--s2); padding: 0 18px 0 14px; border-radius: var(--r-btn); margin-inline-start: var(--s4); }
   .btn.top-act.bar-del:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; clip-path: none; white-space: nowrap; }

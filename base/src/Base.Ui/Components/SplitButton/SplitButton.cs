@@ -36,6 +36,28 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
         h.Close(Tag.BMenu);
     }
 
+    /// <summary>
+    /// The split button of a head (<see cref="MediaHero.PrimaryWays"/>, <see cref="MediaAsk.Ways"/>): the key, its arrow and what it folds out below are ONE shape of one colour, and the alternatives are lines of a menu, so each can be a link, a dialog or a post of its own.
+    /// </summary>
+    internal static void Joined(ref Html h, IComponent main, MenuItem[] ways, bool strong)
+    {
+        h.Use("c/Menu.js");
+        h.Open(Tag.BMenu);
+        h.Open(Tag.Div); h.Class("btn-split"u8); h.Class("below"u8); h.Class("joined"u8); if (strong) h.Class("strong"u8);
+        main.Write(ref h);
+        h.Open(Tag.Details); h.Class("split-wrap"u8);
+        h.Open(Tag.Summary); ButtonLook.Classes(ref h, strong ? ButtonKind.Primary : ButtonKind.Neutral, iconOnly: false, wide: false); h.Class("split-more"u8);
+        h.AttrT(Attr.AriaLabel, "common.more_choices"); h.AttrT(Attr.Title, "common.more_choices");
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Summary);
+        h.Open(Tag.Div); h.Class("split-pop"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "common.more_choices");
+        h.Open(Tag.Div); h.Class("split-lines"u8); Menu.Lines(ref h, ways); h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Details);
+        h.Close(Tag.Div);
+        h.Close(Tag.BMenu);
+    }
+
     private void Choice(ref Html h, in SplitChoice c, ButtonKind kind, string? shape = null)
     {
         var link = c.Href is not null;

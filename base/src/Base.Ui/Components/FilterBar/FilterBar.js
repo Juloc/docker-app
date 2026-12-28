@@ -18,11 +18,40 @@ const stateOf = (form) => {
   return state;
 };
 const searchBar = (t) => (t.matches?.('.list-bar-search input') ? t.closest(BAR) : null);
-const sendSearch = (form) => { sessionStorage.setItem(KEY, '1'); send(form); };
+// a narrow window: the search is a field of its own that the top bar's magnifier opens; typing there asks nothing until Enter
+const narrow = () => matchMedia('(max-width: 899px)').matches;
+const sendSearch = (form) => { if (!narrow()) sessionStorage.setItem(KEY, '1'); send(form); };
+
+// The magnifier opens the field and puts the cursor into it INSIDE the press, so a phone's keyboard comes at once; a second press never closes it. The cross closes it again (without script both are links).
+let asked = false;
+addEventListener('click', (e) => {
+  const a = e.target instanceof Element ? e.target.closest('a[href="#list-bar-search"], a.fb-shut') : null;
+  if (!a || !narrow() || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const input = document.querySelector('.fb-form .list-bar-search input');
+  if (!input) return;
+  e.preventDefault();
+  if (a.classList.contains('fb-shut')) {
+    input.value = '';
+    input.blur();
+    if (asked && location.hash === '#list-bar-search') history.back(); else location.hash = '';
+    asked = false;
+    return;
+  }
+  a.closest('details')?.removeAttribute('open');
+  if (location.hash !== '#list-bar-search') { location.hash = 'list-bar-search'; asked = true; }      // :target shows it now, so the focus takes
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(input.value.length, input.value.length);
+}, true);
+
+// Back takes the address's fragment away: the field that was opened by it lets the cursor go, so it closes (the keyboard's first Back only hides the keyboard)
+addEventListener('popstate', () => {
+  const at = document.activeElement;
+  if (narrow() && location.hash !== '#list-bar-search' && at?.matches?.('.fb-form .list-bar-search input') && !at.defaultValue) { at.value = ''; at.blur(); asked = false; }
+});
 
 document.addEventListener('input', (e) => {
   const form = searchBar(e.target);
-  if (!form) return;
+  if (!form || narrow()) return;
   const state = stateOf(form);
   clearTimeout(state.timer);
   state.timer = setTimeout(() => sendSearch(form), PAUSE);

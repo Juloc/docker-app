@@ -1,3 +1,18 @@
 /* ---------- SplitButton.css ---------- */
 /* A split button made of <details> (SplitButton): the arrow is the summary of a details beside the main button. The shape (joined corners, the seam) is the button's own (Button.css, .split-main and .split-more). */
 .btn-split > .split-wrap { display: flex; }
+
+/* the joined form (SplitButton.Joined): the key, its arrow and the lines it folds out are one shape of one colour (--fill). The seam is a short soft line, gone while it is open; no part has an edge of its own there */
+.btn-split.joined { --fill: var(--btn-fill); --ink: var(--text); }
+.btn-split.joined.strong { --fill: var(--accent); --ink: var(--on-accent); }
+.joined > .split-wrap > .split-more { width: 2.75rem; height: 100%; margin: 0; }
+.joined > .split-wrap > .split-more::before { content: ""; position: absolute; inset: 28% auto 28% 0; width: 1px; background: currentColor; opacity: 0.22; }
+.joined > .split-wrap[open] > .split-more::before { content: none; }
+.joined > .split-wrap[open] > .split-pop { padding: 0 8px 24px; border-radius: 0; background: none; box-shadow: none; }     /* over everything and 8 px wider at both sides: the room of the shadow */
+.split-lines { display: grid; overflow: clip; border-radius: 0 0 22px 22px; background: var(--fill); box-shadow: var(--plate-fold); }
+.split-lines .menu-item { --own: var(--fill); min-height: 44px; margin: 0; padding-inline: 18px; border-radius: 0; color: var(--ink); font-weight: 600; letter-spacing: 0.02em; }
+.split-lines .menu-item .icon { width: 16px; height: 16px; color: inherit; }
+.split-lines .menu-item:hover { background: var(--over-plate); }
+.strong > .split-wrap > .split-pop > .split-lines .menu-item:hover { background: var(--over-filled); }
+.split-lines .menu-item:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; box-shadow: none; }
+@media (forced-colors: active) { .joined > .split-wrap > .split-more { border-inline-start: 1px solid CanvasText; } }

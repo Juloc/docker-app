@@ -138,6 +138,3 @@ input[type="color"] { min-height: 40px; }
 
 /* the connect form's block of what the centre gives is not for "Another app": hidden while that kind is chosen, so none of its ticks shows ticked there (2.0.1) */
 form:has(input[name="kind"][value="app"]:checked) .only-hub { display: none; }
-
-/* a change of page is softened by the browser alone, without script (decision 1091); a browser that does not know it just loads the page */
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }

@@ -145,7 +145,7 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick { border-spacing: 0 var(--hl-gap); --band-end: calc(50% - min(var(--touch), 100% - var(--hl-gap)) / 2 - var(--hl-gap) / 2); }     /* the start of the band: --hl-gap/2 before the edge of a key */
 .mgrid.pick .mg-cell { position: relative; padding: calc(var(--hl-gap) / 2); }     /* the room around a day: two neighbouring highlights are --hl-gap apart, and an end key of the range lies inside its band with room on every side */
 .mgrid.pick th { padding-inline: 2px; text-align: center; letter-spacing: 0; text-transform: none; }
-.mgrid.pick .mg-day { position: relative; z-index: 1; width: 100%; max-width: var(--touch); aspect-ratio: 1; margin-inline: auto; min-height: 0; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--hl-r); background: transparent; font: inherit; cursor: pointer; }
+.mgrid.pick .mg-day { position: relative; z-index: 1; width: 100%; max-width: var(--touch); aspect-ratio: 1; margin-inline: auto; min-height: 0; flex-direction: column; gap: 1px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--hl-r); background: transparent; font: inherit; cursor: pointer; }
 .mgrid.pick .mg-day:hover { background: var(--accent-soft); }
 .mgrid.pick .mg-day:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 0; }
 .mgrid.pick .mg-cell.out .mg-day { color: var(--text-3); }
@@ -167,8 +167,5 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mgrid.pick .mg-cell.in .mg-day:hover { background: var(--accent-soft); }
 .mgrid.pick .mg-cell.rs .mg-day, .mgrid.pick .mg-cell.re .mg-day { --own: var(--key-fill); background: var(--own); color: var(--accent); box-shadow: var(--raised); }
 .mgrid.pick .mg-cell.rs .mg-num, .mgrid.pick .mg-cell.re .mg-num { font-weight: 700; }
-/* today that is also a key (start, end, chosen): the key stays as it is (same size, number centred) and today is a small dot below the number, not a ring */
-.mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num { position: relative; }
-.mgrid.pick .mg-cell.today:is(.rs, .re, .sel) .mg-num::after { content: ""; position: absolute; left: 50%; top: 100%; width: 4px; height: 4px; margin: 1px 0 0 -2px; border-radius: var(--r-full); background: currentColor; }
 .mgrid.pick .mg-cell.today.sel .mg-day { box-shadow: var(--raised-small); color: var(--on-accent); }
 .mgrid.pick .mg-cell.today:is(.rs, .re) .mg-day { box-shadow: var(--raised); }

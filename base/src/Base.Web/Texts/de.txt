@@ -1953,3 +1953,7 @@ catalog.switches.note = nur einzeln
 catalog.switches.silent = antwortet gerade nicht
 catalog.switches.again = Nochmal
 catalog.switches.allow = KI erlauben
+catalog.pick.account = Konto
+catalog.pick.category = Kategorie
+catalog.pick.accounts = Konten
+catalog.pick.name = Name

@@ -15,6 +15,7 @@ b-scores { display: block; container: entry / inline-size; min-width: 0; }
 .entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
 .entry-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .entry-grid > *, .entry-cell > * { min-width: 0; }
+@container entry (min-width: 34rem) { .entry-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @container entry (max-width: 33.99rem) {
   .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
@@ -38,7 +39,7 @@ b-scores { display: block; container: entry / inline-size; min-width: 0; }
 .score-own:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-field); }
 
 /* the slider in a room of its own height, whatever the look of the slider needs; a finger that moves up or down still scrolls the page */
-.score-pull { order: 3; display: grid; align-items: center; height: 24px; }
+.score-pull { order: 3; display: grid; align-content: center; height: 24px; }
 .score-pull > .rng { margin-block: 0; touch-action: pan-y; }
 @container entry (max-width: 33.99rem) {
   .score-field.pulled { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) 4.5rem; align-items: center; column-gap: var(--s3); }

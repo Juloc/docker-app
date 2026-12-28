@@ -72,6 +72,9 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         h.Close(Tag.Div);
     }
 
+    /// <summary>The rows stand beside each other, as many as there is room for, and a long list scrolls in itself: many short rows (the seasons of a series) in a dialog.</summary>
+    public bool Beside { get; init; }
+
     /// <summary>The id of the group, when one page writes two lists of the same name (the same filter in a bar and in a sheet); default <c>f-name</c>.</summary>
     public string? Id { get; init; }
 
@@ -82,7 +85,7 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         var id = Id ?? "f-" + name;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Class("check-rows"u8); h.Set(Attr.Id, id); h.Set(Attr.Role, Single ? "radiogroup" : "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("check-rows"u8); if (Beside) h.Class("beside"u8); h.Set(Attr.Id, id); h.Set(Attr.Role, Single ? "radiogroup" : "group"); h.AttrT(Attr.AriaLabel, labelKey);
         FieldFrame.Described(ref h, id, null, error);
         var owns = state.Owns(h.FormId);
         for (var i = 0; i < rows.Length; i++)

@@ -54,7 +54,7 @@
 
 .list-bar-search .input { width: 100%; min-height: var(--input-h); background: var(--field); }
 /* beside keys a search is exactly as high as they are (40 px with a mouse; a finger has 44 for both) */
-@media (pointer: fine) and (min-width: 900px) { .list-bar-row > .list-bar-search > .input, :is(.grid-search, .cp-search) > .search > .input { min-height: 40px; height: 40px; } }
+@media (pointer: fine) and (min-width: 900px) { .list-bar-row > .list-bar-search > .input, .grid-search > .search > .input { min-height: 40px; height: 40px; } }
 
 .t-choice .dd-button { min-height: 40px; }
 
@@ -228,4 +228,9 @@ b-marked.marked-field { display: block; min-width: 0; }
 @container entry (max-width: 33.99rem) {
   .entry-grid :is(.input, .dd-button, .select) { padding-inline: 10px; }
   .pulled > .input { padding-inline: var(--s2); text-align: center; }
+}
+/* the big search field of a phone (FilterBar, opened by the top bar's magnifier): at least 52 px high, 17 px text, set in */
+@media (max-width: 899px) {
+  .fbar:is(.strip, .on-ask) .fb-form .fb-row .fb-search .list-bar-search .input { height: 52px; min-height: 52px; font-size: 17px; border-radius: var(--r-full); background: var(--field); box-shadow: var(--set-in); padding-right: calc(var(--touch) + var(--s2)); }
+  .fbar:is(.strip, .on-ask) .fb-form .list-bar-search .input::placeholder { font-size: 17px; }
 }

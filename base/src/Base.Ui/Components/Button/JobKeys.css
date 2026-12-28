@@ -41,7 +41,7 @@
 .float-bar > .jk-bar .btn:is(.jk-key, .jk-link) { height: 46px; min-height: 46px; }
 .float-bar > .jk-bar .jk-l > .icon { width: 16px; height: 16px; }
 @media (max-width: 899px) {
-  .top-acts > .jk-bar:not(.round) .btn:is(.jk-key, .jk-link) { width: 40px; height: 40px; min-height: 40px; }
+  .top-acts > .jk-bar:not(.round) .btn:is(.jk-key, .jk-link) { width: var(--touch); height: var(--touch); min-height: var(--touch); }
 }
 /* the worded key in the place of a row's own key on a narrow list (UpdateRow.css): small words, a small sign and little room beside them, so "Jetzt neu starten" stands on one line in 10.25rem */
 @container ur-list (max-width: 559px) {

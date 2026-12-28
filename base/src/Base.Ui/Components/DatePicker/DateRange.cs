@@ -28,7 +28,7 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
 
     // the words DatePicker.js needs only once the calendar is open or a text is no day, in ONE attribute and in the order of its WORDS
     private static readonly string[] WordKeys = ["datepicker.open", "datepicker.type", "datepicker.months", "datepicker.years", "datepicker.prev_year", "datepicker.next_year", "datepicker.prev_years", "datepicker.next_years",
-        "datepicker.wrong", "datepicker.none", "datepicker.early", "datepicker.late", "datepicker.order"];
+        "datepicker.wrong", "datepicker.none", "datepicker.early", "datepicker.late", "datepicker.order", "datepicker.today"];
 
     internal static void OpenPicker(ref Html h, string emptyKey, bool range)
     {

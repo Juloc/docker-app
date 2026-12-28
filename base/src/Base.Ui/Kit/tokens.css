@@ -310,6 +310,7 @@
   --m-sink-lip: light-dark(oklch(1 0 0), oklch(1 0 0 / 0.08));
   --plate: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 14px 30px -18px var(--m-plate-fall), 0 2px 6px -3px var(--m-plate-near);
   --plate-float: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 24px 50px -18px var(--m-plate-fall);
+  --plate-fold: 0 12px 18px -8px var(--m-plate-fall);     /* what folds out of a key and stays ONE shape with it (SplitButton.Joined): the shadow alone, for an edge would be a line between the two */
   /* GLASS: RAISED for a control on a picture (the arrows and the pill of a banner): the picture shines through, deeper and richer (--glass-back, so white marks read on a bright one too), under a light that falls from the top, with the edges and the fall of every raised part */
   --glass-face: linear-gradient(oklch(1 0 0 / 0.36), oklch(1 0 0 / 0.12));
   --glass-face-on: linear-gradient(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.26));
@@ -500,7 +501,7 @@
 }
 
 /* elevation: none has no shadow at all; soft is the look as it stands above; strong gives the coloured shadows more weight (the same materials, deeper falls) */
-:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --set-in: none; --raised-glass: none; --glass-down: none; --set-in-glass: none; }
+:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --plate-fold: none; --set-in: none; --raised-glass: none; --glass-down: none; --set-in-glass: none; }
 :root[data-elevation="none"] :is(*, ::before, ::after) { --raised: none; --raised-small: none; --raised-down: none; --raised-line: none; --raised-tag: var(--ring-tone); --raised-chosen: 0 0 0 2px var(--accent); --raised-swatch: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); --raised-swatch-on: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); --raised-small-filled: inset 0 0 0 100vmax var(--own); --raised-step-glow: 0 0 0 5px color-mix(in oklab, var(--accent) 16%, transparent); --raised-step-run: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 45%, transparent); --raised-step-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); --raised-result-ok: inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent); --raised-result-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); }     /* a tag keeps its thin border: it is no shadow */
 :root[data-elevation="soft"] { --shadow-1: none; }
 :root[data-elevation="strong"] {

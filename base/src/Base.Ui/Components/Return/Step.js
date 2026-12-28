@@ -136,7 +136,9 @@ function closeSmall(el) {
   const asking = document.querySelector('dialog.asking-discard');
   if (asking) { asking.close(); return true; }
   // a list of the base (Dropdown.js, DatePicker.js, ZoneChoice.js) closes by a press beside it; button -1, so a filter bar does not wait for the click that follows
-  if (document.querySelector('.dd-list, .zpop')) { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: -1 })); return true; }
+  // a picker's sheet that is a window of its own (a clock, a calendar on a phone) goes like any window
+  const list = document.querySelector('.dd-list, .zpop');
+  if (list && list !== el) { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: -1 })); return true; }
   const menu = el.querySelector?.('details[open] > .menu');
   if (menu) { menu.parentElement.open = false; return true; }
   const popover = [...(el.querySelectorAll?.(':popover-open') ?? []), ...document.querySelectorAll('[popover="auto"]:popover-open')].find((p) => p !== el && !p.contains(el));

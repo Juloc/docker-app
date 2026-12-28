@@ -289,6 +289,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
             h.Open(Tag.Div); h.Class("fb-search"u8);
             Toolbar.WriteSearch(ref h, SearchName, SearchValue, SearchPlaceholderKey, SearchLabelKey);
             if (SearchValue.Length > 0) Clear(ref h, Address(noSearch: true), SearchLabelKey);
+            else if (Asks || Strip) Shut(ref h);
             h.Close(Tag.Div);
         }
         // a bar with only a search has no "Filter" key and no "Apply": Enter sends the search (without script too)
@@ -304,6 +305,14 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         }
         Views?.Write(ref h, value => ViewsAddress is { } own ? Views.With(own, value) : Address(view: value));
         h.Close(Tag.Div);
+    }
+
+    /// <summary>The cross of the phone's big search field: closes it (<c>FilterBar.js</c>; without script the link leads to no fragment, which closes it too).</summary>
+    private static void Shut(ref Html h)
+    {
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("fb-shut"u8); h.Set(Attr.Href, "#"); h.AttrT(Attr.AriaLabel, "common.close");
+        Icon.Write(ref h, Ic.X);
+        h.Close(Tag.A);
     }
 
     /// <summary>The small round cross inside an active control (not the tick box): a link to the list without this one filter (so it works without script and with script the page loads at once); the label for a screen reader is "Clear" and the filter's name.</summary>

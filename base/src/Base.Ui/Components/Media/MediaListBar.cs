@@ -78,8 +78,6 @@ public sealed record MediaView(MediaViewMode Mode, int? Size, string TilesHref, 
 /// <param name="tabs">The list tabs (links; the page marks the current one).</param>
 public sealed class MediaListBar(string action, string tabsLabelKey, params NavLink[] tabs) : IComponent, IMarksFrame
 {
-    private static readonly Attr DataCookie = Attr.Data("cookie"), DataOld = Attr.Data("old"), DataAction = Attr.Data("action"), DataTokenName = Attr.Data("token-name"), DataToken = Attr.Data("token");
-
     PageMarks IMarksFrame.Marks => TopBarSearch ? PageMarks.Search : PageMarks.None;
 
     public string SearchName { get; init; } = "q";
@@ -184,20 +182,8 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
         WriteKey(ref h, view.ListHref, "media.view.list", Ic.List, view.Mode == MediaViewMode.List);
         h.Close(Tag.Div);
         h.Open(Tag.Label); h.Class("media-view-head"u8); h.Set(Attr.For, "media-view-size"); h.T("media.view.size"); h.Close(Tag.Label);
-        h.Use("c/MediaView.js");
-        h.Use("kit.js");
-        var size = view.Size ?? MediaView.Default;
-        MediaView.CheckSize(size, nameof(View));
-        h.Open(Tag.BViewSize); h.Set(DataCookie, MediaView.SizeCookie); h.Set(DataOld, MediaView.OldSizeField);
-        if (view.SaveTo is { } to && !Base.Service.RequestChecks.IsLocalPath(to)) throw new ArgumentException("SaveTo is a path of this server.", nameof(View));
-        if (view.SaveTo is { } save && h.FormToken is { } token) { h.Set(DataAction, save); h.Set(DataTokenName, Base.Service.RequestChecks.TokenField); h.Set(DataToken, token); }
-        h.Open(Tag.Div); h.Class("media-view-size"u8);
-        Icon.WriteSmall(ref h, Ic.Grid, "media-view-small");
-        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, size); h.Set(Attr.Id, "media-view-size"); h.Set(Attr.Type, "range"); h.Set(Attr.NameOf, MediaView.SizeField);
-        h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Step, "1"); h.Set(Attr.Value, size.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Autocomplete, "off");
-        h.Close(Tag.Input);
-        Icon.WriteSmall(ref h, Ic.Image, "media-view-large");
-        h.Close(Tag.Div);
+        MediaSizer.Begin(ref h, MediaView.SizeCookie, view.SaveTo, own: false, episodes: false);
+        MediaSizer.Slider(ref h, view.Size ?? MediaView.Default, MediaView.SizeField, "media-view-size");
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: true); h.Set(Attr.Type, "submit"); h.T("media.view.apply"); h.Close(Tag.Button);
         h.Close(Tag.BViewSize);
         if (sorts.Length > 0)

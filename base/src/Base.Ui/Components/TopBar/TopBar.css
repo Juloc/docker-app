@@ -1,5 +1,5 @@
 /* The top bar of the menu frame (look 3D, LOOK-SPEC Part 12 and "Whole pages"), PHONE ONLY: a floating RAISED plate (--plate) with the way back and the small title, the page's search, its icon actions, the "⋮" and the avatar of the person with the
-   count of the notifications on it (no bell: a line of the person menu leads to them). The page's ONE list of actions (decision 1091) is here the main action and the "⋮" with all the others, the same at every width below 900 px, and the title is cut. A computer has no bar (owner, 20 Dec): the head is the first row of the page (title at 22 px at the left, the page's actions at the right, scrolling with the page) and
+   count of the notifications on it (no bell: a line of the person menu leads to them). The page's ONE list of actions (decision 1091) is here keys as far as the bar holds them (decision 1101, TopKeys.css), the main action and the "⋮" with the rest; the title is cut. A computer has no bar (owner, 20 Dec): the head is the first row of the page (title at 22 px at the left, the page's actions at the right, scrolling with the page) and
    the side list carries the app, the avatar and the set-in search "In <app>" at its top. The whole look of the bar is in this file (decision 862): first the rules of the head for every frame (the plate, the title, the brand, the frame of the top bar, a bar that shows a selection, a window of the desk), then the rules of the menu frame, which win over them (a part's file is in the layer parts). Not a window of the desk. Values are tokens. */
 /* ---- every frame: the head, its title and its brand ---- */
 .shell-head { position: sticky; top: calc(var(--s2) + env(safe-area-inset-top)); z-index: 20; display: flex; align-items: center; gap: var(--s1); min-height: var(--head-h); margin: calc(var(--s2) + env(safe-area-inset-top)) var(--s2) 0; padding: var(--s1) var(--s1) var(--s1) var(--s3); border-radius: var(--r-btn); transition: background var(--dur-m) linear, box-shadow var(--dur-m) linear; -webkit-user-select: none; user-select: none; background: var(--surface); box-shadow: var(--plate); }
@@ -87,7 +87,7 @@
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head > .page-actions { margin-left: auto; }
 }
 @media (max-width: 899px) {
-  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.top-search, .head-more) { width: 40px; height: 40px; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > :is(.top-search, .head-more) { width: var(--touch); height: var(--touch); }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head > .mb-av { display: grid; }
   /* the page's name leads the bar on every page (owner, 21 Dec, variant A; decision 860): the name at the left on one line, ending with "..." and never pushing the buttons out, then the page's main action, the "⋮" and the avatar; no logo and no app name; a deep page has the way back before its name. The page writes no heading of its own under the bar; a page without a head (WithoutHead) writes no page name in the bar and keeps its own heading, so the name stands once; then the app stands there, never an empty bar. */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:is(.has-back, :has(> .shell-title:not(:empty))) > .head-brand { display: none; }
@@ -118,10 +118,20 @@
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 
-/* ---- a phone (decision 1091): name, search, the main action, the "⋮", the person. The head's own key is a line of the "⋮" there; a page with no search has no search key (decision 748; the button's own display showed it). ---- */
+/* ---- a phone (decisions 1091 and 1101): name, search, keys, the main action, the "⋮", the person. The head's own key of a computer is hidden there (the phone's copy is in .top-keys); a page with no search has no search key (decision 748; the button's own display showed it). ---- */
 @media (max-width: 899px) {
   .shell-head .top-acts > .top-wide.top-wide { display: none; }
   body:not(:has(.list-bar-search)) .shell:not(.with-search) .shell-head > .top-search.top-search { display: none; }
+}
+/* every key of a phone's bar is one place of 44 px, side by side, so the bar's width says how many fit (decision 1101, TopKeys.css) */
+@media (max-width: 899px) {
+  .shell-head.shell-head { gap: 0; padding-inline: var(--s1); }     /* every px of the bar goes to the name and the keys */
+  .shell-head > .head-brand { margin-left: var(--s2); }
+  .shell-head > .top-slot:empty { display: none; }
+  .shell-head > .top-slot > * { margin-left: var(--s1); }
+  .shell-head > .top-acts { gap: 0; margin-left: 0; }
+  .shell-head > .mb-av.mb-av { margin-left: var(--s1); }     /* 40 px and its gap: one place; the person does not touch the main key */
+  .shell-head.shell-head > .shell-title:not(:empty) { padding-inline: var(--s1); }
 }
 /* PageBody.HeadInBar: no title and no first row from 900 px */
 @media (min-width: 900px) {

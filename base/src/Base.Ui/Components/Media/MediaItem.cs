@@ -3,9 +3,9 @@ namespace Base.Ui;
 /// <summary>
 /// One title as a calm row of the list view: its own plate (the kit's raised surface) with the cover at the left, the main column and, at the right, a column that is as wide in every row, so the eye runs down straight lines. The title is the one link (stretched over the plate; the cover is decoration, the controls stand above it).
 /// The main column has the title, ONE line of plain facts (<see cref="Kind"/> as a word or, with <see cref="KindAsIcon"/>, as a small icon, <see cref="Year"/>, <see cref="Genre"/>, the star with <see cref="Rating"/>, then <see cref="Facts"/>: the length, the number of episodes; no tags; when it is too narrow the last facts drop out whole, then the genre ends in "..."),
-/// the description <see cref="Text"/> (one line, two from 1400 px, none on a phone) and, only for a title that is started (<see cref="Progress"/> above 0), a thin bar with <see cref="ProgressText"/>. The column at the right has the availability ("Available", "6 / 12", "Downloading - 40 %"), the <see cref="Languages"/> as flags and the keys:
-/// <see cref="Heart"/> and <see cref="Primary"/> (a <see cref="LinkButton"/>) or <see cref="PrimaryPost"/> (the same as a post), round keys of one size with their icon only (the words are the name for a screen reader and the tooltip), then the "..." <see cref="MenuItems"/>. A key a row does not have leaves its place empty, so the keys of all rows stand under each other;
-/// what no row of a list has takes no room. On a phone the availability and the flags stand under the facts and the keys one above the other. <see cref="Rank"/> puts a big digit in front (a top ten). <see cref="Id"/> is the plate's id (a-z, 0-9, dash) so a page can return by <c>#id</c>. Words of the data are written escaped.
+/// the description <see cref="Text"/> (up to two lines, fewer in small rows, none on a phone) and, only for a title that is started (<see cref="Progress"/> above 0), a thin bar with <see cref="ProgressText"/>. The column at the right has the availability ("Available", "6 / 12", "Downloading - 40 %"), the <see cref="Languages"/> as flags and the keys:
+/// <see cref="Primary"/> (a <see cref="LinkButton"/>) or <see cref="PrimaryPost"/> (the same as a post), <see cref="Heart"/>, then the "..." <see cref="MenuItems"/>: keys of one kind with icon and word, under each other in a high row and beside each other in a low one; a narrow list has round keys with the icon alone.
+/// What no row of a list has takes no room. A state a key says already is not said twice: "Requestable" beside the key that asks, "Available" beside the key that plays in a narrow list. On a phone the availability and the flags stand under the facts. A press anywhere but on a key opens the title. <see cref="Rank"/> puts a big digit in front (a top ten). <see cref="Id"/> is the plate's id (a-z, 0-9, dash) so a page can return by <c>#id</c>. Words of the data are written escaped.
 /// </summary>
 public sealed class MediaItem(string title, string href) : IComponent
 {
@@ -36,7 +36,7 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>The rating as the page writes it ("7.9"), behind a star in the line of facts.</summary>
     public string? Rating { get; init; }
 
-    /// <summary>The description: one line with an ellipsis, two from 1400 px, none on a phone.</summary>
+    /// <summary>The description: up to two lines with an ellipsis, one or none in small rows (<see cref="MediaItemList.Size"/>), none on a phone.</summary>
     public string? Text { get; init; }
 
     /// <summary>The availability as a tag with its word, at the right; <see cref="MediaAvailability.None"/> for none.</summary>
@@ -78,7 +78,7 @@ public sealed class MediaItem(string title, string href) : IComponent
     public bool Selecting { get; init; }
     public bool Selected { get; init; }
 
-    /// <summary>The main action, shown as a round key with its <see cref="LinkButton.IconName"/> (a chevron when it has none); its words are the name for a screen reader and the tooltip.</summary>
+    /// <summary>The main action, a key with its <see cref="LinkButton.IconName"/> (a chevron when it has none) and its word; its kind is that of every key of the row.</summary>
     public LinkButton? Primary { get; init; }
 
     /// <summary>Instead of <see cref="Primary"/> (both throw): the main key as a submit button of a small post form, for a tap that changes data (a request). It looks like <see cref="Primary"/>, with <see cref="PrimaryPostKey"/> as its name and <see cref="PrimaryPostIcon"/>.</summary>
@@ -166,24 +166,22 @@ public sealed class MediaItem(string title, string href) : IComponent
     private void WriteSide(ref Html h)
     {
         h.Open(Tag.Div); h.Class("media-item-side"u8);
-        if (Availability != MediaAvailability.None) WriteState(ref h);
+        var said = Availability == MediaAvailability.Requestable && PrimaryPost is not null;       // its key says it
+        if (Availability != MediaAvailability.None) { if (!said) WriteState(ref h); }
         else if (State is not null) { h.Open(Tag.Span); h.Class("media-item-state"u8); State.Write(ref h); h.Close(Tag.Span); }
         if (Languages is { Length: > 0 } langs) { h.Open(Tag.Span); h.Class("media-item-langs"u8); new LanguageFlags(langs.Length > 2 ? langs[..2] : langs) { Region = LanguageRegion }.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
 
-    /// <summary>The round keys: the heart, the main action, the menu. The heart and the main action keep their places when a row has only one of them.</summary>
+    /// <summary>The keys: the main action, the heart, the menu. All of one kind (<see cref="ButtonKind.Tonal"/>); the stylesheet of the list says whether a key shows its word.</summary>
     private void WriteKeys(ref Html h)
     {
         h.Open(Tag.Div); h.Class("media-item-acts"u8);
-        if (Heart is { } heart) MediaCard.WriteHeartForm(ref h, heart, title); else Gap(ref h);
-        if (Primary is { } main) (main.IconName is null ? new LinkButton(main.Href, main.LabelKey, main.Kind) { IconName = Ic.Right, NewTab = main.NewTab, Dialog = main.Dialog, Data = main.Data, Words = main.Words, Id = main.Id, Rel = main.Rel } : main).WriteSlot(ref h, iconOnly: true, extra: "media-item-main-key");
-        else if (PrimaryPost is { } post) new PostButton(post.Action, PrimaryPostKey!) { Kind = ButtonKind.Primary, Mini = false, IconName = PrimaryPostIcon ?? Ic.Right, IconOnly = true, Fields = post.Fields }.Write(ref h);
-        else Gap(ref h);
+        if (Primary is { } main) (main.IconName is null ? new LinkButton(main.Href, main.LabelKey, main.Kind) { IconName = Ic.Right, NewTab = main.NewTab, Dialog = main.Dialog, Data = main.Data, Words = main.Words, Id = main.Id, Rel = main.Rel } : main).WriteSlot(ref h, iconOnly: false, extra: null, as_: ButtonKind.Tonal);
+        else if (PrimaryPost is { } post) new PostButton(post.Action, PrimaryPostKey!) { IconName = PrimaryPostIcon ?? Ic.Right, Fields = post.Fields }.Write(ref h);
+        if (Heart is { } heart) MediaCard.WriteHeartForm(ref h, heart, title, word: true);
         if (MenuItems is { Length: > 0 } items) new Menu("media.menu", items) { AlignStart = false }.Write(ref h);
         h.Close(Tag.Div);
-
-        static void Gap(ref Html h) { h.Open(Tag.Span); h.Class("media-item-gap"u8); h.Close(Tag.Span); }
     }
 
     /// <summary>The availability as a tag: its round sign and its words.</summary>

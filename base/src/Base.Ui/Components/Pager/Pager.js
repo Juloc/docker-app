@@ -173,7 +173,6 @@ class BPager extends HTMLElement {
     if (this.#paged && (page < 1 || page > this.#pages)) return false;
     busy.add(list);
     if (!before) this.dataset.state = 'busy';
-    list.setAttribute('aria-busy', 'true');
     try {
       const { rows, next } = await this.#rows(link, page);
       if (!this.isConnected) return false;
@@ -207,7 +206,6 @@ class BPager extends HTMLElement {
       return false;
     } finally {
       busy.delete(list);
-      list.removeAttribute('aria-busy');
     }
   }
 

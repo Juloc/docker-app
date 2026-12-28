@@ -212,7 +212,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Category picker", "A page: search, the latest used as chips, then the tree, No category first and New category last. Rows are real radio buttons or check boxes in a plain form, the search a plain GET with a flat list of matches. With script the tree narrows as you type, one choice finishes by choosing and a root can be folded.", typeof(CategoryPicker), typeof(PickerItem))]
+    [Example("Parts with script", "Category picker", "The page form of the pick list and the check tree, kept for pages that have it (decision 1102): one choice is a PickList, several a CheckTree, the search a plain GET with a flat list of matches.", typeof(CategoryPicker), typeof(PickerItem))]
     private static IComponent CategoryPickerExample()
     {
         // show

@@ -1,11 +1,11 @@
-/* The heart of a card and of a row (the owner, 23 Dec: look A, the only one): a raised white round key ON the cover at its top right, as large as the play and plus key, its siblings (--tool counts from the width of its own box, so that box is a container, as theirs are); the look of the key: MediaKeys.css. Served on its own as c/MediaHeart.css, linked by what has a heart, after Media.css.
+/* The heart of a card and of a row (the owner, 23 Dec: look A, the only one): a raised white round key ON the cover at its top right, as large as the play and plus key, its siblings (--tool, a share of the cover); the look of the key: MediaKeys.css. Served on its own as c/MediaHeart.css, linked by what has a heart, after Media.css.
    It is written beside the picture and laid over it, so the cover link under it stays whole. A favourite shows its key always; with a mouse the empty heart comes with the pointer or the focus, as the play key does; where nothing hovers (a phone, a tablet) it always shows. */
-.media-fav { grid-area: 1 / 1; align-self: start; z-index: 2; container-type: inline-size; display: flex; justify-content: flex-end; align-items: flex-start; padding: var(--tool-gap); pointer-events: none; }
+.media-fav { grid-area: 1 / 1; align-self: start; z-index: 2; display: flex; justify-content: flex-end; align-items: flex-start; padding: var(--tool-gap); pointer-events: none; }
 .media-heart [aria-pressed="false"] > .heart-on, .media-heart [aria-pressed="true"] > .heart-off { display: none; }
-.media-fav > .media-heart { margin: 0; pointer-events: auto; }
+.media-fav > .media-heart { width: var(--tool); aspect-ratio: 1; margin: 0; pointer-events: auto; }
 .media-card.corners .media-fav { align-self: end; }     /* a calendar's card: the lower corner, across from its play key */
-.media-plate:has(> .media-fav) .media-tools > * { margin-block-start: calc(var(--tool) + var(--s1)); }     /* the "..." menu stands below it */
-.corners .media-plate:has(> .media-fav) .media-tools > * { margin-block: 0 calc(var(--tool) + var(--s1)); }
+.media-plate:has(> .media-fav) .media-tools { padding-block-start: calc(var(--tool-gap) + var(--tool) + var(--s1)); }     /* the "..." menu stands below it */
+.corners .media-plate:has(> .media-fav) .media-tools { padding-block: var(--tool-gap) calc(var(--tool-gap) + var(--tool) + var(--s1)); }
 .media-plate:has(> .media-pic [open]) > .media-fav { visibility: hidden; }     /* an open "..." menu lies over it */
 @media (min-width: 600px) and (hover: hover) { .media-card:not(.corners, :hover, :focus-within) .media-fav > .media-heart:not(:has([aria-pressed="true"])) { opacity: 0; } }     /* the show rule of the play key */
 @media (min-width: 900px) and (hover: hover) and (prefers-reduced-motion: no-preference) {     /* the key moves with the cover it stands on */

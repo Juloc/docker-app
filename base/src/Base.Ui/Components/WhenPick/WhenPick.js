@@ -1,6 +1,6 @@
 // <b-whenpick>: an optional day and time (WhenPick.cs). The day is the base's date picker (<b-date>) over its own input; the time's visible input gives its name to a hidden one, so that a suggestion can be
 // left out of the post (disabled) while the visible field stays usable. Contract for an app: el.suggest({day, time}), el.reset(), the bubbling event "whenpick" {day, time} after a choice by hand.
-import { initial, choose, suggest, view, quickDay } from './WhenPickPlan.js';
+import { initial, choose, suggest, view } from './WhenPickPlan.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; };
@@ -31,13 +31,13 @@ class BWhenPick extends HTMLElement {
       else if (e.target === this.#time) this.#chose('time', this.#time.value);
     });
     this.addEventListener('click', (e) => {
-      const quick = e.target.closest('[data-quick]'), clear = e.target.closest('[data-wp-clear]');
-      if (quick) this.#chose('day', quickDay(quick.dataset.quick, today()));
-      else if (clear) { this.#chose(clear.dataset.wpClear, ''); (clear.dataset.wpClear === 'time' ? this.#time : this.querySelector('.bd-text, .wp-day input'))?.focus(); }
+      const clear = e.target.closest('[data-wp-clear]');
+      if (clear) { this.#chose(clear.dataset.wpClear, ''); this.querySelector(clear.dataset.wpClear === 'time' ? '.ck-button' : '.bd-text, .wp-day input')?.focus(); }
     });
     this.closest('form')?.addEventListener('reset', () => setTimeout(() => this.reset()));
     this.#paint();
     customElements.whenDefined('b-date').then(() => this.#paint());
+    customElements.whenDefined('b-clockpick').then(() => this.#paint());
   }
 
   suggest(read) {
@@ -68,7 +68,12 @@ class BWhenPick extends HTMLElement {
     this.#painting = false;
     this.#day.disabled = !shown.day.posted;
     for (const seen of this.querySelectorAll('.bd-text, .bd-key')) seen.disabled = false;          // what is not posted can still be chosen
-    if (this.#time.value !== shown.time.value) this.#time.value = shown.time.value;
+    if (this.#time.value !== shown.time.value) {
+      this.#time.value = shown.time.value;
+      this.#painting = true;
+      this.#time.dispatchEvent(new Event('change', { bubbles: true }));      // the clock's key shows it
+      this.#painting = false;
+    }
     this.#post.value = shown.time.value;
     this.#post.disabled = !shown.time.posted;
     for (const field of ['day', 'time']) {
@@ -76,8 +81,6 @@ class BWhenPick extends HTMLElement {
       box.classList.toggle('has', !!shown[field].value);
       box.querySelector('.wp-x').hidden = !shown[field].value;
     }
-    this.querySelector('.wp-none').hidden = !!shown.time.value;
-    for (const chip of this.querySelectorAll('[data-quick]')) chip.setAttribute('aria-pressed', String(shown.day.value === quickDay(chip.dataset.quick, today())));
     return shown;
   }
 }

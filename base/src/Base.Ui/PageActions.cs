@@ -5,7 +5,7 @@ namespace Base.Ui;
 /// <summary>
 /// What the page's <see cref="ActionBar"/>s become in the frame (decision of 2026-12-14, "Ja, base für alle"): the top bar's actions, the same on every app and without a change in the app's code.
 /// A page has ONE list of actions and only the way it is drawn differs by the width (decision 1091). The first primary action (a primary <see cref="LinkButton"/> or <see cref="Button"/>) is the ONE main action. From 900 px the list stands in the pill
-/// (or, without a dock, in the page's head row); below 900 px the top bar holds the main action and the "⋮" with ALL the others, in the same order and with the same words as the pill. Nothing is chosen by the width or by the length of the page's name.
+/// (or, without a dock, in the page's head row); below 900 px the top bar holds the main action, keys for the others as far as its width holds them (decision 1101, CSS alone) and the "⋮" with the rest, in the same order and with the same words as the pill.
 /// The "⋮" is a popover, so it opens without script (PAGE-01). The buttons of a bar that shows only on a change (<see cref="ActionBar.ShowOnChangeOf"/>, Save and Cancel) stand beside it as they are, hidden until the form
 /// changed. While rows are chosen (<see cref="ActionBar.SelectionForm"/>) the bar turns into the selection bar: clear, "n selected", the actions as icons, the rest behind "⋮".
 /// Nothing floats over the content on a phone. The frame writes this in the head (the page's own head on a computer in the menu frame, the top bar in the top bar frame).
@@ -211,26 +211,68 @@ internal sealed class PageActions
         return Math.Clamp((need + StepSize - 1) / StepSize * StepSize, StepFirst, StepLast);
     }
 
-    /// <summary>Every action but the main one, as the lines of the phone's "⋮": the head's key, then the others in the order of the pill (the delete key is written last, <see cref="WriteDelete"/>).</summary>
-    public void WriteRest(ref Html h) => WriteMenu(ref h, _head is null ? InPillOrder.ToList() : [_head, .. InPillOrder], "lines");
+    // every action of the phone's "⋮" in its order (the delete key apart): the head's key, then the others in the order of the pill
+    private List<IComponent> Rest => _head is null ? InPillOrder.ToList() : [_head, .. InPillOrder];
+
+    /// <summary>An action that may stand as an icon key of its own in a phone's bar (decision 1101): it has an icon, is not red and is not one the app put behind the "⋮" (<c>InMenu</c>).</summary>
+    private static bool CanBeKey(IComponent a) => IsInline(a) && a is LinkButton { IconName: not null } or Button { IconName: not null } or DaySelectButton { IconName: not null } or JobKey;
+
+    /// <summary>The actions a phone's bar may show as keys, in the order of the pill.</summary>
+    public List<IComponent> PhoneCandidates() => Rest.FindAll(CanBeKey);
+
+    /// <summary>Whether the phone's "⋮" keeps a line when <paramref name="keys"/> of the candidates are keys at most: the delete action, or an action that is never one.</summary>
+    public bool HasFixedLines(int keys) => _delete is not null || Rest.Count > keys;
+
+    /// <summary>The places the main action and the buttons of a change take in a phone's bar: one for a round key, more for a worded one.</summary>
+    public int PhoneSlots(ref Html h)
+    {
+        var slots = 0;
+        foreach (var a in _change) slots += Slots(ref h, a);
+        if (_main is not null) slots += Slots(ref h, _main);
+        return slots;
+    }
+
+    private static int Slots(ref Html h, IComponent a) => a switch
+    {
+        LinkButton { IconName: null } l => Math.Clamp((h.Plain(l.LabelKey).Length * 9 + 36 + 43) / 44, 2, 4),
+        Button { IconName: null } b => Math.Clamp((h.Plain(b.LabelKey).Length * 9 + 36 + 43) / 44, 2, 4),
+        _ => 1,
+    };
+
+    /// <summary>One action as a key of the phone's bar: a round icon key named for a screen reader and as a tooltip; the accent is the main action's alone.</summary>
+    public void WritePhoneKey(ref Html h, IComponent a, string cls)
+    {
+        cls = "top-act round " + cls;
+        switch (a)
+        {
+            case LinkButton l: l.WriteSlot(ref h, true, cls, as_: ButtonKind.Quiet); break;
+            case Button b: b.WriteSlot(ref h, true, cls, as_: ButtonKind.Quiet); break;
+            default: IconOnly(ref h, a, cls, "top-keys"); break;
+        }
+    }
+
+    /// <summary>Every action but the main one, as the lines of the phone's "⋮": the head's key, then the others in the order of the pill (the delete key is written last, <see cref="WriteDelete"/>).
+    /// <paramref name="classes"/> names the lines that the bar may show as keys instead, <paramref name="label"/> the heading when all of them may.</summary>
+    public void WriteRest(ref Html h, IReadOnlyDictionary<IComponent, string>? classes = null, string? label = null) => WriteMenu(ref h, Rest, "lines", classes: classes, labelClass: label);
 
     /// <summary>The delete action as the very last line of the phone's "⋮", after the page's own lines (decision 1015).</summary>
     public void WriteDelete(ref Html h) { if (_delete is not null) DeleteLine(ref h, _delete, "lines-del"); }
 
-    private void WriteMenu(ref Html h, List<IComponent> items, string place, bool label = true)
+    private void WriteMenu(ref Html h, List<IComponent> items, string place, bool label = true, IReadOnlyDictionary<IComponent, string>? classes = null, string? labelClass = null)
     {
         if (items.Count == 0) return;
-        if (label && _textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
+        if (label && _textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); if (labelClass is not null) h.Class(labelClass); h.T(_textKey); h.Close(Tag.Div); }
         // a button of the menu is a line of the menu (the existing menu item), not a button in a list
         foreach (var a in items)
         {
+            var cls = classes?.GetValueOrDefault(a);
             switch (a)
             {
-                case JobKey j: Job(ref h, j, place, ""); break;
-                case LinkButton l: l.WriteSlot(ref h, false, null, menu: true); break;
-                case Button b: b.WriteSlot(ref h, false, null, menu: true); break;
+                case JobKey j: Job(ref h, j, place, cls ?? ""); break;
+                case LinkButton l: l.WriteSlot(ref h, false, cls, menu: true); break;
+                case Button b: b.WriteSlot(ref h, false, cls, menu: true); break;
                 case PostButton p: p.WriteAsMenuItem(ref h); break;
-                case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, null, menu: true); break;
+                case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, cls, menu: true); break;
                 case PageKey k: k.WriteMenu(ref h); break;
                 case PrintButton p: p.WriteAsMenuItem(ref h); break;
                 default: a.Write(ref h); break;

@@ -15,17 +15,20 @@ b-picture { display: none; }
 .media-pic.dim > :is(img, .icon) { opacity: 0.55; }     /* MediaCard Dimmed: the picture (or the quiet tile's icon), never the keys and tags on it */
 
 /* the foot of a picture: one white text line on a soft shade and a thin bar at the bottom edge */
-.media-foot { position: absolute; inset-inline: 0; bottom: 0; z-index: 1; display: flex; flex-direction: column; padding: var(--s5) var(--s2) var(--s2); border-radius: 0 0 var(--r-card) var(--r-card); overflow: hidden; background: linear-gradient(to top, var(--scrim-cover), transparent), linear-gradient(to top, var(--scrim-cover), transparent 60%); color: var(--on-scrim); font: 600 var(--text-xs)/1.3 var(--font); }
+.media-foot { position: absolute; inset-inline: 0; bottom: 0; z-index: 1; display: flex; flex-direction: column; padding: var(--s5) var(--s2) var(--s2); border-radius: 0 0 var(--r-card) var(--r-card); overflow: hidden; pointer-events: none; background: linear-gradient(to top, var(--scrim-cover), transparent), linear-gradient(to top, var(--scrim-cover), transparent 60%); color: var(--on-scrim); font: 600 var(--text-xs)/1.3 var(--font); }
 .media-foot:has(> .meter-row) { padding-bottom: calc(var(--s2) + 4px + var(--s2)); }     /* the line stands above the floating bar */
 .media-foot > .meter-row { position: absolute; inset-inline: var(--s2); bottom: var(--s2); gap: 0; }
 .media-foot .meter { height: 4px; margin: 0; border-radius: var(--r-full); background: color-mix(in oklab, var(--on-scrim) 30%, transparent); box-shadow: none; }     /* a flat 4 px bar that floats inside the cover (at the very edge the round corners cut it) */
-.media-foot .mfill { border-radius: var(--r-full); background: var(--accent); background-image: none; box-shadow: none; }
+/* a started title (MediaCard.Started): the bar alone, on the picture itself; its own dark ground makes it seen on every cover */
+.media-line { position: absolute; inset: auto var(--s2) var(--s2); z-index: 1; pointer-events: none; }
+.media-line .meter { height: 5px; margin: 0; border-radius: var(--r-full); background: color-mix(in oklab, var(--scrim-cover) 75%, transparent); box-shadow: none; outline: 1px solid color-mix(in oklab, var(--on-scrim) 16%, transparent); }
+:is(.media-foot, .media-line) .mfill { border-radius: var(--r-full); background: var(--accent); background-image: none; box-shadow: none; }
 .media-said { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .media-said .icon { --icon-area: currentColor; }     /* the play triangle is filled */
 .media-said > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the card: the picture, the title (two lines; one in the two-part card), the kind line; the title's link is stretched over the card, the controls stand above it */
-.media-card { --tool: clamp(24px, 14cqi + 9px, 40px); --tool-gap: clamp(var(--s1), 6%, var(--s3)); position: relative; display: flex; gap: var(--s3); min-width: 0; }     /* --tool, --tool-gap: the one size of every round key on a cover and its distance from the edge */
+.media-card { --tool: clamp(24px, 14% + 9px, 40px); --tool-gap: clamp(var(--s1), 6%, var(--s3)); position: relative; display: flex; gap: var(--s3); min-width: 0; }     /* --tool, --tool-gap: the one size of every round key on a cover and its distance from the edge, both a share of the cover. A percentage and no container: a card in another size is laid out again, not styled again, so the slider follows the hand */
 .media-body { position: relative; display: flex; flex: 1 1 0; flex-direction: column; gap: var(--s1); min-width: 0; }
 .media-title { margin: var(--s1) 0 0; font: 600 var(--text-m)/1.3 var(--font); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .media-link { color: inherit; text-decoration: none; }
@@ -38,10 +41,10 @@ b-picture { display: none; }
 .media-kind .icon { flex: none; width: 1.15em; height: 1.15em; }
 .media-lang, .media-langs { display: inline-flex; align-items: center; gap: var(--s1); }     /* "· globe DE", "· flags" */
 .media-kindic { display: inline-flex; align-items: center; }
-/* the info line drops whole facts by the pill's room (container): genre first, then languages, then year; the steps are measured at 13 px with a genre of at most 56 px */
-@container (max-width: 155px) { .media-genre { display: none; } }
-@container (max-width: 103px) { .media-langs, .media-lang { display: none; } }
-@container (max-width: 57px) { .media-yr { display: none; } }
+/* a compact card (its own container) drops whole facts by its room: genre first, then languages, then year; the steps are measured at 13 px with a genre of at most 56 px */
+@container (max-width: 155px) { .media-card.slim .media-genre { display: none; } }
+@container (max-width: 103px) { .media-card.slim :is(.media-langs, .media-lang) { display: none; } }
+@container (max-width: 57px) { .media-card.slim .media-yr { display: none; } }
 .media-pick { position: absolute; z-index: 3; top: var(--s2); inset-inline-start: var(--s2); width: 20px; height: 20px; }     /* the check box's label: as big as the box at the cover's corner, so the links keep working; while selecting it covers the plate (below) */
 .media-pick > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; accent-color: var(--accent); cursor: pointer; }
 .media-pick > input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
@@ -49,7 +52,7 @@ b-picture { display: none; }
 .selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
 .media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised-ticked); }     /* a ticked card: an accent ring on the cover */
 /* the keys on a cover grow with it (their layer is as wide as the cover): mark top left, heart and menu top right */
-.media-tools { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
+.media-tools { position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: var(--tool); justify-content: end; padding: var(--tool-gap); pointer-events: none; }
 .media-tools > * { margin: 0; pointer-events: auto; }
 .media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: max(10.5rem, min(12rem, calc(var(--media-w) - var(--s2)))); hyphens: manual; }     /* the menu is about as wide as the card, so the first card of a row does not cut it at the row's edge, and wide enough for a word like "Remove" with its icon */
 .media-tools .menu-wrap > summary .icon { width: 52%; height: 52%; }
@@ -102,6 +105,8 @@ b-picture { display: none; }
 .media-hero.has-image :is(h2, p) { color: var(--on-scrim); }     /* the words only: the buttons keep their own colours */
 .media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; background: var(--picture-wait-dark); }     /* dark until the picture is there: the words on it are white */
 .media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.media-hero.from-cover > .media-bg { overflow: hidden; border-radius: inherit; }     /* without a wide picture its ground is the cover, large and soft */
+.media-hero.from-cover > .media-bg > img { inset: -14%; width: 128%; height: 128%; filter: blur(46px) saturate(1.5) brightness(0.78); }
 .media-hero.has-image { display: flex; align-items: center; min-height: calc(var(--media-w) * 2); }
 .media-hero > .stack { flex: 1 1 auto; min-width: 0; }     /* the column is never wider than the banner (a long facts line made it grow, and the words were cut at the right) */     /* a banner with a picture has a height of its own (a multiple of the poster width, no new token): the picture is more than a strip behind the text */
 .media-hero.has-image::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--scrim-cover); }     /* a phone: the words fill the width, so the scrim lies under all of them */
@@ -156,7 +161,9 @@ b-picture { display: none; }
   .card.media-hero.has-shot.has-mark.has-shot { padding-block-end: var(--s7); }
 }
 /* the carousel: a scroller that snaps, padding for the plates' shadows; the links work without script and jump (only HeroCarousel.js scrolls smoothly) */
-.hero-carousel { display: grid; gap: 0; position: relative; }
+.hero-carousel { --hero-bar: 40px; --hero-pause: 30px; --mark-w: 8px; --mark-h: 8px; --mark-gap: 10px; --mark-fill: var(--glass-well); --mark-now: var(--on-glass); display: grid; gap: 0; position: relative; }     /* the measures of its controls: the plate of glass (below) or, .thin, thin lines and small white keys on the picture itself (HeroCarousel.Thin) */
+.hero-carousel.thin { --hero-bar: 32px; --hero-pause: 28px; --mark-w: 16px; --mark-h: 4px; --mark-gap: 6px; --mark-fill: color-mix(in oklab, var(--on-scrim) 45%, transparent); --mark-now: var(--on-scrim); }
+.hero-carousel.thin .hero-dots:has(> li:nth-child(9)) { --mark-w: 5px; }     /* many slides: shorter lines, so all of them stay in the banner of a phone */
 .hero-slides { position: relative; display: flex; gap: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0; scrollbar-width: none; }
 .hero-slides::-webkit-scrollbar { display: none; }
 .hero-slides > li { display: grid; grid-template-columns: minmax(0, 1fr); flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }     /* a grid: a banner with less text is as high as the highest, so the controls stand inside every one */
@@ -165,19 +172,22 @@ b-picture { display: none; }
 /* the controls inside the banner: the nav lets clicks through; arrows at the sides (wide), pause and dots in one glass pill */
 .hero-controls { position: absolute; inset: 0; pointer-events: none; }
 .hero-controls > * { pointer-events: auto; }
-.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: 40px; padding-inline: 5px var(--s2); border-radius: var(--r-full); background: var(--glass-face); backdrop-filter: var(--glass-back); box-shadow: var(--raised-glass); color: var(--on-glass); }     /* a raised plate of glass, as high as the arrows; the dots are hollows in it, the pause key a white key on it */
+.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: var(--hero-bar); }
+:where(.hero-carousel:not(.thin)) .hero-pill { padding-inline: 5px var(--s2); border-radius: var(--r-full); background: var(--glass-face); backdrop-filter: var(--glass-back); box-shadow: var(--raised-glass); color: var(--on-glass); }     /* a raised plate of glass, as high as the arrows; the dots are hollows in it, the pause key a white key on it */
 .hero-pill:not(:has(> .hero-pause:not([hidden]))) { padding-inline: var(--s2); }
 .hero-dots { display: flex; margin: 0; padding: 0; list-style: none; }
-.hero-dot { display: grid; place-items: center; width: 18px; height: 40px; }
-.hero-dot::before { content: ""; grid-area: 1 / 1; width: 8px; height: 8px; border-radius: 4px; background: var(--glass-well); box-shadow: var(--set-in-glass); }
-.hero-dot:hover::before { background: var(--on-glass); }
+.hero-dot { display: grid; place-items: center; width: calc(var(--mark-w) + var(--mark-gap)); height: var(--hero-bar); }
+.hero-dot::before { content: ""; grid-area: 1 / 1; width: var(--mark-w); height: var(--mark-h); border-radius: var(--r-full); background: var(--mark-fill); }
+:where(.hero-carousel:not(.thin)) .hero-dot::before { box-shadow: var(--set-in-glass); }
+.hero-dot:hover::before { background: var(--mark-now); }
 .hero-dot[aria-current="true"] { width: 40px; }
-.hero-dot[aria-current="true"]::before { width: 32px; background: var(--glass-well); }     /* the current dot is a longer groove; its raised fill is full, or fills while the slides run */
-.hero-dot:focus-visible { outline: 2px solid var(--on-glass); outline-offset: -4px; border-radius: var(--r-full); }
-.hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s4) + 40px + var(--s3)); }
+.hero-dot[aria-current="true"]::before { width: 32px; background: var(--mark-fill); }     /* the current dot is a longer groove; its raised fill is full, or fills while the slides run */
+.hero-dot:focus-visible { outline: 2px solid var(--mark-now); outline-offset: -4px; border-radius: var(--r-full); }
+.hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s4) + var(--hero-bar) + var(--s3)); }
 @media (min-width: 900px) { .hero-carousel:has(.hero-controls) .media-hero { padding-inline-start: calc(var(--s3) + 40px + var(--s4)); } }
 /* the current dot's fill: a raised white key that grows while the next slide is awaited */
-.hero-dot[aria-current="true"]::after { content: ""; grid-area: 1 / 1; width: 32px; height: 8px; border-radius: 4px; --own: var(--on-glass); background: var(--own); box-shadow: var(--raised-small); }
+.hero-dot[aria-current="true"]::after { content: ""; grid-area: 1 / 1; width: 32px; height: var(--mark-h); border-radius: var(--r-full); --own: var(--mark-now); background: var(--own); }
+:where(.hero-carousel:not(.thin)) .hero-dot[aria-current="true"]::after { box-shadow: var(--raised-small); }
 .hero-carousel.playing .hero-dot[aria-current="true"]::after { clip-path: inset(0 100% 0 0 round 4px); animation: hero-fill var(--hero-interval, 8s) linear forwards; }
 .hero-carousel.playing.alt .hero-dot[aria-current="true"]::after { animation-name: hero-fill-b; }     /* the script restarts the fill by changing the name, not by dropping the class */
 @media (prefers-reduced-motion: reduce) { .hero-carousel.playing .hero-dot[aria-current="true"]::after { clip-path: none; animation: none; } }
@@ -243,15 +253,16 @@ b-picture { display: none; }
 .hero-s-59 { --hero-interval: 59s; }
 .hero-s-60 { --hero-interval: 60s; }
 
-/* the availability sign at the top left of a cover, sized with it (1cqi is 1 % of its strip): one colour, icon and ring per state; on hover a pill with its words */
-.media-corner { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap, clamp(var(--s1), 6%, var(--s3))); pointer-events: none; }
+/* the availability sign at the top left of a cover, sized with it (a share of its strip): one colour, icon and ring per state; on hover a pill with its words */
+.media-corner { --mark: clamp(18px, 15% + 5px, 44px); position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: var(--mark) minmax(0, auto) minmax(calc(14% + 15px), 1fr); padding: var(--tool-gap, clamp(var(--s1), 6%, var(--s3))); pointer-events: none; }     /* the sign, its words, and the room of the heart where they end */
+.media-corner > .media-mark { grid-column: 1 / 3; display: grid; grid-template-columns: subgrid; }
 :is(.media-mark, .media-state).have { --tone: var(--have); --sign: var(--on-have); }
 :is(.media-mark, .media-state).partial { --tone: var(--partly); --sign: var(--on-partly); }
 :is(.media-mark, .media-state).busy { --sign: var(--accent-ink); }
 :is(.media-mark, .media-state).searching { --sign: var(--info); }
 .media-mark.soon { --sign: var(--info); }
-.media-mark { --tone: var(--surface); --sign: var(--text-2); --mark: clamp(18px, 15cqi + 5px, 44px); display: flex; align-items: center; width: fit-content; max-width: calc(100% - 14cqi - 15px); height: var(--mark); border-radius: var(--r-full); --own: var(--tone); background: var(--own); color: var(--sign); box-shadow: var(--raised-small); font: 650 clamp(11px, 5cqi + 4px, 16px)/1 var(--font); white-space: nowrap; }
-.media-mark-ic { position: relative; flex: none; display: grid; place-items: center; width: var(--mark); height: var(--mark); }
+.media-mark { --tone: var(--surface); --sign: var(--text-2); display: flex; align-items: center; border-radius: var(--r-full); --own: var(--tone); background: var(--own); color: var(--sign); box-shadow: var(--raised-small); font: 650 var(--text-s)/1 var(--font); white-space: nowrap; }
+.media-mark-ic { position: relative; display: grid; place-items: center; aspect-ratio: 1; }
 .media-mark-ic > .icon { width: 58%; height: 58%; stroke-width: 3; }
 .media-mark-ic > .media-ring + .icon { width: 46%; height: 46%; stroke-width: 2.8; }
 .media-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-width: 3; }     /* overflow: a thick ring reaches the edge of its box, and at a size with a part of a pixel the box cut it at the right */
@@ -266,15 +277,16 @@ b-picture { display: none; }
 @keyframes media-bob { 50% { translate: 0 1px; } }
 @media (prefers-reduced-motion: reduce) { .searching .media-ring, .busy > * > .media-ring + .icon { animation: none; } .media-mark-words { transition: none; } }
 @media (max-width: 599px) { .media-mark-words { display: none; } }
-.media-pic > :is(.media-plus, .media-play, .media-key) { position: absolute; inset: auto 0 0; z-index: 1; container-type: inline-size; padding: var(--tool-gap); pointer-events: none; }     /* the key of the cover (play or plus) in its lower start corner, as large as the heart (owner, 22 Dec); always on a phone and with Corners, on hover with a mouse */
+.media-pic > :is(.media-plus, .media-play, .media-key) { position: absolute; inset: auto 0 0; z-index: 1; padding: var(--tool-gap); pointer-events: none; }     /* the key of the cover (play or plus) in its lower start corner, as large as the heart (owner, 22 Dec); always on a phone and with Corners, on hover with a mouse */
 .media-pic:has(> .media-foot > .media-said) > :is(.media-play, .media-plus, .media-key) { display: none; }     /* a started title says it in its foot line, which has the play sign already */
-.media-pic:has(> .media-foot) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--tool-gap) + var(--s3)); }     /* above the bar */
-:is(.media-play, .media-plus, .media-key) > span { display: grid; place-items: center; width: var(--tool); aspect-ratio: 1; border-radius: 50%; background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }     /* a white key of the look */
+.media-pic:has(> :is(.media-foot, .media-line)) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--tool-gap) + var(--s3)); }     /* above the bar */
+:is(.media-play, .media-plus, .media-key) > span { display: grid; place-items: center; width: var(--tool); aspect-ratio: 1; border-radius: 50%; background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease); }     /* a white key of the look; its colour changes at once, a fade from white looked like a fault (owner, 28 Dec) */
 :is(.media-play, .media-key) .icon { width: 50%; height: 50%; --icon-area: currentColor; }
 .media-plus .icon { width: 54%; height: 54%; }
 .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span { scale: 1.08; --own: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
 @media (prefers-reduced-motion: reduce) { :is(.media-play, .media-plus, .media-key) > span { transition: none; } .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span { scale: none; } }
 .media-kind > :is(.media-yr, .media-genre, .media-langs, .media-lang) { flex: none; overflow: visible; }
+.media-kind > .media-left { flex: 1 1 0; min-width: 0; }     /* how far the person is: it takes the room of the line and ends in an ellipsis */
 .media-kind > .media-genre { max-width: 56px; overflow: hidden; }     /* no wider than the steps above count on (an ellipsis for a long genre) */
 .media-kind > span:first-of-type { flex: 0 1 auto; min-width: 0; }     /* only a kind too long for the line alone ends in an ellipsis */
 .media-cover { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
@@ -310,23 +322,31 @@ b-picture { display: none; }
 /* the card is two blobs: the cover (a plate of its own) and under it the lower part (a plate of its own, floating a little below); the wrapper has no plate look */
 :root .media-card .media-plate.card { --pad-card: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s1); padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
 .media-plate > .media-pic { grid-area: 1 / 1; aspect-ratio: 169 / 249; border-radius: var(--r-card); box-shadow: var(--raised); }     /* the cover is a plate with all four corners round, sitting on the card; the white lower part is under it */
+.media-card:not(.media-split) .media-pic { z-index: 1; pointer-events: none; }     /* a card with one goal: a press on the cover falls through to the link of the title, its keys stay above that link also while the cover is lifted */
 .media-plate > .media-pic::after { border-radius: inherit; }
 .media-plate > .media-pic > img { border-radius: inherit; }
-.media-pill { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s2) var(--s2) var(--s2); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised); }
+.media-pill { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s2) var(--s2) var(--s2); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised); transition: background-color var(--dur) var(--ease); }
 .media-plate > .media-pill { grid-area: 2 / 1; }     /* the picture and the words have their places, so the heart (MediaHeart.css) can lie over one of them */
 .media-split .media-pill { position: relative; }
-.media-pill > .media-title { margin: 0; color: var(--text); font-size: 0.875rem; font-weight: 600; display: block; white-space: nowrap; text-overflow: ellipsis; }     /* one line with "…" (owner, 21 Dec): every card of a row has the same height */
+.media-split .media-pill .media-link::after { top: calc(var(--s1) * -1); }     /* up to the cover: no strip between the two leads nowhere */
+@media (hover: hover) {     /* the part under the pointer answers for itself: the lower part fills softly, the cover (below) comes nearer */
+  .media-pill:hover { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .media-pill:hover > .media-title { color: var(--accent-ink); }
+}
+.media-pill > .media-title { margin: 0; color: var(--text); font-size: 0.875rem; font-weight: 600; display: block; white-space: nowrap; text-overflow: ellipsis; transition: color var(--dur) var(--ease); }     /* one line with "…" (owner, 21 Dec): every card of a row has the same height */
 .media-pill > .media-meta { gap: var(--s1); }
 /* wide with a mouse: the cover lifts a little and the picture zooms slightly (the clip follows the zoom, so the picture never leaves the plate); none of it under reduced motion */
 @media (min-width: 900px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
   .media-plate > .media-pic { transition: translate var(--dur) var(--ease); }
   .media-plate > .media-pic > img { transition: scale 0.35s var(--ease), clip-path 0.35s var(--ease); clip-path: inset(0 round var(--r-card)); }
-  .media-card:hover .media-plate > .media-pic { translate: 0 -3px; }
-  .media-card:hover .media-plate > .media-pic > img { scale: 1.045; clip-path: inset(2.15% round calc(var(--r-card) / 1.045)); }
+  .media-card:hover:not(.media-split:has(.media-pill:hover)) .media-plate > .media-pic { translate: 0 -3px; }
+  .media-card:hover:not(.media-split:has(.media-pill:hover)) .media-plate > .media-pic > img { scale: 1.045; clip-path: inset(2.15% round calc(var(--r-card) / 1.045)); }
 }
 @media (min-width: 600px) {     /* from 600 px wide the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
   .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus) { opacity: 0; }
-  .media-card:is(:hover, :focus-within) :is(.media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus)), .media-tools .menu-wrap[open] { opacity: 1; }
+  .media-card:is(:hover, :focus-within) .media-tools .menu-wrap, .media-tools .menu-wrap[open] { opacity: 1; }
+  .media-pic:has(> .media-cover:is(:hover, :focus-visible, :focus-within)) > :is(.media-play, .media-plus) { opacity: 1; }     /* the sign of a press comes only where the press does it */
+  .media-pic > :is(.media-play, .media-plus) > span { --own: var(--accent); color: var(--on-accent); }
 }
 
 
@@ -334,7 +354,7 @@ b-picture { display: none; }
 /* the head of a row: the title at its size (22 px, 660), at the right the link (13 px, 600) and two round arrows that scroll the row (shown by MediaRow.js only) */
 .media-row > b-rowscroll { display: none; }     /* the script element is no box: it left a gap of the stack at the row's foot */
 .media-row > .cluster { flex-wrap: nowrap; align-items: center; }
-.media-row > .cluster > h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 700 1.375rem/1.2 var(--font-head); }
+.media-row > .cluster > h2 { margin: 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; color: var(--text); font: 700 1.375rem/1.2 var(--font-head); }
 .media-row-tools { flex: none; flex-wrap: nowrap; align-items: center; gap: var(--s1); }
 .media-row-tools > a.media-all { display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); color: var(--accent-ink); font-weight: 600; font-size: var(--text-s); text-decoration: none; }     /* "See all" in the accent with the chevron AFTER the words */
 .media-row-tools > a.media-all .icon { width: 1rem; height: 1rem; }
@@ -377,7 +397,7 @@ b-picture { display: none; }
   .media-bar-filter > .list-bar-count { position: absolute; top: -3px; inset-inline-end: -3px; margin: 0; }
   .media-bar-tools:has(.media-bar-view) > :is(b-menu:has(.media-bar-sort), .media-bar-dir) { display: none; }
 }
-@container (min-width: 600px) { .media-bar-search { flex: 0 1 280px; min-width: 160px; } .media-bar-row > .capsule { flex: 0 1 auto; order: 0; } .media-view-sort { display: none; } }
+@container (min-width: 600px) { .media-bar-search { flex: 0 1 280px; min-width: 160px; } .media-bar-row > .capsule { flex: 0 1 auto; order: 0; } }
 @container (min-width: 720px) {
   .media-bar-row { flex-flow: row nowrap; }
   .media-bar-row > .capsule { flex: 0 1 auto; }
@@ -392,8 +412,13 @@ b-picture { display: none; }
 .media-view-key[aria-current="true"] { background: var(--key-fill); color: var(--accent-ink); box-shadow: var(--raised); }
 .media-view-head { margin: 0; font: 650 var(--text-s)/1.3 var(--font); }
 .media-view-sort { display: grid; gap: var(--hl-gap); margin-inline: calc(var(--hl-inset) * -1); }
+@container (min-width: 600px) { .media-view-sort { display: none; } }     /* the bar has a key of its own for it */
 .media-view-sort > .menu-label { margin: 0 var(--hl-inset); padding: 0; color: inherit; font: 650 var(--text-s)/1.3 var(--font); }     /* as "Size" above it */
 .media-view-sort > .menu-item { padding-inline: var(--s3); }
+/* the slider on its own (MediaSizer): without script it is not there */
+.media-sizer { display: block; }
+.media-sizer > .media-view-size { gap: var(--s2); }
+@media (scripting: none) { .media-sizer { display: none; } }
 .media-view-size { display: flex; align-items: center; gap: var(--s3); color: var(--text-2); }
 .media-view-size > .rng { flex: 1 1 auto; min-width: 0; margin: 0; }
 .media-view-size > .icon { flex: none; }
@@ -410,7 +435,8 @@ b-viewsize { display: contents; }
   .media-row.sized .media-wrap > .media-list { --card-w: calc(100cqw * max(0.21, 0.152 + var(--size) * 0.00435)); }
 }
 .media-row.sized .media-list > li { flex: 0 0 var(--card-w); }
-.media-row.sized .media-list > li > :not(.ranked) { --media-size: initial; --size: initial; --card-w: initial; }     /* the size ends at the card: nothing in it reads it, so a move of the slider does not work out the style of every node again */
+.media-row .media-list > li:has(> .muted) { flex: 1 0 100%; grid-column: 1 / -1; }     /* a line of words in place of a title */
+.media-row.sized > .cluster, .media-row.sized .media-list > li > :not(.ranked), .media-row.sized .ranked > .media-body { --media-size: initial; --size: initial; --card-w: initial; --pair: initial; }     /* the size ends at the card: nothing in it (nor in the head of the row) reads it, so a move of the slider does not work out the style of every node again */
 /* what is not near the window is not laid out or drawn: a sideways row as a whole (it clips anyway), a grid card by card (its shadow has room; an open menu ends it) */
 .media-row > .media-scroll { content-visibility: auto; contain-intrinsic-block-size: auto 320px; }
 @supports (overflow-clip-margin: 24px) { .media-wrap > .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 300px; overflow-clip-margin: 24px; } }
@@ -433,9 +459,10 @@ b-viewsize { display: contents; }
 }
 /* a phone's hero: the pill is smaller */
 @media (max-width: 599px) {
-  .hero-pill { height: 34px; bottom: var(--s2); padding-inline-start: 4px; }
-  .hero-dot { height: 34px; }
-  .hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s2) + 34px + var(--s3)); }
+  .hero-carousel:not(.thin) { --hero-bar: 34px; --hero-pause: 26px; }
+  .hero-pill { bottom: var(--s2); }
+  :where(.hero-carousel:not(.thin)) .hero-pill { padding-inline-start: 4px; }
+  .hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s2) + var(--hero-bar) + var(--s3)); }
 }
 /* the medium on a phone (MediaPlace): page name and medium in the top bar's left slot, one key that opens the sheet (TopBar.css) */
 .media-switch { flex: none; min-width: 0; }
@@ -509,7 +536,7 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 6.5; }
 
 /* MediaCard.Corners (a calendar of releases): the key of the cover small in the lower start corner, the heart in the other, both always there */
-.media-card.corners .media-tools { inset: auto 0 0; flex-direction: column-reverse; }
+.media-card.corners .media-tools { inset: auto 0 0; }
 .media-card.corners .media-tools .menu-wrap { opacity: 1; }
 .media-card.corners .media-mark-words { display: none; }
 .media-when { flex: none; white-space: nowrap; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -519,13 +546,13 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-card.slim .media-pic { grid-area: 1 / 1; border-radius: var(--r-s); box-shadow: none; translate: none; }
 .media-card.slim .media-pic::after { box-shadow: none; }
 .media-card.slim .media-pic > img { scale: none; clip-path: none; }
-.media-card.slim .media-pill { display: contents; container-type: normal; }     /* the widths below are the card's, not the pill's */
+.media-card.slim .media-pill { display: contents; }
 .media-card.slim .media-pill > .media-title { grid-area: 2 / 1 / 3 / 3; align-self: start; display: -webkit-box; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; hyphens: auto; font-size: 12.5px; line-height: 1.25; }
 .media-card.slim .media-meta { grid-area: 1 / 2; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; font-size: 12px; line-height: 1.35; }
 .media-card.slim .media-kind { flex: 0 1 auto; max-width: 100%; height: auto; }
 .media-card.slim .media-kind > .media-yr { flex: 0 1 auto; white-space: normal; }     /* a long unit ("Kapitel 143") goes on on a second line beside a small cover */
 .media-card.slim .media-when { font-size: 13px; }
-.media-card.slim .media-mark { --mark: 20px; max-width: none; }
+.media-card.slim .media-corner { --mark: 20px; }
 @container (max-width: 119.9px) {     /* a very narrow column: cover, time, title and facts one below the other, no words beside the cover */
   :root .media-card.slim .media-plate.card { display: flex; flex-direction: column; align-items: stretch; }
   .media-card.slim .media-pic { width: min(100%, 72px); }
@@ -548,4 +575,4 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .card.media-hero.has-menu > .media-bg { overflow: hidden; border-radius: inherit; }
 .card.media-hero.has-menu::before { border-radius: inherit; }
 /* the sign on a small cover of a month (MonthDay.Covers): the same sign, 16 px */
-.mg-cover > .media-mark { --mark: 16px; position: absolute; top: 2px; inset-inline-start: 2px; max-width: none; }
+.mg-cover > .media-mark { position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; }

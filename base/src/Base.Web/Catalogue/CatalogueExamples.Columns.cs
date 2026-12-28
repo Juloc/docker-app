@@ -82,13 +82,24 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Optional day and time", "WhenPick: Today, Tomorrow and Weekend (the next Saturday), then the day (the base's calendar) and the time (the browser's own clock field), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
+    [Example("Parts with script", "Optional day and time", "WhenPick: the day (the base's calendar) and the time (the base's clock), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
     private static IComponent WhenPickExample()
     {
         // show
         return new El(Tag.Div,
             new WhenPick { Id = "example-empty" },
             new WhenPick(new DateOnly(2026, 12, 26), new TimeOnly(18, 0)) { Id = "example-set", DayName = "set_day", TimeName = "set_time" }).Class("stack");
+        // end
+    }
+
+    [Example("Parts with script", "Clock and open calendar", "ClockPick: the time chooser of Android in the family's look (hour and minute as plates, a face with 24 hours in two rings, then every minute; drag, tap, arrow keys, typed digits) over a real input type=time. Open in a card it writes at once; as a field it opens as a sheet. CalendarPick: the base's calendar standing open, one press sends the form.", typeof(ClockPick), typeof(CalendarPick))]
+    private static IComponent ClockPickExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new ClockPick("at") { Id = "example-clock" },
+            new Form("/base/catalog", new ClockPick("open_at", new TimeOnly(14, 30)) { Id = "example-clock-open", Open = true }) { Layout = "stack" },
+            new Form("/base/catalog", new CalendarPick("on", new DateOnly(2026, 12, 29), "whenpick.day_label") { Id = "example-calendar" }) { Layout = "stack" }).Class("stack");
         // end
     }
 }

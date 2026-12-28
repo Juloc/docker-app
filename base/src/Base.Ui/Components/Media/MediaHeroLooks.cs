@@ -23,14 +23,31 @@ public sealed record MediaAsk(string LabelKey, string DoneKey, bool Done)
     /// <summary>Nothing is there yet: this is the head's one strong key.</summary>
     public bool Main { get; init; }
 
+    /// <summary>Other ways to ask (which seasons, take it back): the arrow of the key folds them out; a narrow head has them in "More". Only in a title's own head (<see cref="MediaHeroLook.Wide"/>).</summary>
+    public MenuItem[] Ways { get; init; } = [];
+
+    /// <summary>What was asked for is looked for now: the sign of the pressed key is the turning one the state "Searching" has everywhere, in place of the tick.</summary>
+    public bool Searching { get; init; }
+
     internal void Write(ref Html h)
+    {
+        if (Ways.Length > 0) SplitButton.Joined(ref h, new Key(this), Ways, strong: Main && !Done);
+        else WriteKey(ref h);
+    }
+
+    private sealed class Key(MediaAsk ask) : IComponent { public void Write(ref Html h) => ask.WriteKey(ref h); }
+
+    private void WriteKey(ref Html h)
     {
         var kind = Main ? ButtonKind.Primary : ButtonKind.Neutral;
         if (Done)
         {
             h.Open(Tag.Span); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false); h.Class("title-asked"u8); if (Main) h.Class("main"u8);
             // the key as it was before the click stands unseen in the same place, so it keeps its width
-            h.Open(Tag.Span); Icon.WriteSmall(ref h, Ic.Check); h.Open(Tag.Span); h.T(DoneKey); h.Close(Tag.Span); h.Close(Tag.Span);
+            h.Open(Tag.Span);
+            if (Searching) { h.Open(Tag.Span); h.Class("media-state-ic"u8); h.Class("searching"u8); MediaCard.WriteSign(ref h, MediaAvailability.Searching, Ic.Search, null, null); h.Close(Tag.Span); }
+            else Icon.WriteSmall(ref h, Ic.Check);
+            h.Open(Tag.Span); h.T(DoneKey); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Plus); h.Open(Tag.Span); h.T(LabelKey); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Close(Tag.Span);
         }
@@ -59,6 +76,12 @@ public sealed partial class MediaHero
 
     /// <summary>The sign that another place is in step, after the facts (not in the banner); null for none.</summary>
     public MediaSync? Sync { get; init; }
+
+    /// <summary>Other ways to do what the strong key does (from the start): its arrow folds them out; a narrow head has them in "More" (not in the banner).</summary>
+    public MenuItem[] PrimaryWays { get; init; } = [];
+
+    /// <summary>The lines of <see cref="MenuItems"/> stand as keys of their own beside the others where the head is wide, and in "More" where it is not: the same elements, placed by the stylesheet (not in the banner). A browser that cannot show them outside the menu keeps "More".</summary>
+    public bool MenuUnfolds { get; init; }
 
     /// <summary>From this many characters a text may have more than the three lines a head shows, on a phone first.</summary>
     internal const int CutFrom = 110;
@@ -131,8 +154,10 @@ public sealed partial class MediaHero
     private void WriteKeys(ref Html h)
     {
         var second = Secondary is not null || More.Length > 0 || Actions.Length > 0 || Ask is { Main: false };
-        var main = Primary is not null || PrimaryPost is not null || Ask is { Main: true };
-        if (Progress is null && !main && !second && MenuItems.Length == 0) return;
+        IComponent? main = Primary is not null ? Primary : PrimaryPost;
+        MenuItem[] ways = [.. main is null ? [] : PrimaryWays, .. Ask?.Ways ?? []];
+        var strong = main is not null || Ask is { Main: true };
+        if (Progress is null && !strong && !second && MenuItems.Length == 0) return;
         h.Open(Tag.Div); h.Class("title-head-do"u8);
         if (Progress is { } pr)
         {
@@ -142,26 +167,27 @@ public sealed partial class MediaHero
             new Meter(pr.Percent, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (main || second || MenuItems.Length > 0)
+        if (strong || second || MenuItems.Length > 0)
         {
             var swap = Swap.Open(ref h, SwapParts);
-            h.Open(Tag.Div); h.Class("title-head-keys"u8); if (!main) h.Class("no-main"u8);
-            if (Primary is not null) Primary.Write(ref h);
-            else if (PrimaryPost is not null) PrimaryPost.Write(ref h);
+            h.Open(Tag.Div); h.Class("title-head-keys"u8); if (!strong) h.Class("no-main"u8);
+            if (main is not null && PrimaryWays.Length > 0) SplitButton.Joined(ref h, main, PrimaryWays, strong: true);
+            else if (main is not null) main.Write(ref h);
             else if (Ask is { Main: true } first) first.Write(ref h);
             if (second)
             {
                 h.Open(Tag.Div); h.Class("title-head-second"u8);
+                if (Ask is { } ask && (!ask.Main || main is not null)) ask.Write(ref h);
                 Secondary?.Write(ref h);
                 foreach (var b in More) b.Write(ref h);
                 foreach (var b in Actions) b.Write(ref h);
-                if (Ask is { Main: false } ask) ask.Write(ref h);
                 h.Close(Tag.Div);
             }
-            if (MenuItems.Length > 0)
+            if (ways.Length + MenuItems.Length > 0)
             {
-                h.Open(Tag.Div); h.Class("row-more"u8);      // the panel opens in the top layer, on a phone as a sheet
-                new Menu("media.more", MenuItems) { Kind = ButtonKind.Neutral, AlignStart = true, RowName = title }.Write(ref h);
+                // the panel opens in the top layer, on a phone as a sheet. What an arrow folds out in a wide head is a line here in a narrow one
+                h.Open(Tag.Div); h.Class("row-more"u8); if (MenuUnfolds) h.Class("unfold"u8); if (MenuItems.Length == 0) h.Class("only-ways"u8);
+                new Menu("media.more", [.. ways, .. MenuItems]) { Kind = ButtonKind.Neutral, AlignStart = true, RowName = title, LineClasses = ways.Length == 0 ? null : [.. ways.Select(_ => "as-way"), .. MenuItems.Select(_ => (string?)null)] }.Write(ref h);
                 h.Close(Tag.Div);
             }
             h.Close(Tag.Div);

@@ -51,7 +51,7 @@
 /* moved into the "more" menu: a line of the menu that goes on running */
 .menu > .jk-bar { width: 100%; grid-template-columns: minmax(0, 1fr); flex-direction: column; }     /* a key that left the bar is shown as a flex box (TopBar.css): the sentence of a fault stays under it */
 @media (max-width: 899px) {
-  .top-acts > .jk-bar { width: 40px; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+  .top-acts > .jk-bar { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
   .top-acts > .jk-bar.round { width: var(--touch); }
 }
 /* on a card of a shelf the sentence after a fault stands beside the key, over the card's own text: under the key it left the card (and a phone's screen) */

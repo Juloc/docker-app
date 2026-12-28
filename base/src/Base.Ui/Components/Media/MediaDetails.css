@@ -1,7 +1,5 @@
 /* The head of a details page (MediaHero that is not compact, with a poster or tags) and the people of a work. Served on its own as c/MediaDetails.css, linked by them after Media.css. */
 /* a head is never white: without a picture of its own its ground is the cover, very large and soft, so the head takes the colours of the title itself; the scrim keeps white words readable on a pale cover too */
-.media-hero.from-cover > .media-bg { overflow: hidden; border-radius: inherit; }
-.media-hero.from-cover > .media-bg > img { inset: -14%; width: 128%; height: 128%; filter: blur(46px) saturate(1.5) brightness(0.78); }
 .card.media-hero.has-image.from-cover:not(.compact)::before { background: linear-gradient(to right, color-mix(in oklab, var(--scrim-cover) 82%, transparent), color-mix(in oklab, var(--scrim-cover) 45%, transparent)); }
 .media-byline { margin: 0; font: 600 var(--text-m)/1.3 var(--font); }
 .media-hero > .stack > h2 + .media-byline { margin-block-start: 0; }

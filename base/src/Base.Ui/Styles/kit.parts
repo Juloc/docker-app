@@ -2,7 +2,6 @@
 # Edit the parts, never Kit/kit.css; write it again with KIT_CSS_WRITE=1 (KitCssTests).
 Styles/elements.css
 Styles/legacy.css
-Components/CategoryPicker/CategoryPicker.css
 Components/Chart/Chart.css
 Components/Color/Color.css
 Components/CodeView/CodeView.css

@@ -13,6 +13,7 @@ class BRowScroll extends HTMLElement {
     const on = (target, name, fn, opts) => { target.addEventListener(name, fn, opts); this.#off.push(() => target.removeEventListener(name, fn, opts)); };
     const rtl = () => getComputedStyle(row).direction === 'rtl' ? -1 : 1;
     const mark = () => {
+      if (document.querySelector('b-viewsize[data-held]')) return;       // the size of the cards is being dragged: measured once, when it is let go
       const max = row.scrollWidth - row.clientWidth;
       const at = Math.abs(row.scrollLeft);
       for (const b of buttons) b.disabled = Number(b.dataset.step) < 0 ? at < 2 : at > max - 2;
@@ -21,6 +22,7 @@ class BRowScroll extends HTMLElement {
       on(b, 'click', () => row.scrollBy({ left: Number(b.dataset.step) * rtl() * row.clientWidth * 0.9, behavior: calm.matches ? 'auto' : 'smooth' }));
     }
     on(row, 'scroll', mark, { passive: true });
+    on(window, 'b-sized', mark);
     on(row, 'contentvisibilityautostatechange', () => requestAnimationFrame(mark));
     const watch = new ResizeObserver(mark);
     watch.observe(row);

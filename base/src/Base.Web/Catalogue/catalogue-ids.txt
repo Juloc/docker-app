@@ -51,6 +51,7 @@ chart-with-legend
 check-chips
 check-list
 check-list-with-colours-and-sparks
+check-tree
 chips
 chips-with-a-label-and-numbers
 choice-tiles
@@ -58,6 +59,7 @@ choice-tiles-in-error
 choice-tiles-of-kinds
 choices
 choosing-rows
+clock-and-open-calendar
 code-field
 code-view
 colour-choice
@@ -186,6 +188,7 @@ mark-choice
 mark-of-an-app
 marked-field
 media-card
+media-card-in-a-calendar
 media-card-of-a-title-the-library-lacks
 media-card-with-a-notebook-cover
 media-card-with-a-square-cover
@@ -238,6 +241,8 @@ parts-in-every-place
 passkey-button
 period-stepper
 phone-top-bar-switch
+pick-field
+pick-field--a-tree
 pill
 popover-anchored-to-a-button
 post-and-swap
@@ -286,6 +291,7 @@ side-menu
 side-menu-with-groups
 side-panel
 single-choice-list
+size-of-the-titles
 small-bars
 small-month
 sortable-list

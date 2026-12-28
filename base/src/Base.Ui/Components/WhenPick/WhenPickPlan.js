@@ -20,11 +20,3 @@ export function view(state, today) {
   if (!state.day.hand && !state.day.value && time.value) return { day: { value: today, posted: false }, time };
   return { day, time };
 }
-
-/** The day of a quick choice, from today (yyyy-mm-dd): weekend is the next Saturday, on a Saturday the one after. */
-export function quickDay(kind, today) {
-  const date = new Date(today + 'T00:00:00Z');
-  const add = kind === 'tomorrow' ? 1 : kind === 'weekend' ? (6 - date.getUTCDay() + 7) % 7 || 7 : 0;
-  date.setUTCDate(date.getUTCDate() + add);
-  return date.toISOString().slice(0, 10);
-}

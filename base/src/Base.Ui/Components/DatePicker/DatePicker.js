@@ -8,6 +8,7 @@
 // With data-range (two inputs, a from and a to) there are two texts and ONE calendar: the first press is the start, the second the end (an end before the start swaps), the days between show as a set-in band, a hover previews it; both
 // values are written together. The words come from data- attributes written by the server; names of months and days from Intl. The marks of the picked days lie in classes, never in inline style (CSP).
 import { h, icon, nextId, onlyCloses, word } from './dom.js';
+import { opened } from './Step.js';
 import { outside as beyond, readDate, sixWeeks, yearPage, YEARS } from './DateText.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -47,7 +48,7 @@ const shortDay = (date, months) => {
 };
 
 // the words of the field in one attribute (DateRange.OpenPicker): the order is the server's
-const WORDS = ['open', 'type', 'months', 'years', 'prevYear', 'nextYear', 'prevYears', 'nextYears', 'wrong', 'none', 'early', 'late', 'order'];
+const WORDS = ['open', 'type', 'months', 'years', 'prevYear', 'nextYear', 'prevYears', 'nextYears', 'wrong', 'none', 'early', 'late', 'order', 'today'];
 const touchPhone = () => !isWide() && matchMedia('(pointer: coarse)').matches;      // a finger on a small screen: a touch on the field opens the calendar instead of the keyboard
 const VIEWS = ['days', 'months', 'years'];
 const NARROW = 352;                           // the width of the calendar at a narrow field and beside one
@@ -76,7 +77,8 @@ class BDate extends HTMLElement {
     this.#texts = [...this.querySelectorAll(':scope > .bd-text')];
     this.#chip = this.querySelector(':scope > .bd-button');
     this.#key = this.querySelector(':scope > .bd-key');
-    if (!inputs.length || !(this.#chip || this.#texts.length)) return;
+    const open = this.hasAttribute('data-open');          // the calendar stands in its card (CalendarPick)
+    if (!inputs.length || !(open || this.#chip || this.#texts.length)) return;
     this.#native = this.hasAttribute('data-range') ? inputs.slice(0, 2) : inputs.slice(0, 1);
     (this.dataset.words || '').split('|').forEach((text, i) => { this.#words[WORDS[i]] = text; });
     let changed = false;
@@ -88,6 +90,7 @@ class BDate extends HTMLElement {
       input.addEventListener('change', () => { this.#bad = null; this.#paint(); });
     });
     if (this.#key) this.#key.disabled = this.#texts[0].disabled;
+    if (open) { this.#show(true); return; }
     for (const el of [this.#chip ?? this.#key]) {
       el.setAttribute('aria-haspopup', 'dialog');
       el.setAttribute('aria-expanded', 'false');
@@ -279,7 +282,7 @@ class BDate extends HTMLElement {
   }
 
   #place() {
-    if (!this.#ui) return;
+    if (!this.#ui || this.#ui.inline) return;
     const pop = this.#ui.pop;
     if (!isWide()) { pop.style.left = pop.style.top = pop.style.width = ''; pop.style.bottom = ''; return; }   // the sheet: the stylesheet places it
     const r = (this.#chip ?? this).getBoundingClientRect(), gap = 8, margin = 8;
@@ -335,7 +338,7 @@ class BDate extends HTMLElement {
       const button = h('button', {
         class: 'mg-day', type: 'button', 'data-iso': iso, tabindex: iso === focus ? '0' : '-1', 'aria-label': full.format(day),
         'aria-pressed': isChosen ? 'true' : 'false', 'aria-current': isToday ? 'date' : null, disabled: !!((min && iso < min) || (max && iso > max)),       // ISO text compares like dates
-      }, h('span', { class: 'mg-num', text: String(day.getUTCDate()) }));
+      }, h('span', { class: 'mg-num', text: String(day.getUTCDate()) }), isToday ? h('span', { class: 'mg-today-word', 'aria-hidden': 'true', text: this.#words.today }) : null);
       return h('td', { class: 'mg-cell' + (day.getUTCMonth() === view.getUTCMonth() ? '' : ' out') + (isToday ? ' today' : '') + (isChosen ? ' sel' : '') }, button);
     });
     const rows = [0, 1, 2, 3, 4, 5].map((w) => h('tr', {}, cells.slice(w * 7, w * 7 + 7)));
@@ -390,6 +393,22 @@ class BDate extends HTMLElement {
     (box.querySelector('[tabindex="0"]:not(:disabled)') ?? box.querySelector('button:not(:disabled)') ?? this.#ui.title).focus();
   }
 
+  // a swipe sideways turns the page, as the arrows do; the press that ends it chooses no day
+  #swipe(area) {
+    let from = null, swiped = false;
+    area.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY }; swiped = false; });
+    area.addEventListener('pointerup', (e) => {
+      if (!from) return;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y;
+      from = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      swiped = true;
+      this.#turn(dx < 0 ? 1 : -1);
+    });
+    area.addEventListener('pointercancel', () => { from = null; });
+    area.addEventListener('click', (e) => { if (swiped) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
   #moveFocus(date) { this.#go(date); this.#enter(); }
 
   #turn(way) { this.#shift(way * (this.#mode === 'days' ? 1 : this.#mode === 'months' ? 12 : 12 * YEARS)); }
@@ -408,11 +427,12 @@ class BDate extends HTMLElement {
     if (!this.#ui) return;                                         // the text's own Enter closed it
     const typing = this.#ui.texts.includes(e.target);
     if (e.key === 'Escape') {
+      if (this.#ui.inline && this.#mode === 'days') return;          // the card's own Escape
       e.preventDefault(); e.stopPropagation();
       if (this.#mode === 'days') this.#close(true); else this.#open(VIEWS[VIEWS.indexOf(this.#mode) - 1]);
       return;
     }
-    if (e.key === 'Tab') {                                         // past the first or the last control the calendar closes and the focus goes on from the field
+    if (e.key === 'Tab' && !this.#ui.inline) {                     // past the first or the last control the calendar closes and the focus goes on from the field
       const all = [...this.#ui.pop.querySelectorAll('button, input')].filter((el) => !el.disabled && el.tabIndex >= 0 && !el.closest('[inert], [hidden]'));
       if (e.target === (e.shiftKey ? all[0] : all.at(-1))) this.#close(true, true);
       return;
@@ -439,10 +459,10 @@ class BDate extends HTMLElement {
   }
 
   #close(refocus, keep = false) {
-    if (!this.#ui) return;
-    const { pop, scrim, off, texts, typed } = this.#ui, left = keep && typed ? texts.map((t) => t.value) : null;
+    if (!this.#ui || this.#ui.inline) return;
+    const { pop, scrim, off, texts, typed, step } = this.#ui, left = keep && typed ? texts.map((t) => t.value) : null;
     this.#ui = null; this.#anchor = null; this.#hover = null; this.#mode = 'days';
-    pop.remove(); if (scrim) scrim.remove(); off();
+    pop.remove(); if (scrim) scrim.remove(); off(); step?.done();
     this.classList.remove('open');
     (this.#chip ?? this.#key).setAttribute('aria-expanded', 'false');
     if (left) this.#commit(left);
@@ -460,15 +480,15 @@ class BDate extends HTMLElement {
     return texts;
   }
 
-  #show() {
-    if (this.#ui || this.#seen.disabled) return;
-    const phone = !isWide(), inside = !!this.#chip || touchPhone();
+  #show(inline = false) {
+    if (this.#ui || this.#seen?.disabled) return;
+    const phone = !inline && !isWide(), inside = !inline && (!!this.#chip || touchPhone());
     if (this.#texts.includes(document.activeElement) && !inside) this.#commit(this.#typed());
     const start = this.#within(parse(this.#native[0].value) || (this.#range ? parse(this.#native[1].value) : null) || today());
     this.#anchor = null; this.#hover = null; this.#mode = 'days';
     this.#view = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
     this.#focus = start;
-    const label = document.querySelector(`label[for="${CSS.escape(this.#seen.id)}"]`)?.textContent || '';
+    const label = inline ? this.#native[0].getAttribute('aria-label') || '' : document.querySelector(`label[for="${CSS.escape(this.#seen.id)}"]`)?.textContent || '';
     const key = (name, on) => { const b = h('button', { class: 'btn icon-only', type: 'button' }, icon(this, name)); b.addEventListener('click', on); return b; };
     const prev = key('left', () => this.#turn(-1)), next = key('right', () => this.#turn(1));
     const title = h('button', { class: 'btn ghost bd-title', type: 'button' }, h('span'), icon(this, 'down'));
@@ -479,7 +499,8 @@ class BDate extends HTMLElement {
     const row = h('div', { class: 'bd-type', hidden: !inside }, ...texts);
     const pop = h('div', { class: 'dd-list bd-pop', role: 'dialog', 'aria-label': label },
       phone ? h('div', { class: 'dd-title', text: label }) : null, row,
-      h('div', { class: 'bd-head' }, prev, title, next), now, body, h('div', { class: 'bd-foot' }, note, clear));
+      h('div', { class: 'bd-head' }, prev, title, next), now, body, h('div', { class: 'bd-foot' }, clear, note));
+    if (inline) { pop.className = 'bd-pop bd-inline'; pop.removeAttribute('role'); pop.querySelector('.bd-foot').hidden = true; }
     const scrim = phone ? h('div', { class: 'dd-scrim' }) : null;
     title.addEventListener('click', () => { if (this.#mode !== 'years') this.#open(this.#mode === 'days' ? 'months' : 'years'); });
     clear.addEventListener('click', () => { this.#store(this.#native.map(() => '')); this.#close(true); });
@@ -488,7 +509,9 @@ class BDate extends HTMLElement {
       const day = e.target.closest('.mg-day');
       if (!day) return;
       const date = parse(day.dataset.iso);
-      if (!this.#range) { this.#store([toIso(date)]); this.#close(true); }
+      // one press chooses: in a card the day is sent at once (also the day that is chosen already)
+      if (inline) { this.#store([toIso(date)]); this.#render(); if (this.hasAttribute('data-at-once')) this.#native[0].form?.requestSubmit(); }
+      else if (!this.#range) { this.#store([toIso(date)]); this.#close(true); }
       else if (!this.#anchor) { this.#anchor = date; this.#hover = null; { texts[0].value = this.#full(date); texts[1].value = ''; } this.#moveFocus(date); }                // the first press is the start
       else { const pair = [toIso(this.#anchor), toIso(date)].sort(); this.#store(pair); this.#close(true); }                      // the second is the end (an end before the start swaps)
     });
@@ -497,6 +520,13 @@ class BDate extends HTMLElement {
       days.addEventListener('pointerover', follow); days.addEventListener('focusin', follow);
     }
     pop.addEventListener('keydown', (e) => this.#onKey(e));
+    this.#swipe(body);
+    if (inline) {
+      this.#ui = { pop, inline: true, title, prev, next, now, body, days, more, row, texts, typed: false, mark: null, say: () => {}, off: () => {} };
+      this.append(pop);
+      this.#render();
+      return;
+    }
     // the ground behind the sheet takes the whole press, so the click does not fall on what lies under it (as in Dropdown.js)
     const outside = (e) => { if (e.target !== scrim && !pop.contains(e.target) && !this.contains(e.target)) { this.#close(false, true); onlyCloses(e, this.closest('.fb-form, .fb-stack')); } };
     scrim?.addEventListener('click', () => this.#close(false, true));
@@ -508,13 +538,15 @@ class BDate extends HTMLElement {
       note.textContent = text;
       texts.forEach((t, i) => { if (i === at) { t.setAttribute('aria-invalid', 'true'); t.setAttribute('aria-describedby', note.id); t.focus(); } else t.removeAttribute('aria-invalid'); });
     };
-    this.#ui = { pop, scrim, title, prev, next, now, body, days, more, row, texts, typed: false, mark: null, say, off };
+    this.#ui = { pop, scrim, title, prev, next, now, body, days, more, row, texts, typed: false, mark: null, say, off, step: null };
     // in the top layer (a popover), inside the dialog when the field stands in one, as the dropdown's list: a modal dialog makes everything outside it inert and covers it
     for (const el of [scrim, pop]) if (el && el.showPopover) el.setAttribute('popover', 'manual');
     (this.closest('dialog') || document.body).append(...(scrim ? [scrim] : []), pop);
     for (const el of [scrim, pop]) if (el && el.showPopover) el.showPopover();
     this.classList.add('open');
     (this.#chip ?? this.#key).setAttribute('aria-expanded', 'true');
+    // on a phone inside a window or a sheet, Back closes the calendar first (Step.js)
+    if (phone && this.closest('dialog, b-sheet') && !this.closest('.fb-form, .fb-stack')) this.#ui.step = opened({ el: pop, close: () => this.#close(false, true) });
     this.#render();
     this.#place();
     if (!row.hidden && this.#bad) say(this.#bad.say, this.#bad.at);

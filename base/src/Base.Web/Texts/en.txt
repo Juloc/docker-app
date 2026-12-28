@@ -1953,3 +1953,7 @@ catalog.switches.note = one by one only
 catalog.switches.silent = not answering right now
 catalog.switches.again = Try again
 catalog.switches.allow = Allow AI
+catalog.pick.account = Account
+catalog.pick.category = Category
+catalog.pick.accounts = Accounts
+catalog.pick.name = Name

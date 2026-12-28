@@ -7,7 +7,7 @@ namespace Base.Ui;
 /// </summary>
 public sealed class EntryGrid(params IComponent[] fields) : IComponent
 {
-    /// <summary>The most fields in one row: 3 (the default) or 4.</summary>
+    /// <summary>The most fields in one row: 3 (the default), 4 or 5.</summary>
     public int Columns { get; init; } = 3;
 
     /// <summary>The order on a phone as the places of the fields (0 is the first), so what belongs together stands in one row there; null: as given.</summary>
@@ -16,7 +16,7 @@ public sealed class EntryGrid(params IComponent[] fields) : IComponent
     public void Write(ref Html h)
     {
         h.Use("c/EntryFields.css");
-        h.Open(Tag.Div); h.Class("entry-grid"u8); if (Columns >= 4) h.Class("four"u8);
+        h.Open(Tag.Div); h.Class("entry-grid"u8); if (Columns >= 4) h.Class("four"u8); if (Columns >= 5) h.Class("five"u8);
         for (var i = 0; i < fields.Length; i++)
         {
             if (OnPhone is null) { fields[i].Write(ref h); continue; }

@@ -170,7 +170,7 @@ One line per rule; its number (`AUTH-03`) is cited by code and never reused. **M
 - **UI-27 (GUIDE)** Settings are one column of at most about 720 px.
 - **UI-28 (GUIDE)** The page keeps room at the bottom as high as the pill.
 - **UI-29 (GUIDE)** No chart without data: a short sentence instead.
-- **UI-30 (GUIDE)** Below 900 px the top bar holds title (cut, never a key dropped), search where the page has one, the ONE main action, "⋮" with ALL the others (none: no "⋮"), then the profile, the same at every width; chosen rows turn it into the selection bar.
+- **UI-30 (GUIDE)** Below 900 px the top bar holds title, search, filter, the other actions with an icon as keys as far as the bar's width holds them, the ONE main action, "⋮" with the rest (none: no "⋮") and the profile; nothing stands twice; chosen rows turn it into the selection bar (decision 1101).
 - **UI-31 (GUIDE)** Every item kind has a list page and ONE page that creates, edits and deletes it, Delete apart; a small item is a dialog.
 - **UI-32 (GUIDE)** A tab, a filter, a page number, a season is a plain link that loads its page: no script changes a page on navigation; as little JavaScript as possible. The one exception is the frame with a bar that plays on (`SoftNav.js`, written only by the frame bar). A posted tick, a window over the page, live numbers and rows added while scrolling stay in place (decision 1091).
 

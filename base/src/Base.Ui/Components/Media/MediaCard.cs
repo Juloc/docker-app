@@ -110,6 +110,13 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// picture and nothing appears on hover. The tag at the top left then also says <see cref="MediaAvailability.Missing"/> and <see cref="MediaAvailability.Upcoming"/>. The key shows for every card with a <see cref="CoverHref"/> or <see cref="CoverPost"/>.</summary>
     public bool Corners { get; init; }
 
+    /// <summary>A title the person has begun (a "continue" row): what a press on the cover does stands as a small round key in its lower corner at the start at all times, <see cref="Progress"/> is a thin bar on the picture without a shade (so it has no
+    /// <see cref="Overlay"/>), and <see cref="ProgressText"/> says where he is. The heart is where every card has it.</summary>
+    public bool Started { get; init; }
+
+    /// <summary>How far the person is, after the kind in the info line ("S1 \u00b7 E5 \u00b7 12 min"); it ends in an ellipsis where the card is narrow. Null for none.</summary>
+    public string? ProgressText { get; init; }
+
     /// <summary>The compact form for a narrow column (a day of a week): a small cover, <see cref="When"/> and the info line beside it and the title below over the whole width, up to three lines; where the card is wide the title stands beside the cover too.</summary>
     public bool Slim { get; init; }
 
@@ -171,16 +178,21 @@ public sealed class MediaCard(string title, string href) : IComponent
         if (Dimmed) h.Class("dim"u8);
         if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, room);
         else Icon.Write(ref h, KindIcon, "l");
-        if (Overlay is not null || Progress is not null)
+        if (Started)
+        {
+            if (Overlay is not null) throw new InvalidOperationException("A started card has no words on its picture (Overlay); ProgressText stands in its info line.");
+            if (Progress is { } done) { h.Open(Tag.Div); h.Class("media-line"u8); new Meter(done, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h); h.Close(Tag.Div); }
+        }
+        else if (Overlay is not null || Progress is not null)
         {
             h.Open(Tag.Div); h.Class("media-foot"u8);
             if (Overlay is not null) { h.Open(Tag.Span); h.Class("media-said"u8); Icon.WriteSmall(ref h, OverlayIcon); h.Open(Tag.Span); h.Text(Overlay); h.Close(Tag.Span); h.Close(Tag.Span); }
             if (Progress is { } p) new Meter(p, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (CoverHref is not null) { h.Open(Tag.A); h.Class("media-cover"u8); h.Set(Attr.Href, CoverHref); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); if (Corners) h.AttrT(Attr.Title, CoverKey, ("title", title)); h.Close(Tag.A); }
+        if (CoverHref is not null) { h.Open(Tag.A); h.Class("media-cover"u8); h.Set(Attr.Href, CoverHref); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); if (Corners || Started) h.AttrT(Attr.Title, CoverKey, ("title", title)); h.Close(Tag.A); }
         else if (CoverPost is { } post) WriteCoverPost(ref h, post);
-        if (Corners) { if (CoverHref is not null || CoverPost is not null) WriteCornerKey(ref h); }
+        if (Corners || Started) { if (CoverHref is not null || CoverPost is not null) WriteCornerKey(ref h); }
         else if (Availability == MediaAvailability.Requestable) WritePlus(ref h);
         else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && (CoverHref is not null || CoverPost is not null)) WritePlay(ref h);
         if (Availability is MediaAvailability.Have or MediaAvailability.Partial or MediaAvailability.Downloading or MediaAvailability.Searching or MediaAvailability.Requested
@@ -206,7 +218,7 @@ public sealed class MediaCard(string title, string href) : IComponent
     {
         Form.Begin(ref h, post.Action, "media-cover");
         foreach (var f in post.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
-        h.Open(Tag.Button); h.Class("media-cover-key"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); if (Corners) h.AttrT(Attr.Title, CoverKey, ("title", title)); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("media-cover-key"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); if (Corners || Started) h.AttrT(Attr.Title, CoverKey, ("title", title)); h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
 
@@ -256,7 +268,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         h.Close(Tag.Span);
     }
 
-    /// <summary>The small round key in the lower corner of a card with <see cref="Corners"/> (decoration: the cover is what is pressed and has the name): a plus for a request, else <see cref="OverlayIcon"/>.</summary>
+    /// <summary>The small round key in the lower corner of a card with <see cref="Corners"/> or <see cref="Started"/> (decoration: the cover is what is pressed and has the name): a plus for a request, else <see cref="OverlayIcon"/>.</summary>
     private void WriteCornerKey(ref Html h)
     {
         h.Open(Tag.Span); h.Class("media-key"u8); h.Set(Attr.AriaHidden, "true");
@@ -265,16 +277,17 @@ public sealed class MediaCard(string title, string href) : IComponent
     }
 
     /// <summary>The heart toggle (a post form with one button): shared with <see cref="MediaItem"/>.</summary>
-    internal static void WriteHeartForm(ref Html h, MediaHeart heart, string title)
+    internal static void WriteHeartForm(ref Html h, MediaHeart heart, string title, bool word = false)
     {
         h.Use("c/MediaHeart.css");
         Form.Begin(ref h, heart.Action, "media-heart");
         foreach (var f in heart.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, MediaHeart.Field); h.Set(Attr.Value, heart.On ? "false" : "true");
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: true, wide: false); h.Class("sm"u8); h.Set(Attr.Type, "submit");
+        h.Open(Tag.Button); if (word) ButtonLook.Classes(ref h, ButtonKind.Tonal, iconOnly: false, wide: false); else { ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: true, wide: false); h.Class("sm"u8); } h.Set(Attr.Type, "submit");
         var key = heart.On ? "media.unlike" : "media.like";
         h.AttrT(Attr.AriaLabel, key, ("title", title)); h.AttrT(Attr.Title, key, ("title", title)); h.Set(Attr.AriaPressed, heart.On ? "true" : "false");
         Icon.WriteSmall(ref h, Ic.HeartLine, "heart-off"); Icon.WriteSmall(ref h, "heart", "heart-on");        // a full heart is a favourite, a line is not one yet: aria-pressed shows one of them, so a script changes that word only
+        if (word) h.T("media.favourite");
         h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
@@ -282,7 +295,7 @@ public sealed class MediaCard(string title, string href) : IComponent
     private void WriteMeta(ref Html h)
     {
         var langs = Languages is { Length: > 0 } ? Languages.Length > 2 ? Languages[..2] : Languages : null;
-        if (When is null && Kind is null && Year is null && Genre is null && Language is null && langs is null) return;
+        if (When is null && Kind is null && ProgressText is null && Year is null && Genre is null && Language is null && langs is null) return;
         h.Open(Tag.Div); h.Class("media-meta"u8);
         if (When is not null) { h.Open(Tag.B); h.Class("media-when"u8); h.Text(When); h.Close(Tag.B); }
         h.Open(Tag.Span); h.Class("media-kind"u8);
@@ -298,6 +311,7 @@ public sealed class MediaCard(string title, string href) : IComponent
             h.Close(Tag.Span);
             before = !KindAsIcon;       // no dot after an icon, as in a row (MediaItem)
         }
+        if (ProgressText is not null) { h.Open(Tag.Span); h.Class("media-left"u8); h.Text((before ? dot : "") + ProgressText); h.Close(Tag.Span); before = true; }
         if (Year is not null) { h.Open(Tag.Span); h.Class("media-yr"u8); h.Text((before ? dot : "") + Year); h.Close(Tag.Span); before = true; }
         if (Genre is not null) { h.Open(Tag.Span); h.Class("media-genre"u8); h.Text((before ? dot : "") + Genre); h.Close(Tag.Span); before = true; }
         if (langs is not null)

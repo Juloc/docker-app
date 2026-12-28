@@ -1050,34 +1050,6 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 
 /* ---------- period stepper (0.5.1, finance; periodStepper()): ‹ Nov. 2026 › ---------- */
 
-/* ---------- category picker (0.5.1, finance; pickCategory()) ---------- */
-.cp { display: flex; flex-direction: column; gap: var(--s3); }
-.cp-list { display: flex; flex-direction: column; gap: 2px; }
-.cp-row { display: flex; align-items: center; gap: var(--s1); min-height: var(--touch); border-radius: var(--r-row); color: inherit; position: relative; }
-.cp-row.on { background: var(--accent-soft); color: var(--on-accent-soft); }
-.cp-row.child { padding-left: var(--s6); }
-.cp-row.root .cp-name > :first-child { font-weight: 700; }
-.cp-choose { display: flex; align-items: center; gap: var(--s3); flex: 1 1 auto; min-width: 0; min-height: var(--touch); padding: 0 var(--s2); border: 0; border-radius: var(--hl-r); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cp-choose:hover, .cp-plain:hover { background: color-mix(in oklab, var(--text) 6%, transparent); }
-.cp-plain { display: flex; align-items: center; gap: var(--s3); flex: 1 1 auto; min-width: 0; min-height: var(--touch); padding: 0 var(--s2); border: 0; border-radius: var(--r-row); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
-.cp-none { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
-.cp-new { color: var(--accent-ink); font-weight: 700; }
-.cp-new .cp-none { background: var(--accent-soft); color: var(--on-accent-soft); }
-.cp-name { display: flex; flex-direction: column; min-width: 0; }
-.cp-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-path { font-size: var(--text-xs); color: var(--text-2); }
-.cp-tick { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 2px solid var(--line-strong); border-radius: 50%; color: transparent; }
-.cp-tick .icon { width: 14px; height: 14px; stroke-width: 2.5; }
-.cp-row.on .cp-tick { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
-.cp-fold { flex: none; }
-.cp-recent { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
-.cp-recent .chip .avatar { width: 22px; height: 22px; }
-.cp-recent .chip .avatar .icon { width: 14px; height: 14px; }
-.cp-head { font-size: var(--text-xs); font-weight: 700; color: var(--text-2); }
-.cp-nothing { margin: 0; padding: var(--s3) var(--s2); color: var(--text-2); }
-.cp-always { padding-inline: var(--s1); }
-
-
 /* ---------- motion (Lavender crisp) ----------
  * CSS only (CODE-06), transform and opacity only, so nothing moves the layout and nothing repaints (PERF-*). NOTHING lifts, moves or tilts a card on hover or press; a button and a place of the pill give a little when pressed (scale),
  * a switch's knob squashes, a place of the pill pops in with a spring, ticks draw. prefers-reduced-motion switches all of it off. */

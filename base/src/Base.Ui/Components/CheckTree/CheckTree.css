@@ -1,0 +1,22 @@
+/* CheckTree: check boxes in groups that fold open, a tray of raised rows. Tokens only; the class names start with ck- (the name, the second line and the figure are PickField.css). Nothing in it scrolls by itself. */
+.ck { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.ck > h3 { margin: 0; padding-inline-start: var(--s1); font-size: var(--text-m); font-weight: 600; }
+.ck-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s2); padding: var(--s2); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.ck-item { position: relative; min-width: 0; border-radius: var(--r-row); }
+.ck-item[hidden] { display: none; }
+.ck-list > .ck-item { background: var(--surface); box-shadow: var(--raised); }
+.ck-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 48px; padding: 4px var(--s3) 4px var(--s3); border-radius: var(--r-row); cursor: pointer; }
+/* the head of a group opens it; its box stands on it, before the sign */
+.ck-all { position: absolute; z-index: 1; top: 0; inset-inline-start: var(--s3); min-height: 48px; }
+summary.ck-row { padding-inline-start: calc(var(--s3) + 26px + var(--s2)); font-weight: 600; list-style: none; }
+summary.ck-row::-webkit-details-marker { display: none; }
+summary.ck-row > :is(.pf-end, .icon) { flex: none; color: var(--text-2); font-size: var(--text-s); font-weight: 400; }
+summary.ck-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.ck-fold[open] > .ck-row > .icon { rotate: 180deg; }
+.ck-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 0 var(--s1) var(--s2) var(--s5); }
+.ck-list.finding details::details-content { content-visibility: visible; block-size: auto; }
+.ck-list.finding summary > .icon { visibility: hidden; }
+@media (hover: hover) { .ck-row:hover { background: var(--set-in-fill); } }
+/* some of the rows: the dash, also before the script has said so to the box */
+.ck-all input.ck-part::after { width: 10px; height: 0; border-width: 0 0 2px; transform: translate(-50%, -50%); clip-path: none; }
+@media (scripting: none) { .ck > .pf-search { display: none; } }

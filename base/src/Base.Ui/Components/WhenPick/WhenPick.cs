@@ -3,8 +3,7 @@ using System.Globalization;
 namespace Base.Ui;
 
 /// <summary>
-/// An OPTIONAL day and an OPTIONAL time for one point in time ("remind me"): the quick choices Today, Tomorrow and Weekend (the next Saturday), then one line with the day (the base's calendar) and the time (the browser's own
-/// <c>input type=time</c>), each with a small x to clear it. A time without a day means today. Without script it is the two native fields. Element <c>b-whenpick</c>, for an app's script:
+/// An OPTIONAL day and an OPTIONAL time for one point in time ("remind me"): one line with the day (the base's calendar) and the time (the base's clock, <see cref="ClockPick"/>, over an <c>input type=time</c>), each with a small x to clear it. A time without a day means today. Without script it is the two native fields. Element <c>b-whenpick</c>, for an app's script:
 /// <c>el.suggest({day: "2026-12-24", time: "18:00"})</c> shows what was read from a sentence without marking it as chosen by hand (what it shows is not posted: the posting input is <c>disabled</c>); a choice by hand posts the field,
 /// wins over later suggestions and fires a bubbling <c>whenpick</c> event with <c>{day, time}</c> (null for none; clearing by hand is a choice too). <c>el.reset()</c> goes back to what the server wrote.
 /// Values the server wrote into the fields count as chosen by hand. Read the post with <see cref="TryRead"/>.
@@ -15,7 +14,7 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
 {
     public const string DefaultDayName = "day", DefaultTimeName = "time";
 
-    private static readonly Attr DataQuick = Attr.Data("quick"), DataClear = Attr.Data("wp-clear");
+    private static readonly Attr DataClear = Attr.Data("wp-clear");
 
     /// <summary>The name of the day in the post. Default <c>day</c>.</summary>
     public string DayName { get; init; } = DefaultDayName;
@@ -31,9 +30,6 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
         h.Use("c/WhenPick.css");
         h.Use("c/WhenField.css");     // the look of its two controls
         h.Open(Tag.BWhenPick); h.Class("wp"u8);
-        h.Open(Tag.Div); h.Class("chips"u8); h.Class("wraps"u8); h.Class("wp-quick"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "whenpick.quick");
-        Quick(ref h, "today", "whenpick.today"); Quick(ref h, "tomorrow", "whenpick.tomorrow"); Quick(ref h, "weekend", "whenpick.weekend");
-        h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("wp-line"u8);
 
         // written as the script leaves it, so nothing changes once the page is there (decision 878); without script the stylesheet leaves out what only the script can do
@@ -50,20 +46,15 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
 
         h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-time"u8); if (at.Length > 0) h.Class("has"u8);
         Label(ref h, Id + "-time", "whenpick.time_label");
-        Icon.WriteSmall(ref h, Ic.Clock);
+        ClockPick.Begin(ref h, at, "whenpick.time", false);
         h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-time"); h.Set(Attr.NameOf, TimeName); h.Set(Attr.Type, "time"); h.Set(Attr.Value, at); h.Close(Tag.Input);
-        h.Open(Tag.Span); h.Class("wp-none"u8); h.Set(Attr.AriaHidden, "true"); if (at.Length > 0) h.Flag(Attr.Hidden); h.T("whenpick.time"); h.Close(Tag.Span);
+        h.Close(Tag.BClockPick);
         Clear(ref h, "time", "whenpick.clear_time", at.Length > 0);
         h.Close(Tag.Span);
 
         h.Close(Tag.Div);
         h.Close(Tag.BWhenPick);
         h.Use("c/WhenPick.js");          // after the date picker's module
-    }
-
-    private static void Quick(ref Html h, string what, string key)
-    {
-        h.Open(Tag.Button); h.Class("chip"u8); h.Set(Attr.Type, "button"); h.Set(DataQuick, what); h.Set(Attr.AriaPressed, "false"); h.T(key); h.Close(Tag.Button);
     }
 
     private static void Label(ref Html h, string id, string key)
