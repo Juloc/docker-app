@@ -44,12 +44,17 @@ public sealed class ReadStackSettings(StackStore stacks, DeployDesk desk, AdoptD
 [NoTool("the settings of a stack hold secrets; a model never writes them (decision 89)")]
 public sealed class SaveStackSetting(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<SettingSaveInput, SettingSaved>
 {
+    /// <summary>How long a save waits for a roll-out, its own or the one before.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(25);
+
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(SettingSaveInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
 
     protected override async ValueTask<Result<SettingSaved>> Run(Call<SettingSaveInput> c)
     {
         var (stack, change, byClick) = (c.In.Stack, c.In.Change, c.Caller.Via == Via.Browser);
+        // a change right after another one waits for the end of that roll-out instead of being refused
+        for (var until = System.Diagnostics.Stopwatch.StartNew(); desk.Deploying(stack) && until.Elapsed < Patience;) await Task.Delay(250, c.Ct);
         var unkept = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, stack, personOnly: true);
         var basis = await desk.BasisAsync(stack, c.In.BaseVersion, byClick, c.Ct, unkept);
         if (!basis.Ok) return basis.Error!;
@@ -74,6 +79,17 @@ public sealed class SaveStackSetting(DeployDesk desk, AdoptDesk adopt, StackStor
         if (refused is not null) return refused;
         var note = change.What switch { "var.add" => DeployDesk.EnvNote("add", change.Name!), "var.set" => DeployDesk.EnvNote("set", change.Name!), "var.remove" => DeployDesk.EnvNote("remove", change.Name!), _ => "" };
         var saved = await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, stack, made.Compose!, made.Env, note, kept, byClick, change.What.StartsWith("var.", StringComparison.Ordinal) ? "stack.env" : "stack.setting", c.Ct);
-        return saved.Ok ? new SettingSaved(saved.Value, [], [], false) : saved.Error!;
+        if (!saved.Ok) return saved.Error!;
+        // the page that follows shows what runs, so it waits for it: seconds for a new setting; an image that is still loading goes on by itself
+        string? end = null;
+        if (saved.Value!.Deploy is { } deploy)
+            for (var until = System.Diagnostics.Stopwatch.StartNew(); until.Elapsed < Patience; await Task.Delay(250, c.Ct))
+            {
+                var now = desk.Status(deploy.Job);
+                if (now is { Ok: true, Value.State: "running" }) continue;
+                end = now.Ok ? now.Value!.State : null;
+                break;
+            }
+        return new SettingSaved(saved.Value, [], [], false) { End = end };
     }
 }

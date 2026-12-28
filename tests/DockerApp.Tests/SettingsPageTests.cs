@@ -56,9 +56,20 @@ public partial class VersionTests
         rig.Compose.Config(Rendered(Web1, ",\"volumes\":[{\"type\":\"bind\",\"source\":\"/mnt/media\",\"target\":\"/media\"}]"));
         var (window, response) = await rig.PostAsync("/stacks/demo/change/storage", ("base", "2"), ("svc", "web"), ("kind", "folder"), ("path", "/mnt/media"), ("target", "/media"));
         Assert.NotEqual(HttpStatusCode.SeeOther, response.StatusCode);
-        Assert.Contains("/stacks/demo/exceptions/new?kind=bind_mount&amp;value=%2Fmnt%2Fmedia", window);
         Assert.Contains("value=\"/mnt/media\"", window);
         Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+
+        // the key says yes to exactly what the window named (decision 265); anything else allows nothing
+        var shown = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(window, "name=\"allow\" value=\"([^\"]*)\"").Groups[1].Value);
+        Assert.StartsWith("bind_mount /mnt/media -> /media rw", shown);
+        (string, string)[] typed = [("base", "2"), ("svc", "web"), ("kind", "folder"), ("path", "/mnt/media"), ("target", "/media")];
+        await rig.PostAsync("/stacks/demo/change/storage", [.. typed, ("allow", shown.Replace("media", "other"))]);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+        var (_, saved) = await rig.PostAsync("/stacks/demo/change/storage", [.. typed, ("allow", shown)]);
+        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+        Assert.Contains("- /mnt/media:/media", (await rig.VersionAsync(3)).Compose);
     }
 
     [Fact]

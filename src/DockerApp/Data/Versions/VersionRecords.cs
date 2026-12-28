@@ -37,4 +37,8 @@ public sealed record StackSettingsView(string Stack, int? Version, string? Why, 
 public sealed record SettingSaveInput(string Stack, SettingChange Change, int? BaseVersion, bool Sure = false);
 
 /// <summary>What a change came to: saved; or refused by the check; or a question first (what would be lost as <c>service word</c>, or an older image would start).</summary>
-public sealed record SettingSaved(SaveResult? Saved, IReadOnlyList<Finding> Refusals, IReadOnlyList<string> Loses, bool Older);
+public sealed record SettingSaved(SaveResult? Saved, IReadOnlyList<Finding> Refusals, IReadOnlyList<string> Loses, bool Older)
+{
+    /// <summary>How the roll-out ended while the save waited for it (<c>ok</c>, <c>failed</c> and the other ends of a job); null: it still runs, or there was none.</summary>
+    public string? End { get; init; }
+}

@@ -32,6 +32,14 @@ internal static class Saved
 {
     public static string Hint(SaveResult s) => s.Outcome == "nothing_changed" ? "edit.nothing_changed" : s.Deploy is { Guarded: true } ? "edit.saved_guarded" : "edit.saved";
 
+    /// <summary>After a change that waited for its roll-out: it runs, it did not start (then the versions, with the way back), or it is still on its way.</summary>
+    public static PageResult Lead(SettingSaved s, string stack) => s.End switch
+    {
+        "ok" => PageResult.Redirect(SettingsAddress.Of(stack), "set.runs"),
+        null => Lead(s.Saved!, stack),
+        _ => PageResult.Redirect(SettingsAddress.Stack(stack) + "?tab=versions", "env.saved_not_rolled"),
+    };
+
     public static PageResult Lead(SaveResult s, string stack) =>
         s.DeployError is null ? PageResult.Redirect(SettingsAddress.Of(stack), Hint(s)) : PageResult.Redirect(SettingsAddress.Stack(stack) + "?tab=versions", "env.saved_not_rolled");
 }
@@ -47,6 +55,10 @@ internal static class Findings
         IComponent? allow = f.Needs is { } need ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(stack, need, "edit"), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
         return (IComponent)Notice.State(NoticeKind.Danger, words, detail, allow);
     });
+
+    /// <summary>What the stack is not allowed yet, as the question the key "Allow and save" answers (decision 265): said once each, without the words of the check.</summary>
+    public static IComponent Asked(IReadOnlyList<DockerApp.Stacks.StackException> needs) => Notice.State(NoticeKind.Warn, new T("set.allow.head"),
+        new El(Tag.Div, [.. needs.Select(n => (IComponent)new El(Tag.P, DockerApp.Exceptions.ExceptionBodies.Sentence(n)))]));
 
     public static IComponent Taken(IReadOnlyList<string> words) => Notice.State(NoticeKind.Warn, new T("set.loses"), new Text(string.Join(", ", words)));
 }

@@ -12,7 +12,7 @@ namespace DockerApp.Versions;
 /// window in plain words and what was typed stays; a question comes only when something would be lost or an older image would start.
 /// </summary>
 [Page("/stacks/{name}/change/{what}", "docker.write", MaxBody = 16_384), Budget(Kb = 100, Trips = 4)]
-public sealed class StackChangePage(ReadStackSettings read, SaveStackSetting save, TakeRunningForEdit take) : Page
+public sealed class StackChangePage(ReadStackSettings read, SaveStackSetting save, TakeRunningForEdit take, DockerApp.Exceptions.GrantException grant) : Page
 {
     private const string NewPlace = "+";
     private string _name = "", _what = "", _service = "", _var = "";
@@ -77,12 +77,25 @@ public sealed class StackChangePage(ReadStackSettings read, SaveStackSetting sav
         if (change.What == "var.set" && change.Value is { Length: 0 } && Variable() is { Secret: true }) return PageResult.Redirect(SettingsAddress.Of(_name));
         int? basis = int.TryParse(form.Get("base"), out var b) ? b : null;
         var r = await c.Run(save, new SettingSaveInput(_name, change, basis, form.Get("sure") == "1"));
+        // "Allow and save" (decision 265): only what the window showed is allowed, and only when the check still asks for exactly that; the service lets nobody but a person in the browser say yes
+        if (r.Ok && form.Get("allow") is { Length: > 0 } shown && Asked(r.Value.Refusals) is { } needs && Names(needs) == shown)
+        {
+            foreach (var need in needs)
+                if (await c.Run(grant, new NewException(_name, need.Kind, need.Value, need.Target ?? "", need.ReadOnly, false, "", need.Image)) is { Ok: false } refused) return Failed(refused.Error!);
+            r = await c.Run(save, new SettingSaveInput(_name, change, basis, form.Get("sure") == "1"));
+        }
         if (!r.Ok) return r.Error!.Code == "env_unchanged" ? PageResult.Redirect(SettingsAddress.Of(_name), "edit.nothing_changed") : Failed(r.Error!);
-        if (r.Value.Saved is { } saved) return Saved.Lead(saved, _name);
+        if (r.Value.Saved is not null) return Saved.Lead(r.Value, _name);
         // shown again with what was typed (and, for a question, the same key once more)
         _answer = r.Value;
         return PageResult.Again(Error.Conflict(r.Value.Refusals.Count > 0 ? "unsafe_compose" : "set_question", "Nothing was saved yet."));
     }
+
+    /// <summary>What an exception could allow, when that is all the check has against the change; null otherwise.</summary>
+    private static List<StackException>? Asked(IReadOnlyList<Finding> refusals) =>
+        refusals.Count > 0 && refusals.All(f => f.Needs is not null) ? [.. refusals.Select(f => f.Needs!).Distinct()] : null;
+
+    private static string Names(List<StackException> needs) => string.Join('|', needs.Select(n => n.WithImage));
 
     private static string Source(FormData form) =>
         form.Get("kind") == "folder" ? form.Get("path").Trim()
@@ -106,9 +119,11 @@ public sealed class StackChangePage(ReadStackSettings read, SaveStackSetting sav
         if (_answer is null && !MissingExceptions.Says(_needs, problem)) head.Add(new ProblemNotice(problem));
         head.AddRange(MissingExceptions.Notices(_name, _needs));
         var sure = false;
+        string? allow = null;
         if (_answer is { } answer)
         {
-            if (answer.Refusals.Count > 0) head.AddRange(Findings.Refused(_name, answer.Refusals));
+            if (Asked(answer.Refusals) is { } needs) { allow = Names(needs); head.Add(Findings.Asked(needs)); }
+            else if (answer.Refusals.Count > 0) head.AddRange(Findings.Refused(_name, answer.Refusals));
             else
             {
                 sure = true;
@@ -162,9 +177,10 @@ public sealed class StackChangePage(ReadStackSettings read, SaveStackSetting sav
         }
         var hidden = new List<(string, string)> { ("base", Version) };
         if (sure) hidden.Add(("sure", "1"));
+        if (allow is not null) hidden.Add(("allow", allow));
         Titled(page, title, words).AddDialog(new FormDialog<object>(title, Address(), back, this, _ => fields)
         {
-            Hidden = hidden, Over = false, TitleValues = words, FormId = "change", SubmitKey = sure ? "set.save_anyway" : "common.save",
+            Hidden = hidden, Over = false, TitleValues = words, FormId = "change", SubmitKey = allow is not null ? "set.allow.save" : sure ? "set.save_anyway" : "common.save",
         });
     }
 

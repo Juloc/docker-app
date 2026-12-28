@@ -154,6 +154,9 @@ public sealed partial class DeployDesk(
                 : _deploying.Count >= DeploysAtOnce ? Error.Conflict("deploy_busy", "Three deploys are running.") : null;
     }
 
+    /// <summary>Whether a deploy of this stack runs right now.</summary>
+    public bool Deploying(string stack) { lock (_gate) return _deploying.Contains(stack); }
+
     /// <summary>Whether a health row is set for the stack: then an edit rolls out under the guard.</summary>
     public bool HasHealthRow(string stack) => Health().ContainsKey(stack);
 
