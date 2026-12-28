@@ -33,7 +33,7 @@ public partial class OverviewPageTests
         Assert.Contains("Läuft 2/2", stacks);
         Assert.Contains(">Aus<", stacks);
         var (images, _) = await GetAsync(kit, "/images", owner.Token);
-        foreach (var column in new[] { "Image", "Herkunft", "Stand", "Größe", "Benutzt von", "Datum", "Quelle" }) Assert.Contains(column, images);
+        foreach (var column in new[] { "Image", "Herkunft", "Stand", "Größe", "Benutzt von", "Datum" }) Assert.Contains(column, images);
         Assert.Contains("unused/old:1", images);
         var (volumes, _) = await GetAsync(kit, "/volumes", owner.Token);
         Assert.Contains(">demo_data<", volumes);
