@@ -9,7 +9,6 @@
 @media (min-width: 900px) {
   .pill > .frame-bar { position: fixed; z-index: 30; left: calc(var(--side-w) + 16px); right: 16px; bottom: 16px; padding: 7px; border-radius: min(var(--r-btn), calc(var(--pill-h) / 2)); background: var(--plate-fill); box-shadow: var(--plate); }
 }
-body:has(.sheet.as-page) .shell > .frame-bar { display: none; }
 
 /* the room for it at the end of the page, and the floating bars above it */
 :root[data-frame-bar] .shell-main::after { content: ""; display: block; flex: none; height: var(--frame-bar); }

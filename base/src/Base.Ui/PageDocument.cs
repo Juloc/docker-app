@@ -90,8 +90,10 @@ internal static class PageDocument
         foreach (var file in Always) Style(ref h, assets, file);
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404
         foreach (var file in uses.Files) if (!assets.Has(file)) throw new InvalidOperationException($"A part of the page uses the file '{file}', which is not in the build.");
+        // the parts linked on use (decision 1083) stand right behind the base's files, in the order of kit.parts: they are its layer legacy
+        foreach (var file in assets.Parts.Files) if (uses.Files.Contains(file)) Style(ref h, assets, file);
         // the order of the cascade: the base's files, the files of the parts the page used, the app's stylesheet, then the files of the page itself (a later one may refine an earlier one)
-        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file) && !KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
+        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file) && !KitCss.AfterApp.Contains(file) && !assets.Parts.Files.Contains(file)) Style(ref h, assets, file);
         if (assets.Has("app.css")) Style(ref h, assets, "app.css");
         // the views that override the app's frame around them (KitCss.AfterApp, decision 972)
         foreach (var file in uses.Files) if (KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
@@ -134,7 +136,8 @@ internal static class PageDocument
     public static void WriteStylesHeader(HttpResponse response, Assets assets, PageUses uses)
     {
         string? list = null;
-        foreach (var file in uses.Files)
+        // the parts linked on use first and in the order of kit.parts, as a page's head has them
+        foreach (var file in assets.Parts.Files.Where(uses.Files.Contains).Concat(uses.Files.Where(f => !assets.Parts.Files.Contains(f))))
             if (IsStyle(file) && assets.Has(file)) list = list is null ? assets.Url(file) : list + "," + assets.Url(file);
         if (list is not null) response.Headers[StylesHeader] = list;
         // its modules too: a part the page did not hold (a button of a dialog that copies) would otherwise never start. Not a "*.first.js" file: that runs before the first paint or not at all

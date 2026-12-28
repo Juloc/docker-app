@@ -30,7 +30,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Live log", "The log (LogView) with a bar: the title and the download of the whole log (DownloadHref, a plain link). With a Stream and script it appends each event log ({t, text, level}, LiveHub.PublishLog) at the bottom and scrolls along only while it stands at the bottom; the bar gets a search that filters the lines, a switch for the times (kept in this browser) and pause, which counts the lines that wait. This example has no stream, so it shows the plain state.", typeof(LiveLog))]
+    [Example("Parts with script", "Live log", "The log (LogView) with a bar: the title and the download of the whole log (DownloadHref, a plain link). With a Stream and script it appends each event log ({t, text, level}, LiveHub.PublishLog) at the bottom and scrolls along only while it stands at the bottom; the bar gets a search that filters the lines, a switch for the times (kept in this browser) and pause, which counts the lines that wait. This example has no stream, so it shows the plain state. Lead stands first in the bar (the pick of what the log shows), so a page needs one bar only.", typeof(LiveLog))]
     private static IComponent LiveLogExample()
     {
         // show
@@ -41,7 +41,7 @@ internal static partial class CatalogueExamples
             new("info", "GET /app 200 12ms", "14:02:15"),
             new("error", "upstream 192.0.2.7:8080 refused the connection, retrying in 5 s", "14:02:19"),
         ];
-        return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog" };
+        return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog", Lead = new LinkButton("/base/catalog", "catalog.live.log.pick", ButtonKind.Tonal) { IconName = Ic.List } };
         // a log that follows events: new LiveLog(label, lines) { Stream = "/api/live/x", DownloadHref = "/x/log.txt" } and, on the server, live.PublishLog(topic, text, "14:02:20", "warn")
         // end
     }
@@ -246,6 +246,21 @@ internal static partial class CatalogueExamples
             Foot = new El(Tag.P, new T("catalog.live.panel.foot")).Class("muted"),
             Held = true,
         };
+        // end
+    }
+
+    [Example("Dialogs", "Panel over a picture", "A panel over a thing that stays in sight while one chooses: the settings of a video, the look of the page of a book. A popover of the browser: a key names it in popovertarget, a press beside it or Escape closes it, all without script. On a phone held upright it is a sheet from below. The page says where it stands (--over-top, --over-end …). Here it is held in its box (Held), which a page never sets.", typeof(OverPanel), typeof(OverPicks), typeof(OverOpens), typeof(OverSwitch), typeof(OverRange), typeof(OverStep), typeof(OverAct), typeof(OverGroup))]
+    private static IComponent OverPanelExample()
+    {
+        // show
+        return new OverPanel("over-look", "catalog.live.over.title",
+            new OverOpens("over-look", "catalog.live.over.opens") { Value = "1×" },
+            new OverRange("over-size", "catalog.live.over.size", 14, 40, 20) { Unit = " px" },
+            new OverStep("catalog.live.over.later", "0 ms", "catalog.live.over.less", "catalog.live.over.more"),
+            new OverGroup("catalog.live.over.group"),
+            new OverPicks("over-font", "catalog.live.over.group", [new("serif", "catalog.live.over.serif") { Chosen = true }, new("sans", "catalog.live.over.sans") { Note = "Aa" }]),
+            new OverSwitch("over-next", "catalog.live.over.switch", true),
+            new OverAct("catalog.live.over.act") { IconName = Ic.Download }) { Held = true };
         // end
     }
 

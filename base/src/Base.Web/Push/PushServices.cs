@@ -63,7 +63,7 @@ public sealed class SubscribePush(PushStore store, PasskeySite site, AuditStore 
     protected override async ValueTask<Result<PushSubscribed>> Run(Call<PushSubscribeInput> c)
     {
         if (!site.Available) return PushRules.Unavailable;
-        var label = PushRules.CleanLabel(c.In.Label) ?? "Browser";
+        var label = PushRules.CleanLabel(c.In.Label) ?? (DeviceLabels.Of(c.Client.UserAgent) is { Length: > 0 } known ? known : "Browser");      // the list of the devices says which one it is: "Chrome · Android"
         var (result, id) = await store.SubscribeAsync(c.UserId, c.In.Endpoint!, WebPush.FromB64(c.In.P256dh)!, WebPush.FromB64(c.In.Auth)!, label, c.Ct);
         switch (result)
         {

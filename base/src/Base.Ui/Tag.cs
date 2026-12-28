@@ -104,4 +104,15 @@ public sealed class Tag
     public static readonly Tag BPage = E("b-page");
 
     public static readonly Tag Q = E("q"), Meta = V("meta"), Link = V("link"), Br = V("br"), Wbr = V("wbr"), Img = V("img"), Input = V("input");
+
+    // decision 1116: the elements a written text consists of (the chapter of a book, a mail as plain markup), by name. No script, no frame, no form, no media: a text has none.
+    private static readonly System.Collections.Frozen.FrozenDictionary<string, Tag> Written = System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
+        "a abbr address article aside b bdi bdo big blockquote caption cite code col colgroup dd del dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header i ins kbd li mark nav ol p pre q rp rt ruby s samp section small span strike strong sub sup table tbody td tfoot th thead time tr tt u ul var br hr img wbr"
+            .Split(' '), name => name, name => new Tag(name, name is "br" or "col" or "hr" or "img" or "wbr"), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The element of a written text the page got as markup (the chapter of a book) and writes element by element: one of a fixed list of what a text consists of, or null for everything else, whose text the caller may still write. Its attributes go through
+    /// <see cref="Attr"/> and its text through <see cref="Html.Text(string)"/> like everywhere, so markup from outside never reaches the page as it came (SEC-02).
+    /// </summary>
+    public static Tag? OfText(string name) => Written.GetValueOrDefault(name);
 }

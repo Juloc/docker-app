@@ -94,8 +94,8 @@ public sealed partial class MediaHero
         h.Open(Tag.Section); h.Class("title-head"u8); h.Class("wide"u8); if (bare) h.Class("from-cover"u8); if (Poster is null) h.Class("no-poster"u8);
         var soft = PosterSources.Length > 0 ? PosterSources[0].Src : Poster;      // the smallest file is enough for what is drawn very soft
         h.Open(Tag.Div); h.Class("title-head-pic"u8); h.Set(Attr.AriaHidden, "true");
-        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, "100vw");
-        else if (soft is not null) MediaPicture.Write(ref h, soft, load, [], "100vw");
+        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, "100vw", null);
+        else if (soft is not null) MediaPicture.Write(ref h, soft, load, [], "100vw", null);
         h.Close(Tag.Div);
         if (Back is not null)
         {
@@ -109,7 +109,7 @@ public sealed partial class MediaHero
         if (Poster is not null)
         {
             h.Open(Tag.Div); h.Class("title-head-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
-            MediaPicture.Write(ref h, Poster, load == MediaLoad.High ? MediaLoad.Eager : load, PosterSources, "(max-width: 899px) 148px, 272px");
+            MediaPicture.Write(ref h, Poster, load == MediaLoad.High ? MediaLoad.Eager : load, PosterSources, "(max-width: 899px) 148px, 272px", null);
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("title-head-name"u8);

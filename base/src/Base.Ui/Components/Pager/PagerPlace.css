@@ -13,7 +13,7 @@
 .pg-size > span { white-space: nowrap; }
 .pg-size .mini { flex: 0 1 196px; }
 /* the sheet says the page in its title */
-.qa-card .pg-card { padding: 0 0 var(--s2); gap: var(--s4); }
+.qa-card .pg-card { padding: 0 0 var(--s2); }
 .qa-card .pg-now { display: none; }
 .qa-card .pg-head { margin-top: calc(var(--s2) * -1); padding-inline: 0; }
 .qa-card .pg-size { padding-left: 0; }

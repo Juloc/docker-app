@@ -465,6 +465,15 @@ public sealed class PageBody
 
     internal bool FramesOwn { get; private set; }
 
+    /// <summary>The page plays a video that its own script puts together from pieces (Media Source, HLS): <c>media-src 'self' blob:</c> in the policy of this answer, nothing else is opened (SEC-02, decision 1112). A file played from its address needs none of this.</summary>
+    public PageBody Streams()
+    {
+        PlaysStreams = true;
+        return this;
+    }
+
+    internal bool PlaysStreams { get; private set; }
+
     /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
     internal bool IsDoor { get; private set; }
 

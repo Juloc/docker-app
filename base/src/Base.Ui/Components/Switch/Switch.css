@@ -12,7 +12,7 @@
 
 /* from Styles/legacy-late-2.css */
 /* ---- switch: a soft track, a white knob on a shadow that springs across, the colour itself when on; no ring around the knob, a soft halo round the track for the focus ---- */
-.switch { gap: var(--s2); min-height: 52px; margin: 0 -10px; padding: 6px var(--s2); border-radius: var(--r-l); }
+.switch { gap: var(--s2); min-height: var(--switch-h, 52px); margin: 0 -10px; padding: 6px var(--s2); border-radius: var(--r-l); }
 
 .switch.reverse { flex-direction: row; }
 

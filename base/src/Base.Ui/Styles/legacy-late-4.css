@@ -1,3 +1,11 @@
+/* a card without a title: its first text or form keeps the room a title's own padding gives, so it does not touch the edge (decision 442, found by the Files app) */
+.card.pad > :is(p, form, .muted):first-child { margin-top: var(--s2); }
+/* the top bar's row wraps (decision 438): the body grows from nothing, so a long line that does not wrap (a hint) cannot push it under the side menu (decision 442) */
+@media (min-width: 900px) { .shell.topbar .shell-body { min-height: calc(100dvh - var(--bar-h) - var(--s5)); flex-basis: 0; min-width: 50%; } }     /* from nothing (a long line does not push it under the side menu), but never on the line of the head: half the width does not fit there (decision 461, found by the Files app) */
+.top-acts { display: flex; align-items: center; gap: var(--s1); flex: none; margin-left: auto; }
+.top-change { display: contents; }
+.top-change.unchanged { display: none; }
+.top-acts .page-more-btn { display: none; }                /* the phone's "⋮" is the head's, which holds these actions */
 
 /* ---------- the top bar's actions (decision of 2026-12-14, the owner: "Ja, base für alle"; PageActions) ----------
  * Phone: title, ONE main action as an icon, "⋮" (the other actions stand in the popover of the head's "⋮", above the bell, the settings and the account). Selection: the head turns into the selection bar.

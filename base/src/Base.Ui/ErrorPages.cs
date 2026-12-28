@@ -63,6 +63,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         h.Close(Tag.Main);
         h.Close(Tag.Body);
         h.Close(Tag.Html);
+        assets.Parts.Add(content.WrittenSpan, uses);
         PageDocument.WriteHead(new Html(head, set), titleKey, null, shell?.NameFor(set.Language), set, caller, assets, uses, look: shell?.Look, keyboardResizes: shell?.KeyboardResizes ?? false, appTouch: shell?.AppTouch ?? false);
 
         response.ContentType = "text/html; charset=utf-8";

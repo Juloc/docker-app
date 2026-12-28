@@ -54,8 +54,6 @@
   .chips:not(.start-chips) { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .chips:not(.start-chips)::-webkit-scrollbar { display: none; }
   .chips:not(.start-chips) > * { flex: none; }
-  /* a list's own "Select" button no longer makes a band of its own: it sits small in the line of the first day */
-  .day-tools { margin: 0; min-height: 0; }
 }
 /* an icon-only button is a square of its own size in every kind (a ghost's side padding made it wider than its row: the top bar ran 4 px out of a phone) */
 /* (an icon-only button is a square of its size in every kind: Button.css) */

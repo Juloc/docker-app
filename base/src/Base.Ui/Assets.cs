@@ -30,6 +30,9 @@ public sealed class Assets
     public string Url(string path) =>
         _files.TryGetValue(path, out var file) ? $"/a/{file.Hash}/{path}" : throw new InvalidOperationException($"The file '{path}' is not in the build.");
 
+    /// <summary>The parts linked on use (decision 1083): which of them a piece of markup needs.</summary>
+    internal PartStyles Parts { get; }
+
     /// <summary>Whether a file of this name exists.</summary>
     public bool Has(string path) => _files.ContainsKey(path);
 
@@ -57,7 +60,9 @@ public sealed class Assets
             }
 
         // kit.css and the standalone part files are made from the sources the assemblies carry (decision 862)
-        foreach (var (path, bytes) in KitCss.Files(KitCss.Sources(assemblies)))
+        var sources = KitCss.Sources(assemblies);
+        Parts = new PartStyles(sources.TryGetValue("Styles/kit.parts", out var list) ? KitCss.ReadEntries(Encoding.UTF8.GetString(list)) : []);
+        foreach (var (path, bytes) in KitCss.Files(sources))
             if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
 
         // the pages an ordinary link opens as a window (DIALOG-01): DialogHost.js imports their routes
@@ -79,6 +84,8 @@ public sealed class Assets
         // whoever imports it and a font or icon file is versioned by its own bytes; the importer's hash then includes what it imports
         var final = new Dictionary<string, (byte[] Bytes, string Hash)>(StringComparer.Ordinal);
         foreach (var path in raw.Keys) Finish(path, raw, final, []);
+
+        Parts.Read(final.Where(f => f.Key.EndsWith(".js", StringComparison.Ordinal)).ToDictionary(f => f.Key, f => Encoding.UTF8.GetString(f.Value.Bytes), StringComparer.Ordinal));
 
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (path, (bytes, hash)) in final.OrderBy(x => x.Key, StringComparer.Ordinal))

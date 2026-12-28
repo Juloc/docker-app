@@ -91,8 +91,8 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
             h.Open(Tag.Li); h.Class("media-card"u8); h.Class("ranked"u8);
             h.Open(Tag.Span); h.Class("media-rank"u8); h.Set(Attr.AriaHidden, "true"); h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span);
             h.Open(Tag.Div); h.Class("media-pic"u8);
-            if (it.Image is not null) MediaPicture.Write(ref h, it.Image, MediaLoad.Lazy, [], "68px");
-            else Icon.Write(ref h, it.KindIcon);
+            if (it.Image is not null) MediaPicture.Write(ref h, it.Image, MediaLoad.Lazy, [], "68px", it.KindIcon);
+            else MediaPicture.Sign(ref h, it.KindIcon);
             h.Close(Tag.Div);
             h.Open(Tag.Div); h.Class("media-body"u8);
             h.Open(Tag.H3); h.Class("media-title"u8); h.Open(Tag.A); h.Class("media-link"u8); h.Set(Attr.Href, it.Href); h.Text(it.Title); h.Close(Tag.A); h.Close(Tag.H3);
@@ -251,13 +251,13 @@ public sealed partial class MediaHero(string title, string text) : IComponent
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
             // the smallest file is enough: it is drawn very soft
-            if (Poster is not null) MediaPicture.Write(ref h, PosterSources.Length > 0 ? PosterSources[0].Src : Poster, Load ?? load, [], "100vw");
+            if (Poster is not null) MediaPicture.Write(ref h, PosterSources.Length > 0 ? PosterSources[0].Src : Poster, Load ?? load, [], "100vw", null);
             h.Close(Tag.Div);
         }
         if (picture is not null)
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
-            if (Shot is null && Mark is null) MediaPicture.Write(ref h, picture, Load ?? load, Sources, "100vw");
+            if (Shot is null && Mark is null) MediaPicture.Write(ref h, picture, Load ?? load, Sources, "100vw", null);
             else { h.Open(Tag.Img); h.Set(Attr.Src, picture); h.Set(Attr.Alt, ""); h.Close(Tag.Img); }
             h.Close(Tag.Div);
         }
@@ -279,7 +279,7 @@ public sealed partial class MediaHero(string title, string text) : IComponent
         if (Poster is not null)
         {
             h.Open(Tag.Div); h.Class("media-hero-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
-            MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px");
+            MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px", null);
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("stack"u8);

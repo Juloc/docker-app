@@ -55,5 +55,5 @@ b-date[data-range] { display: flex; align-items: center; gap: var(--s2); }
 @media (scripting: enabled) { b-date > .ck-save { display: none; } }
 b-date > .ck-save { margin-top: var(--s3); }
 /* today says its name under its number */
-.mgrid.pick .mg-cell.today:not(.sel) .mg-day { color: var(--accent-ink); }
-.mgrid.pick .mg-day .mg-today-word { font: 700 0.625rem/1 var(--font); letter-spacing: 0; }
+:where(b-date) .mgrid.pick .mg-cell.today:not(.sel) .mg-day { color: var(--accent-ink); }
+:where(b-date) .mgrid.pick .mg-day .mg-today-word { font: 700 0.625rem/1 var(--font); letter-spacing: 0; }

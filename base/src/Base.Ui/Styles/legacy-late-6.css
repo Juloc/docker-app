@@ -15,28 +15,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; bac
 }
 @media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
 
-/* ---- decision 481: a dialog on its own address is part of the page ---- */
-@media (max-width: 599px) {
-  /* the bar carries the title on a phone (it is the page's title there); the card keeps its heading for a screen reader only */
-  .sheet.as-page > .sheet-head > .sheet-title { position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* K16, A19: the foot is ONE row: the other actions (Delete) as icon buttons first, then Cancel, the main button last; the name of an icon button stays for a screen reader */
-  .sheet-foot { grid-template-columns: repeat(auto-fit, minmax(max(140px, 40%), 1fr)); display: flex; flex-wrap: nowrap; gap: var(--s2); padding-inline: var(--s3); }
-  .sheet-foot-start { display: flex; gap: var(--s2); flex: none; }
-  .sheet-foot-end { display: flex; gap: var(--s2); flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
-  .sheet-foot-end .btn { flex: 1 1 0; min-width: 0; }
-}
-/* it stands in the page: no rise from below (it was drawn again after every refusal) and no handle of a sheet */
-.sheet.as-page:not(.cat-demo *) { animation: none; }
-.sheet.as-page { animation: none; }
-.sheet.as-page::before { content: none; display: none; }
 
-/* ---- decision 490 (K16, A19): the foot of a dialog is ONE row on every width: Delete set apart at the left, then Cancel, the main button last at the right ---- */
-@media (min-width: 600px) {
-  .sheet-foot-start { display: flex; align-items: center; gap: var(--s2); flex: none; margin-inline-end: auto; }
-  .sheet-foot-end { display: flex; align-items: center; gap: var(--s2); flex: 0 1 auto; flex-wrap: nowrap; margin-inline-start: auto; }
-  .sheet-foot .btn { flex: none; width: auto; min-width: 0; white-space: nowrap; }
-  .sheet-foot .btn-split { flex: none; width: auto; min-width: 0; white-space: nowrap; }
-}
 
 /* ---- decision 486 (P2): the actions of an entry's own page are one row; the last one (Delete) stands apart at the right ---- */
 .actions-row { flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -57,11 +36,6 @@ button.person { cursor: pointer; color: inherit; font: inherit; }
   .action-bar.in-head-wide:not(.selecting) { display: none; }
 }
 
-/* ---- decision 490 (round 1 follow-up): a dialog that is a page has no cross of its own on a phone and no empty band above its first field; the bar's arrow leads back ---- */
-@media (max-width: 599px) {
-  .sheet.as-page > .sheet-head { justify-content: flex-end; padding-block: var(--s1) 0; padding: 0; min-height: 0; }
-  .sheet.as-page > .sheet-head > a { display: none; }
-}
 
 /* ---- decision 489 (Docker C12): a row's "⋯" menu stands under its own button on every width; on a phone it is a sheet from the bottom, never at the list's top left ---- */
 @media (max-width: 599px) {
@@ -80,24 +54,9 @@ b-table.selecting .table.rich .t-acts > form:has(.row-tick) { display: none; }
 b-table .c-sel .t-check::before { border-radius: 8px; }
 /* K18, A06: a title wraps to two lines and ends in dots after that (it was cut to one line at every size); a name without a space (a file name) breaks where it must */
 .table.rich td.c-title .t-text:not(.wrap), .t-explorer .table.rich td.c-title .t-text:not(.wrap) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
-/* the group row of a plain rich table on a phone is one row: the title, then the buttons at the right */
-@container t-table (max-width: 639px) {
-  .table.rich tr.t-group { display: flex; align-items: center; }
-  .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
-  .table-panel:not(.t-explorer) .table.rich tr.t-group > td { background: transparent; }
-  .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
-  .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
-  .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
-  /* ShowActionsOnPhone, or a row link that opens something else: the row's quiet buttons stay on a phone */
-  .t-showq .table.rich .t-acts .btn.quiet { display: inline-flex; }
-  .t-explorer.t-showq .table.rich tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
-  .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
-  .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
-}
 /* A06: a name that is allowed to wrap (Column.Wrap, a file name) breaks anywhere at every width, so the table's smallest width is small and a table at 768 never needs to scroll or push its actions out */
 .table.rich .t-text.wrap { overflow-wrap: anywhere; white-space: normal; min-width: 0; }
 .table.rich td.c-title { --t-pad: 8px; min-width: 0; }     /* a hit area of 40 px for a mouse too (A21) */
-@container t-table (max-width: 639px) { .t-explorer .table-bar { --bar-h: 40px; } }
 .mini > button { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; min-height: 40px; height: 40px; }
 .capsule-item { line-height: 1.45; min-height: 40px; height: 40px; font-weight: 560; }
 .tabbar-item { line-height: 1.45; flex: 1 1 auto; padding: 0 var(--s4); min-height: 40px; height: 40px; font-weight: 560; }
@@ -115,7 +74,6 @@ input[type="color"] { min-height: 40px; }
 @media (pointer: coarse), (max-width: 899px) { .notice-title { min-height: var(--touch); } }
 
 /* ---------- 5. One "⋮" per phone screen (decision 523): the page's own lines (sort, view, refresh) stand first in the bar's popover; the capsules that did the same are for a wide screen. ---------- */
-@media (max-width: 899px) { .files-bar { display: none; } }
 .head-more-menu .menu-label { padding: var(--s2) var(--s3) 0; }
 /* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
 @media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
@@ -125,16 +83,12 @@ input[type="color"] { min-height: 40px; }
 @media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: start; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
 
 /* Round 2b, Calendar b/c/d */
-@media (max-width: 599px) {
-  /* a foot with Delete, Cancel and the main button is ONE row at 375: Delete is an icon at the left (its label stays for a screen reader), the labels shrink and wrap */
-  .sheet-foot:has(> .sheet-foot-start) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
-  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start { display: flex; flex: none; margin-inline-end: 0; }
-  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end { display: flex; flex: 1 1 auto; min-width: 0; grid-template-columns: none; gap: var(--s2); justify-content: flex-end; }
-  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn-split { flex: 0 1 auto; width: auto; min-width: 0; white-space: normal; line-height: 1.2; }
-  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn { flex: 0 1 auto; width: auto; min-width: 0; white-space: normal; line-height: 1.2; }
-  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > :last-child:nth-child(odd) { grid-column: auto; }
-}
 .swipe > b-swipe { display: none; }     /* the marker of Swipe.js: no box, so no gap or last-child rule sees it */
 
 /* the connect form's block of what the centre gives is not for "Another app": hidden while that kind is chosen, so none of its ticks shows ticked there (2.0.1) */
 form:has(input[name="kind"][value="app"]:checked) .only-hub { display: none; }
+/* the picture of an app icon (.ico-img) that is the tile, over its symbol or letter (from Gallery.css, decision 1083: on every page) */
+.ico.has-img { position: relative; }
+.ico.themed.has-img, .ico.fold > .ico.themed.has-img { background: none; box-shadow: none; }       /* the 3D picture IS the tile (decision 843): no plate, no border behind it */
+.ico > .ico-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }       /* no background: the symbol or letter under it stays visible until the picture paints (or when it never does) */
+.ico.themed.has-img > :not(.ico-img) { visibility: hidden; }       /* the symbol or letter under a picture is the fallback only: kit.js takes has-img away when the picture fails; else it shows through the picture's soft edges (the owner, 21 Dec) */

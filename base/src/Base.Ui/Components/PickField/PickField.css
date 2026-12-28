@@ -1,4 +1,4 @@
-/* PickField and PickList: the field that chooses one of many things, and its list. Tokens only; the class names start with pf-. The window is the base's sheet, the search its search field, the chips its chips. */
+/* PickField and PickList: the field that chooses one of many things, and its list. Tokens only; the class names start with pf-. The window is the base's sheet (its rules in Sheet.css), the search its search field, the chips its chips. */
 b-choose { min-width: 0; }
 .pf-key { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--input-h); padding: 4px 14px 4px 8px; border: 0; border-radius: var(--r-field); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
 .pf-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
@@ -12,16 +12,6 @@ b-choose { min-width: 0; }
 .pf-empty { color: var(--text-2); }
 .pf-sub { color: var(--text-2); font-size: var(--text-s); }
 .pf-end { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pf-win > .sheet-head > .icon-only { flex: none; }
-
-/* in a window the list scrolls by itself; the search and the keys of the window stay where they are. No contain: it would hold the wheel over a list that does not overflow */
-.pf-form { display: flex; flex-direction: column; gap: var(--s3); }
-.sheet-body.pf-body, .sheet-body:has(b-choose.pf-form) { display: flex; flex-direction: column; gap: var(--s3); overflow: hidden; overscroll-behavior: auto; }
-.sheet-body form:has(> b-choose.pf-form), .sheet-body b-choose.pf-form { display: flex; flex-direction: column; gap: var(--s3); flex: 0 1 auto; min-height: 0; }
-.sheet-body.pf-body > *, .sheet-body b-choose.pf-form > * { flex: none; }
-.sheet-body.pf-body > .pf-list, .sheet-body b-choose.pf-form > .pf-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-/* a long list takes the height there is from the start: the window stays as it is while one searches */
-.sheet-body.pf-body > .pf-list.long, .sheet-body b-choose.pf-form > .pf-list.long { flex-basis: 100dvh; }
 
 .pf-recent { display: grid; gap: var(--s1); }
 .pf-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -62,8 +52,5 @@ b-choose { min-width: 0; }
 
 /* without script the choices stand open under the label; what only script does is not drawn */
 @media (scripting: none) {
-  .pf-key, .pf-win > :is(.sheet-head, .sheet-foot), .pf-search:not(form .pf-search), .pf-recent, .pf-form [data-pf-card], .pf [data-pf-card] { display: none; }
-  .pf-win:not([open]) { display: block; position: static; width: auto; max-height: 20rem; overflow: auto; animation: none; box-shadow: none; background: none; }
-  .pf-win:not([open])::before { display: none; }
-  .pf-win:not([open]) > .sheet-body { display: block; padding: 0; }
+  .pf-key, .pf-search:not(form .pf-search), .pf-recent, .pf-form [data-pf-card], .pf [data-pf-card] { display: none; }
 }

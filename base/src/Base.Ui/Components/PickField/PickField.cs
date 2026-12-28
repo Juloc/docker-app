@@ -26,7 +26,7 @@ public sealed class PickField(string name, string labelKey, FormState state, IRe
 
     public void Write(ref Html h)
     {
-        PickList.Use(ref h); h.Use("c/DialogSheet.css"); h.Use("c/DialogFoot.css");
+        PickList.Use(ref h);
         var chosen = state.Value(name, Start);
         var now = rows.FirstOrDefault(r => r.Id == chosen && r.Choosable);
         if (now is null) chosen = "";

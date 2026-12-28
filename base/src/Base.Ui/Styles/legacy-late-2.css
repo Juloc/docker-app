@@ -12,7 +12,7 @@ a.tile:hover, button.tile:hover { border: 0; box-shadow: var(--shadow-float); }
 
 /* the small button of a row of a table or a list (34 px, with the 44 px target around it, MOBILE-01): the look of a chip */
 .btn-split > .split-more { margin-inline-start: 2px; }
-/* ---- owner points 1, 2 and 4 (decision 368): the split button keeps its words, shows as one opened control, and a row of four or more buttons stacks on a phone ---- */
+/* ---- owner points 1, 2 and 4 (decision 368): the split button keeps its words, shows as one opened control, and a the foot of a dialog is in Sheet.css ---- */
 /* 1: the main part never breaks a word into letters (its least width is its longest word) and on a phone a split button takes the whole row */
 .btn-split > .btn:first-child { margin-inline-end: 0; min-width: min-content; overflow-wrap: normal; word-break: normal; hyphens: manual; }
 
@@ -191,27 +191,6 @@ a.row:hover > .chev { transform: translateX(3px); }
   .side { border: 0; background: var(--side-fill); box-shadow: var(--side-line); padding: 22px 14px; gap: 4px; }
 }
 
-/* ---- the sheet (a dialog): a solid surface lifted on a soft glow, a small handle, the title as a question, the buttons side by side ---- */
-.sheet { border: 0; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; background: var(--surface); box-shadow: var(--shadow-float); }
-.sheet::before { left: 50%; top: 8px; margin-left: -16px; content: ""; position: static; display: block; flex: none; width: 40px; height: 4px; margin: 14px auto 0; border-radius: 2px; background: var(--hair-2); opacity: 1; }
-.sheet-body { padding: 8px 22px 6px; }       /* the room under the last field: the body scrolls, so it clips what sticks out (the focus ring and the lower edge of a field were cut off, decision 417) */
-.sheet-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0; padding: 18px 22px 28px; border: 0; }
-.sheet-foot-start, .sheet-foot-end { display: contents; }
-@media (min-width: 600px) {
-  .sheet { border-radius: calc(28px * var(--r-k)); box-shadow: var(--shadow-float); }
-  .sheet::before { display: none; }
-  .sheet-head { cursor: grab; padding: 22px 16px 0 24px; }
-  .sheet-body { padding: 8px 24px 6px; }
-  .sheet-foot { padding: 18px 24px 22px; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
-  .sheet-foot .btn-split { flex: none; width: 100%; padding-inline: 16px; }
-  .sheet-foot .btn { flex: none; width: 100%; }
-}
-.sheet.as-page { border-radius: calc(30px * var(--r-k)); box-shadow: var(--sh); border: 0; }
-@media (max-width: 599px) {
-  .sheet.as-page, .sheet.as-page.size-s, .sheet.as-page.size-l { border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; }
-/* the foot is sticky, not fixed (1.4.1), so it never covers the last field */
-    .sheet.as-page .sheet-foot { position: sticky; bottom: 0; z-index: 25; border-top-color: var(--hair); background: var(--surface); }
-}
 
 /* ---- the rest of what floats: a soft shadow, no edge ---- */
 .menu-item:hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
@@ -286,12 +265,9 @@ b-table .c-sel .t-check:checked::before { background: var(--accent); border-colo
 .switch-text > span:first-child { display: block; overflow-wrap: anywhere; }     /* the title of a switch wraps on a phone, it is never cut with dots (Pages B-01) */
 .field > .step { align-self: flex-start; }
 .side { -webkit-user-select: none; user-select: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sheet.as-page { border: 0; box-shadow: var(--shadow-float); }
-.sheet-head { -webkit-user-select: none; user-select: none; padding-top: 12px; }
 .ct { min-width: 0; display: flex; justify-content: space-between; padding: 0; color: var(--text-2); font: 600 var(--text-s)/1.4 var(--font); letter-spacing: 0; text-transform: none; flex: 0 1 auto; }     /* ONE heading look everywhere: sentence case, one size (look 3D, owner 18 Dec); where it stands is CardTitle.css */
 .card-head > .ct { flex: 1 1 auto; }
 .switch-text { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.45; gap: 0; }
-@media (min-width: 600px) { .sheet.as-page { box-shadow: var(--shadow-float); border-radius: calc(28px * var(--r-k)) } }
 
 /* ---- dark, as the reference redoes it: a plain button is a faint white surface on a black shadow, a card is solid (no blur), the field is a faint white, the pill a deep tone of the colour, a tag a little richer ---- */
 @media (prefers-color-scheme: dark) {
@@ -302,9 +278,7 @@ b-table .c-sel .t-check:checked::before { background: var(--accent); border-colo
 .textarea { width: 100%; color: var(--text); resize: none; overflow: hidden; field-sizing: content; min-height: 44px; padding: 0 var(--s4); border: 0; box-shadow: var(--shadow-field); font-size: inherit; font-weight: 400; transition: box-shadow 0.25s, background 0.25s; padding-block: 12px; border-radius: var(--r-xl); line-height: 1.45; background: var(--field); }
 .textarea:focus-visible { border-color: transparent; outline: none; box-shadow: var(--field-focus); background: var(--field); }
 
-/* the buttons of a sheet may wrap a long name; the handle shows on a phone, also on a sheet that is a page; the examples of the demo stand in a card like the reference's elements */
-.sheet-foot .btn { flex: none; width: 100%; min-width: 0; white-space: normal; text-align: center; line-height: 1.25; }
-@media (max-width: 599px) { .sheet.as-page::before { display: block; } }
+/* the examples of the demo stand in a card like the reference's elements */
 .els .el > :is(form, .stack, .cluster, .chips) { padding: 12px 18px 14px; border-radius: var(--r-xl); background: var(--glass); box-shadow: var(--sh); }
 .els .el > .chips { margin: 0; }
 
@@ -333,7 +307,6 @@ button.sw:focus-visible { outline: none; box-shadow: var(--field-focus); }
 .mini:has(> button:nth-of-type(4)) .thumb { width: calc((100% - 6px) / 4); }
 .mini:has(> button:nth-of-type(5)) .thumb { width: calc((100% - 6px) / 5); }
 .bars i { height: var(--h, 40%); }
-.phone div.sheet::before { display: none; }
 .grab { width: 40px; height: 4px; margin: 4px auto 12px; border-radius: 2px; background: var(--hair-2); }
 .who { display: flex; align-items: center; gap: 12px; }
 .apptile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: calc(15px * var(--r-k)); background: var(--tile); color: var(--cat-0); box-shadow: none; }
@@ -342,7 +315,6 @@ button.sw:focus-visible { outline: none; box-shadow: var(--field-focus); }
 .ask { margin: 18px 0 6px; font-size: 24px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; }
 .tool { display: flex; align-items: center; gap: var(--s2); margin-bottom: 2px; color: var(--text-3); font-size: 12.5px; line-height: 1.45; }
 .tool .mono { font-size: 13px; }
-div.sheet .block { margin-top: var(--s4); }
 .say { margin: 16px 2px 0; color: var(--text-2); font-size: 14px; line-height: 1.45; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
 .acts .btn { min-width: 0; }
@@ -352,10 +324,6 @@ div.done { display: none; }     /* the approval sheet's own done block (demo.htm
 .step > button { transition: transform 0.25s var(--spring), box-shadow 0.3s, background 0.3s, color 0.3s; }
 .row[tabindex]:active { background: var(--accent-soft); transform: scale(0.985); }
 .row[tabindex]:focus-visible { outline: none; box-shadow: var(--focus-soft); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) .sheet { background: var(--lifted); }
-}
-:root[data-scheme="dark"] .sheet { background: var(--lifted); }
 /* the tag of a row stands at the right at every width, a phone too: the text takes what is left and wraps inside itself */
 .row.wrap:has(> .badge) { flex-wrap: nowrap; }
 .row.wrap:has(> .badge) > .g { flex: 1 1 0; min-width: 0; }
@@ -366,7 +334,6 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
   .row.wrap:has(> .badge):has(> :is(.btn, .row-end), > form > .btn) > .g { flex: 1 1 calc(100% - 60px); min-width: 0; }
   .row.wrap:has(> .badge):has(> :is(.btn, .row-end), > form > .btn) > :is(.btn, .row-end, form:has(> .btn)) { margin-left: auto; }
 }
-.phone div.sheet { position: relative; inset: auto; z-index: auto; display: block; width: auto; max-height: none; margin: 0; padding: var(--s2) 22px 28px; overflow: visible; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; flex-direction: row; box-shadow: var(--shadow-float); translate: none; scale: none; }
 /* the approval sheet as the page draws it: a div with a handle (.grab), who asks (.who), the question (.ask), the tool and its tag (.tool), the values, a line of what it does (.say), the quiet note, two buttons (.acts) */
 .phone { position: relative; width: min(375px, 100%); margin: 0 auto 22px; border-radius: 0 0 calc(30px * var(--r-k)) calc(30px * var(--r-k)); overflow: hidden; padding-top: 14px; background: linear-gradient(var(--scrim), var(--scrim)), var(--bg); }
 
@@ -380,18 +347,10 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 .side > a.on:hover { background: var(--key-fill); color: var(--accent-ink); }
 .side > a.foot { margin-top: auto; }
 
-/* ---- look-13, round 3 (the paddings, measured against "Reference parts"): a list of rows stands in a card with the card's own inner padding (a row reaches 10 px past its content, so a card with none cut the tiles and the tags at its edge); a second line wraps on a phone; a tab bar is as wide as its tabs on a wide screen; a sheet has one inset (blocks 22 px, text 24 px, as the reference's approval sheet) and two equal buttons ---- */
+/* ---- look-13, round 3 (the paddings, measured against "Reference parts"): a list of rows stands in a card with the card's own inner padding (a row reaches 10 px past its content, so a card with none cut the tiles and the tags at its edge); a second line wraps on a phone; a tab bar is as wide as its tabs on a wide screen ---- */
 .row .rm { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .row > .g { min-width: 0; }
 @media (min-width: 600px) { .capsule { align-self: flex-start; width: auto; min-width: 360px; } }
-.sheet.as-page.size-s { border-top: 0; }
-.sheet-body .stack { gap: 16px; }
-.sheet-body .stack > .say { margin: 0 2px; }
-.sheet-body p.muted { margin: 0 2px; font-size: 14px; line-height: 1.45; }
-.sheet-body .field > label, .sheet-body .field-label { margin-inline: 2px; }
-@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .sheet.as-page .sheet-foot { background: var(--lifted); border-end-start-radius: inherit; border-end-end-radius: inherit; } }     /* the foot is the sheet's own colour in dark (it was the page's, a darker band) */
-:root[data-scheme="dark"] .sheet.as-page .sheet-foot { background: var(--lifted); border-end-start-radius: inherit; border-end-end-radius: inherit; }     /* the foot's fill follows the rounded lower corners of the dialog: it was a square strip that stuck out of them */
-.sheet-body > .block + p { margin: 16px 2px 0; }     /* the sentence under the values of a question (confirm dialogs) */
 
 /* ---- dark: the materials of tokens.css decide (light-dark() and the dark step); no scheme rule is needed for a button, a chip, a segment, a switch or a pill ---- */
 
@@ -832,32 +791,18 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 @media (scripting: none) { .pw > .pw-eye { display: none; } }     /* without script the field is the plain password field */
 .pw-eye .pw-off, .pw-eye[aria-pressed="true"] .pw-on { display: none; }
 .pw-eye[aria-pressed="true"] .pw-off { display: block; }
-.sheet-foot .btn-split > .btn:first-child { flex: 1 1 auto; min-width: min-content; }
-.sheet-foot .btn-split { flex: none; width: 100%; min-width: 0; padding-inline: 0; }     /* the group is not a button: it had the 16 px of the buttons and stood inset from the row */
 @media (max-width: 599px) {
   .btn-split { display: flex; width: 100%; }
   .btn-split > .btn:first-child { flex: 1 1 auto; }
-  .sheet-foot .btn-split { grid-column: 1 / -1; }
 }
 /* 2: opened, the main part, the arrow and the alternatives are one opened control: the arrow turned (already), the seam closed, the ring of an open dropdown round the whole */
 .btn-split:has(> .split-wrap[open]) { border-radius: var(--r-btn); box-shadow: var(--ring); }
 .btn-split:has(> .split-wrap[open]) > .btn:first-child { transform: none; }
 .btn-split:has(> .split-wrap[open]) > .split-wrap > summary.split-more { transform: none; margin-inline-start: 0; }
-/* 4: four or more buttons in a sheet's foot (in the foot itself, or split between its start and its end): below 600 px one full-width button under another, in the order of the page (the main action stays where the page put it);
- * from 600 px one row that fits, or the fewest rows that do (the words wrap between words, never inside one) */
-@media (max-width: 599px) {
-  .sheet-foot:is(:has(> :nth-child(4)), :has(> .sheet-foot-end > :nth-child(4)), :has(> .sheet-foot-start > :nth-child(1)):has(> .sheet-foot-end > :nth-child(3)), :has(> .sheet-foot-start > :nth-child(2)):has(> .sheet-foot-end > :nth-child(2)), :has(> .sheet-foot-start > :nth-child(3)):has(> .sheet-foot-end > :nth-child(1))) { grid-template-columns: minmax(0, 1fr); }
-}
 @media (min-width: 600px) {
-  /* a foot of four or more buttons, or with a split button: one row, the buttons at their own width and at the end; what does not fit goes to the next row (a split button then takes that whole row, inside the padding); nothing sticks out of the card (decision 368) */
-  .sheet-foot:is(:has(> :nth-child(4)), :has(> .sheet-foot-end > :nth-child(4)), :has(> .sheet-foot-start > :nth-child(1)):has(> .sheet-foot-end > :nth-child(3)), :has(> .sheet-foot-start > :nth-child(2)):has(> .sheet-foot-end > :nth-child(2)), :has(> .sheet-foot-start > :nth-child(3)):has(> .sheet-foot-end > :nth-child(1)), :has(.btn-split)) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
-  .sheet-foot:is(:has(> :nth-child(4)), :has(> .sheet-foot-end > :nth-child(4)), :has(> .sheet-foot-start > :nth-child(1)):has(> .sheet-foot-end > :nth-child(3)), :has(> .sheet-foot-start > :nth-child(2)):has(> .sheet-foot-end > :nth-child(2)), :has(> .sheet-foot-start > :nth-child(3)):has(> .sheet-foot-end > :nth-child(1)), :has(.btn-split)) .btn:not(.btn-split *) { flex: 0 1 auto; width: auto; min-width: min-content; overflow-wrap: normal; word-break: normal; }
-  .sheet-foot:is(:has(> :nth-child(4)), :has(> .sheet-foot-end > :nth-child(4)), :has(> .sheet-foot-start > :nth-child(1)):has(> .sheet-foot-end > :nth-child(3)), :has(> .sheet-foot-start > :nth-child(2)):has(> .sheet-foot-end > :nth-child(2)), :has(> .sheet-foot-start > :nth-child(3)):has(> .sheet-foot-end > :nth-child(1)), :has(.btn-split)) .btn-split { flex: 1 0 auto; width: auto; min-width: min-content; padding-inline: 0; }
   .btn-split > .btn:first-child, .split-pop > .btn { white-space: nowrap; }
 }
 .btn-split.below > .split-pop { flex-direction: column; bottom: auto; top: 100%; }
-/* a button of a sheet's foot never breaks a word into letters, also in a narrow sheet: its columns are at least as wide as "Abbrechen" with its icon, so a narrow foot has one column (decision 368) */
-.sheet-foot .btn { overflow-wrap: normal; word-break: normal; min-width: min-content; }
 
 /* workspace (PAGE-01): the first state a desktop, a remote picture, a terminal or a file explorer shows without script; the script takes the element over */
 .workspace { display: flex; flex-direction: column; gap: var(--s4); }

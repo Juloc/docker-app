@@ -187,7 +187,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Releases, a day", "Everything that comes out on one day: what has no time in a tray on top, then the hours in their order, with the line of now on today.", typeof(ReleaseDay))]
+    [Example("Calendar", "Releases, a day", "Everything that comes out on one day in the small cards of the week, sorted in roughly by the time, with the mark of now on today; the days stand under each other in an Endless.", typeof(ReleaseDay))]
     private static IComponent KitReleaseDayExample()
     {
         // show
@@ -197,15 +197,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Releases, a month", "A month of releases: raised days on a set-in board with up to three small tiles each and \"+n more\"; on a phone the first cover of a day, and the chosen day below.", typeof(ReleaseMonthBoard))]
+    [Example("Calendar", "Releases, a month", "A month of releases: raised days on a set-in board with up to three small tiles each and \"+n more\"; on a phone the first cover of a day, and the chosen day below. The days of the months before and after stand faint in the first and last week.", typeof(ReleaseMonthBoard))]
     private static IComponent KitReleaseMonthExample()
     {
         // show
         var first = new DateOnly(2026, 12, 1);
-        var month = Enumerable.Range(0, 31).Select(i => first.AddDays(i)).Select(d => d.Day == 4
+        var days = Enumerable.Range(-1, 35).Select(i => first.AddDays(i)).Select(d => d.Day == 4       // whole weeks, from Monday, 30 November
             ? KitDate(d, KitRelease("Paper Garden", "S2 · E1", MediaAvailability.Have, new(15, 0)), KitRelease("Night Train", "Film", MediaAvailability.Missing), KitRelease("The Lighthouse", "S1 · E5", MediaAvailability.Requested, new(19, 30)), KitRelease("The Orchard", "Volume 3", MediaAvailability.Have))
             : KitDate(d)).ToArray();
-        return new ReleaseMonthBoard(month, first.AddDays(3), first.AddDays(3));
+        return new ReleaseMonthBoard(days, first.AddDays(3), first.AddDays(3));
         // end
     }
 

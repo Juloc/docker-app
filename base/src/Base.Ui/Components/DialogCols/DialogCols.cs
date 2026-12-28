@@ -11,7 +11,6 @@ public sealed class DialogCols(IComponent[] first, IComponent[] second) : ICompo
 
     public void Write(ref Html h)
     {
-        if (LateColumns) h.Use("c/DialogCols.css");
         h.Open(Tag.Div); h.Class("sheet-cols"u8); if (LateColumns) h.Class("late"u8);
         Column(ref h, first);
         Column(ref h, second);

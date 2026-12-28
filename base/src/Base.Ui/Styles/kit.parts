@@ -1,87 +1,91 @@
+# A line "path on name..." is a part linked on use (decision 1083): not in kit.css, served as c/<name>.css in the same layer, linked where the written markup holds one of the names
+# (.class, .start-*, b-element, [data-x]); every rule of the file asks for one (CssPartsTests), so a page without them looks the same without it.
 # The ordered source files of Kit/kit.css, one path per line, relative to src/Base.Ui.
 # Edit the parts, never Kit/kit.css; write it again with KIT_CSS_WRITE=1 (KitCssTests).
 Styles/elements.css
 Styles/legacy.css
-Components/Chart/Chart.css
+Components/Chart/Chart.css on b-chart .ch-*
 Components/Color/Color.css
-Components/CodeView/CodeView.css
-Components/Copy/Copy.css
-Components/Passkey/Passkey.css
-Components/Push/Push.css
-Components/DayList/DayList.css
-Components/DatePicker/DatePicker.css
-Components/Dropdown/Dropdown.css
-Components/FilterBar/FilterBar.css
-Components/FileDrop/FileDrop.css
-Components/FilePick/FilePick.css
-Components/FoldCard/FoldCard.css
-Components/LiveFeed/LiveFeed.css
-Components/LiveTerminal/LiveTerminal.css
+Components/CodeView/CodeView.css on .code-* .diff-*
+Components/Copy/Copy.css on b-copy
+Components/Passkey/Passkey.css on b-passkey
+Components/Push/Push.css on b-push
+Components/DayList/DayList.css on b-days .day-* [data-select-for]
+Components/DatePicker/DatePicker.css on b-date .bd-*
+Components/Dropdown/Dropdown.css on b-dropdown .dd-option .dd-box
+Components/FilterBar/FilterBar.css on .fbar .fb-* .fbk-* .view-switch .dd-prefix .dd-n .dd-v .bd-prefix .bd-v .in-label
+Components/FileDrop/FileDrop.css on b-drop .drop-*
+Components/FilePick/FilePick.css on b-pick .pick-* [data-pane]
+Components/FoldCard/FoldCard.css on .fold-card
+Components/Sheet/Sheet.css on .sheet .sheet-* .qa-card .quick-sheet .qa-scrim .filter-foot .filter-main
+Components/LiveFeed/LiveFeed.css on b-log b-feed .livelog .log-* .feed-*
+Components/LiveTerminal/LiveTerminal.css on b-terminal
 Components/LiveRegion/LiveRegion.css
-Components/Menu/Menu.css
-Components/Learn/Learn.css
-Components/PeriodStepper/PeriodStepper.css
-Components/Ring/Ring.css
-Components/SidePanel/SidePanel.css
+Components/Menu/Menu.css on b-menu b-headlines .menu-wrap .menu-item
+Components/Learn/Learn.css on .learn .learn-*
+Components/PeriodStepper/PeriodStepper.css on .period-name
+Components/Ring/Ring.css on .dial-p-*
+Components/SidePanel/SidePanel.css on b-panel .side-panel* .with-panel
 Components/SplitButton/SplitButton.css
-Components/ShownWhen/ShownWhen.css
+Components/ShownWhen/ShownWhen.css on [data-if] [data-unless]
+Components/OverPanel/OverPanel.css on .over-*
 Components/Steps/Steps.css
-Components/Table/Table.css
-Components/ServerMark/ServerMark.css
-Components/Timeline/Timeline.css
+Components/Table/Table.css on .table .table-wrap .table-panel .table-status .table-status-text .table-bar-head .bulk-tools .bulk-actions .v-tiles .has-under .t-* .tsw-* b-table
+Components/ServerMark/ServerMark.css on .mk .mk-*
+Components/Timeline/Timeline.css on .timeline-*
 Styles/legacy-late.css
-Components/Catalogue/Catalogue.css
+Styles/legacy-globals.css
+Components/Catalogue/Catalogue.css on .cat .cat-bare .cat-body .cat-cat .cat-cat-name .cat-cats .cat-cell .cat-chip .cat-code .cat-covers .cat-demo .cat-frame .cat-frames .cat-grid .cat-group .cat-group-title .cat-head .cat-host .cat-host-mark .cat-host-name .cat-hue .cat-index .cat-item .cat-main .cat-nav .cat-pad .cat-pair .cat-pinned .cat-preview .cat-preview-title .cat-pv .cat-pv-box .cat-resize .cat-strip .cat-sub .cat-swatches .cat-title .cat-tools .catalog-* .bp-* .sketch* .sk-* .shell-sketch .scale .scale-* .look-* .icon-cell .icon-grid .sum-demo .radius-box .on-surface .swatch
 Styles/legacy-late-2.css
 Styles/legacy-desk-shared.css
-Components/MonthGrid/MonthGrid.css
-Components/Files/Files.css
+Components/MonthGrid/MonthGrid.css on .mgrid .mg-* b-date
+Components/Files/Files.css on .files-up .files-bar .has-menu .ft-link .duo .ft-menu .fgrid
 Styles/legacy-late-3.css
-Components/MonthSquares/MonthSquares.css
+Components/MonthSquares/MonthSquares.css on .month-squares .chips-label .chip-count
 Styles/legacy-late-4.css
 Components/Notify/Notify.css
 Styles/legacy-late-5.css
-Components/Chart/Chart-Look.css
+Components/Chart/Chart-Look.css on b-chart .ch-*
 Styles/legacy-late-6.css
 Components/ItemBar/ItemBar.css
 Components/JobPanel/JobPanel.css
 Components/Badge/QuietMark.css
 Components/Money/Money.css
 Components/Money/DayEndAmount.css
-Components/Gallery/Gallery.css
-Components/DocView/DocView.css
+Components/Gallery/Gallery.css on b-gallery .gallery .gal-*
+Components/DocView/DocView.css on b-doc .dv .dv-*
 Components/KitParts/StateChip.css
 Components/KitParts/CheckChips.css
 Components/Notice/Notice.css
 Components/Card/Card.css
 Styles/legacy-button.css
-Components/States/States.css
-Components/SettingsLayout/SettingsLayout.css
+Components/States/States.css on .compact .line-error
+Components/SettingsLayout/SettingsLayout.css on .area-item .nav-settings .area-list .settings-page .nav-area .set-grp .page-back-list .nav-area-text .nav-area-name .nav-area-sub .nav-top
 Components/AutoSave/AutoSave.css
-Components/HeadField/HeadField.css
-Components/WidgetGrid/WidgetGrid.css
-Components/MoreLink/MoreLink.css
+Components/HeadField/HeadField.css on .head-field*
+Components/WidgetGrid/WidgetGrid.css on .widget-grid .widget-grid-item
+Components/MoreLink/MoreLink.css on .more-link .arrow-link
 Components/DayList/DayLead.css
-Components/FormRange/FormRange.css
-Components/ItemPage/ItemPage.css
-Components/FormDialog/FormDialog.css
-Components/Card/CardTitle.css
-Components/MoreText/MoreText.css
-Components/SortableList/SortableList.css
-Components/FilterSheet/FilterSheet.css
+Components/FormRange/FormRange.css on .rr .rr-*
+Components/ItemPage/ItemPage.css on .item-*
+Components/Card/CardTitle.css on .ct .card-head
+Components/MoreText/MoreText.css on .more-clip .more-toggle .more-text
+Components/SortableList/SortableList.css on b-sortable .sortable
+Components/FilterSheet/FilterSheet.css on .filter-* .chip-pair
 Components/Pager/Pager.css
-Components/NumberBox/NumberBox.css
-Components/MarkedField/MarkedField.css
-Components/TickCell/TickCell.css
-Components/MainSide/MainSide.css
-Components/Flag/Flag.css
-Components/LanguageFlags/LanguageFlags.css
+Components/NumberBox/NumberBox.css on .trio .panel-row .panel-row-item
+Components/MarkedField/MarkedField.css on .mf-*
+Components/TickCell/TickCell.css on .tick-*
+Components/MainSide/MainSide.css on .main-side .main-side-*
+Components/Flag/Flag.css on .flag .flag-code
+Components/LanguageFlags/LanguageFlags.css on .lang-*
 Components/InlineChange/InlineChange.css
-Components/LockedFrame/LockedFrame.css
-Components/LineEditor/LineEditor.css
-Components/SuggestionCard/SuggestionCard.css
-Components/CheckList/CheckList.css
+Components/LockedFrame/LockedFrame.css on .locked .locked-*
+Components/LineEditor/LineEditor.css on b-lines .line-* .lines-* .ln-*
+Components/SuggestionCard/SuggestionCard.css on .sugg .sugg-*
+Components/CheckList/CheckList.css on .check .check-rows
 Components/MediaPlayer/MediaPlayer.css
 Components/FileLines/FileLines.css
-Components/EmbeddedPage/EmbeddedPage.css
-Components/CalendarBar/CalendarBar.css
-Components/FloatWindow/FloatWindow.css
+Components/EmbeddedPage/EmbeddedPage.css on .embed-*
+Components/CalendarBar/CalendarBar.css on .calbar .calbar-*
+Components/FloatWindow/FloatWindow.css on .cw .cw-*

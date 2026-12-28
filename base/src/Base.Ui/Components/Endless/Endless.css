@@ -6,6 +6,7 @@
 .endless-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .endless.down .endless-items { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s1) var(--s1) var(--s6); }
 .endless-item { min-width: 0; }
+.endless-item.opens { scroll-initial-target: nearest; }     /* there from the first picture on; Endless.js does the same where the browser does not know it */
 .endless-item > h2:first-child { margin: 0 0 var(--s2); font: 600 var(--text-l)/1.3 var(--font-head); }
 .endless-item .mgrid.cats .mg-cell { height: 1px; }     /* a month of plates: every day of a week is as high as the fullest one */
 .endless-item .mgrid.cats .mg-day { box-sizing: border-box; height: 100%; }

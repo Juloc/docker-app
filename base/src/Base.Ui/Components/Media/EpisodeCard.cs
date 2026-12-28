@@ -21,8 +21,8 @@ internal sealed class MediaStill(string? image, bool backdrop, string icon) : IC
     {
         MediaStyles.Use(ref h);
         h.Open(Tag.Div); h.Class("media-pic"u8); if (backdrop) h.Class("backdrop"u8); h.Set(Attr.AriaHidden, "true");
-        if (image is not null) MediaPicture.Write(ref h, image, Load, Sources, Room);
-        else Icon.Write(ref h, icon, "l");
+        if (image is not null) MediaPicture.Write(ref h, image, Load, Sources, Room, icon);
+        else MediaPicture.Sign(ref h, icon);
         h.Close(Tag.Div);
     }
 }

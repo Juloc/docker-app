@@ -148,40 +148,25 @@
 .rk-strip a[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 .rk-strip a.today b { color: var(--accent-ink); }
 
-/* a day on a wide page: the tray on top, then the times from left to right with the larger card; the line of now stands between them */
-.rk-tag { display: grid; gap: 26px; --rk-kw: 84px; --rk-kh: 140px; }
-.rk-tag > h2 { display: none; margin: 0; font-size: 20px; letter-spacing: -0.015em; }
-.rk-tag .rk-card { gap: 14px; padding-right: 14px; border-radius: 18px; }
-.rk-tag .rk-title { font-size: 16px; }
-.rk-tag .rk-under { gap: 8px; margin-top: 9px; font-size: 14px; }
-.rk-tag .rk-sign { width: 26px; height: 26px; }
-.rk-tag .rk-sign .icon { width: 15px; height: 15px; }
-.rk-oben { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); padding: 16px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
-.rk-oben > p { grid-column: 1 / -1; margin: 0; font-weight: 650; color: var(--text-2); }
-.rk-lauf { display: flex; flex-wrap: wrap; gap: 24px 16px; align-items: stretch; }
-.rk-slot { display: grid; gap: 12px; align-content: start; flex: 1 1 270px; min-width: 0; }
-.rk-slot > time { padding-bottom: 12px; border-bottom: 4px solid var(--accent-soft); font-size: 24px; line-height: 1.2; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.rk-rei { display: grid; gap: 12px; align-content: start; }
-.rk-now { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min-content; color: var(--accent-ink); font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: normal; }
-.rk-now::after { content: ""; flex: 1; width: 3px; border-radius: 2px; background: var(--accent); }
-
-/* a quiet day: the large card, in one of two sizes, never anything between them */
-@container rk (min-width: 600px) {
-  .rk-few { --rk-kw: 120px; --rk-kh: 194px; }
-  .rk-few .rk-title { font-size: 18px; }
-  .rk-few .rk-oben { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-}
-@container rk (min-width: 1900px) {
-  .rk-few { --rk-kw: 200px; --rk-kh: 314px; gap: 32px; }
-  .rk-few .rk-card { gap: 22px; border-radius: 22px; }
-  .rk-few .rk-title { font-size: 23px; }
-  .rk-few .rk-under { gap: 10px; margin-top: 14px; font-size: 17px; }
-  .rk-few .rk-sign { width: 32px; height: 32px; }
-  .rk-few .rk-sign .icon { width: 18px; height: 18px; }
-  .rk-few .rk-oben { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
-  .rk-few .rk-oben > p { font-size: 16px; }
-  .rk-few .rk-slot > time { font-size: 32px; }
-}
+/* the days under each other without an end (Endless): a day is a tray almost as high as the view, --rk-peek of its neighbours shows at both edges */
+.rk-days { --rk-peek: 60px; }
+.rk-days > .endless-view { scroll-padding-top: var(--rk-peek); }
+.rk-day { min-height: calc(100dvh - var(--endless-free, 184px) - var(--endless-foot, 0px) - 2 * var(--rk-peek, 60px)); gap: 6px; padding: 10px 12px 12px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.rk-day.idle { min-height: calc((100dvh - var(--endless-free, 184px)) * 0.4); }
+.rk-day.today { background: color-mix(in oklab, var(--accent) 13%, var(--set-in-fill)); }
+.rk-day > h2 { margin: 0; padding: 0 4px; font-size: 17px; line-height: 1.4; letter-spacing: -0.01em; }
+.rk-day > .rk-none { margin: auto; }
+.rk-day .rk-card { height: auto; min-height: var(--rk-kh); }
+.rk-day .rk-under { flex-wrap: wrap; row-gap: 1px; }     /* what comes out goes under the time where it does not fit beside it */
+.rk-row > h3 { margin: 0; font: 700 14px/1.3 var(--font); font-variant-numeric: tabular-nums; }
+.rk-row small { font-size: 12px; font-weight: 660; color: var(--accent-ink); white-space: nowrap; }
+.rk-row.now > h3 { color: var(--accent-ink); }
+.rk-rows { flex: 1; display: grid; grid-auto-rows: minmax(44px, auto); align-content: stretch; }
+.rk-rows > .rk-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 8px; align-items: start; padding-block: 5px; border-top: 1px solid color-mix(in oklab, var(--text) 12%, transparent); }
+.rk-rows > .rk-row > h3 { padding: 6px 4px 0; }
+.rk-rows > .rk-row.now { border-top: 2px solid var(--accent); }
+.rk-rows small { display: block; }
+.rk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 7px; }
 
 /* the days under each other (a phone): the strip or the month's keys stay in view above them */
 b-releasedays { display: block; }
@@ -200,6 +185,8 @@ b-releasedays { display: block; }
 .rk-wd { padding: 2px 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .rk-ta { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px; border-radius: 16px; background: var(--own); box-shadow: var(--raised); }
 .rk-ta.today { box-shadow: var(--raised-current); }
+.rk-ta.other { background: none; box-shadow: none; }     /* a day of the month before or after, in the first or last week: faint and flat, and itself again under the pointer or the keyboard */
+.rk-ta.other:not(:hover, :focus-within) { opacity: 0.55; }
 .rk-k { display: flex; align-items: center; justify-content: space-between; min-height: 26px; padding: 0 3px; }
 .rk-ta .rk-nr { font-size: 16px; }
 .rk-ta .rk-nr.today { min-width: 28px; height: 26px; font-size: 14px; }
@@ -234,26 +221,18 @@ b-releasedays { display: block; }
   .rk-pick[aria-current] .rk-nr { color: inherit; }
 }
 @media (max-width: 899px) { @container rk (max-width: 899px) { .rk-stick { top: calc(var(--head-h) + env(safe-area-inset-top, 0px) + var(--rk-over)); margin-top: -12px; padding-top: 20px; } } }
-/* a day on a phone: the times at the left, their cards beside them */
+/* a day on a phone: two cards beside each other, what comes out under the time */
 @container rk (max-width: 599px) {
-  .rk-tag { gap: 18px; --rk-kw: 62px; --rk-kh: 109px; }
-  .rk-tag .rk-card { gap: 10px; padding-right: 10px; border-radius: 15px; }
-  .rk-tag .rk-title { font-size: 15px; }
-  .rk-tag .rk-under { gap: 6px; margin-top: 7px; font-size: 13px; }
-  .rk-tag .rk-sign { width: 22px; height: 22px; }
-  .rk-tag .rk-sign .icon { width: 13px; height: 13px; }
-  .rk-oben { gap: 10px; padding: 12px; }
-  .rk-oben > p { margin: 0 4px; }
-  .rk-lauf { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 0 10px; }
-  .rk-slot { display: contents; }
-  .rk-slot > time { padding: 14px 0 0; border: 0; text-align: right; font-size: 15px; letter-spacing: -0.01em; }
-  .rk-rei { gap: 10px; padding: 0 0 18px 10px; border-left: 3px solid var(--accent-soft); }
-  .rk-now { grid-column: 1 / -1; flex-direction: row; gap: 10px; width: auto; margin: -6px 0 12px; white-space: nowrap; }
-  .rk-now::after { width: auto; height: 3px; }
+  .rk-day { padding-inline: 8px; }
+  .rk-rows { grid-auto-rows: minmax(32px, auto); }
+  .rk-rows > .rk-row { grid-template-columns: 42px minmax(0, 1fr); gap: 0 6px; }
+  .rk-rows > .rk-row > h3 { padding-inline: 0; font-size: 13px; }
+  .rk-rows .rk-row small { font-size: 11px; white-space: normal; }
+  .rk-day .rk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); --rk-kw: 42px; --rk-kh: 78px; }
+  .rk-day .rk-card { gap: 7px; padding-right: 6px; }
 }
 
 @media (max-width: 699px) {
   .rk { gap: 12px; }
   .calbar.keys ~ .rk { --rk-over: 52px; }     /* the views of the bar stay above the strip or the month (CalendarKeys.css) */
-  .rk-tag > h2 { display: block; }
 }

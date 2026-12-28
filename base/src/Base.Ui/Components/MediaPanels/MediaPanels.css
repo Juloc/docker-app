@@ -124,8 +124,6 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 @media (min-width: 600px) { .take { grid-template-columns: 9rem minmax(0, 1fr); } .take.wide { grid-template-columns: 13rem minmax(0, 1fr); } }     /* the picture has one size: the words take the rest of the plate */
 .take.wide > .take-pic > .media-pic { aspect-ratio: 16 / 9; }
 .take-pic > .media-pic::after { border-radius: inherit; }
-.take-pic.bare > .media-pic { background: linear-gradient(160deg, var(--tile-fill), var(--ico-bg)); color: var(--accent-ink); }
-.take-pic.bare > .media-pic > .icon { width: 42%; height: 42%; }
 .take-kind { position: absolute; bottom: var(--s1); inset-inline-end: var(--s1); display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; --own: var(--btn-fill); background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); }
 .take-kind > .icon { width: 1.0625rem; height: 1.0625rem; }
 .take > .take-pic { grid-row: 1 / span 2; }

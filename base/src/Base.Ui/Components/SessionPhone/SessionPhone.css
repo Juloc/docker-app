@@ -180,7 +180,6 @@
 .rs2.ph-land .pst .wd span { display: none; }
 .rs2.ph-land .xsw { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rs2.ph-land .phmsg { right: 44px; bottom: 0; }
-.rs2.rs-phone.ph-land .sheet { inset: auto 44px 0 0; }     /* there the row is no band under them */
 /* the standing example of the catalogue: the sheet stands inside its own box */
 .rs2.ph-sample { position: relative; height: 26rem; --bb: 38px; }
 .rs2.ph-sample > .prow { position: absolute; left: 0; right: 0; bottom: 0; }

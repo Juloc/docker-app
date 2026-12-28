@@ -66,3 +66,5 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
   .day-dense .day-col.dc-w { width: 10em; }
   .day-dense .day-amount { width: 8.5em; display: flex; justify-content: flex-end; }
 }
+/* a list's own "Select" button no longer makes a band of its own: it sits small in the line of the first day (from ItemBar.css, decision 1083: it decided by the order in kit.css) */
+@media (max-width: 899px) { .day-tools { margin: 0; min-height: 0; } }

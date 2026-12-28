@@ -2,11 +2,6 @@
 
 /* the poster: to the card's edge at 2:3, a raised plate whose light edge lies OVER the picture (the pseudo element), so the material reads on the image as on every plate */
 .media-pic { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-card); background: var(--picture-wait); color: var(--text-2); }     /* the ground a picture stands on until it is there: a calm surface of the card, never white; the box has its size from the first byte (aspect-ratio) */
-:is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.coming { opacity: 0; }     /* MediaPicture.js: a picture that is still loading is kept unseen until it is whole ... */
-:is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.fading { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
-b-picture { display: none; }
-@keyframes media-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { :is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.fading { animation: none; } }
 .media-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }     /* out of the size of the cover: a picture of another proportion made its cover (and so the card) taller than the others */
 .media-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge); pointer-events: none; }     /* the one place of the edge of every cover and still */
 .media-pic.backdrop { aspect-ratio: 16 / 9; }
@@ -58,8 +53,8 @@ b-picture { display: none; }
 .media-tools .menu-wrap > summary .icon { width: 52%; height: 52%; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
-/* the number of a top ten: accent digit, light outline painted under the fill (paint-order; over it the glyph's strokes show), one soft shadow */
-:is(.media-rank, .media-item-rank) { flex: none; color: var(--accent-fill); -webkit-text-stroke: 0.07em var(--rank-line); paint-order: stroke fill; stroke-linejoin: round; filter: drop-shadow(0 0.02em 0.03em var(--rank-shade)); font-family: var(--font-head); font-weight: 850; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+/* the number of a top ten: RAISED, on a letter. The material's shadows lie on a box, so its light edge, its lower edge and its fall are drawn round the digit here, from the same pieces (--m-top, --m-bot, --m-drop of --own) */
+:is(.media-rank, .media-item-rank) { flex: none; --own: var(--accent-fill); color: transparent; background: linear-gradient(var(--m-top), var(--own) 45%, var(--m-bot)) text; filter: drop-shadow(0 -0.012em 0 color-mix(in oklab, var(--m-top) 68%, var(--chart-white))) drop-shadow(0 0.018em 0 var(--m-bot)) drop-shadow(0 0.018em 0 var(--m-bot)) drop-shadow(0 0.05em 0.04em var(--m-drop)); font-family: var(--font-head); font-weight: 850; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .media-rank { align-self: flex-end; font-size: var(--text-xl); }
 
 /* the rhythm of a media page: the stack has no gap, the parts set their own (15 px between parts, 22 px banner to row title, 27 px row to row) */
@@ -104,7 +99,7 @@ b-picture { display: none; }
 .media-hero h2 { font-weight: 700; letter-spacing: -0.025em; }     /* the banner title is bold in the draft (700; the kit's .h1 is a light 400 that is meant for page titles) */
 .media-hero.has-image :is(h2, p) { color: var(--on-scrim); }     /* the words only: the buttons keep their own colours */
 .media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; background: var(--picture-wait-dark); }     /* dark until the picture is there: the words on it are white */
-.media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .media-hero.from-cover > .media-bg { overflow: hidden; border-radius: inherit; }     /* without a wide picture its ground is the cover, large and soft */
 .media-hero.from-cover > .media-bg > img { inset: -14%; width: 128%; height: 128%; filter: blur(46px) saturate(1.5) brightness(0.78); }
 .media-hero.has-image { display: flex; align-items: center; min-height: calc(var(--media-w) * 2); }
@@ -124,7 +119,7 @@ b-picture { display: none; }
 .media-hero.has-shot:dir(rtl) { --hs-dir: to left; }
 .media-hero.tone-0 { --hs-tone: var(--cat-0); } .media-hero.tone-1 { --hs-tone: var(--cat-1); } .media-hero.tone-2 { --hs-tone: var(--cat-2); } .media-hero.tone-3 { --hs-tone: var(--cat-3); }
 .media-hero.tone-4 { --hs-tone: var(--cat-4); } .media-hero.tone-5 { --hs-tone: var(--cat-5); } .media-hero.tone-6 { --hs-tone: var(--cat-6); } .media-hero.tone-7 { --hs-tone: var(--cat-7); }
-.media-hero.has-shot > .media-bg > img { position: static; object-position: left top; }
+.media-hero.has-shot > .media-bg > img { display: block; position: static; object-position: left top; }
 @media (max-width: 899px) { .media-hero-back.wide-only { display: none; } }
 @media (max-width: 899px) { .media-hero-more.wide-only { display: none; } }
 .media-hero.has-shot > .media-bg { background: none; inset: auto var(--s4) 0; height: clamp(120px, 40vw, 190px); overflow: hidden; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-window); }
@@ -371,7 +366,7 @@ b-picture { display: none; }
 .media-list .ranked > .media-rank { position: absolute; z-index: 0; inset-inline-start: 0; bottom: calc(var(--s2) * 2 + var(--s1) * 2 + 2.3rem + 0.045em); font-size: calc(var(--pair) * 1.04); line-height: 0.74; }     /* its foot stands on the foot of the cover, above the lower part of the card */
 .media-list .ranked > .media-rank.two { font-size: calc(var(--pair) * 0.62); letter-spacing: -0.09em; }     /* a grid has no wider place for a 10: smaller digits */
 .media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
-.media-scroll > .media-list .ranked:has(> .two) > .media-body { margin-inline-start: calc(var(--pair) * 0.66); }
+.media-scroll > .media-list .ranked:has(> .two) > .media-body { margin-inline-start: 50.77%; }     /* 0.66 of the 1.3 pairs of its place, so the card is as wide as the others; a share of the place, because the card does not know the pair */
 .media-scroll > .media-list .ranked > .media-rank.two { font-size: calc(var(--pair) * 0.9); }
 
 /* the list bar: one row when wide (search, tabs, keys), at most two when narrow (tabs, keys) */

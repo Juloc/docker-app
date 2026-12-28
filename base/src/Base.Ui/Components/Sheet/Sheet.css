@@ -1,0 +1,205 @@
+/* Sheet (decision 1121): EVERY rule of a dialog stands here, each property of each element once per context: a phone (below 600 px), a computer, a dialog as a page, one like a bottom sheet.
+ * Served in the layer "sheet", above the parts: inside a dialog the column owns the space between blocks, without a doubled selector or !important. Linked only where the markup names a dialog (kit.parts).
+ * No other file of the kit styles .sheet*, .qa-card or .quick-sheet (CssOverrideTests). The contexts: */
+
+@property --sheet-fade-t { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sheet-fade-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes sheet-fade-t { to { --sheet-fade-t: 14px; } }
+@keyframes sheet-fade-b { from { --sheet-fade-b: 14px; } }
+
+/* ---------- the measures: the ONE gap between blocks and the room at the sides of head, body and foot ---------- */
+.sheet, .qa-card { --sheet-gap: 16px; --sheet-pad: 16px; --switch-h: var(--touch, 44px); }      /* a switch in a dialog takes the height of a finger, not more (Switch.css reads it) */
+@media (min-width: 600px) { .sheet, .qa-card { --sheet-gap: 20px; --sheet-pad: 24px; --switch-h: 32px; } }
+
+/* ---------- the window: a sheet from below on a phone, a window in the middle on a computer; solid, a faint scrim (the page stays usable, DIALOG-01) ---------- */
+.sheet-scrim { position: fixed; inset: 0; z-index: 39; background: var(--scrim); backdrop-filter: var(--scrim-blur); -webkit-backdrop-filter: var(--scrim-blur); pointer-events: none; animation: fade-in var(--dur-m) linear; }
+.sheet { display: flex; flex-direction: column; max-width: none; padding: 0; border: 0; background: var(--lifted); color: var(--text); box-shadow: var(--shadow-float); }
+.sheet:not([open]) { display: none; }
+.sheet:not(.as-page) { position: fixed; z-index: 40; }
+.sheet.blocking { overflow: visible; }      /* the browser's modal dialog in the top layer: no transform on it, so a list inside is placed against the window */
+.sheet.blocking::backdrop { background: var(--scrim-block); backdrop-filter: var(--scrim-blur); -webkit-backdrop-filter: var(--scrim-blur); animation: fade-in var(--dur-m) linear; }
+.sheet.blocking.like-sheet::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sheet.like-sheet:focus { outline: none; }
+html:has(.sheet.blocking[open]) { overflow: hidden; }
+@media (max-width: 599px) {
+  .sheet:not(.as-page) { inset: auto 0 0 0; width: 100%; max-height: 94dvh; margin: 0; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; animation: sheet-in var(--dur-l) var(--ease-out); }
+  .sheet:not(.as-page)::before { content: ""; flex: none; width: 32px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--hair-2); }
+}
+@media (min-width: 600px) {
+  /* the width by size: s 480 (a question), else 720 (decision 829), one like a bottom sheet 560 (1031), l 940 (1075); never higher than the window less 48 px, and as low as its content */
+  .sheet { --sheet-w: 720px; border-radius: calc(28px * var(--r-k)); }
+  .sheet.like-sheet { --sheet-w: 560px; }
+  .sheet.size-s:not(.size-f) { --sheet-w: 480px; }
+  .sheet.size-l { --sheet-w: 940px; }
+  .sheet:not(.as-page) { width: min(var(--sheet-w), calc(100vw - 48px)); max-height: calc(100dvh - 48px); animation: window-in var(--dur-l) var(--ease-out); }
+  .sheet:not(.as-page, .blocking) { inset: 50% auto auto 50%; margin: 0; translate: -50% -50%; }
+  .sheet:not(.as-page, .blocking).moved { translate: none; }
+  .sheet.blocking:not(.moved) { inset: 0; margin: auto; height: fit-content; }
+  .sheet.blocking.moved { inset: auto; margin: 0; }
+}
+.rs2.rs-phone.ph-land .sheet:not(.as-page) { inset: auto 44px 0 0; }     /* a remote desktop held sideways: there the row of keys is no band under the sheet */
+
+/* ---------- the head: the title and the cross in one line, a long title cut to two ---------- */
+.sheet-head { display: flex; flex: none; align-items: center; gap: var(--s2); min-width: 0; -webkit-user-select: none; user-select: none; touch-action: none; }
+.sheet:not(.as-page) > .sheet-head { cursor: grab; padding: 8px calc(var(--sheet-pad) - 8px) 0 var(--sheet-pad); }
+.sheet:not(.as-page) > .sheet-head:active { cursor: grabbing; }
+.sheet-title { display: -webkit-box; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; font: 500 24px/1.2 var(--font-head); letter-spacing: -0.025em; }
+.sheet-head > .btn { flex: none; }
+/* a page on its own address has the way back on the arrow of the frame: the heading stands beside it */
+@media (min-width: 900px) {
+  :root:not(.desk-back) .shell.in-desk:has(> .shell-body > .shell-head > .head-arrow) > .shell-body > .shell-main dialog.as-page .sheet-title { padding-left: 50px; anchor-name: --own-heading; }
+}
+
+/* ---------- the body: ONE column, ONE gap, room for every shadow; a part brings no margin of its own ---------- */
+.sheet-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--sheet-gap); min-height: 0; min-width: 0; }
+.sheet-body:not(:has(> b-filter > .filter-sections)) { padding: 10px var(--sheet-pad) 28px; }     /* 28 px: the plate's shadow reaches 26 down and 12 aside */
+.sheet-body:not(.pf-body, :has(b-choose.pf-form), :has(> b-filter > .filter-sections)) { overflow-y: auto; overscroll-behavior: contain; }
+.sheet:not(.as-page) > .sheet-body:has(+ .sheet-end) { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }     /* no foot: the body is the lower edge */
+/* the same column inside a card, a folded card, a column of two and a stack; a form that holds the fields is no block of its own, its children stand in the column */
+.sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack) { flex-direction: column; gap: var(--sheet-gap); min-width: 0; }
+.sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack):not([hidden], [data-if], [data-unless]) { display: flex; }     /* a ShownWhen decides itself whether it is seen (it is a .stack, so a column when it is) */
+:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack, .filter-form)) > form:is(.stack, .form):not([hidden]) { display: contents; }
+:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > * { flex-shrink: 0; margin-block: 0; }
+:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > form:is(.stack, .form) > * { flex-shrink: 0; margin-block: 0; }
+:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack), .sheet-body :is(.card, .fold-body, .fr-b, .sheet-col, .stack) > form) > :is(.btn:not(.wide), .btn-split, .badge) { align-self: flex-start; }
+/* a card's title stands inside its card, on the edge of its words (outside a dialog it floats above the card, CardTitle.css) */
+.sheet-body .card > :is(.ct, .card-head):first-child { position: static; padding: 0; }
+.sheet-body .card.flush:not(:has(> .list)) > :is(.ct, .card-head):first-child { padding: var(--s3) var(--s4) 0; }
+.sheet-body p.muted { font-size: 14px; line-height: 1.45; }
+.sheet-body .ts-body { gap: var(--sheet-gap); }
+.sheet-body > .filter-form:not(.filter-sections), .sheet-body > b-filter > .filter-form:not(.filter-sections) { gap: var(--sheet-gap); }
+
+/* a window to pick from (PickField, PickList, decision 1102): the search and the keys stand still, the list scrolls by itself. No contain: it would hold the wheel over a list that does not overflow */
+.sheet-body.pf-body, .sheet-body:has(b-choose.pf-form) { overflow: hidden; }
+.sheet-body form:has(> b-choose.pf-form), .sheet-body b-choose.pf-form { display: flex; flex-direction: column; gap: var(--sheet-gap); flex: 0 1 auto; min-height: 0; }
+.sheet-body.pf-body > *, .sheet-body b-choose.pf-form > * { flex: none; margin-block: 0; }
+.sheet-body.pf-body > .pf-list, .sheet-body b-choose.pf-form > .pf-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.sheet-body.pf-body > .pf-list.long, .sheet-body b-choose.pf-form > .pf-list.long { flex-basis: 100dvh; }     /* a long list takes the height there is from the start: the window stays as it is while one searches */
+.pf-win > .sheet-head > .icon-only { flex: none; }
+/* without script the choices stand open under the label, not as a window */
+@media (scripting: none) {
+  .pf-win > :is(.sheet-head, .sheet-foot) { display: none; }
+  dialog.sheet.pf-win.blocking:not([open]) { display: block; position: relative; inset: auto; width: auto; max-height: 20rem; margin: 0; overflow: auto; animation: none; box-shadow: none; background: none; }
+  dialog.sheet.pf-win.blocking:not([open])::before { display: none; }
+  dialog.sheet.pf-win.blocking:not([open]) > .sheet-body { display: block; padding: 0; }
+}
+
+/* two columns: .sheet-cols in the body, one .sheet-col in each; below 760 px they stack. LateColumns (decision 946): one column up to 899 px */
+.sheet-cols { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--sheet-gap); }
+.sheet-col { min-width: 0; }
+@media (min-width: 760px) { .sheet-cols:not(.late) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .sheet-cols.late { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* what scrolls away fades softly at the head and at the foot, only where there is more; a browser that cannot follow the scroll place has a plain edge */
+@supports (animation-timeline: scroll()) {
+  .sheet:not(.as-page) > .sheet-body, .qa-card > .sheet-body, .filter-main {
+    -webkit-mask-image: linear-gradient(transparent, black var(--sheet-fade-t), black calc(100% - var(--sheet-fade-b)), transparent); mask-image: linear-gradient(transparent, black var(--sheet-fade-t), black calc(100% - var(--sheet-fade-b)), transparent);
+    animation: sheet-fade-t linear both, sheet-fade-b linear both; animation-timeline: scroll(self), scroll(self); animation-range: 0 14px, calc(100% - 14px) 100%;
+  }
+}
+
+/* ---------- the foot: stands still, ONE line: what deletes at the left, then Cancel, the main key last at the right ---------- */
+.sheet > .sheet-foot { display: flex; flex: none; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin: 0; padding: 4px var(--sheet-pad) calc(16px + env(safe-area-inset-bottom)); border: 0; }
+.sheet-foot-start { display: flex; flex: none; align-items: center; gap: var(--s2); margin-inline-end: auto; }
+.sheet-foot-end { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: var(--s2); min-width: 0; }
+.sheet-foot form { display: flex; margin: 0; }
+.sheet-foot .btn:not(.icon-only, .fold, .btn-split > .btn) { flex: 0 1 auto; width: auto; min-width: min-content; text-align: center; white-space: nowrap; }
+.sheet-foot .btn-split { display: flex; flex: 0 1 auto; width: auto; min-width: min-content; padding-inline: 0; }
+.sheet-foot .btn-split > .btn:first-child { flex: 1 1 auto; min-width: min-content; white-space: nowrap; }
+.sheet-foot .btn.split-more { flex: none; }
+/* the icon keys (delete, copy) are all alike: round, a full touch target, on the surface of the foot's quiet keys; deleting is red and stands apart */
+.sheet-foot .btn.icon-only { flex: none; width: var(--touch, 44px); min-width: var(--touch, 44px); height: var(--touch, 44px); min-height: var(--touch, 44px); padding: 0; border-radius: 50%; }
+.sheet-foot .btn.ghost.icon-only { --own: var(--btn-fill); --btn-edge: var(--raised); }
+.sheet-foot .btn.dgo.icon-only { --btn-ink: var(--danger); }
+/* a sentence over the keys, and one key alone over the full width (decision 1044) */
+.sheet > .sheet-foot.with-line { flex-wrap: wrap; }
+.sheet-foot-line { flex: 1 0 100%; min-height: 1.4em; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; text-align: center; }
+.sheet-foot.one-key > .sheet-foot-end { display: grid; flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); }
+.sheet-foot.one-key > .sheet-foot-end > * { width: 100%; }
+@media (min-width: 600px) {
+  .sheet-foot-start > .dgo:not(:last-child), .sheet-foot-start > form:not(:last-child):has(> .dgo) { margin-inline-end: var(--s2); }
+}
+@media (min-width: 600px) { .sheet > .sheet-foot { padding-bottom: 20px; } .sheet-foot .btn.fold { flex: 0 1 auto; width: auto; min-width: min-content; text-align: center; white-space: nowrap; } }
+@media (max-width: 599px) {
+  /* a key with words at the start is its icon on a phone (the class fold): as round as the other icon keys */
+  .sheet-foot .btn.fold { flex: none; width: var(--touch, 44px); min-width: var(--touch, 44px); height: var(--touch, 44px); min-height: var(--touch, 44px); border-radius: 50%; }
+  .sheet-foot-end { flex: 1 1 auto; }
+  /* the keys with words fill the line. Too narrow for icon and word, a key puts its word on a second line of its own full height, so the icon lies above the clipped edge: a word is never cut and never breaks. The first keys give way first. */
+  .sheet-foot-end > .btn:not(.icon-only), .sheet-foot-end > form > .btn:not(.icon-only) { flex: 1 1 auto; flex-wrap: wrap; align-content: flex-end; justify-content: center; height: var(--touch, 44px); min-height: var(--touch, 44px); padding: 0 12px; gap: 0 6px; line-height: var(--touch, 44px); overflow: clip; }
+  .sheet-foot-end > .btn:not(.icon-only, :last-child) { flex-shrink: 9999; }
+  .sheet-foot-end > form { flex: 1 1 auto; }
+  .sheet-foot:has(> .sheet-foot-start > :nth-child(2)) { gap: 8px; }
+  .sheet-foot-start:has(> :nth-child(2)), .sheet-foot-start:has(> :nth-child(2)) + .sheet-foot-end { gap: 8px; }
+}
+@media (max-width: 339px) {
+  .sheet-foot:has(> .sheet-foot-start > :nth-child(2)), .sheet-foot-start:has(> :nth-child(2)), .sheet-foot-start:has(> :nth-child(2)) + .sheet-foot-end { column-gap: 5px; }
+}
+
+/* ---------- a dialog written as a page (DIALOG-01): the same head, body and foot in the flow of the page ---------- */
+.sheet.as-page { position: static; width: min(var(--sheet-w, 100%), 100%); margin: var(--s4) auto; }
+.sheet.as-page > .sheet-head { cursor: default; padding: 8px calc(var(--sheet-pad) - 8px) 0 var(--sheet-pad); }
+body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
+body:has(.sheet.as-page) .shell > .frame-bar { display: none; }
+body:has(.sheet.as-page) .pill:not(.inline) { display: none; }
+@media (max-width: 599px) {
+  .sheet.as-page:not(.cat-demo *) { margin: 0 calc(var(--s3) * -1); width: auto; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; }
+  /* the bar carries the title on a phone and its arrow leads back: the card keeps its heading for a screen reader only (decisions 481, 490) */
+  .sheet.as-page:not(.cat-demo *) > .sheet-head { min-height: 0; padding: 0; }
+  .sheet.as-page:not(.cat-demo *) > .sheet-head > .sheet-title { position: absolute; width: 0; height: 0; clip-path: inset(50%); white-space: nowrap; }
+  .sheet.as-page:not(.cat-demo *) > .sheet-head > a { display: none; }
+  /* as tall as the room under the head, the foot at its bottom; a small dialog is a sheet at the bottom as high as its content */
+  .sheet.as-page:not(.size-s, .size-l, .cat-demo *) { min-height: calc(100dvh - var(--head-h) - var(--s2) - env(safe-area-inset-top)); }
+  body:has(.sheet.as-page:not(.size-s)) .shell-main { padding-bottom: 0; }
+  .shell-main:has(.sheet.as-page.size-s) { display: flex; flex-direction: column; }
+  body:has(.sheet.as-page.size-s) .shell-main { padding-bottom: 0; }
+  .shell-main:has(.sheet.as-page.size-s) > .page { flex: 1 1 auto; }
+  .sheet.as-page.size-s:not(.cat-demo *) { margin-top: auto; margin-bottom: 0; }
+  .sheet.as-page.size-s:not(:has(> .sheet-end)) { visibility: hidden; }       /* it grows upward: shown once the browser has read all of it, so it does not move while the page loads (decision 722, SHELL-02) */
+  /* the foot is sticky, never over the last field; what passes under it fades while there is more */
+  .sheet.as-page:not(.size-s, .cat-demo *) > .sheet-foot { position: sticky; bottom: 0; z-index: 25; background: var(--lifted); border-end-start-radius: inherit; border-end-end-radius: inherit; }
+}
+@supports (animation-timeline: scroll()) {
+  @keyframes sheet-under { from { opacity: 1; } to { opacity: 0; } }
+  @media (max-width: 599px) {
+    .sheet.as-page:not(.size-s, .cat-demo *) > .sheet-foot::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 14px; background: linear-gradient(transparent, var(--lifted)); pointer-events: none; opacity: 0; animation: sheet-under linear both; animation-timeline: scroll(root); animation-range: calc(100% - 14px) 100%; }
+  }
+}
+@media (min-width: 600px) and (max-width: 1239px) { .sheet.as-page.like-sheet.size-l .sheet-cols { grid-template-columns: minmax(0, 1fr); } }     /* the page's menu takes its share: one column until there is room for two */
+
+/* ---------- like a bottom sheet (decision 1031): the ways of a window share its width ---------- */
+.like-sheet > .sheet-body .capsule:has(> [data-dialog]) { width: 100%; }
+.like-sheet > .sheet-body .capsule > [data-dialog] { flex: 1 1 0; }
+
+/* ---------- the bottom sheet (decision 732): a link to #id shows it by :target, so it works without script; the scrim is a link back to # ---------- */
+.quick-sheet { display: none; }
+.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
+html:has(.quick-sheet:target) { overflow: hidden; }
+.qa-scrim { position: absolute; inset: 0; background: var(--scrim-block); animation: fade-in var(--dur-m) linear; }
+.qa-card { display: flex; flex-direction: column; overflow: hidden; outline: none; background: var(--lifted); color: var(--text); box-shadow: var(--shadow-float); }
+.qa-card > .sheet-head { cursor: default; touch-action: auto; padding: 8px calc(var(--sheet-pad) - 8px) 0 var(--sheet-pad); }
+.qa-card > .sheet-body:not(:has(> b-filter > .filter-sections)) { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.qa-card > .sheet-body:has(.filter-foot):not(:has(> b-filter > .filter-sections)) { padding-bottom: 0; }     /* its foot sticks to the lower edge */
+@media (max-width: 599px) {
+  .qa-card { position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; animation: sheet-in var(--dur-l) var(--ease-out); }
+  .qa-card::before { content: ""; flex: none; width: 32px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--hair-2); }
+}
+@media (min-width: 600px) {
+  .quick-sheet:target { display: grid; place-items: center; }
+  .qa-card { position: relative; width: min(560px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); border-radius: calc(28px * var(--r-k)); animation: window-in var(--dur-l) var(--ease-out); }
+}
+
+/* the foot of the filter sheet: in the form, stuck to the lower edge of the body; with sections a row of the grid under both */
+.filter-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); position: sticky; bottom: 0; margin-inline: calc(var(--sheet-pad) * -1); padding: var(--s3) var(--sheet-pad) calc(var(--s4) + env(safe-area-inset-bottom)); background: var(--lifted); }
+.filter-foot .filter-count { flex: 1 1 100%; min-width: 0; font: 600 var(--text-xs)/1.4 var(--font); color: var(--text-2); }
+.filter-foot .btn { flex: none; }
+@media (min-width: 600px) { .filter-foot { flex-wrap: nowrap; } .filter-foot .filter-count { flex: 1 1 auto; } }
+.filter-sections > .filter-foot { grid-area: foot; position: static; flex-wrap: nowrap; justify-content: flex-end; margin: 0; padding: var(--s3) var(--sheet-pad) calc(var(--s3) + env(safe-area-inset-bottom)); }
+.filter-sections > .filter-foot .btn { width: auto; min-width: 0; }
+.qa-card:has(.filter-sections) { height: calc(100dvh - var(--s5)); max-height: none; }
+.qa-card > .sheet-body:has(> b-filter > .filter-sections) { overflow: hidden; padding: 10px 0 0; }
+@media (min-width: 600px) { .qa-card:has(.filter-sections) { width: min(940px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 48px)); } }
+
+/* ---------- the catalogue's frames of a dialog, and forced colours, and paper ---------- */
+.cat-demo .sheet.as-page { margin: 0 auto; }
+@media (forced-colors: active) { .sheet { border: 1px solid CanvasText; } }
+@media print { .sheet-scrim { display: none; } }

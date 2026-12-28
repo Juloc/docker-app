@@ -235,6 +235,7 @@ page-inside-another-app-s-dialog
 page-of-a-long-list
 pager
 pager-that-loads-in-place
+panel-over-a-picture
 paperless-card
 paperless-forms
 part-that-arrives-later

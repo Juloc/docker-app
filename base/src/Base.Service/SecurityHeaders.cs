@@ -46,6 +46,12 @@ public static class SecurityHeaders
     /// </summary>
     public const string WasmKey = "base.allow-wasm";
 
+    /// <summary>
+    /// Marks the answer of a page that plays a video its own script puts together from pieces (<c>PageBody.Streams</c>, decision 1112; server code only, never from a request): the policy then has <c>media-src 'self' blob:</c>, for this answer alone.
+    /// A <c>blob:</c> is what a script of this page made; no foreign address is opened by it.
+    /// </summary>
+    public const string StreamsKey = "base.streams";
+
     /// <summary>Set by the middleware from <c>BaseAppOptions.ConnectSources</c> (SEC-02, decision 450): the origins (already through <see cref="CleanConnect"/>) that follow <c>connect-src 'self'</c>, an <c>IReadOnlyList&lt;string&gt;</c> only the app's own code makes, never a request.</summary>
     public const string ConnectKey = "base.connect-src";
 
@@ -164,6 +170,7 @@ public static class SecurityHeaders
         if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
         if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
+        if (ctx.Items.ContainsKey(StreamsKey)) csp = csp.Replace("connect-src ", "media-src 'self' blob:; connect-src ", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = PermissionsFor(ctx.Items.ContainsKey(MicrophoneKey), ctx.Items.TryGetValue(MicrophoneForKey, out var mic) ? mic as IReadOnlyList<string> : null);
         h["Cross-Origin-Opener-Policy"] = ctx.Items.TryGetValue(OpenerKey, out var opener) && opener is string o && OpenerAllowed(o) ? o : "same-origin";

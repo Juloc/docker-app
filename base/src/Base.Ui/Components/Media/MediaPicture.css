@@ -1,0 +1,12 @@
+/* The picture of a media part (MediaPicture.cs, MediaPicture.js) in whatever box holds it: the cover of a card, the still of an episode, the ground of a banner, the small cover of a calendar. The box says its size and its corner, this file what stands in it. */
+b-picture, img.lost:has(+ b-picture) { display: none; }     /* a picture that cannot be loaded gives its place to the tile */
+img.coming:has(+ b-picture) { opacity: 0; }     /* a picture that is still loading is kept unseen until it is whole ... */
+img.fading:has(+ b-picture) { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
+@keyframes media-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { img.fading:has(+ b-picture) { animation: none; } }
+
+/* THE TILE of a title without a picture: the ground of an icon tile and the sign of the kind, large, in the ink of the accent. It is no picture, so it has neither the edge nor the shade of one: its edges come from its own colour, and what stands in its foot is written in the ink */
+:is(.media-pic, .rk-pic):has(> .pic-sign) { --own: var(--tile-fill); background: linear-gradient(160deg, var(--own), var(--ico-bg)); color: var(--accent-ink); }
+:is(.media-pic, .rk-pic):has(> .pic-sign)::after { content: none; }
+.media-pic:has(> .pic-sign) > .media-foot { --scrim-cover: transparent; --on-scrim: var(--accent-ink); }
+.pic-sign { width: 42%; height: 42%; }

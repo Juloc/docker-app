@@ -12,7 +12,7 @@ span.calbar-date:hover { background: none; }
 @media (min-width: 900px) { .calbar.segs .calbar-segs { display: inline-flex; } .calbar-segs > .capsule { min-width: 0; width: auto; } .calbar.segs .calbar-end > b-menu { display: none; } }
 /* with the views beside it the range stands in large type; between 900 and 1399 px its short wording */
 @media (min-width: 900px) { .calbar.segs > .calbar-date { font-size: 22px; } }
-@media (min-width: 900px) and (max-width: 1399px) { .calbar.segs > .calbar-date > .calbar-long { display: none; } .calbar.segs > .calbar-date > .calbar-short { display: inline; } }
+@media (min-width: 900px) and (max-width: 1399px) { .calbar.segs > .calbar-date > .calbar-long, .calbar-line > .calbar-date > .calbar-long { display: none; } .calbar.segs > .calbar-date > .calbar-short, .calbar-line > .calbar-date > .calbar-short { display: inline; } }
 /* a phone whose view is swiped (CalendarBar.PhoneSwipes): the date first, then Today as a round key, the views, the forms */
 .calbar.swipes > .calbar-today > .icon { display: none; }
 @media (max-width: 599px) {

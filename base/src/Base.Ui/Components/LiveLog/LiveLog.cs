@@ -14,6 +14,11 @@ public sealed class LiveLog(string labelKey, IReadOnlyList<LogLine> lines) : ICo
     /// <summary>The heading (a text key); the label names the log for a screen reader when there is none.</summary>
     public string? TitleKey { get; init; }
 
+    /// <summary>
+    /// What stands first in the bar, before the log's own tools: the pick of what the log shows (a small form, a select), so a page needs no second bar above the log (decision 1124). Null: nothing.
+    /// </summary>
+    public IComponent? Lead { get; init; }
+
     /// <summary>The address of the app's server-sent event stream; null for a log that follows nothing (the bar holds only the download then).</summary>
     public string? Stream { get; init; }
 
@@ -41,6 +46,7 @@ public sealed class LiveLog(string labelKey, IReadOnlyList<LogLine> lines) : ICo
             h.AttrT(DataDebug, "log.level.debug"); h.AttrT(DataInfo, "log.level.info"); h.AttrT(DataWarn, "log.level.warn"); h.AttrT(DataError, "log.level.error"); h.Set(DataZone, h.Context.Zone.Id);
         }
         h.Open(Tag.Div); h.Class("log-bar"u8);
+        if (Lead is not null) { h.Open(Tag.Div); h.Class("log-lead"u8); Lead.Write(ref h); h.Close(Tag.Div); }
         if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Activity); h.Close(Tag.Span); }
         if (TitleKey is not null) { h.Open(Tag.H3); h.Class("log-title"u8); h.T(TitleKey); h.Close(Tag.H3); }
         else { h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span); }

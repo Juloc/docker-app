@@ -73,6 +73,9 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>The mark on the cover; <see cref="MediaAvailability.None"/> for none.</summary>
     public MediaAvailability Availability { get; init; }
 
+    /// <summary>For a page that only holds what is there (a library): a title that is there whole has no sign of it, only one that is there in part says so. What the cover does stays the same.</summary>
+    public bool HaveUnsaid { get; init; }
+
     /// <summary>Whole percent 0 to 100 for <see cref="MediaAvailability.Partial"/> (how much of the title is there: the arc of the ring) and <see cref="MediaAvailability.Downloading"/> (how far the download is); null for none (a partial one then shows half, a download an empty ring).</summary>
     public int? AvailabilityPercent { get; init; }
 
@@ -176,8 +179,8 @@ public sealed class MediaCard(string title, string href) : IComponent
     {
         h.Open(Tag.Div); h.Class("media-pic"u8); if (Shape == MediaShape.Notebook) h.Class("notebook"u8); else if (Shape == MediaShape.Square) h.Class("square"u8);
         if (Dimmed) h.Class("dim"u8);
-        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, room);
-        else Icon.Write(ref h, KindIcon, "l");
+        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, room, KindIcon);
+        else MediaPicture.Sign(ref h, KindIcon);
         if (Started)
         {
             if (Overlay is not null) throw new InvalidOperationException("A started card has no words on its picture (Overlay); ProgressText stands in its info line.");
@@ -195,7 +198,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         if (Corners || Started) { if (CoverHref is not null || CoverPost is not null) WriteCornerKey(ref h); }
         else if (Availability == MediaAvailability.Requestable) WritePlus(ref h);
         else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && (CoverHref is not null || CoverPost is not null)) WritePlay(ref h);
-        if (Availability is MediaAvailability.Have or MediaAvailability.Partial or MediaAvailability.Downloading or MediaAvailability.Searching or MediaAvailability.Requested
+        if (Availability == MediaAvailability.Have && !HaveUnsaid || Availability is MediaAvailability.Partial or MediaAvailability.Downloading or MediaAvailability.Searching or MediaAvailability.Requested
             || Corners && Availability is MediaAvailability.Missing or MediaAvailability.Upcoming)
         {
             // the glass pill with its icon at the top left of the cover (requestable and missing show nothing there)

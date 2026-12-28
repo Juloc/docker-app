@@ -319,74 +319,15 @@ a.tile:hover, button.tile:hover { border-color: var(--accent); }
 
 .setup-head { margin-bottom: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }      /* the head of a page a guided step opened: StepHeader, then the press row (decision 803) */
 .setup-banner { margin-bottom: var(--s3); }      /* the banner of the guided setup above a page (decision 792) */
-.sheet-body > .notice + :not(.notice) { margin-top: var(--s3); }
 
-/* ---------- dialog (0.4): big and centred on a wide screen, a sheet from below on a phone with its buttons fixed at the bottom; solid, never see-through; a faint scrim dims the page (it stays usable, DIALOG-01) ---------- */
-.sheet-scrim { position: fixed; inset: 0; z-index: 39; background: var(--scrim); backdrop-filter: var(--scrim-blur); -webkit-backdrop-filter: var(--scrim-blur); pointer-events: none; animation: fade-in var(--dur-m) linear; }
-.sheet {
-  position: fixed; z-index: 40; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; max-height: 94dvh; padding: 0;
-  display: flex; flex-direction: column; border: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
-  background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); animation: sheet-in var(--dur-l) var(--ease-out);
-}
-.sheet:not([open]) { display: none; }
-/* the blocking kind (0.5.1, DIALOG-01): the browser's modal dialog in the top layer; the page behind is locked and dimmed more. No transform on it
- * (centred by inset and margin), so a menu or a dropdown list put inside it is placed against the window like everywhere else. */
-.sheet.blocking { overflow: visible; }
-.sheet.blocking::backdrop { background: var(--scrim-block); backdrop-filter: var(--scrim-blur); -webkit-backdrop-filter: var(--scrim-blur); animation: fade-in var(--dur-m) linear; }
-html:has(.sheet.blocking[open]) { overflow: hidden; }
-.sheet-head { display: flex; align-items: center; gap: var(--s2); touch-action: none; padding: var(--s2) 14px 0 22px; }
-.sheet-title { flex: 1 1 auto; min-width: 0; font: 500 var(--text-l)/1.3 var(--font-head); font-size: 24px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; }
-.sheet-body { flex: 1 1 auto; min-height: 0; padding: var(--s2) var(--s4) var(--s4); overflow-y: auto; overscroll-behavior: contain; }
-.sheet-foot { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
-/* the phone (0.4.7, the owner's wish): the start-side buttons keep symbol and name and stand side by side in a row of their own above cancel and the main action */
-@media (max-width: 599px) {
-  .sheet-foot-start .btn { flex: 1 1 auto; min-width: 0; }
-}
-.sheet-foot-start { display: flex; align-items: center; gap: var(--s2); }
-/* it wraps: a third button (a secondary step with its own address) goes to a second row on a phone instead of widening the page */
-.sheet-foot-end { display: flex; align-items: center; gap: var(--s2); flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; }
-/* two columns in the body: put .sheet-cols in the body and one .sheet-col in each column; below 760 px they stack */
-.sheet-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
-.sheet-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } }
-@media (min-width: 760px) { .sheet-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); } }
-@media (min-width: 600px) {
-  .sheet { inset: 50% auto auto 50%; translate: -50% -50%; width: min(720px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); border-radius: var(--r-xl); animation-name: window-in; }
-  .sheet.size-l { width: min(940px, calc(100vw - 48px)); }
-  .sheet.size-s { width: min(480px, calc(100vw - 48px)); }
-  .sheet.moved { translate: none; }
-  .sheet.blocking { inset: 0; margin: auto; height: fit-content; translate: none; }
-  .sheet.blocking.moved { inset: auto; margin: 0; }
-  .sheet-head:active { cursor: grabbing; }
-  .sheet-foot { padding: var(--s3) var(--s6) var(--s5); border-top-color: transparent; }
-}
 @keyframes window-in { from { opacity: 0; scale: 0.96; } }
 
 /* ---------- post and swap (decision 731): the element and the named part have no box of their own; they must not change the layout of what they wrap ---------- */
 b-swap, .swap-part { display: contents; }
 
-/* ---------- bottom sheet and add bar (decision 732; Todo's quick-add sheet and add bar, class names and values from there, in the kit's tokens) ----------
- * A link to #id shows the sheet by :target, so it works without script: the scrim is a link back to #, the page behind is locked by :has. On a phone the card rises from the bottom edge, over the pill, with room for the
- * safe area; from 600 px it is a centred card like .sheet. The add bar is one wide link fixed above the pill on a phone and a plain bar in the page on a wide window. */
-.quick-sheet { display: none; }
-.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
-html:has(.quick-sheet:target) { overflow: hidden; }
-.qa-scrim { position: absolute; inset: 0; background: var(--scrim-block); animation: fade-in var(--dur-m) linear; }
-.qa-card {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; display: flex; flex-direction: column; overflow: hidden; outline: none;
-  border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); animation: sheet-in var(--dur-l) var(--ease-out);
-}
-.qa-card::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
-.qa-card .sheet-head { cursor: default; touch-action: auto; }
-.qa-card .sheet-body { padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
-@media (min-width: 600px) {
-  .quick-sheet:target { display: grid; place-items: center; }
-  .qa-card { position: relative; inset: auto; width: min(560px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); border-radius: var(--r-xl); animation-name: window-in; }
-  .qa-card::before { display: none; }
-  .qa-card .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
-  .qa-card .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
-}
+/* ---------- add bar (decision 732): one wide link fixed above the pill on a phone, a plain bar in the page on a wide window; it opens a bottom sheet (Sheet.css) ---------- */
 .add-bar { display: flex; align-items: center; gap: var(--s3); height: 48px; padding: 0 var(--s4) 0 var(--s2); border-radius: var(--r-btn); --own: var(--btn-fill); background: var(--own); color: var(--text); box-shadow: var(--raised); font-size: var(--text-s); font-weight: 600; text-decoration: none; }
 .add-bar .plus { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent-mark); display: grid; place-items: center; }
 @media (max-width: 899px) {
@@ -931,7 +872,7 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 /* ---------- forced colours: the system takes over the colours; what colour carried, a line or an outline carries ---------- */
 @media (forced-colors: active) {
   body::before { display: none; }
-  .card, .menu, .sheet, .side, .row, .tile, .empty, .float-bar, .action-bar, .selection-bar, .capsule, .dd-list, .textarea, .choice { border: 1px solid CanvasText; }
+  .card, .menu, .side, .row, .tile, .empty, .float-bar, .action-bar, .selection-bar, .capsule, .dd-list, .textarea, .choice { border: 1px solid CanvasText; }
   .nav-item[aria-current="page"], .mini input:checked + span, .choice:has(input:checked), .dd-option[aria-selected="true"], .capsule-item[aria-current="page"] { outline: 2px solid Highlight; }
   .sw { border: 1px solid ButtonText; }
   .nav-badge { border: 1px solid ButtonText; }

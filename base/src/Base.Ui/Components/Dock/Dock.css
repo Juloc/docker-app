@@ -18,7 +18,6 @@
   .pill:has(.shell-tabs):not(.inline) { width: min(calc(100vw - 16px), 440px); max-width: calc(100vw - 16px); padding-inline: 12px; }
   .pill:has(> .frame-bar:not([hidden])) { flex-direction: column; align-items: stretch; width: min(calc(100vw - 16px), 440px); border-radius: min(var(--r-btn), calc(var(--pill-h) / 2)); }     /* the app's bar at the bottom of the frame (FrameBar.css): the plate takes it as its first line */
 }
-body:has(.sheet.as-page) :is(.pill:not(.inline)) { display: none; }
 .pillbox { display: flex; justify-content: center; padding: 12px 0; }
 html body .pillbox > nav.pill { display: flex !important; }
 

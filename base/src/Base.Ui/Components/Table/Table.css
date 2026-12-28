@@ -50,7 +50,6 @@ b-table { display: block; }
 }
 /* the switch of a row or a group head is a button that posts the opposite state; it is drawn as the switch of a form */
 .t-switch-btn { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; position: relative; }
-.t-switch-btn:focus-visible .sw { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .table.rich td.c-active > form { display: flex; justify-content: flex-end; }
 
 
@@ -125,6 +124,7 @@ b-table { display: block; }
 /* the bar: one row on a wide card; the search, the chips (they swipe, with a soft edge where there is more) and, at the right end, the status */
 /* K17: one height and one radius family per bar: the search, the chips and the buttons of a table's bar are as high as each other and all pills (the search was 44 px with 11 px corners, the chips 30, a button 34) */
 .t-explorer .table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s2); border-bottom: 0; --bar-h: 36px; }     /* the strip's sides are the wrap's: its first control stands where the rows' cards start */
+@container t-table (max-width: 639px) { .t-explorer .table-bar { --bar-h: 40px; } }
 .t-explorer .table-bar .list-bar { min-width: 0; margin: 0; padding: 0; background: none; box-shadow: none; flex: 1 1 240px; max-width: 320px; }
 .t-explorer .t-select { display: none; flex: none; }
 .table-status { display: flex; flex: none; align-items: center; gap: var(--s3); margin-left: auto; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; height: 32px; }
@@ -148,7 +148,7 @@ b-table { display: block; }
 .tsw-60 { min-width: 60ch; }
 /* a phone: "Select" is a small icon button at the end of the search row (no line of its own, owner 20 Dec); its word stays for a reader and the title */
 @media (scripting: enabled) { @container t-table (max-width: 639px) {
-  .t-explorer .t-select { display: inline-flex; align-items: center; justify-content: center; width: var(--bar-h); min-width: var(--bar-h); height: var(--bar-h); margin-left: 0; padding: 0; border-radius: var(--r-full); align-self: flex-start; }     /* level with the filter key, also when chips stand under the row */
+  .t-explorer .t-select { display: inline-flex; align-items: center; justify-content: center; height: var(--bar-h); margin-left: 0; padding: 0; border-radius: var(--r-full); align-self: flex-start; }     /* level with the filter key, also when chips stand under the row */
   .t-explorer .table-bar:has(> .t-select) .fb-chips { margin-inline-end: calc(-1 * (var(--bar-h) + var(--s3))); }     /* the chips have a line of their own: it runs to the end of the bar, under "Select" too */
   .t-explorer .t-select > .t-select-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .t-explorer.t-explorer .table-bar :is(.fb-form, .list-bar) { flex: 1 1 0; }
@@ -161,9 +161,6 @@ b-table { display: block; }
   /* on its own line the status text takes what the action leaves: the room is held by the line, so TextCh never makes the page wider than a phone (MOBILE-02, found by Caddy) */
   .table-status-text[class*="tsw-"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 }
-.table.rich .switch .sw { width: 36px; height: 20px; border-radius: 10px; }
-.table.rich .switch .sw::after { top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: var(--raised-small); }
-.table.rich .switch:active .sw::after { width: 16px; }
 .table.rich .switch input:checked + .sw::after, .table.rich .switch[aria-checked="true"] > .sw::after, .table.rich .switch:active input:checked + .sw::after, .table.rich .switch[aria-checked="true"]:active > .sw::after { width: 16px; transform: translateX(16px); }
 .table.rich .switch input:checked + .sw, .table.rich .switch[aria-checked="true"] > .sw { animation: none; }
 .table.rich .switch .switch-text { display: none; }
@@ -359,3 +356,21 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
 @media (scripting: none) { .table-panel.v-tiles .table.rich tr.t-row .t-acts .btn.quiet { display: inline-flex; } }
 @media (min-width: 700px) { .table-panel.v-tiles .table.rich tbody { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--s3); } }
 .t-explorer tr.t-row.opened { scroll-initial-target: nearest; }     /* a click on a row loads the page: the list opens where its open row is (decision 1091) */
+/* a group's ground where the rows are two lines: after the tiles' rule of the same weight above */
+@container t-table (max-width: 639px) {
+  .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
+  .table-panel:not(.t-explorer) .table.rich tr.t-group > td { background: transparent; }
+}
+/* from legacy-late-6.css (decision 1083): it decided by standing behind the table's rules in kit.css */
+/* the group row of a plain rich table on a phone is one row: the title, then the buttons at the right */
+@container t-table (max-width: 639px) {
+  .table.rich tr.t-group { display: flex; align-items: center; }
+  .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
+  /* ShowActionsOnPhone, or a row link that opens something else: the row's quiet buttons stay on a phone */
+  .t-showq .table.rich .t-acts .btn.quiet { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
+}

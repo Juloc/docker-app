@@ -252,10 +252,13 @@ public ref struct Html
     /// The address of one icon of the sprite: the file (the small drawing when asked), <c>#</c>, the id of the name (<see cref="IconSprite.IdOf"/>). Written piece by piece, so an icon in a row of a list allocates nothing.
     /// The name must be one of the sprite (the icons of the components are constants, the places of the app are checked at start).
     /// </summary>
-    internal void IconHref(IconSet icons, string name, bool small = false)
+    internal void IconHref(IconSet icons, string name, bool small = false) => IconAddress(Attr.Href, icons, name, small);
+
+    /// <summary>The address of an icon in an attribute a script reads (<c>data-sign</c> of <c>&lt;b-picture&gt;</c>).</summary>
+    internal void IconAddress(Attr attr, IconSet icons, string name, bool small = false)
     {
         BeforeAttr();
-        Put(Attr.Href.Prefix);
+        Put(attr.Prefix);
         EncodeText(small ? icons.Small : icons.File);
         Put("#"u8);
         EncodeText(IconSprite.IdOf(name, icons.Filled));

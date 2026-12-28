@@ -12,6 +12,7 @@ const onPage = (run) => { run(); document.addEventListener('base:page', () => ru
 const share = (input) => {
   const min = Number(input.min || 0), max = Number(input.max || 100), span = max - min;
   const rv = input.closest('.field, .fld')?.querySelector('.rv'); if (rv) rv.textContent = input.value + (rv.textContent.trim().endsWith('%') ? ' %' : '');
+  const over = input.closest('.over-range')?.querySelector('[data-over-number]'); if (over) over.textContent = input.value + over.dataset.overNumber;     // OverRange
   input.style.setProperty('--p', (span > 0 ? Math.min(100, Math.max(0, ((Number(input.value) - min) / span) * 100)) : 0) + '%');
 };
 document.addEventListener('input', (e) => { if (e.target instanceof HTMLInputElement && e.target.classList.contains("rng")) share(e.target); });

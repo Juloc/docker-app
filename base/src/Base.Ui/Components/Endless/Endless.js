@@ -88,8 +88,8 @@ class BEndless extends HTMLElement {
       this.#fit();
     }
     const named = location.hash.length > 1 ? this.#items.querySelector(`#${CSS.escape(location.hash.slice(1))}`) : null;
-    const spot = named ? (this.#x ? named.closest('[data-key]') : named) : this.#spot(this.#items.querySelector('[data-key]')?.dataset.key);
-    if (spot) { this.#go(spot, false); this.#down(spot, false); if (Math.abs(this.#edge(spot)) > 2) this.#wish = spot; }
+    const spot = named ? (this.#x ? named.closest('[data-key]') : named) : this.#spot((this.#items.querySelector(':scope > .opens') ?? this.#items.querySelector('[data-key]'))?.dataset.key);
+    if (spot) { this.#go(spot, false); this.#down(spot, false); if (Math.abs(this.#way(spot)) > 2) this.#wish = spot; }
     for (const name of ['wheel', 'pointerdown', 'keydown']) this.#view.addEventListener(name, () => { this.#wish = null; }, { passive: true });      // the person moved: the wish is over
     this.#look();
   }
@@ -126,6 +126,8 @@ class BEndless extends HTMLElement {
     const a = el.getBoundingClientRect(), b = this.#view.getBoundingClientRect();
     return this.#x ? a.left - b.left - this.#rail : a.top - b.top;
   }
+  // how far the view is from resting at an element: down, its scroll-padding keeps the end of the one before in sight
+  #way(el) { return this.#edge(el) - (this.#x ? 0 : parseFloat(getComputedStyle(this.#view).scrollPaddingTop) || 0); }
   #elements() { return [...this.#items.querySelectorAll(':scope > [data-key]')]; }
   #head(key) { return this.#items.querySelector(`:scope > [data-key="${CSS.escape(key)}"][data-long]`); }
   // one day fills the view: a phone
@@ -149,7 +151,7 @@ class BEndless extends HTMLElement {
 
   #go(el, smooth) {
     this.#stop();
-    const by = this.#edge(el);
+    const by = this.#way(el);
     if (Math.abs(by) < 2) return;
     const calm = !smooth || still();
     if (!calm) this.#moving = performance.now();
@@ -327,7 +329,7 @@ class BEndless extends HTMLElement {
     if (this.#strips) this.#put(this.#strips, strips, side, this.#strips, () => this.#strips.firstElementChild);
     if (side !== 'after' || !this.#wish) return;
     this.#go(this.#wish, false);
-    if (!this.#wish.isConnected || Math.abs(this.#edge(this.#wish)) < 3) this.#wish = null;
+    if (!this.#wish.isConnected || Math.abs(this.#way(this.#wish)) < 3) this.#wish = null;
   }
 
   // before: the elements come in ahead of the first one and the view moves by the room they took, so nothing on the screen moves

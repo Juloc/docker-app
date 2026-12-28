@@ -7,7 +7,6 @@
 b-drop { position: relative; }
 .drop-form { display: block; }
 .drop-input { max-width: 100%; }
-.drop-pick { display: none; }
 .drop-send { margin-top: var(--s2); }
 .drop.auto-send .drop-send { display: none; }     /* data-auto (SendOnChoose): with script the form goes by itself; without script the button stays (the class is set by the script) */
 .drop-pick + .drop-input + .drop-pick { margin-inline-start: var(--s2); }

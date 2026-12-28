@@ -12,7 +12,7 @@
   .shell:not(.topbar, .in-desk) .page-head > .page-back { display: none; }
   /* a page that kept its name for the phone's bar (PageBody.HeadUnseen) says it here again: the arrow's row is there anyway, and every page shows its name on a computer (the owner, 22 Dec); with a calendar's bar the arrow is in that bar and the name stays away */
   .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body > .shell-head:has(> .head-arrow) > .shell-title.bar-only.bar-only { display: block; }
-  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body:has(> .shell-head > .head-arrow ~ .shell-title.bar-only, > .shell-head > .shell-title.bar-only ~ .head-arrow) > .shell-main.shell-main > .page.page:not(:has(> .calbar)) { padding-top: 0; }
+  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body:has(> .shell-head > .head-arrow ~ .shell-title.bar-only, > .shell-head > .shell-title.bar-only ~ .head-arrow) > .shell-main.shell-main > .page.page.page:not(:has(> .calbar)) { padding-top: 0; }     /* .page three times: the room above the first card (TopBar.css) is for a page without this row, also where the keys are docked */
   /* a long list whose search stays in sight (.search-stays) opens far down at today: the arrow stays with it, at the same place as in the head row, and the search leaves it that room at every height */
   :root:not(.desk-back) .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head { padding-left: 50px; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head > .head-arrow { position: fixed; z-index: 16; top: 32px; margin: 0 0 0 -50px; }
@@ -45,7 +45,7 @@
    tabs), the title of a form shown as a page, the name in a banner, and on a page with no heading to see the row of its search */
 @supports (anchor-name: --own-heading) {
   @media screen and (min-width: 900px) {
-    :root:not(.desk-back) .shell.in-desk:has(> .shell-body > .shell-head > .head-arrow) > .shell-body > .shell-main :is(.page-head .page-title, dialog.as-page .sheet-title, .media-hero .h1, .page > .sr-only + .fbar .fb-row) { padding-left: 50px; anchor-name: --own-heading; }
+    :root:not(.desk-back) .shell.in-desk:has(> .shell-body > .shell-head > .head-arrow) > .shell-body > .shell-main :is(.page-head .page-title, .media-hero .h1, .page > .sr-only + .fbar .fb-row) { padding-left: 50px; anchor-name: --own-heading; }
     .shell.in-desk > .shell-body > .shell-head:has(~ .shell-main :is(.page-head .page-title, dialog.as-page .sheet-title, .media-hero .h1, .page > .sr-only + .fbar .fb-row)) > .head-arrow { position: fixed; z-index: 1; margin: 0; position-anchor: --own-heading; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
     .shell.in-desk > .shell-body > .shell-head:has(~ .shell-main dialog.as-page) { z-index: 41; }          /* over a form shown as a page, which keeps the layer of a sheet (40) */
     .shell.in-desk:has(> .shell-body > .shell-main .media-hero .h1) > .shell-body > .shell-head > .head-arrow { background: var(--surface); box-shadow: var(--plate); }          /* over a banner's picture it needs a ground of its own */

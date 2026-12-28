@@ -32,7 +32,6 @@
 
 .btn.split-more{ width: 40px; min-width: 0;}
 
-.sheet-foot .btn.split-more{ flex: none;}
 
 .btn.top-act:not(.no-icon){ display: inline-flex; width: 40px; min-width: 0;}
 
@@ -71,3 +70,7 @@
 .btn.speak.icon-only { width: 44px; }
 .btn.copy-btn.icon-only { width: 44px; }
 .gal-nav > .btn.icon-only { width: 44px; flex: none; }
+/* disabled: everything that cannot be used now fades to half, shows the not-allowed cursor and takes no hover or tap; the label stays readable. Button, fields, switch and check box have it in their own rules; a chip and a menu item had none (a link without href is no tab stop, so a keyboard does not reach it either) */
+.menu-item:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+/* loading: whatever waits looks the same. A button shows its spinner (Button.css), a place that waits for content is a skeleton (Deferred, the Notify panel, .loading), and anything busy (a form being sent, a day list fetching more, the notification panel) fades to 60 percent with the working cursor and takes no tap */
+[aria-busy="true"] { opacity: 0.6; cursor: progress; pointer-events: none; transition: opacity 0.15s ease; }

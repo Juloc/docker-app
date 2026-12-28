@@ -14,24 +14,28 @@ public readonly record struct MediaSource(int Width, string Src);
 
 /// <summary>
 /// The one way a media part writes a picture: the picture in its box, whose size the stylesheet knows from the first byte, on the calm ground of the box, and <c>&lt;b-picture&gt;</c> (<c>MediaPicture.js</c>), which lets a picture that is still loading
-/// fade in. So a cover is never white, and a picture that is there already does not fade.
+/// fade in. So a cover is never white, and a picture that is there already does not fade. Without a picture the box is a tile with the large sign of the kind (<see cref="Sign"/>); one that cannot be loaded turns into the same tile, so <c>&lt;b-picture&gt;</c> knows the sign.
 /// </summary>
 internal static class MediaPicture
 {
-    private static readonly Attr Loading = Attr.Of("loading"), Decoding = Attr.Of("decoding"), Priority = Attr.Of("fetchpriority"), SrcSet = Attr.Of("srcset");
+    private static readonly Attr Loading = Attr.Of("loading"), Decoding = Attr.Of("decoding"), Priority = Attr.Of("fetchpriority"), SrcSet = Attr.Of("srcset"), DataSign = Attr.Data("sign");
 
+    /// <param name="sign">The icon of the kind, for a picture that cannot be loaded; null for a large ground (a banner), which stays without one.</param>
     /// <param name="room">The value of <c>sizes</c>: how wide the picture is on a phone and on a wide window (<see cref="CardRoom"/>, <see cref="ItemRoom"/>); a lazy picture is measured by the browser itself (<c>auto</c>) where it can.</param>
-    public static void Write(ref Html h, string src, MediaLoad load, MediaSource[] sources, string room)
+    public static void Write(ref Html h, string src, MediaLoad load, MediaSource[] sources, string room, string? sign)
     {
-        h.Use("c/MediaPicture.js");
+        h.Use("c/MediaPicture.css"); h.Use("c/MediaPicture.js");
         h.Open(Tag.Img);
         if (sources.Length > 0) { h.Set(SrcSet, Set(sources)); h.Set(Attr.Sizes, load == MediaLoad.Lazy ? "auto, " + room : room); }       // before src: a browser that reads src first would ask for the large file too
         h.Set(Attr.Src, src); h.Set(Attr.Alt, "");
         if (load == MediaLoad.Lazy) h.Set(Loading, "lazy"); else if (load != MediaLoad.Eager) h.Set(Priority, load == MediaLoad.High ? "high" : "low");
         h.Set(Decoding, "async");
         h.Close(Tag.Img);
-        h.Open(Tag.BPicture); h.Close(Tag.BPicture);
+        h.Open(Tag.BPicture); if (sign is not null) h.IconAddress(DataSign, h.Icons, sign); h.Close(Tag.BPicture);
     }
+
+    /// <summary>The sign of the kind in the box of a title without a picture.</summary>
+    public static void Sign(ref Html h, string icon) { h.Use("c/MediaPicture.css"); Icon.Write(ref h, icon, "pic-sign"); }
 
     /// <summary>The width of a card of this size (the formulas of the stylesheet, <c>--card-w</c>): a share of the window on a phone, pixels on a wide one. A grid stretches its cards to the right edge.</summary>
     public static string CardRoom(int? size, bool grid)

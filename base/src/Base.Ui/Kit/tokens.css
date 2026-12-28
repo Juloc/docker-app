@@ -54,7 +54,7 @@
 @font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 100 500; src: local("DejaVu Sans"), local("DejaVuSans"); size-adjust: 88.93%; ascent-override: 115.26%; descent-override: 30.92%; line-gap-override: 0%; }
 @font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 501 900; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); size-adjust: 81.29%; ascent-override: 126.09%; descent-override: 33.83%; line-gap-override: 0%; }
 /* the layers of the look (decision 862), declared once, here, before any other rule: the base's own rules are "legacy" (what is not yet in a file of its own), a part with its own file is in "parts" and wins over it, an app's own CSS stays unlayered and wins over both (an unlayered rule beats every layer; "app" is declared for an app that wants to name it). */
-@layer legacy, parts, app;
+@layer legacy, parts, sheet, app;
 @layer legacy {
 /* the default accent is the lavender of the look (hue 286): an app that sets none looks like the start app */
 :root {
@@ -140,8 +140,6 @@
   --on-partly: oklch(0.31 0.075 62);
   --like: oklch(0.65 0.215 14);     /* the heart of a favourite, 3:1 on a card */
   --sign-cut: drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 1px 2px oklch(0 0 0 / 0.55));     /* a filter: a sign on a picture */
-  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* a top ten's number: outline, shadow */
-  --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
   /* the ground of a picture that is not there yet, never white */
   --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
   --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));

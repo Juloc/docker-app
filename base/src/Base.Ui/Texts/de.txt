@@ -207,7 +207,6 @@ period.m10 = Okt.
 period.m11 = Nov.
 period.m12 = Dez.
 releases.more = +{n} mehr
-releases.during = Im Lauf des Tages
 releases.now = Jetzt {time}
 releases.untimed = ohne Uhrzeit
 releases.list_today = Heute, {weekday}

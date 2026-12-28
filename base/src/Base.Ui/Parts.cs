@@ -917,7 +917,7 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
         h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
         if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8);
-        if (AsSheet) { h.Use("c/DialogSheet.css"); h.Class("like-sheet"u8); }
+        if (AsSheet) h.Class("like-sheet"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);
         h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); if (TitleValues is { } tv) h.T(titleKey, tv); else h.T(titleKey); h.Close(Tag.H1);
@@ -928,9 +928,7 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         h.Close(Tag.Div);
         if (!AsSheet || start.Length + end.Length > 0)
         {
-            if (start.Length > 0) h.Use("c/DialogFoot.css");
             var one = AsSheet && start.Length == 0 && end.Length == 1;
-            if (one || FootLine is not null) h.Use("c/DialogSheet.css");
             h.Open(Tag.Div); h.Class("sheet-foot"u8); if (one) h.Class("one-key"u8); if (FootLine is not null) h.Class("with-line"u8);
             if (FootLine is not null) { h.Open(Tag.Div); h.Class("sheet-foot-line"u8); FootLine.Write(ref h); h.Close(Tag.Div); }
             if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }

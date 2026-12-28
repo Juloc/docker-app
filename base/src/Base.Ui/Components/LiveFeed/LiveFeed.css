@@ -9,6 +9,8 @@ b-feed { display: block; }
 b-log { display: block; }
 .livelog { overflow: hidden; }
 .log-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); flex-wrap: wrap; }
+.log-lead { flex: 0 1 18rem; min-width: 12rem; }
+@media (max-width: 599px) { .log-lead { flex-basis: 100%; } }
 .log-title { flex: 1 1 auto; margin: 0; font: 700 var(--text-m)/1.2 var(--font); }
 .livelog .log-search { flex: 0 1 16rem; min-width: 8rem; height: 34px; min-height: 34px; }     /* as high as the small buttons beside it */
 /* on a phone: the title and the three buttons as icons on the first line, the search on a line of its own (the words stay for a screen reader) */

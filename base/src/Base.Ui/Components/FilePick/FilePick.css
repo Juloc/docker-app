@@ -2,7 +2,6 @@
 b-pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); position: relative; }
 .pick-chips { align-self: stretch; }
 .pick-input { max-width: 100%; }
-.pick-open { display: none; }
 .pick-chips[hidden], .pick-error[hidden], .pick-list[hidden] { display: none; }
 @media (scripting: enabled) {
   .pick-open { display: inline-flex; }

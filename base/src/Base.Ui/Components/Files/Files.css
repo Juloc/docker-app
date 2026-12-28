@@ -19,3 +19,5 @@
 .files-up .drop-hint { display: none; }
 .files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
 .files-bar > .capsule { width: auto; flex: 0 1 auto; }
+/* from legacy-late-6.css (decision 1083): the page's own lines stand in the bar's popover on a phone */
+@media (max-width: 899px) { .files-bar { display: none; } }

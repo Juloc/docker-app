@@ -17,7 +17,6 @@ export function h(tag, attrs, ...children) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** An icon of the sprite: the address of the file and the pack come from the element's data- attributes (written by the server, as it writes every icon). The set has one motif per name (decision 925), so "name-filled" is "name". */
 /** A press beside an open list of a filter bar only closes it: the click that follows does not reach what lies there (a row that would open, and the choice just made would be lost). A press inside the bar goes on as usual. */
 export function onlyCloses(press, bar) {
   if (!bar || press.button !== 0 || bar.contains(press.target)) return;
@@ -27,13 +26,20 @@ export function onlyCloses(press, bar) {
   for (const name of ['pointerup', 'pointercancel']) addEventListener(name, end, true);
 }
 
+/** An icon of the sprite: the address of the file and the pack come from the element's data- attributes (written by the server, as it writes every icon). The set has one motif per name (decision 925), so "name-filled" is "name". */
 export function icon(host, name) {
+  const svg = drawn(host.dataset.icons + '#' + name.replace(/-filled$/, ''));
+  if (host.dataset.pack === 'filled') svg.classList.add('filled');
+  return svg;
+}
+
+/** The icon at an address the server wrote whole ("/a/id/icons.svg#name"). */
+export function drawn(address) {
   const svg = document.createElementNS(SVG, 'svg');
-  const filled = host.dataset.pack === 'filled';
-  svg.setAttribute('class', filled ? 'icon filled' : 'icon');
+  svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', host.dataset.icons + '#' + name.replace(/-filled$/, ''));
+  use.setAttribute('href', address);
   svg.append(use);
   return svg;
 }
