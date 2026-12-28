@@ -63,6 +63,9 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
     /// <summary>The task's title as a field; null: the page or the dialog shows it.</summary>
     public TaskWords? Title { get; init; }
 
+    /// <summary>One small key at the end of the title's line (a star), level with its first line; only with <see cref="Title"/>. Null for none.</summary>
+    public IComponent? TitleEnd { get; init; }
+
     /// <summary>The note as a field, also when there is none yet; null: a note stands in <c>main</c>.</summary>
     public TaskWords? Note { get; init; }
 
@@ -75,6 +78,7 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         if (words) { h.Use("c/TaskSheet.js"); h.Class("words"u8); h.Set(Attr.Data("rest"), ""); }      // opened to be read: no field takes the focus (DialogHost.js)
         if (Acts.Count > 0 || LastAct is not null)
         {
+            if (Acts.Count > 2) h.Use("c/TaskKeys.css");
             h.Open(Tag.Div); h.Class("ts-acts"u8);
             foreach (var a in Acts) a.Write(ref h);
             if (LastAct is not null) { h.Open(Tag.Span); h.Class("ts-last"u8); SheetFoot.Key(ref h, LastAct, start: true); h.Close(Tag.Span); }
@@ -84,7 +88,14 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         if (main.Count > 0 || Title is not null || Note is not null)
         {
             h.Open(Tag.Div); h.Class("ts-main"u8);
-            if (Title is not null) Words(ref h, Title, "ts-title"u8);
+            if (Title is not null && TitleEnd is not null)
+            {
+                h.Open(Tag.Div); h.Class("ts-head"u8);
+                Words(ref h, Title, "ts-title"u8);
+                h.Open(Tag.Div); h.Class("ts-end"u8); TitleEnd.Write(ref h); h.Close(Tag.Div);
+                h.Close(Tag.Div);
+            }
+            else if (Title is not null) Words(ref h, Title, "ts-title"u8);
             if (Note is not null) Words(ref h, Note, "ts-note"u8);
             foreach (var part in main) part.Write(ref h);
             h.Close(Tag.Div);

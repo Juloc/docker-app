@@ -1,19 +1,28 @@
 namespace Base.Ui;
 
-/// <summary>How two places stand to each other: the same, one is ahead (it goes over by itself), or something needs the person.</summary>
-public enum SyncMood { InStep, OnItsWay, Attention }
+/// <summary>How two places stand to each other: the same, one is ahead (it goes over by itself), something needs the person, or the other place does not have it.</summary>
+public enum SyncMood { InStep, OnItsWay, Attention, NotThere }
 
-/// <summary>Whether an account elsewhere (AniList) and this app agree, as one plate with a sign everybody reads: the green disc with the tick, an arrow, or the warning; the sentence, what comes next, and one key when there is something to do.</summary>
+/// <summary>Whether an account elsewhere (AniList) and this app agree, as one plate with a sign everybody reads: the green disc with the tick, an arrow, or the warning; the sentence, what comes next, and one key when there is something to do.
+/// The colour of "the same" is the app's with <c>--sync-mark</c> and <c>--on-sync-mark</c> (the blue of AniList).</summary>
 public sealed class SyncLine(SyncMood mood, IComponent title, IComponent? sub, params IComponent[] keys) : IComponent
 {
+    /// <summary>One line of words with a small sign, without a plate: over a list or under a form, where the thing itself is the plate.</summary>
+    public bool Slim { get; init; }
+
+    /// <summary>Where the whole line leads (from the episodes to the entry); only for a line without keys. Null for nowhere.</summary>
+    public string? Href { get; init; }
+
     public void Write(ref Html h)
     {
+        if (Href is not null && keys.Length > 0) throw new InvalidOperationException("A SyncLine that is a link has no keys: a link cannot hold another control.");
         h.Use("c/MediaPanels.css");
-        h.Open(Tag.Div); h.Class("sync-line"u8); h.Class(mood switch { SyncMood.InStep => "in-step"u8, SyncMood.OnItsWay => "on-way"u8, _ => "attention"u8 });
-        h.Open(Tag.Span); h.Class("sync-sign"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, mood switch { SyncMood.InStep => Ic.Check, SyncMood.OnItsWay => Ic.ArrowRight, _ => Ic.Bang }); h.Close(Tag.Span);
+        var tag = Href is null ? Tag.Div : Tag.A;
+        h.Open(tag); h.Class("sync-line"u8); if (Slim) h.Class("slim"u8); h.Class(mood switch { SyncMood.InStep => "in-step"u8, SyncMood.OnItsWay => "on-way"u8, SyncMood.NotThere => "not-there"u8, _ => "attention"u8 }); if (Href is not null) h.Set(Attr.Href, Href);
+        h.Open(Tag.Span); h.Class("sync-sign"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, mood switch { SyncMood.InStep => Ic.Check, SyncMood.OnItsWay => Ic.ArrowRight, SyncMood.NotThere => Ic.Minus, _ => Ic.Bang }); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("sync-words"u8); h.Open(Tag.Strong); title.Write(ref h); h.Close(Tag.Strong); if (sub is not null) { h.Open(Tag.Span); sub.Write(ref h); h.Close(Tag.Span); } h.Close(Tag.Div);
         if (keys.Length > 0) { h.Open(Tag.Div); h.Class("panel-keys"u8); foreach (var k in keys) k.Write(ref h); h.Close(Tag.Div); }
-        h.Close(Tag.Div);
+        h.Close(tag);
     }
 }
 

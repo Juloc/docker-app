@@ -1,0 +1,8 @@
+/* Quiet keys as one raised pill (KeyPill, decision 1106); below 900 px each is a raised key of its own, all of one width */
+.key-pill { display: flex; width: fit-content; gap: 2px; padding: 4px; border-radius: var(--r-full); --own: var(--surface); background: var(--own); box-shadow: var(--raised); }
+.key-pill > .btn { min-width: 0; padding-inline: 14px 16px; border-radius: var(--r-full); }
+@media (min-width: 900px) { .key-pill > .btn.ghost:not(:hover, :active) { --own: transparent; --btn-edge: none; } }     /* the pill is the plate: no key in it has one of its own */
+@media (max-width: 899px) {
+  .key-pill { width: auto; gap: var(--s2); padding: 0; background: none; box-shadow: none; }
+  .key-pill > .btn { --own: var(--btn-fill); --btn-edge: var(--raised); flex: 1 1 0; justify-content: center; gap: 6px; padding-inline: 8px; font-size: var(--text-s); }
+}

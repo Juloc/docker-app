@@ -38,7 +38,7 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
 
     /// <summary>
     /// The views stand as one track of words at every width, without the menu, and every key is a raised one. On a phone (below 700 px) the first line is back, date, forward, then Today and what <see cref="Trailing"/> is (a <see cref="CalendarToggle"/>) as round keys
-    /// with their icons, and the views stand on a line of their own below. Needs <see cref="Segments"/>.
+    /// with their icons, and the views stand on a line of their own below, which stays under the top bar while the page scrolls. Needs <see cref="Segments"/>.
     /// </summary>
     public bool Keys { get; init; }
 
@@ -49,6 +49,7 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
         if (!Keys) h.Use("c/Menu.js");
         h.Use("c/CalendarKeys.css");
         h.Open(Tag.Div); h.Class("calbar"u8); if (InTopBar) { h.Use("c/CalendarTop.css"); h.Class("in-top"u8); } if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (Keys) h.Class("keys"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
+        if (Keys) { h.Open(Tag.Div); h.Class("calbar-line"u8); }
         HeadArrow?.Write(ref h);
 
         h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref);
@@ -68,7 +69,7 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
 
         h.Open(Tag.Span); h.Class("calbar-end"u8);
         if (Trailing is { } trailing) { h.Open(Tag.Span); h.Class("calbar-extra"u8); trailing.Write(ref h); h.Close(Tag.Span); }
-        if (Segments.Length > 0) { h.Open(Tag.Span); h.Class("calbar-segs"u8); new Capsule("calbar.view", Segments).Write(ref h); h.Close(Tag.Span); }
+        if (!Keys) WriteViews(ref h);
         if (!Keys)
         {
             h.Open(Tag.BMenu);
@@ -84,7 +85,14 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
         if (Forms.Length > 0) new Capsule("calbar.form", Forms) { IconsOnly = true }.Write(ref h);
         h.Close(Tag.Span);
 
+        if (Keys) { h.Close(Tag.Div); WriteViews(ref h); }      // beside the line, not in it: on a phone they stay in sight while the line scrolls away
         h.Close(Tag.Div);
+    }
+
+    private void WriteViews(ref Html h)
+    {
+        if (Segments.Length == 0) return;
+        h.Open(Tag.Span); h.Class("calbar-segs"u8); new Capsule("calbar.view", Segments).Write(ref h); h.Close(Tag.Span);
     }
 
     private static void Arrow(ref Html h, string href, string labelKey, string icon)

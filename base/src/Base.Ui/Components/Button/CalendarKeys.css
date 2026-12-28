@@ -30,39 +30,35 @@ span.calbar-date:hover { background: none; }
 .calbar .capsule.icons { display: inline-flex; flex: none; align-self: center; width: auto; min-width: 0; margin: 0; padding: 3px; -webkit-mask-image: none; mask-image: none; }
 .calbar .capsule.icons > .capsule-item { flex: none; width: 40px; height: 38px; min-height: 0; padding: 0; justify-content: center; }
 .calbar .capsule.icons > .capsule-item > .icon { width: 20px; height: 20px; margin: 0; }
-/* a bar of keys (CalendarBar.Keys): Today, the arrows and the choice beside the date are raised keys; on a phone Today and the choice are round ones of their icons */
-.calbar.keys > .calbar-today, .calbar.keys .calbar-toggle { flex: none; height: 42px; min-height: 42px; gap: var(--s2); border-radius: var(--r-full); font-size: 14px; font-weight: 600; }
-.calbar.keys > .calbar-today > .icon { display: none; }
-.calbar.keys .calbar-step .btn.icon-only { width: 42px; height: 42px; min-width: 0; min-height: 42px; border-radius: 50%; --own: var(--btn-fill); background: var(--own); box-shadow: var(--raised); }
-.calbar.keys .calbar-toggle[aria-current] { color: var(--accent-ink); }
-@media (max-width: 699px) {
-  .calbar.keys > .calbar-today, .calbar.keys .calbar-toggle { order: 4; width: 40px; min-width: 0; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
-  .calbar.keys > .calbar-today > .icon { display: block; width: 19px; height: 19px; }
-  .calbar.keys > .calbar-today > span, .calbar.keys .calbar-toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .calbar.keys .calbar-step .btn.icon-only { width: 40px; height: 40px; min-height: 40px; }
-}
-/* a bar of keys (CalendarBar.Keys): the views as a track of words at every width; on a phone back, date, forward, Today and the choice on the first line and the views on a line of their own */
+/* a bar of keys (CalendarBar.Keys): one line with Today, the arrows, the date and the choice, all raised keys, and beside it the views as a track of words at every width */
 .calbar.keys { flex-wrap: wrap; gap: 10px; }
-.calbar.keys > .calbar-date { margin: 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
-.calbar.keys > .calbar-date > .calbar-long { display: inline; }
-.calbar.keys > .calbar-date > .calbar-short { display: none; }
-.calbar.keys .calbar-end { gap: 10px; }
-.calbar.keys .calbar-extra { display: inline-flex; }
-.calbar.keys .calbar-step { gap: 10px; }
-.calbar.keys .calbar-segs { display: inline-flex; }
-.calbar.keys .calbar-segs > .capsule { width: auto; min-width: 0; margin: 0; padding: 4px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-.calbar.keys .calbar-segs > .capsule > b-swipe { display: none; }
-.calbar.keys .capsule > .capsule-item { min-height: 34px; font-size: 14px; font-weight: 600; }
-.calbar.keys .calbar-step .icon { width: 18px; height: 18px; }
+.calbar-line { display: flex; align-items: center; flex: 1 1 auto; gap: 10px; min-width: 0; }
+.calbar-line > .calbar-today, .calbar-line .calbar-toggle { flex: none; height: 42px; min-height: 42px; gap: var(--s2); border-radius: var(--r-full); font-size: 14px; font-weight: 600; }
+.calbar-line > .calbar-today > .icon { display: none; }
+.calbar-line > .calbar-step { gap: 10px; }
+.calbar-line > .calbar-step > .btn.icon-only { width: 42px; height: 42px; min-width: 0; min-height: 42px; border-radius: 50%; --own: var(--btn-fill); background: var(--own); box-shadow: var(--raised); }
+.calbar-line > .calbar-step .icon { width: 18px; height: 18px; }
+.calbar-line .calbar-toggle[aria-current] { color: var(--accent-ink); }
+.calbar-line > .calbar-date { margin: 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.calbar-line .calbar-extra { display: inline-flex; }
+.calbar.keys > .calbar-segs { display: inline-flex; margin-inline-start: auto; }
+.calbar.keys > .calbar-segs > .capsule { width: auto; min-width: 0; margin: 0; padding: 4px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.calbar.keys > .calbar-segs > .capsule > b-swipe { display: none; }
+.calbar.keys > .calbar-segs .capsule-item { min-height: 34px; font-size: 14px; font-weight: 600; }
+/* a phone: back, date, forward, then Today and the choice as round keys of their icons; the views stand on a line of their own, which stays under the top bar while the line above scrolls away */
 @media (max-width: 699px) {
-  .calbar.keys { gap: 6px; }
-  .calbar.keys > .calbar-step, .calbar.keys > .calbar-end { display: contents; }
-  .calbar.keys .calbar-step > :first-child { order: 1; }
-  .calbar.keys > .calbar-date { order: 2; flex: 1 1 0; justify-content: flex-start; margin: 0; padding-inline: 2px; font-size: 17px; }
-  .calbar.keys > .calbar-date > .calbar-long { display: none; }
-  .calbar.keys > .calbar-date > .calbar-short { display: inline; }
-  .calbar.keys .calbar-step > :last-child { order: 3; }
-  .calbar.keys .calbar-extra { order: 5; }
-  .calbar.keys .calbar-segs { order: 6; flex: 1 0 100%; margin-top: 4px; }
-  .calbar.keys .calbar-segs > .capsule { display: grid; flex: 1; }
+  .calbar.keys { display: contents; }
+  .calbar-line { position: relative; z-index: 7; gap: 6px; }     /* over the ground of the views below it, which reaches up to the top bar */
+  .calbar-line > .calbar-step, .calbar-line > .calbar-end { display: contents; }
+  .calbar-line > .calbar-step > .btn.icon-only { width: 40px; height: 40px; min-height: 40px; }
+  .calbar-line > .calbar-step > :first-child { order: 1; }
+  .calbar-line > .calbar-date { order: 2; flex: 1 1 0; justify-content: flex-start; margin: 0; padding-inline: 2px; font-size: 17px; }
+  .calbar-line > .calbar-step > :last-child { order: 3; }
+  .calbar-line > .calbar-today, .calbar-line .calbar-toggle { order: 4; width: 40px; min-width: 0; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+  .calbar-line > .calbar-today > .icon { display: block; width: 19px; height: 19px; }
+  .calbar-line > .calbar-today > span, .calbar-line .calbar-toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .calbar-line .calbar-extra { order: 5; }
+  .calbar.keys > .calbar-segs { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); z-index: 6; margin: -24px -12px -12px; padding: 16px 12px 4px; background: var(--page-bg); }
+  .calbar.keys > .calbar-segs > .capsule { display: grid; flex: 1; padding-block: 3px; }
+  .calbar.keys > .calbar-segs .capsule-item { min-height: 38px; }
 }

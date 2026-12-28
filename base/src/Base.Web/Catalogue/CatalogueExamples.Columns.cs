@@ -42,8 +42,9 @@ internal static partial class CatalogueExamples
         ])
         {
             Acts = [Button.Primary("catalog.nav.done", Ic.Check), new Button("catalog.nav.open", ButtonKind.Quiet) { IconName = Ic.Calendar }],
-            LastAct = Button.QuietDanger("common.delete", Ic.Trash),
+            LastAct = Button.QuietDanger("common.delete", Ic.Trash),     // on a phone its icon alone
             Title = new TaskWords("/base/catalog", "title", "Write the offer", "catalog.task.title", 200),
+            TitleEnd = new PostButton("/base/catalog", "catalog.nav.done") { Kind = ButtonKind.Quiet, IconName = "star", IconOnly = true },
             Note = new TaskWords("/base/catalog", "note", "", "catalog.task.note", 2000),
         };
         // end

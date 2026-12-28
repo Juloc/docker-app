@@ -1,0 +1,4 @@
+/* The keys above an opened task (TaskSheet.cs, Acts), served on their own (c/TaskKeys.css): three of them and the last one stand in one line on the narrowest phone */
+@media (max-width: 599px) {
+  .ts-acts > .btn:is(:nth-child(3), :has(~ .btn:nth-child(3))) { padding-inline: 9px; gap: 5px; font-size: var(--text-m); }
+}

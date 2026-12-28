@@ -447,7 +447,7 @@ b-viewsize { display: contents; }
 .media-row.sized .media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
 .media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, minmax(min(var(--pair), 100%), 1fr)); }
 @container (min-width: 600px) {
-  .media-row.sized .media-wrap > .media-list { grid-template-columns: repeat(auto-fill, min(var(--card-w), 100%)); justify-content: space-between; }
+  .media-row.sized .media-wrap > .media-list { grid-template-columns: repeat(auto-fill, min(var(--card-w), (100% - 2 * var(--s3)) / 3)); justify-content: space-between; }     /* three beside each other at the least: two of the largest left a hole between them */
   .media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, min(var(--pair), 100%)); }
 }
 

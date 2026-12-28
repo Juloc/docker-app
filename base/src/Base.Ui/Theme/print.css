@@ -13,7 +13,7 @@ html, body { background: var(--surface) !important; min-height: 0 !important; he
 /* no frame: side menu, top bar, bottom bar, action pill, toasts, dialogs and sheets (a card that IS the page stays), and the controls of a page */
 .side, .shell-head, .pill, .skip, .toasts, b-notify, b-sheet, [popover], dialog:not(.as-page), .sheet-scrim, .cw, .d-win ~ .d-dock, .frame-bar,
 .action-bar, .float-bar, .selection-bar, .foot-bar, .foot-bar-space, .action-pill, .page-actions, .page-actions-wide, .page-acts, .page-back, .page-title, .setup-banner,
-.list-bar, .table-bar, .c-sel, .c-act, .t-select, .filter-bar, .pager, .add-bar, .calbar-today, .calbar-step, .calbar-end, .calbar-date .icon, .row-keys, .autosave-save, b-print, .menu-wrap, .head-more { display: none !important; }
+.list-bar, .table-bar, .c-sel, .c-act, .t-select, .filter-bar, .pager, .add-bar, .calbar-today, .calbar-step, .calbar-end, .calbar-segs, .calbar-date .icon, .row-keys, .autosave-save, b-print, .menu-wrap, .head-more { display: none !important; }
 .shell, .shell-body, .shell-main { display: block !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
 .shell-main > .page, .page { max-width: none !important; margin: 0 !important; padding: 0 !important; }
 .page-head { margin: 0 !important; padding: 0 !important; min-height: 0 !important; }

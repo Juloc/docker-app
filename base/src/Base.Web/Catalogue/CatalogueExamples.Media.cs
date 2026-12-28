@@ -320,7 +320,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")),
+            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")) { Slim = true },
             new OwnTiles(
                 new OwnTile(Ic.Check, "catalog.title", new OwnValue("14", "of 25", (14, 25)), new Form("/base/catalog", new FormStepper("n", "catalog.title", FormState.Empty, 0, 25, 14) { After = "of 25" })),
                 new OwnTile(Ic.Star, "catalog.media.details", new OwnValue("8", "of 10"), new Form("/base/catalog", new PressRow("score", "catalog.title", "8", [("7", "7"), ("8", "8"), ("9", "9")]) { Narrow = true }))),

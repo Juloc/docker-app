@@ -177,6 +177,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Actions", "Keys in one pill", "What else one does with the thing above, as one raised pill (KeyPill) at the end of a line; on a phone each key stands on its own, all of one width.", typeof(KeyPill))]
+    private static IComponent KeyPillExample()
+    {
+        // show
+        return new KeyPill(
+            new LinkButton("/base/catalog", "catalog.btn.link", ButtonKind.Quiet) { IconName = Ic.Right },
+            new Button("common.edit", ButtonKind.Quiet) { IconName = Ic.Edit },
+            new Button("common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
+        // end
+    }
+
     [Example("Actions", "Quiet link", "A link that looks like a quiet text button (a second way at the door, a way on without a form).", typeof(QuietLink))]
     private static IComponent QuietLinkExample()
     {

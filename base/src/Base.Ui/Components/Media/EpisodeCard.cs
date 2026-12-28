@@ -143,6 +143,9 @@ public sealed class EpisodeCard(string label, string title) : IComponent
     /// <summary>The languages of its sound and its subtitles as the small flags of a media card, at the end of the facts; null for none.</summary>
     public LanguageFlag[]? Languages { get; init; }
 
+    /// <summary>A class of the app's own on the tile or row, for an episode it counts apart: its rule sets <c>--seen-mark</c> and <c>--on-seen-mark</c>, the colour of the mark; null for none.</summary>
+    public string? Class { get; init; }
+
     /// <summary>The id of the tile, so an address can lead to it (<c>#e12</c>); null for none.</summary>
     public string? Id { get; init; }
 
@@ -165,7 +168,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         var seen = State == EpisodeState.Seen;
-        h.Open(Tag.Div); h.Class("episode-tile"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8);
+        h.Open(Tag.Div); h.Class("episode-tile"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8); if (Class is not null) h.Class(Class);
         if (Id is not null) h.Set(Attr.Id, Id);
         h.Open(Tag.Div); h.Class("episode-pic"u8);
         new MediaStill(Image, !poster, poster ? Ic.Book : Ic.Film).Write(ref h);
@@ -276,7 +279,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         var seen = State == EpisodeState.Seen;
-        h.Open(Tag.Div); h.Class("episode-row"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8);
+        h.Open(Tag.Div); h.Class("episode-row"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8); if (Class is not null) h.Class(Class);
         if (Id is not null) h.Set(Attr.Id, Id);
         h.Open(Tag.Span); h.Class("episode-no"u8); h.Set(Attr.AriaHidden, "true");
         if (Number is not null) { h.Open(Tag.B); h.Text(Number); h.Close(Tag.B); }

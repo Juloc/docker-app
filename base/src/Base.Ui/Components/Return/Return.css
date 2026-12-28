@@ -18,7 +18,7 @@
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head > .head-arrow { position: fixed; z-index: 16; top: 32px; margin: 0 0 0 -50px; }
   :root:not(.desk-back) .shell:not(.topbar, .in-desk) .page.search-stays .list-bar > .list-bar-row { padding-left: 38px; }
   /* at the start of a calendar's bar: 12 px to what follows (the bar's gap is 10 px) */
-  .shell:not(.topbar, .in-desk) .calbar > .head-arrow { order: 0; margin-right: 2px; }
+  .shell:not(.topbar, .in-desk) .calbar .head-arrow { order: 0; margin-right: 2px; }
 }
 /* a page that writes its heading itself (a list beside its details, a heading with its tabs): the frame's row stays away as before, and the arrow stands before THAT heading, which keeps 50 px free for it on every page, grey or not */
 @supports (anchor-name: --own-heading) {

@@ -163,6 +163,7 @@ job-key
 job-panel
 job-with-steps
 keyboard-shortcuts
+keys-in-one-pill
 language-flags
 large-amount
 learning-card
