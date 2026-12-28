@@ -8,6 +8,7 @@ using Base.Web.Settings;
 using DockerApp.Backup;
 using DockerApp.Caddy;
 using DockerApp.Copies;
+using DockerApp.Demo;
 using DockerApp.Events;
 using DockerApp.Install;
 using DockerApp.Machine;
@@ -52,7 +53,7 @@ public static class DockerAppHost
             new("/volumes", "nav.volumes", "disk", "docker.read"),
             // the networks (decision 87); on a phone it is reached through "More"
             new("/networks", "nav.networks", "globe", "docker.read"),
-            new("/updates", "nav.updates", "upload", "docker.read"),
+            new("/updates", "nav.updates", "refresh", "docker.read"),
             // the live log of any container (owner's decision 10 of 9 Dec 2026)
             new("/logs", "nav.logs", "book", "docker.read"),
             // the schedules (decision 91)
@@ -126,7 +127,9 @@ public static class DockerAppHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
+        DemoMachine.Apply(builder.Configuration, File.Exists);          // the invented machine of a demonstration, off in every normal install
         builder.Services.AddDockerApp();
+        if (DemoMachine.On(builder.Configuration)) builder.Services.AddHostedService<DemoSeed>();
         builder.AddBase(options is null ? Options : options(Options));
         var app = builder.Build();
         app.UseBase();

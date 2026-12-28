@@ -17,9 +17,12 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A setting the compose file does state (a mount with `rslave`, `deploy`'s restart rule, a `$` in a value, and more) is no longer mistaken for one it does not (decision 249).
 - A stopped app is shown as stopped, not as unhealthy (decision 250).
 - When one service of a stack cannot be updated, no service of it is offered; the update page lists these under "Not possible right now" with the reason (decision 251).
+- A state looks the same everywhere in the lists (decision 243).
 - A start container that did its work and ended is shown as "finished": the app is no longer "partly stopped" because of it, and it is left out of the running and total counts (decision 247).
 - An update no longer takes away what only the running app has: a port, a volume, a network, a right, a limit or a setting that no file says now stops the update before anything happens, and the update page says what and leads to the stack's file (decision 248).
 - A stack that needs a file beside its compose file (a seccomp profile, for example) is no longer updated when that file is missing: nothing is stopped or recreated, the update page says which file, and where the file lies beside your own compose file under an import folder it is copied along (decision 246).
+- The updates are drawn as the accepted design: a row per stack with its progress in the row, the reason where it failed or is kept back (decision 245).
+- The app can run on an invented machine to be clicked through, without a Docker socket (`demo/`, decision 242).
 - An AI can bring apps to the newest version of the same source by itself (`update_apps`), only when that version is provably newer than what runs; anything it cannot tell is asked first (`update_unproven`). Two reads say what is due and how a run stands (decisions 234 to 236).
 - JulOS can list, add, read again and remove app sources over the install door for a named person with the right to the settings; an install says how many percent are done; an app may have a name per language (decisions 237 to 239).
 - A start that fails because Docker has no free address range says so (decision 240).

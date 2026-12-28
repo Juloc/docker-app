@@ -69,15 +69,15 @@ public static class ScheduleTable
             h.Text(l.Row.Name);
             h.Open(Tag.Span); h.Class("sch-sub"u8); ScheduleWords.Task(ref h, l.Row); h.Close(Tag.Span);
         }) { Link = static (ref Html h, ScheduleLine l) => h.Set(Attr.Href, ScheduleWords.Path(l.Row.Id)), SortKey = "name" },
-        new("sch.col.when", static (ref Html h, ScheduleLine l) => ScheduleWords.When(ref h, l.Row.When)) { PhoneHide = true, From = ColumnFrom.M, Width = ColumnWidth.Medium },
+        new("sch.col.when", static (ref Html h, ScheduleLine l) => ScheduleWords.When(ref h, l.Row.When)) { PhoneHide = true, From = ColumnFrom.M, Width = ColumnWidth.Medium, Wrap = true },
         new("sch.col.last", (ref Html h, ScheduleLine l) =>
         {
             if (l.Last is not { } run) { h.T("sch.never"); return; }
             if (run.Running) { h.T("sch.running"); return; }
             h.At(run.StartedAt);
             if (run.Failed) { h.Open(Tag.Span); h.Class("sch-sub"u8); h.Class("sch-why"u8); ScheduleWords.Why(ref h, run, now); h.Close(Tag.Span); }
-        }) { SortKey = "last", From = ColumnFrom.L, PhoneHide = true, Width = ColumnWidth.Narrow },
-        new("sch.col.next", static (ref Html h, ScheduleLine l) => { if (l.Row.NextRunAt is { } next && !l.Row.Paused) h.At(next); else h.Text("–"); }) { SortKey = "next", From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow },
+        }) { SortKey = "last", From = ColumnFrom.L, PhoneHide = true, Width = ColumnWidth.Narrow, Wrap = true },
+        new("sch.col.next", static (ref Html h, ScheduleLine l) => { if (l.Row.NextRunAt is { } next && !l.Row.Paused) h.At(next); else h.Text("–"); }) { SortKey = "next", From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow, Wrap = true },
         new("sch.col.state", static (ref Html h, ScheduleLine l) => ScheduleWords.State(ref h, l)) { State = true, SortKey = "state" },
     ];
 
@@ -92,7 +92,6 @@ public static class ScheduleTable
     private static void Slots(ref Html h, ScheduleLine l, bool canWrite, string here)
     {
         var id = l.Row.Id;
-        RowAction.Link(ref h, "/schedules/", id, "", "row.open", Ic.Eye);
         if (!canWrite) return;
         RowAction.Post(ref h, "/schedules/", id, "/run", "sch.run", "play", RowKind.Quiet, "do", "1", here);
         RowAction.Link(ref h, "/schedules/", id, "/edit", "sch.edit", Ic.Edit);
@@ -137,12 +136,11 @@ public sealed class SchedulesPage(ReadSchedules read, TimeProvider time) : Page
     public override void Define(PageBody page)
     {
         page.Title("sch.title").Sub("sch.sub");
-        page.Add(ScheduleWords.Help("sch.help"));
+        if (_view.Lines.Count == 0 && _query is null) page.Add(ScheduleWords.Help("sch.help"));      // said only while there is none yet
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var head = Explorer.Head("sch.search", "/schedules", _query, "sch.search", keep, null);
-        var zone = new Muted(new Say("sch.zone", ("zone", _view.Zone))) { Inline = true };
-        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, zone), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
+        page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, new Text("")), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
         if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
@@ -171,7 +169,6 @@ public sealed class SchedulePage(ReadSchedule read, TimeProvider time) : Page
         var line = new ScheduleLine(s, last);
         page.TitleOf(s.Name).Back("/schedules");
         page.Sub("sch.sub_one");
-        page.Add(ScheduleWords.Help("sch.help_one"));
         page.Add(new Card("sch.facts", new ValuesBox(
             new ValueLine(new T("sch.field.task"), new Written((ref Html h) => { h.T("sch.kind." + s.Kind); return ""; })),
             new ValueLine(new T("sch.field.what_it_does"), new Written((ref Html h) => { ScheduleWords.Task(ref h, s); return ""; })),

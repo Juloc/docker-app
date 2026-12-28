@@ -44,8 +44,8 @@ public static class NetworkTable
         new("col.name", static (ref Html h, NetworkLine l) => h.Text(l.Network.Name)) { Link = static (ref Html h, NetworkLine l) => h.Set(Attr.Href, Path(l.Network.Name)), SortKey = "name" },
         new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "–")) { Hideable = true, PhoneHide = true, SortKey = "driver", From = ColumnFrom.M, Width = ColumnWidth.Narrow },
         new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { new MonoText(s).Write(ref h); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M, Width = ColumnWidth.Medium },
-        new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count", Width = ColumnWidth.Medium },   // F22: "0 containers", not a bare number on the phone line
-        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium },
+        new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count", Width = ColumnWidth.Narrow },   // F22: "0 containers", not a bare number on the phone line
+        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium, Wrap = true },
         new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access", Width = ColumnWidth.Narrow },
     ];
 
@@ -103,13 +103,12 @@ public sealed class NetworksPage(ReadNetworks read) : Page
     public override void Define(PageBody page)
     {
         page.Title("net.title").Sub("net.sub");
-        page.Add(NetworkWords.Help("net.help"));
         if (_view.Error is { } error) { page.Add(new Notice("danger", new T(Display.ErrorKey(error)))); return; }
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         // "New network" is the action pill's, not the bar's (it stood twice)
         var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null);
-        page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new Muted(new SayAt("net.read_at", "when", _view.At)) { Inline = true }), new TableSort(_sort.Key, _sort.Descending, Here(false))));
+        page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At)), new TableSort(_sort.Key, _sort.Descending, Here(false))));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
@@ -143,7 +142,6 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         var n = _line.Network;
         page.TitleOf(n.Name).Back("/networks");
         page.Sub(_line.Predefined ? "net.sub_predefined" : n.Stack is not null ? "net.sub_stack" : "net.sub_own");
-        page.Add(NetworkWords.Help(n.Internal ? "net.help.internal" : "net.help.open"));
         if (_line.Predefined) page.Add(new Notice("info", new T("net.predefined")));
         var facts = new List<ValueLine>
         {

@@ -45,7 +45,6 @@ class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
-class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
 class	src/DockerApp/Pages/Batches/BatchPages.cs	page-sub
 class	src/DockerApp/Pages/Batches/BatchPages.cs	page-title
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card
@@ -108,11 +107,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	ab
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
 class	src/DockerApp/Pages/Machine/StacksList.cs	btn
@@ -138,9 +132,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
-class	src/DockerApp/Pages/Machine/StacksList.cs	dot
 class	src/DockerApp/Pages/Machine/StacksList.cs	gap
 class	src/DockerApp/Pages/Machine/StacksList.cs	hi
 class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
@@ -175,8 +166,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
 class	src/DockerApp/Pages/Machine/StacksList.cs	sep
 class	src/DockerApp/Pages/Machine/StacksList.cs	sm
-class	src/DockerApp/Pages/Machine/StacksList.cs	st
-class	src/DockerApp/Pages/Machine/StacksList.cs	st
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-acts
@@ -234,22 +223,8 @@ class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-why
 class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
-class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	dk-note
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-sub
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-title
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	table-bar-head
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	dk-grid
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	info
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice-text
-class	src/DockerApp/Pages/Updates/UpdatesPage.cs	slim
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	upd-busy
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
@@ -428,10 +403,6 @@ css	src/DockerApp/Assets/app.css	.stk-ph
 css	src/DockerApp/Assets/app.css	.stk-port
 css	src/DockerApp/Assets/app.css	.stk-ports
 css	src/DockerApp/Assets/app.css	.stk-pt
-css	src/DockerApp/Assets/app.css	.stk-pt .dot
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.bad
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.ok
-css	src/DockerApp/Assets/app.css	.stk-pt .dot.warn
 css	src/DockerApp/Assets/app.css	.stk-pt .mut
 css	src/DockerApp/Assets/app.css	.stk-pt .st
 css	src/DockerApp/Assets/app.css	.stk-pt .st.bad
@@ -444,21 +415,11 @@ css	src/DockerApp/Assets/app.css	.stk-row .c-cpu
 css	src/DockerApp/Assets/app.css	.stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports
 css	src/DockerApp/Assets/app.css	.stk-row .c-line
 css	src/DockerApp/Assets/app.css	.stk-row .c-line
-css	src/DockerApp/Assets/app.css	.stk-row .c-line .st
 css	src/DockerApp/Assets/app.css	.stk-row .c-line.l3
 css	src/DockerApp/Assets/app.css	.stk-row .c-name
 css	src/DockerApp/Assets/app.css	.stk-row .c-name > .stk-tag
-css	src/DockerApp/Assets/app.css	.stk-row .dot
-css	src/DockerApp/Assets/app.css	.stk-row .dot.bad
-css	src/DockerApp/Assets/app.css	.stk-row .dot.ok
-css	src/DockerApp/Assets/app.css	.stk-row .dot.warn
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
 css	src/DockerApp/Assets/app.css	.stk-row .kimg
-css	src/DockerApp/Assets/app.css	.stk-row .st
-css	src/DockerApp/Assets/app.css	.stk-row .st.bad
-css	src/DockerApp/Assets/app.css	.stk-row .st.neu
-css	src/DockerApp/Assets/app.css	.stk-row .st.ok
-css	src/DockerApp/Assets/app.css	.stk-row .st.warn
 css	src/DockerApp/Assets/app.css	.stk-row .stk-chev
 css	src/DockerApp/Assets/app.css	.stk-row .stk-chev .icon
 css	src/DockerApp/Assets/app.css	.stk-row > *
@@ -467,12 +428,9 @@ css	src/DockerApp/Assets/app.css	.stk-row.k
 css	src/DockerApp/Assets/app.css	.stk-row.k
 css	src/DockerApp/Assets/app.css	.stk-row.k .stk-nm
 css	src/DockerApp/Assets/app.css	.stk-row.k > .c-name
-css	src/DockerApp/Assets/app.css	.stk-row.k > .dot
 css	src/DockerApp/Assets/app.css	.stk-row.s
 css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name
 css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name, .stk-row.k > .c-name
-css	src/DockerApp/Assets/app.css	.stk-row.s > .dot
-css	src/DockerApp/Assets/app.css	.stk-row.s > .dot, .stk-row.k > .dot
 css	src/DockerApp/Assets/app.css	.stk-row.s:hover
 css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-kids
 css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row .stk-chev .icon
@@ -509,16 +467,8 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-img
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-more
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > .cl-sheet
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet)
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table-wrap
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td)
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act)
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort .icon
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act
@@ -536,8 +486,6 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"]
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td.c-title a
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td:nth-child(13) a
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub::before
 css	src/DockerApp/Assets/app.css	.table-panel > .muted
 css	src/DockerApp/Assets/app.css	.tg-app
 css	src/DockerApp/Assets/app.css	.tg-core
@@ -552,7 +500,6 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)

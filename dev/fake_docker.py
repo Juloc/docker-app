@@ -341,7 +341,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"Id": _sha("helper-image"), "RepoTags": [], "RepoDigests": [HELPER_IMAGE], "Size": 4000})
         if path.startswith("/images/") and path.endswith("/json"):
             for n in range(1, 12):
-                if path == "/images/" + iid(n) + "/json":
+                if urllib.parse.unquote(path) == "/images/" + iid(n) + "/json":          # the app sends the colon of an id encoded
                     if n == 4:
                         return self._send(404, {"message": "no such image"})
                     image = {"Id": iid(n), "RepoTags": ["demo:%d" % n], "RepoDigests": ["registry.example.com/x@" + digest(n)], "Created": "2026-11-29T09:00:00Z", "Size": 1000 * n,

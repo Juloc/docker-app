@@ -46,9 +46,18 @@ public sealed record UpdateScan(DateTimeOffset At, IReadOnlyList<UpdateCandidate
 
     public bool Stopped(string stack) => Blocked(stack) is not null;
 
+    /// <summary>Everything offered to the stack was skipped: no list says it has an update.</summary>
+    public bool OnlySkipped(string stack) => Skipped.Any(c => c.Stack == stack) && Candidates.All(c => c.Stack != stack);
+
+    /// <summary>The candidates a person skipped (decision 260): offered by nothing, counted nowhere, run by nothing, until a newer one appears or the person shows them again.</summary>
+    public IReadOnlyList<UpdateCandidate> Skipped { get; init; } = [];
+
     /// <summary>Rows that are no update (decision 219): never counted, never part of "Update all", never run by the window.</summary>
     public IReadOnlyList<UpdateRow> Others { get; init; } = [];
 }
+
+/// <summary>An update a person skipped, as the table holds it (decision 260).</summary>
+public sealed record UpdateSkip(string Stack, string Target, string Version);
 
 /// <summary>An update that failed, as the table holds it.</summary>
 public sealed record UpdateFailure(string Stack, string Target, string Result, DateTimeOffset FailedAt);
@@ -68,6 +77,19 @@ public sealed record UpdateDone(DateTimeOffset At, string Stack, string? Target,
 /// <summary>What the page "Updates" shows: the last check, its rows with their states, what was done lately, the window and when it opens next, and whether JulOS is in use (for the core).</summary>
 public sealed record UpdatesView(DateTimeOffset? CheckedAt, IReadOnlyList<UpdateRow> Rows, IReadOnlyList<UpdateProblem> Problems, IReadOnlyList<UpdateDone> Done, WindowSettings Window, DateTime? NextStart, TimeZoneInfo Zone, bool JulosKnown, bool JulosInUse, UpdateRunLink? Running)
 {
+    /// <summary>The run that goes, or one that ended within the last minute: the rows' keys say where it is.</summary>
+    public UpdateRunView? Run { get; init; }
+
+    /// <summary>What a person skipped (decision 260), for the block under the list.</summary>
+    public IReadOnlyList<UpdateCandidate> Skipped { get; init; } = [];
+
+    /// <summary>The picture of an app by the name of its stack, a path of this server; none: the sign.</summary>
+    public IReadOnlyDictionary<string, string> Pictures { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The catalog's sign of an app, by the name of its stack.</summary>
+    public IReadOnlyDictionary<string, string> Symbols { get; init; } = new Dictionary<string, string>();
+
+
     public static readonly UpdatesView NotRead = new(null, [], [], [], WindowSettings.Off, null, TimeZoneInfo.Utc, false, true, null);
 }
 

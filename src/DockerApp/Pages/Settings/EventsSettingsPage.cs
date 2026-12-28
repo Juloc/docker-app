@@ -22,8 +22,8 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.R
         SettingField.Switch(EventRules.PushLoopKey, "ev.set.loop", true),
         SettingField.Switch(EventRules.PushUpdateKey, "ev.set.update", true),
         SettingField.Switch(EventRules.PushDiskKey, "ev.set.disk", true, "ev.set.disk_hint"),
-        SettingField.Number(EventRules.RepeatMinutesKey, "ev.set.repeat", 1, EventRules.MaxRepeat, EventRules.DefaultRepeat, "ev.set.repeat_hint"),
-        SettingField.Number(EventRules.LoopRestartsKey, "ev.set.loop_n", EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts, EventRules.DefaultLoopRestarts, "ev.set.loop_hint"),
+        SettingField.Number(EventRules.RepeatMinutesKey, "ev.set.repeat", 1, EventRules.MaxRepeat, EventRules.DefaultRepeat),
+        SettingField.Number(EventRules.LoopRestartsKey, "ev.set.loop_n", EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts, EventRules.DefaultLoopRestarts),
         SettingField.Number(EventRules.LoopMinutesKey, "ev.set.loop_m", 1, EventRules.MaxLoopMinutes, EventRules.DefaultLoopMinutes),
     ];
     private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
@@ -56,7 +56,6 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.R
         // what waits, in one card with its notes as hints (D1: no loose text under a card)
         var card = new List<IComponent> { new Notice(_messages.Connected && _messages.LastCode is null ? "info" : "warn", new Say(_messages.Connected ? "ev.hub.connected" : "ev.hub.off", ("n", waiting))) };
         if (_messages.LastCode is { } code) card.Add(new El(Tag.P, new Say("ev.hub.last", ("code", code))).Class("field-hint"));
-        card.Add(new El(Tag.P, new T("ev.settings.note")).Class("field-hint"));
         page.Add(new Card("ev.hub.card", [.. card]));
     }
 }

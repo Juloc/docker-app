@@ -16,22 +16,26 @@ public sealed record ListCtx(bool CanWrite, string Host, string Here, Func<strin
 public static class StacksMarkup
 {
     private static readonly Attr AriaExpanded = Attr.Of("aria-expanded"), DataId = Attr.Data("id"), DataLive = Attr.Data("live"), DataName = Attr.Data("name"), DataStream = Attr.UrlOf("data-stream"),
-        DataFold = Attr.UrlOf("data-fold"), DataKids = Attr.UrlOf("data-kids"), AriaDisabled = Attr.Of("aria-disabled");
+        DataFold = Attr.UrlOf("data-fold"), DataKids = Attr.UrlOf("data-kids"), AriaDisabled = Attr.Of("aria-disabled"), DataTrouble = Attr.Data("trouble");
 
     private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
 
     // ------------------------------------------------------------------ small parts
 
-    /// <summary>The look of a state word: the class a live cell gets for the state the watcher sends (the script has the same table).</summary>
-    public static string StateClass(string state) => state switch { "ok" => "ok", "warn" => "warn", "blocked" => "bad", _ => "neu" };
-
     private static void Live(ref Html h, string key, StackEntry e, string? cls = null)
     {
         var cell = StackCells.Cell(ref h, key, e);
         h.Open(Tag.Span); if (cls is not null) h.Class(cls); h.Set(DataLive, key);
-        if (cell.State is { } state) { h.Class("st"); h.Class(StateClass(state)); }
+        if (cell.State is { } state) StackTags.Badge(ref h, state);
         h.Text(cell.Text);
         h.Close(Tag.Span);
+    }
+
+    /// <summary>The start of a phone card's second line: the state in words where a stack or a container does not simply run, else nothing (a wide row has the state in its own column). The script keeps it up with the <c>state</c> cell.</summary>
+    private static void Trouble(ref Html h, StackEntry e)
+    {
+        var state = StackCells.Cell(ref h, "state", e);
+        h.Open(Tag.Span); h.Set(DataTrouble, ""); if (state.State != "ok") h.Text(state.Text + " · "); h.Close(Tag.Span);
     }
 
     /// <summary>The label tags of a stack: Core, App, Foreign and, when a newer version is known, Update.</summary>
@@ -47,16 +51,14 @@ public static class StacksMarkup
 
     private static void Bar(ref Html h, double percent) { h.Open(Tag.I); h.Class("stk-bar"); h.Class("w" + N(StackRules.Bar(percent))); h.Close(Tag.I); }
 
-    private static string Dot(StackTag t) => t.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "bad", _ => t.TextKey == "state.tag.stopped" ? "bad" : "off" };
-
     // ------------------------------------------------------------------ the actions
 
     private readonly record struct Look(string Label, string Icon);
 
     private static Look LookOf(RowAct a) => a switch
     {
-        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
-        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
+        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", Ic.Restart), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
+        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", Ic.Refresh), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
         RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"), RowAct.UninstallData => new("sk.act.uninstall_data", "trash"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
@@ -250,7 +252,6 @@ public static class StacksMarkup
         var e = new StackEntry(s);
         h.Open(Tag.Div); h.Class("stk-s"); if (open) h.Class("open"); h.Set(DataName, s.Name);
         h.Open(Tag.Div); h.Class("stk-row"); h.Class("s"); if (s.Running == 0) h.Class("stopped"); h.Set(Attr.Role, "row"); h.Set(DataId, StackCells.LiveId(e)); h.Set(AriaExpanded, open ? "true" : "false"); h.Set(DataFold, c.FoldHref(s.Name));
-        h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.A); h.Class("stk-chev"); h.Set(Attr.Href, c.FoldHref(s.Name)); h.AttrT(Attr.AriaLabel, "stacks.fold"); Icn(ref h, "right"); h.Close(Tag.A);
         h.Open(Tag.Div); h.Class("c-name"); h.Set(Attr.Role, "cell");
         h.Open(Tag.A); h.Class("stk-nm"); h.Set(Attr.Href, "/stacks/" + Esc(s.Name)); if (s.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(s.Name); h.Close(Tag.A);
@@ -265,9 +266,10 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-net"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "net", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-ports"); h.Set(Attr.Role, "cell"); Ports(ref h, s, null, c.Host); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
-        // the second line of a phone's card: "3/3 containers · CPU · RAM · :ports"
+        // the second line of a phone's card: "3/3 · CPU · RAM · :ports", with the state in words in front where the stack does not simply run
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
+        Trouble(ref h, e); Live(ref h, "ready", e); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e);
+        if (s.Tag.Kind == "ok") PortsLine(ref h, s, null);       // the state word takes the ports' place: the line stays one line
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("stk-kids"); h.Set(DataKids, "/parts/stacks-list/" + Esc(s.Name) + "?h=" + Uri.EscapeDataString(c.Here));
@@ -303,7 +305,6 @@ public static class StacksMarkup
     {
         var e = new StackEntry(s, k);
         h.Open(Tag.Div); h.Class("stk-row"); h.Class("k"); h.Set(Attr.Role, "row"); h.Set(DataId, StackCells.LiveId(e));
-        h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(k.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("c-name"); h.Set(Attr.Role, "cell");
         h.Open(Tag.A); h.Class("stk-nm"); h.Set(Attr.Href, "/containers/" + Esc(k.Row.Name) + ContainerBodies.FromStack); h.Text(k.Row.Name); h.Close(Tag.A);
         h.Open(Tag.Span); h.Class("mono"); h.Class("mut"); h.Class("kimg"); h.Set(Attr.Title, k.Row.Image ?? ""); h.Text(Image(k)); h.Close(Tag.Span);
@@ -319,7 +320,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c); h.Close(Tag.Div);
         // a phone's card: two number lines
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
-        Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
+        Trouble(ref h, e); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-line"); h.Class("l3"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "runtime", e); h.Text(" · "); Live(ref h, "healthw", e); PortsLine(ref h, s, k);
@@ -412,11 +413,10 @@ public static class StacksMarkup
         if (line is { } s)
         {
             var e = new StackEntry(s);
-            h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
             h.Open(Tag.H1); h.Class("stk-h1"); if (name == StackMath.Apps) h.T("stack.apps"); else h.Text(name); h.Close(Tag.H1);
             TagsOf(ref h, s);
             var state = StackCells.Cell(ref h, "state", e);
-            h.Open(Tag.Span); h.Class("st"); h.Class(StateClass(state.State ?? "hidden")); h.Text(state.Text); h.Close(Tag.Span);
+            h.Open(Tag.Span); StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("mut"); h.Text(StackRules.Ready(s)); h.Text(" "); h.T("sk.ready"); h.Close(Tag.Span);
         }
         else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }

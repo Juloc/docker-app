@@ -58,11 +58,17 @@ public static class StackTags
         if (tag.Count > 0) new CountedTag(state, tag).Write(ref h); else Base.Ui.StateTag.Write(ref h, state, tag.TextKey, null, tag.Icon);
     }
 
+    /// <summary>The classes of base's badge in the tone of a state (<c>ok</c>, <c>warn</c>, <c>blocked</c>, else quiet), for a word without a sign: the lists of the stacks and of the updates show a state the same way.</summary>
+    public static void Badge(ref Html h, string state)
+    {
+        h.Class("badge"u8); h.Class(state == "ok" ? "ok"u8 : state == "warn" ? "warn"u8 : state == "blocked" ? "danger"u8 : "tertiary"u8);
+    }
+
     private sealed class CountedTag(string state, StackTag tag) : IComponent
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.Span); h.Class("badge"u8); h.Class(state == "ok" ? "ok"u8 : state == "warn" ? "warn"u8 : state == "blocked" ? "danger"u8 : "tertiary"u8);
+            h.Open(Tag.Span); Badge(ref h, state);
             Icon.Write(ref h, tag.Icon);
             h.T(tag.TextKey, "n", tag.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
             h.Close(Tag.Span);

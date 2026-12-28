@@ -98,7 +98,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null, IReadOnlyList<CatalogAssetInfo>? pictures = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null, IReadOnlyList<CatalogAssetInfo>? pictures = null, IReadOnlyDictionary<string, string>? skipped = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -146,9 +146,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         CatalogApp Entry(CatalogInstall i, CatalogApp app) { var (offered, running) = Versions(i); return app with { Version = offered, RunningVersion = running }; }
         // the last look at what a renewal would be refused with (decision 252): nothing is asked here
         CatalogApp Renewal(CatalogApp app) => app.Installed && _renewals.TryGetValue(app.Id, out var last) ? app with { RenewBlocked = last.Code, RenewCheckedAt = last.At } : app;
+        CatalogApp Skip(CatalogApp app) => skipped is not null && skipped.TryGetValue(app.Id, out var version) ? app with { Skipped = version } : app;
         return new CatalogList([.. data.Installs.Select(i => WithPage(Entry(i, new CatalogApp(i.AppId, i.Label, null, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)))).Concat(others).Select(Renewal).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)))).Concat(others).Select(Renewal).Select(Skip).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>

@@ -31,10 +31,18 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, IReadOnlyList<string>? Tags, string? Digest, string? Code)> _cache = new();
 
     /// <summary>The last check (never: no candidates, <see cref="UpdateScan.Made"/> false).</summary>
-    public UpdateScan Current => _scan.Candidates.Count == 0 ? _scan : _scan with { Candidates = [.. _scan.Candidates.Where(catalogFile.Read().Offers)] };
+    public UpdateScan Current => UpdateRules.Without(_scan.Candidates.Count == 0 ? _scan : _scan with { Candidates = [.. _scan.Candidates.Where(catalogFile.Read().Offers)] }, _skips);
+
+    private volatile IReadOnlyList<UpdateSkip> _skips = [];
+
+    /// <summary>What a person skipped, kept in memory as the marks of failed updates are (the table is the truth).</summary>
+    public void SetSkips(IReadOnlyList<UpdateSkip> skips) => _skips = skips;
 
     /// <summary>The last check as it was made, with what a mark withholds since (decision 253): for the start of an update, which says so.</summary>
     public UpdateScan Unfiltered => _scan;
+
+    /// <summary>The last check for a person's click: with what a mark withholds, so that it says so, but never what was skipped (decision 260).</summary>
+    public UpdateScan Clickable => UpdateRules.Without(_scan, _skips);
 
     private volatile IReadOnlyList<UpdateFailure> _failures = [];
 
@@ -45,6 +53,13 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
 
     /// <summary>The check is due when it was never made or the setting's hours are over.</summary>
     public bool Due(int hours) => !_scan.Made || time.GetUtcNow() - _scan.At >= TimeSpan.FromHours(hours);
+
+    /// <summary>Waits until no check runs: a check takes each stack's deploy lock while it looks, and a run must not take the next stack into that.</summary>
+    public async Task IdleAsync(CancellationToken ct)
+    {
+        await _one.WaitAsync(ct);
+        _one.Release();
+    }
 
     /// <summary>
     /// Makes a check. <paramref name="forced"/> is "fetch the newest" (a short cache). Null when another check is running. A check that cannot read the stacks or ask Docker keeps the last one.
@@ -63,6 +78,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
                 await using var tx = await SqlTx.BeginAsync(db, ct);
                 kept = await stacks.WithCurrentVersionAsync(tx, ct);
                 _failures = await store.FailuresAsync(tx, ct);
+                _skips = await store.SkipsAsync(tx, ct);
             }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
             {
@@ -141,7 +157,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             var scan = new UpdateScan(now, found, problems, images) { Others = others, Held = held };
             _scan = scan;
             await installs.LookRenewalsAsync(ct);       // (decision 252) for the store's list
-            return scan;
+            return UpdateRules.Without(scan, _skips);
         }
         finally { _one.Release(); }
     }

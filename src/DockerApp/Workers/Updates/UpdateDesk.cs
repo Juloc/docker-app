@@ -36,6 +36,34 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     public static IReadOnlyList<UpdateCandidate> Applicable(IEnumerable<UpdateCandidate> all, string stack, bool window) =>
         [.. all.Where(c => c.Stack == stack && c.Rewritable && !c.Core && c.MayRunFrom is null && (!window || c is { Major: false, AutoUpdate: true }))];
 
+    /// <summary>
+    /// Skips what is offered to a stack now, a new major version and a database's too, or shows it again (<paramref name="undo"/>): decision 260. A line of the history for both. False when there is nothing to skip.
+    /// </summary>
+    public async Task<bool> SkipAsync(Actor actor, string stack, bool undo, CancellationToken ct)
+    {
+        var offered = scanner.Current.Candidates.Where(c => c.Stack == stack && c.IsUpdate && !c.Core).ToList();
+        if (!undo && offered.Count == 0) return false;
+        string words;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (undo)
+            {
+                words = string.Join(", ", (await store.SkipsAsync(tx, ct)).Where(s => s.Stack == stack).Select(s => s.Version).Distinct());
+                await store.UnskipAsync(tx, stack, ct);
+            }
+            else
+            {
+                words = string.Join(", ", offered.Select(c => c.To).Distinct());
+                foreach (var c in offered) await store.SkipAsync(tx, new UpdateSkip(stack, UpdateRules.SkipKey(c), c.To.Length > 100 ? c.To[..100] : c.To), actor.Id, ct);
+            }
+            scanner.SetSkips(await store.SkipsAsync(tx, ct));
+            await tx.CommitAsync(ct);
+        }
+        var line = await jobHistory.BeginAsync(actor, undo ? "update.unskip" : "update.skip", stack, words.Length > 200 ? words[..200] : words);
+        await jobHistory.EndAsync(line, "ok");
+        return true;
+    }
+
     private async Task InTxAsync(Func<SqlTx, ValueTask> work)
     {
         await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
@@ -48,13 +76,13 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct, IReadOnlyList<UpdateCandidate>? planned = null)
     {
         // a tool's run takes exactly what it planned, pinned by fingerprints (decision 235); a click and the window take what the check found
-        var chosen = planned ?? Applicable(window ? scanner.Current.Candidates : scanner.Unfiltered.Candidates, stack, window);
+        var chosen = planned ?? Applicable(window ? scanner.Current.Candidates : scanner.Clickable.Candidates, stack, window);
         // (decision 253) the rule is asked again at the start: a version held since the check, or since the plan, is started by nobody
         var released = catalog.Read();
         if (chosen.Any(c => !released.Offers(c))) return new UpdateOutcome("not_released", Transient: true);
         // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
         if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = UpdateRules.Together(chosen, c => !UpdateRules.Held(marks, c, now)); }
-        if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
+        if (chosen.Count == 0) return new UpdateOutcome(scanner.Current.Skipped.Any(c => c.Stack == stack) ? "skipped" : "nothing_to_do", Transient: true);
         // one truth (decision 185): what runs is compared with the stored version first; after an adopt the candidates (found against the old stored version) are stale, so the next look decides again
         var drifted = await drift.CheckAsync(actor, stack, ct);
         if (drifted.Code == "adopted") return Stale();
