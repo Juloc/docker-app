@@ -3,26 +3,7 @@
 // gives it; the app's private key never leaves the server) and posts the endpoint and the two keys of the browser to the doors of this origin with the header X-Base: 1 (SEC-04). No word of a person lives here: every message
 // comes from a data- attribute the server wrote (I18N-01), and nothing is made into markup (SEC-05).
 import { word } from './dom.js';
-
-const toBytes = (text) => {
-  const plain = text.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(plain.padEnd(Math.ceil(plain.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
-};
-const toText = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-/** A refusal of a door: the code of its error. */
-class Refused extends Error {
-  constructor(status, body) { super(body?.error || 'failed'); this.status = status; this.body = body; }
-}
-
-async function post(url, body) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify(body ?? {}), credentials: 'same-origin' });
-  const text = await response.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON: no body to read */ }
-  if (!response.ok) throw new Refused(response.status, json);
-  return json;
-}
+import { toBytes, toText, Refused, post } from './doors.js';
 
 class Denied extends Error {}
 

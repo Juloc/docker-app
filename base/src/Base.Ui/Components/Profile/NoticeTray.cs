@@ -128,14 +128,15 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
         h.Open(whole ? Tag.A : Tag.Div); h.Class("np-card"u8); h.Class("note"u8); if (!e.Read) h.Class("unread"u8); if (answers) h.Class("answers"u8);
         if (whole) { h.Set(Attr.Href, e.Link!); if (!RequestChecks.IsLocalPath(e.Link!)) h.NewTab(); }
         if (!e.Read) h.Set(Attr.Data("id"), e.Id.ToString(CultureInfo.InvariantCulture));
-        Tile(ref h, e.Level == "danger" ? "k-err" : e.Level == "ok" ? "k-ok" : e.Level == "warn" ? "k-budget" : "k-job", e.Level == "danger" || e.Level == "warn" ? Ic.Alert : e.Level == "ok" ? Ic.CheckCircle : Ic.Bell);
+        // about another app: that app's icon and name; the app's own messages keep the tile that says how grave it is
+        if (!e.Other || !NoticePicture.Write(ref h, e)) Tile(ref h, e.Level == "danger" ? "k-err" : e.Level == "ok" ? "k-ok" : e.Level == "warn" ? "k-budget" : "k-job", e.Level == "danger" || e.Level == "warn" ? Ic.Alert : e.Level == "ok" ? Ic.CheckCircle : Ic.Bell);
         h.Open(Tag.Span); h.Class("g"u8);
         h.Open(Tag.Span); h.Class("rn"u8);
         if (linked && answers) { h.Open(Tag.A); h.Set(Attr.Href, e.Link!); if (!RequestChecks.IsLocalPath(e.Link!)) h.NewTab(); h.Text(e.Title); h.Close(Tag.A); }
         else h.Text(e.Title);
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rm"u8);
-        h.Open(Tag.Span); h.Class("rt"u8); h.Text(h.NoticeText(e.At)); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rt"u8); if (e.Other) { h.Text(e.App); h.Text(" \u00b7 "); } h.Text(h.NoticeText(e.At)); h.Close(Tag.Span);
         if (e.Body.Length > 0) { h.Open(Tag.Span); h.Class("rb"u8); h.Text(e.Body.ReplaceLineEndings(" ")); h.Close(Tag.Span); }      // a phone: under the time, two lines; wide: after it with a dot (NoticeTray.css)
         h.Close(Tag.Span);
         h.Close(Tag.Span);

@@ -43,7 +43,6 @@
 /* In a page's bar (decision 1027): the size and place the bar's other keys have; the look is JobKeys.css. Round where a button is an icon (a phone's top bar, "round", the icon places), and then the percent stands in the ring. */
 .jk-bar .jk-l > .icon { width: 22px; height: 22px; }
 .jk-bar:is(.round, .jk-icon) { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
-.top-acts > .jk-bar.top-x { display: none; }
 /* in a bar the sentence lies over the page, so the bar does not grow: above the key in the dock (it is at the foot of the page), under it in a top bar */
 :is(.dock-acts, .top-acts) > .jk-bar:is([data-state="failed"], .jk-gone) .jk-say { position: absolute; grid-area: auto; contain: none; z-index: 3; margin: 0; width: max-content; max-width: min(16rem, 55vw); background: var(--surface); box-shadow: var(--raised); border-radius: var(--r-xs); padding: 2px 6px; }
 .dock-acts > .jk-bar .jk-say { inset: auto 0 calc(100% + 4px) auto; }
@@ -54,7 +53,6 @@
 @media (max-width: 899px) {
   .top-acts > .jk-bar { width: 40px; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
   .top-acts > .jk-bar.round { width: var(--touch); }
-  .shell-head .top-acts > .jk-bar.top-key { display: var(--k, inline-grid); }
 }
 /* on a card of a shelf the sentence after a fault stands beside the key, over the card's own text: under the key it left the card (and a phone's screen) */
 .as-two .as-do .jk:is([data-state="failed"], .jk-gone) .jk-say { position: absolute; grid-area: auto; contain: none; margin: 0; inset: 50% calc(100% + 8px) auto auto; translate: 0 -50%; width: max-content; max-width: min(16rem, 55vw); z-index: 3; background: var(--surface); box-shadow: var(--raised); border-radius: var(--r-xs); padding: 2px 6px; }     /* on a ground of its own: it is read over the text */

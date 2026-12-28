@@ -96,6 +96,7 @@ public static class BaseApp
         services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
         services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable, options.Schema, options.BeforeMigrations));
         services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
+        services.AddSingleton(new TokenScopes(options.TokenScopes));
         services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], dataFolder), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration, options.ImportValidFor, options.SecondFactor);
         options.Registration?.Check(options.Roles);
         if (options.Desk is not null && options.Connect is not { Enabled: true }) throw new InvalidOperationException("Desk needs Connect: the desk shows the apps that are connected to this one (decision 389). Set BaseAppOptions.Connect too.");
@@ -450,6 +451,15 @@ public static class BaseApp
                 if (!texts.For(language).Has(extra.TextKey)) throw new InvalidOperationException($"Connect: the text '{extra.TextKey}' of the extra '{extra.Name}' is missing in '{language}'.");
     }
 
+    /// <summary>The lists of the access tokens show each scope of the app with a text: one that is missing in German or English stops the start.</summary>
+    private static void CheckScopeTexts(WebApplication app)
+    {
+        var texts = app.Services.GetRequiredService<TextCatalog>();
+        foreach (var scope in app.Services.GetRequiredService<TokenScopes>().All)
+            foreach (var language in new[] { "de", "en" })
+                if (!texts.For(language).Has(scope.TextKey)) throw new InvalidOperationException($"The text '{scope.TextKey}' of the token scope '{scope.Name}' is missing in '{language}'.");
+    }
+
     /// <summary>
     /// The page "AI tools" shows every write tool the person can decide about with a title and a short text of the app (<c>aitool.&lt;tool&gt;.title</c> and <c>.text</c>), in German and English: one that is missing stops the start, not the first person who opens
     /// the page (TOOL-03). The tools are the ones <see cref="ToolCatalog.Listed"/> lists: not a read, not a critical one, not the undo of another.
@@ -494,6 +504,7 @@ public static class BaseApp
         endpoints.MapPages(t => Shown(t, options), [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         CheckToolTexts(app);
         CheckLanguageNames(app);
+        CheckScopeTexts(app);
         _ = app.Services.GetRequiredService<ToolCatalog>();      // the descriptions, the schemas: a tool with no description (Texts/tools.en.txt) stops the start here, not at the first call
         WarnUnsaidOut(app.Services.GetServices<IService>(), app.Logger);
         endpoints.MapJobDoor();                // GET /api/jobs/v1 in every app: a hub with the scope jobs follows the jobs with steps (decision 785, RawDoors.All)

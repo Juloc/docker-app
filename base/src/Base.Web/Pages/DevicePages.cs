@@ -42,7 +42,7 @@ internal sealed class DeviceEndPage(ReadDevices read, EndDevice end, DropHubJoin
 
 /// <summary>The question before every device except this one is signed out; the answer is a hint with how many there were.</summary>
 [Page("/account/devices/end-others", Permissions.Session, MaxBody = 4096)]
-internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers) : Page
+internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers, TokenScopes scopes) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -53,5 +53,5 @@ internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers) : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text")], "devices.end_others", "/account/devices/end-others", "/account"));
+        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text"), .. scopes.Any ? [new Muted("account.keys_end")] : Array.Empty<IComponent>()], "devices.end_others", "/account/devices/end-others", "/account"));
 }

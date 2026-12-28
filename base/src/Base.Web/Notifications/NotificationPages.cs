@@ -9,9 +9,16 @@ namespace Base.Web.Notifications;
 internal static class NoticeEntries
 {
     public static IReadOnlyList<NoticeEntry> Of(IReadOnlyList<NotificationRow> rows, string appName, AppId app) =>
-        [.. rows.Select(r => new NoticeEntry(r.Id, r.App == app.Value ? appName : r.App, r.Title, r.Body, r.Link, r.Level, r.At, r.Read,
+        [.. rows.Select(r => new NoticeEntry(r.Id, r.FromName ?? (r.App == app.Value ? appName : r.App), Title(r), r.Body, r.Link, r.Level, r.At, r.Read,
             // only this app's own rows ever have a button: a button posts HERE (decision 949)
-            r.App == app.Value && r.Actions is { } actions ? [.. actions.Select(a => new NoticeAction(a.Text, a.Path, a.Kind == "primary", a.Icon, a.Confirms))] : null))];
+            r.App == app.Value && r.Actions is { } actions ? [.. actions.Select(a => new NoticeAction(a.Text, a.Path, a.Kind == "primary", a.Icon, a.Confirms))] : null, Picture(r)) { Other = r.FromName is not null })];
+
+    // the name stands over the title already, so it is not said twice
+    private static string Title(NotificationRow r) =>
+        r.FromName is { } from && r.Title.Length > from.Length + 2 && r.Title.StartsWith(from + ": ", StringComparison.Ordinal) ? r.Title[(from.Length + 2)..] : r.Title;
+
+    // the icon door of the desk for a message about another app (only an id of its strict form ever becomes an address), else this app's own icon
+    private static string Picture(NotificationRow r) => r.IconApp is { } id && Desk.DeskPaths.IsIconId(id) ? "/desk/icons/" + id + ".png" : "/icon-192.png";
 }
 
 /// <summary>

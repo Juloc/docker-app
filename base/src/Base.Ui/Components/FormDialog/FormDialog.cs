@@ -94,7 +94,7 @@ public sealed class FormPage<T>(string titleKey, string action, string backHref,
         return [.. list];
     }
 
-    /// <summary>Writes the page: heading, way back, one narrow column with the form, and the one save at the right of the heading.</summary>
+    /// <summary>Writes the page: heading, way back, one narrow column with the form, and the one save in the list of the page's actions.</summary>
     public PageBody Into(PageBody page)
     {
         if (TitleText is not null) page.TitleOf(TitleText); else page.Title(titleKey);

@@ -296,6 +296,8 @@ var skippedBehaviours = new List<string>();
         foreach (var x in r.Touching.Distinct()) Fault($"{x} (KIT-06)");
         if (r.BadRows.Count > 0) Fault($"{r.BadRows.Count} explorer row(s) are {string.Join("/", r.BadRows.Distinct().Order())} px high, not 32 to 36 (UI-17)");
         foreach (var b in r.ButtonsWithoutIcon.Distinct()) Fault($"the button '{b}' in an action row has no icon at its start (KIT-03)");
+        foreach (var b in r.HeadKeys.Distinct()) Fault($"the button '{b}' stands in the page's head: the page's actions are one list (UI-25)");
+        foreach (var b in r.Twice.Distinct()) Fault($"an action stands twice on the page (UI-25): {b}");
         foreach (var x in r.Console.Distinct()) Fault("console: " + x);
         foreach (var x in r.Requests.Distinct()) Fault("request: " + x);
     }
@@ -539,6 +541,16 @@ var skippedBehaviours = new List<string>();
                   const bare = [...document.querySelectorAll('.sheet-foot .btn, .form-actions .btn, .btn-split .btn, .action-bar .btn')]
                     .filter((b) => !b.classList.contains('icon-only') && !b.closest('.bulk-tools') && !b.hasAttribute('aria-pressed') && b.textContent.trim().length > 0 && !b.querySelector('svg.icon') && (b.getClientRects().length > 0 || b.closest('.split-pop')))
                     .map((b) => b.textContent.trim().slice(0, 30));
+                  // decision 1091: a page has ONE list of actions, in the pill or the top bar: none stands in the page's head (the way back and the head's tabs are none) and none stands a second time on the page
+                  const shown = (b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
+                  const headKeys = [...document.querySelectorAll('.page-head .btn')].filter((b) => !b.closest('.page-back, .page-tabs, .page-acts') && shown(b)).map((b) => (b.textContent.trim() || b.getAttribute('aria-label') || '?').slice(0, 30));
+                  const keyOf = (e) => e.matches('a[href]') ? (e.getAttribute('href').startsWith('#') ? '' : 'href ' + e.getAttribute('href')) : e.getAttribute('form') ? 'form ' + e.getAttribute('form') + ' ' + e.name + ' ' + e.value + ' ' + e.textContent.trim() : '';
+                  // the frame's action areas: what is on show in them, and every line of the "⋮" (a closed popover)
+                  const acted = [...document.querySelectorAll('.actions-dock .dock-acts > .btn, .shell-head .top-acts > .btn, .shell-head .top-acts > .top-change > .btn')].filter(shown)
+                    .concat([...document.querySelectorAll(innerWidth < 900 ? '.head-more-menu > .menu-item' : '.actions-dock .dock-acts > .menu.act-menu > .menu-item')]);
+                  const seenKeys = new Set(), twice = [];
+                  for (const e of acted) { const k = keyOf(e); if (!k) continue; if (seenKeys.has(k)) twice.push(k); seenKeys.add(k); }
+                  for (const e of document.querySelectorAll('.shell-main .page .btn')) { const k = keyOf(e); if (k && seenKeys.has(k) && shown(e) && !e.closest('.action-bar, .empty, tr, li')) twice.push(k); }
                   // decision 387: at most one card with the accent fill on a page (its own v-fill, or every plain card when the app's default is fill); the delete row is no card of this kind
                   const fills = document.documentElement.dataset.cards === 'fill' ? document.querySelectorAll('.card:not(.delrow):not([class*="v-"]), .card.v-fill').length : document.querySelectorAll('.card.v-fill').length;
                   // UI-06 (A6): nothing visibly reaches outside the nearest box that has a background, a border or round corners (a card, a row, a panel, a pill), nor outside the window;
@@ -682,7 +694,7 @@ var skippedBehaviours = new List<string>();
                   // UI-C1: rows of an explorer table are 32 to 36 px high on a wide window
                   const tall = w >= 1000 ? [...document.querySelectorAll('.t-explorer tr.t-row')].filter((tr) => tr.getBoundingClientRect().height > 0).filter((tr) => ![...tr.querySelectorAll('.c-title a, .c-title .t-text')].some((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9)).map((tr) => Math.round(tr.getBoundingClientRect().height)).filter((h) => h < 32 || h > 36) : [];
                   return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
-                    fills, outside, clipped, textBtn, wideBy, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare });
+                    fills, outside, clipped, textBtn, wideBy, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, headKeys, twice });
                 })()
                 """))!;
             current = null;
@@ -703,6 +715,8 @@ var skippedBehaviours = new List<string>();
             r.HasTitle = (bool)m["title"]!;
             r.FormsWithoutSubmit.AddRange(m["unsent"]!.AsArray().Select(n => (string)n!));
             r.ButtonsWithoutIcon.AddRange(m["bare"]!.AsArray().Select(n => (string)n!));
+            r.HeadKeys.AddRange(m["headKeys"]!.AsArray().Select(n => (string)n!));
+            r.Twice.AddRange(m["twice"]!.AsArray().Select(n => (string)n!));
             // the picture shows the whole page: the window grows to its height first, so what is fixed to the window (the bar, the pill) stands at the end;
             // a README picture shows the window as a person sees it
             if ((pictures.Count == 0 || fullPage) && takePicture)
@@ -4129,6 +4143,9 @@ sealed class View(string page, string name, int width)
     /// <summary>Those that only moved or changed their size (reported only).</summary>
     public List<string> Moved { get; } = [];
     public List<string> ButtonsWithoutIcon { get; } = [];
+    /// <summary>Buttons in the page's head, and actions that stand twice (UI-25, decision 1091).</summary>
+    public List<string> HeadKeys { get; } = [];
+    public List<string> Twice { get; } = [];
     /// <summary>How many cards have the accent fill (decision 387): more than one is a fault, the fill is for the one number that matters.</summary>
     public int FillCards { get; set; }
     /// <summary>Parts that stick out of their box or the window (UI-06) and the heights of explorer rows outside 32 to 36 px on a wide window (UI-17).</summary>

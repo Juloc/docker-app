@@ -114,5 +114,18 @@ export function openMenuAt(details, x, y, alignRight = false) {
   panel.style.left = Math.max(MARGIN, Math.min(left, innerWidth - w - MARGIN)) - at.left + 'px';
   panel.style.top = Math.max(MARGIN, Math.min(y, innerHeight - h - MARGIN)) - at.top + 'px';
   panel.querySelector('.menu-item')?.focus({ preventScroll: true });
-  details.addEventListener('toggle', () => { if (!details.open) { panel.classList.remove('at-pointer'); panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = ''; } }, { once: true });
+  // The pointer's place ends with this opening: when the list closes, or when its key is pressed. Not with the first toggle: the one of the opening is queued and comes after this line, and a close and a new press in one go send only one.
+  details.addEventListener('toggle', closed);
+  details.querySelector(':scope > summary')?.addEventListener('click', pressed);
+}
+
+const closed = (e) => { if (!e.currentTarget.open) unpoint(e.currentTarget); };
+const pressed = (e) => unpoint(e.currentTarget.parentElement);
+
+function unpoint(details) {
+  details.removeEventListener('toggle', closed);
+  details.querySelector(':scope > summary')?.removeEventListener('click', pressed);
+  const panel = details.querySelector('.menu');
+  panel.classList.remove('at-pointer');
+  panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = '';
 }

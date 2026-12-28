@@ -1,9 +1,9 @@
 // <b-doc>: what a document of pages (DocView) does with script (CODE-06). The markup is already a page: stacked pictures with ids, anchors for the outline and the thumbnails. This adds zoom (steps of fit width,
 // 50 to 400 %, ctrl+wheel, pinch, the keys + - 0), the current page that follows the scroll, previous/next, PageUp/PageDown, and Escape for the full form. It sends nothing; nothing moves on load.
+import { still } from './glide.js';
 const STEPS = [50, 67, 80, 100, 125, 150, 200, 300, 400];
 const MIN = 50, MAX = 400;
 const clamp = (v) => Math.min(MAX, Math.max(MIN, Math.round(v)));
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 class BDoc extends HTMLElement {
   #off = [];
@@ -151,7 +151,7 @@ class BDoc extends HTMLElement {
     const img = this.#imgs[Math.min(this.#imgs.length, Math.max(1, page)) - 1];
     if (!img) return;
     const box = this.#box;
-    const behavior = reduced() ? 'auto' : 'smooth';
+    const behavior = still() ? 'auto' : 'smooth';
     if (box.scrollHeight > box.clientHeight + 1) box.scrollTo({ top: box.scrollTop + img.getBoundingClientRect().top - box.getBoundingClientRect().top - parseFloat(getComputedStyle(box).paddingTop || '0'), behavior });
     else scrollTo({ top: scrollY + img.getBoundingClientRect().top - 8, behavior });
   }

@@ -10,7 +10,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The installable frame of every app, made from <see cref="BaseAppOptions"/> and served by the base (0.4): <c>/manifest.webmanifest</c>, the icons
-/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512, the apple-touch-icon and a small one as <c>/favicon.ico</c>) and <c>/sw.js</c>. A file of the same name in the
+/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512, the apple-touch-icon, the one-colour badge of a notification and a small one as <c>/favicon.ico</c>) and <c>/sw.js</c>. A file of the same name in the
 /// app's own <c>wwwroot</c> wins: the base then maps no endpoint for that path, so the static files serve it (an endpoint would be chosen before them).
 /// An app with its own artwork or worker keeps it. Anonymous, nothing private in any of them.
 /// </summary>
@@ -29,13 +29,14 @@ internal static class Pwa
         var (bg, fg, page) = Colours(options);
         var files = new Dictionary<string, (string Type, Lazy<byte[]> Bytes)>(StringComparer.Ordinal)
         {
-            ["/manifest.webmanifest"] = ("application/manifest+json; charset=utf-8", new(() => Encoding.UTF8.GetBytes(Manifest(info, options, page)))),
             ["/icon.svg"] = ("image/svg+xml", new(() => Encoding.UTF8.GetBytes(Svg(glyph, bg, fg, maskable: false)))),
             ["/icon-maskable.svg"] = ("image/svg+xml", new(() => Encoding.UTF8.GetBytes(Svg(glyph, bg, fg, maskable: true)))),
             ["/icon-192.png"] = ("image/png", new(() => Raster.Png(192, glyph, bg, fg, Raster.Kind.Any))),
             ["/icon-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Any))),
             ["/icon-maskable-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Maskable))),
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
+            // the small sign of a phone notification (the status bar): Android takes only its alpha, so white on nothing (decision 1089). A designed set whose drawing is not the app's glyph brings its own (badge.svg)
+            ["/icon-badge-96.png"] = ("image/png", new(() => Raster.Png(96, (options.AppIcon is { } id ? AppIcons.Badge(id) : null) ?? glyph, bg, fg, Raster.Kind.Badge))),
             // a browser asks for this by itself; it takes a PNG under that name, so there is no .ico writer
             ["/favicon.ico"] = ("image/png", new(() => Raster.Png(48, glyph, bg, fg, Raster.Kind.Any))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
@@ -47,6 +48,16 @@ internal static class Pwa
         if (options.AppPictures)      // opt-in: the picture of every embedded set, one fixed address each (an unknown id has no route)
             foreach (var id in AppIcons.Ids) files[AppPictures.PathOf(id)] = ("image/svg+xml", new(() => AppIcons.Read(id, "/icon.svg")));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
+        // decision 1092: Chrome (144 and newer) never looks at an icon again whose address is the same, so the address in the manifest carries the picture's own mark and an installed app takes a new icon by itself
+        string Stamp(string path)
+        {
+            var file = own.GetFileInfo(path);
+            byte[] data;
+            if (file.Exists) { using var from = file.CreateReadStream(); using var to = new MemoryStream(); from.CopyTo(to); data = to.ToArray(); }
+            else data = files[path].Bytes.Value;
+            return path + "?v=" + Convert.ToHexStringLower(SHA256.HashData(data))[..10];
+        }
+        files["/manifest.webmanifest"] = ("application/manifest+json; charset=utf-8", new(() => Encoding.UTF8.GetBytes(Manifest(info, options, page, stamp: Stamp))));
         foreach (var (path, (type, bytes)) in files.Where(f => !own.GetFileInfo(f.Key).Exists))
         {
             // decision 994: an app with a name per language has one manifest per language of the request (the browser sends no cookie for it, so its Accept-Language); the ETag is that language's, Vary tells a cache
@@ -58,7 +69,7 @@ internal static class Pwa
                 else
                 {
                     var language = ctx.RequestServices.GetRequiredService<Base.Ui.TextCatalog>().For(null, ctx.Request.Headers.AcceptLanguage).Language;
-                    data = perLanguage.GetOrAdd(language, l => Encoding.UTF8.GetBytes(Manifest(info, options, page, l)));
+                    data = perLanguage.GetOrAdd(language, l => Encoding.UTF8.GetBytes(Manifest(info, options, page, l, Stamp)));
                     ctx.Response.Headers.Vary = "Accept-Language";
                 }
                 var etag = "\"" + Convert.ToHexStringLower(SHA256.HashData(data))[..20] + "\"";
@@ -144,7 +155,7 @@ internal static class Pwa
 
     // ---------- manifest ----------
 
-    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page, string? language = null)
+    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page, string? language = null, Func<string, string>? stamp = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true }))
@@ -169,11 +180,11 @@ internal static class Pwa
             foreach (var (src, sizes, type, purpose) in new[]
             {
                 ("/icon-192.png", "192x192", "image/png", "any"), ("/icon-512.png", "512x512", "image/png", "any"),
-                ("/icon-maskable-512.png", "512x512", "image/png", "maskable"), ("/icon.svg", "any", "image/svg+xml", "any"),
+                ("/icon-maskable-512.png", "512x512", "image/png", "maskable"), ("/icon.svg", "any", "image/svg+xml", "any"), ("/icon-badge-96.png", "96x96", "image/png", "monochrome"),      // the one-colour sign, for what a phone draws in its own colour
             })
             {
                 w.WriteStartObject();
-                w.WriteString("src", src); w.WriteString("sizes", sizes); w.WriteString("type", type); w.WriteString("purpose", purpose);
+                w.WriteString("src", stamp?.Invoke(src) ?? src); w.WriteString("sizes", sizes); w.WriteString("type", type); w.WriteString("purpose", purpose);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -210,6 +221,8 @@ internal static class Pwa
 
             // The phone push (decision 403): a message of the server is shown as a notification, always (a browser wants one for every push). What it holds is plain text cut short (invisible and control characters become blanks), and the
             // link is a path of THIS site only: another origin, a "//host" or a script address is not followed, the person lands on the list of notifications instead. The click brings a window of this site forward or opens one.
+            // The picture (decision 1089): a message about another app carries only that app's id, never an address; an id of the strict form becomes this site's icon door, anything else the own icon. A door that answers 404 or 401
+            // (signed out, app gone) or a redirect to something that is no picture does not stop the message: the browser drops the picture and shows the rest (Notifications API, "fetch steps" for images).
             const APP = {{Json(info.Name)}};
             const LIST = '{{Base.Ui.Bell.Address}}';
             const plain = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -217,11 +230,13 @@ internal static class Pwa
               if (typeof u !== 'string' || !u) return LIST;
               try { const x = new URL(u, self.location.origin); return x.origin === self.location.origin ? x.pathname + x.search + x.hash : LIST; } catch { return LIST; }
             };
+            const ID = /^[a-z0-9-]{1,64}$/;
+            const picture = (id) => (typeof id === 'string' && ID.test(id) ? '/desk/icons/' + id + '.png' : '/icon-192.png');
             self.addEventListener('push', (e) => {
               let m = null;
               try { m = e.data ? e.data.json() : null; } catch { m = null; }
               if (!m || typeof m !== 'object') m = {};
-              e.waitUntil(self.registration.showNotification(plain(m.t, 100) || APP, { body: plain(m.b, 300), tag: plain(m.g, 60) || 'push', icon: '/icon-192.png', data: { u: here(m.u) } }));
+              e.waitUntil(self.registration.showNotification(plain(m.t, 100) || APP, { body: plain(m.b, 300), tag: plain(m.g, 60) || 'push', icon: picture(m.a), badge: '/icon-badge-96.png', data: { u: here(m.u) } }));
             });
             self.addEventListener('notificationclick', (e) => {
               e.notification.close();
@@ -257,11 +272,12 @@ internal static class Pwa
 /// <summary>Draws the glyph into a PNG without any library: shapes are flattened to line pieces, a pixel's coverage comes from its distance to them.</summary>
 internal static class Raster
 {
-    public enum Kind { Any, Maskable, Apple }
+    /// <summary>Badge: the mark alone, white on a transparent ground, filling more of the square.</summary>
+    public enum Kind { Any, Maskable, Apple, Badge }
 
     public static byte[] Png(int size, string glyph, (double R, double G, double B) bg, (double R, double G, double B) fg, Kind kind)
     {
-        var fraction = kind == Kind.Maskable ? 0.40 : 0.52;
+        var fraction = kind switch { Kind.Maskable => 0.40, Kind.Badge => 1.0, _ => 0.52 };
         var scale = size * fraction / 24;
         var at = (size - 24 * scale) / 2;
         var cover = new double[size * size];
@@ -298,6 +314,7 @@ internal static class Raster
                 var c = cover[y * size + x];
                 var alpha = radius == 0 ? 1.0 : Inside(x + 0.5, y + 0.5, size, radius);
                 var o = y * (size * 4 + 1) + 1 + x * 4;
+                if (kind == Kind.Badge) { raw[o] = raw[o + 1] = raw[o + 2] = 255; raw[o + 3] = Q(c); continue; }
                 raw[o] = Q(bg.R + (fg.R - bg.R) * c); raw[o + 1] = Q(bg.G + (fg.G - bg.G) * c); raw[o + 2] = Q(bg.B + (fg.B - bg.B) * c);
                 raw[o + 3] = Q(alpha);
             }

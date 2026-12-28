@@ -10,3 +10,6 @@ export function dialogUrl(href, base) {
     return url.pathname + url.search;
   } catch { return null; }
 }
+
+/** Whether an address (path and query, as dialogUrl gives it) is one of the dialog pages (the patterns of dialog-pages.js). */
+export const isDialogPage = (address, patterns) => { const path = address.split(/[?#]/)[0]; return patterns.some((p) => new RegExp(p, 'i').test(path)); };

@@ -32,6 +32,9 @@ internal static class AppIcons
         }
     }
 
+    /// <summary>The one-colour mark of a set for a notification's badge (<c>badge.svg</c>: the drawing on a 24 px grid, as a glyph of the icon file), or null when the set has none.</summary>
+    public static string? Badge(string id) => Home.GetManifestResourceInfo(Resource(id, "/badge.svg")) is null ? null : System.Text.Encoding.UTF8.GetString(Read(id, "/badge.svg"));
+
     public static byte[] Read(string id, string path)
     {
         using var s = Home.GetManifestResourceStream(Resource(id, path)) ?? throw new InvalidOperationException($"The icon set \"{id}\" has no {path}.");

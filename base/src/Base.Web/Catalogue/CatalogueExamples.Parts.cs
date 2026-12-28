@@ -7,6 +7,15 @@ internal static partial class CatalogueExamples
 {
     // ---- Lists ----
 
+    [Example("Building blocks", "Row ends", "The two round keys of a row that is wider than its place (decision 1087): one at each end, only while more follows there. They stand right after the row (.swipe with its b-swipe) in a box .swipe-box; Swipe.js moves the row, the wheel of the mouse too. TabPanel and SeasonTabs have them by themselves; for columns side by side the row is .swipe.cols and --swipe-end-at says how high the keys stand. A phone has them too, smaller: a finger moves the row, and the keys show that there is more.", typeof(RowEnds))]
+    private static IComponent RowEndsExample()
+    {
+        // show
+        var areas = Enumerable.Range(1, 18).Select(n => new NavLink("/base/catalog", "", n == 1) { Text = "Area number " + n }).ToArray();
+        return new El(Tag.Div, new Tabs("catalog.title", areas), new RowEnds()).Class("swipe-box");
+        // end
+    }
+
     [Example("Lists", "Chips", "A row of filter chips (a chip may carry a tone: ok, warn or danger; a row may wrap on a phone with Wrap instead of swiping). Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
     private static IComponent ChipsExample()
     {

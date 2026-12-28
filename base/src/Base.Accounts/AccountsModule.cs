@@ -34,6 +34,7 @@ public static class AccountsModule
         services.AddSingleton<FrameHandovers>();
         services.AddSingleton<SignInStepStore>();       // the pending second step of a sign-in (AUTH-06, decision 417)
         services.AddSingleton<RememberedDeviceStore>();     // the devices a person asked the sign-in to remember for 30 days (AUTH-18, decision 419)
+        services.TryAddSingleton(TokenScopes.None);      // an app's own scopes (BaseAppOptions.TokenScopes) are registered before this call (decision 1088)
         services.AddSingleton<AccessTokenStore>();
         services.AddSingleton<TokenCallerReader>();       // the reader of the tool door (1.3): NOT the ICallerReader of the app, which stays the session's (SEC-07)
         services.AddSingleton<AuditStore>();

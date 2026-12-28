@@ -10,23 +10,29 @@ namespace Base.Web.Pages;
 /// name, the person, what the token may (read only or read and write), when it ends, when it was last used and its state, with a link to take it back. An administrator sees everybody's tokens, anyone else only their own. Never a token, not even its hash.
 /// </summary>
 [Page(AccessTokensPage.Address, Permissions.Session)]
-internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions options) : Page
+internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions options, TokenScopes scopes) : Page
 {
     public const string Address = "/settings/access-tokens";
 
     private AccessTokenList _tokens = new([], [], false);
     private bool _mayMake;
+    private readonly TokenScopes _scopes = scopes;
 
     private static BadgeKind StateKind(string state) => state switch { AccessTokenState.Active => BadgeKind.Ok, AccessTokenState.Revoked => BadgeKind.No, _ => BadgeKind.Gone };
 
     /// <summary>One token: a key tile (red when it was taken back, amber when it ended), the name, the second line (the person, what it may, when it ends and was last used), its state as a tag and, while it is valid, the way to take it back.</summary>
-    private sealed class TokenRow(AccessTokenRow t) : IComponent
+    private sealed class TokenRow(AccessTokenRow t, TokenScopes scopes) : IComponent
     {
-        private sealed class Sub(AccessTokenRow t) : IComponent
+        private sealed class Sub(AccessTokenRow t, TokenScopes scopes) : IComponent
         {
             public void Write(ref Html h)
             {
                 h.Text(t.PersonName); h.Text(" · ");
+                // the scope as a small word; a scope the app no longer declares shows its stored name
+                if (t.Scope == TokenScope.Tools) h.T("tokens.scope.tools");
+                else if (scopes.Find(t.Scope) is { } scope) h.T(scope.TextKey);
+                else h.Text(t.Scope);
+                h.Text(" · ");
                 h.T(t.ReadOnly ? "tokens.read_only" : "tokens.read_write"); h.Text(" · ");
                 h.T("tokens.row_ends", ("date", h.StampText(t.ExpiresAt))); h.Text(" · ");
                 if (t.LastUsedAt is { } at) h.T("tokens.row_used", ("date", h.StampText(at))); else h.T("tokens.row_never");
@@ -38,7 +44,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
             var lead = new Lead(Ic.Key, t.State == AccessTokenState.Revoked ? "d" : t.State == AccessTokenState.Active ? null : "f");
             // a valid token shows the way to take it back at the right (that says it is valid); one that ended or was taken back shows its tag
             IComponent end = t.State == AccessTokenState.Active ? new ChipLink(AccessTokensPage.Address + "/" + t.Id.ToString() + "/revoke", "tokens.revoke") : new Badge("tokens.state." + t.State, StateKind(t.State));
-            new FlatRow(null, lead, new Text(t.Name), new Sub(t), end).Write(ref h);
+            new FlatRow(null, lead, new Text(t.Name), new Sub(t, scopes), end).Write(ref h);
         }
     }
 
@@ -57,7 +63,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
         page.Add(AiTabs.Bar(options, Address));
         if (_tokens.Tokens.Count == 0) { page.Add(new Card(null, _mayMake ? new EmptyState(Ic.Key, "tokens.empty", null, AccessTokensPage.Address + "/new", "tokens.new") : new EmptyState(Ic.Key, "tokens.empty")) { Flush = true }); return; }
         // making a token is the row at the end of the list, as the reference adds an entry (addrow)
-        var rows = _tokens.Tokens.Select(t => (IComponent)new TokenRow(t)).ToList();
+        var rows = _tokens.Tokens.Select(t => (IComponent)new TokenRow(t, _scopes)).ToList();
         if (_mayMake) rows.Add(new El(Tag.Li, new El(Tag.A, new El(Tag.Span, new Icon(Ic.Plus) { Small = true }).Class("dot"), new T("tokens.new")).Class("addrow").Set(Attr.Href, AccessTokensPage.Address + "/new")));
         page.Add(new Card(null, new RowList([.. rows])) { Flush = true });
     }

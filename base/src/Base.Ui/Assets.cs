@@ -60,6 +60,9 @@ public sealed class Assets
         foreach (var (path, bytes) in KitCss.Files(KitCss.Sources(assemblies)))
             if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
 
+        // the pages an ordinary link opens as a window (DIALOG-01): DialogHost.js imports their routes
+        if (!raw.TryAdd("c/dialog-pages.js", DialogPages.Module(assemblies))) throw new InvalidOperationException("The file 'c/dialog-pages.js' exists twice.");
+
         if (generated is not null)
             foreach (var (path, bytes) in generated)
             {
@@ -110,6 +113,7 @@ public sealed class Assets
         var isStyle = path.EndsWith(".css", StringComparison.Ordinal);
         if (isScript || isStyle)
         {
+            bytes = Encoding.UTF8.GetBytes(isStyle ? LeanFiles.Style(Encoding.UTF8.GetString(bytes)) : LeanFiles.Script(Encoding.UTF8.GetString(bytes)));
             string Swap(string reference)
             {
                 if (reference.StartsWith("data:", StringComparison.Ordinal) || reference.StartsWith('#') || reference.Contains("://", StringComparison.Ordinal) || reference.StartsWith('/')) return reference;

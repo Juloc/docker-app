@@ -279,7 +279,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Volume shelf", "The volumes of a manga as covers or (List) as rows. A press opens a volume in place: its panel, with its keys and its chapters, stands right under its row of covers and a small point leads to its cover; a second press closes it. The choice lives in the address; the links carry data-stay, so a TabPanel with a name keeps the scroll place.", typeof(VolumeShelf), typeof(Volume))]
+    [Example("Media", "Volume shelf", "The volumes of a manga as covers or (List) as rows. A press opens a volume in place: its panel, with its keys and its chapters, stands right under its row of covers and a small point leads to its cover; a second press closes it. The choice lives in the address.", typeof(VolumeShelf), typeof(Volume))]
     private static IComponent VolumeShelfExample()
     {
         // show

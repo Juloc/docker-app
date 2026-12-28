@@ -1,3 +1,4 @@
+// THE ONE EXCEPTION to "no script changes a page on navigation" (UI-32, decision 1091): the frame with a bar that plays on (Shell.WriteFrameBar, a mini player). Nothing else writes b-softnav or loads this module; keep it so.
 // <b-softnav>: a page change that keeps one element alive (a bar that plays sound). The frame writes it only when the app has a bar (BaseAppOptions.FrameBar). It works only while an element with data-keep="<name>"
 // also carries data-keep-on; otherwise, and in a browser without the Navigation API, every link is a plain load (PAGE-01). Taken over: a get of this origin that would load a page. The page is fetched, its body put
 // in place of this one and the living element put where the new page has its own; then the event base:page tells the scripts (onPage in dom.js). Whenever that cannot be done safely the address is loaded the

@@ -2,6 +2,7 @@
 // changes class names and text only (textContent, never markup: SEC-02, SEC-05); the page was written with every step and every line, so nothing is added or removed and nothing changes size. An answer with another number
 // of steps or lines than the page has (the update itself changed) reads the page again once. When the view says done or failed the last answer is drawn, the polling stops, and the page reads itself again once so
 // the server's own words stand. A failed request is asked again; a 404 stops it.
+import { localPath } from './dom.js';
 import { reloadOnce } from './stream-plan.js';
 import { setShare } from './Meter.js';
 
@@ -9,19 +10,13 @@ const EVERY_MS = 2000;
 const CLASS = { wait: 'wait', running: 'run', done: 'ok', failed: 'fail' };
 const LINE = { wait: 'wait', done: 'ok', failed: 'fail' };
 
-const local = (p) => {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) return null;
-  const u = new URL(p, location.origin);
-  return u.origin === location.origin ? u.pathname + u.search : null;
-};
-
 const time = (state, s, untimed) => (untimed || state === 'wait' ? '\u2013' : `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`);
 
 class BStepTimeline extends HTMLElement {
   #stopped = false;
 
   connectedCallback() {
-    const poll = local(this.dataset.poll);
+    const poll = localPath(this.dataset.poll);
     if (poll && this.dataset.state === 'running') this.#loop(poll);
   }
 

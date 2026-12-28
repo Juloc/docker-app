@@ -15,7 +15,7 @@ namespace Base.Web.Pages;
 // Budget: the proof and the new secret with its recovery codes are Execute logic on its own connections (16 trips), PERF-02.
 [Budget(Calls = 3, Trips = 16)]
 [Page("/account/authenticator", Permissions.Session, MaxBody = 4096)]
-internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenticator finish, RemoveAuthenticator remove, BaseAppOptions options, DoorBrand brand, TimeProvider clock) : Page
+internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenticator finish, RemoveAuthenticator remove, BaseAppOptions options, DoorBrand brand, TimeProvider clock, TokenScopes scopes) : Page
 {
     private TotpStart? _started;
     private string[]? _codes;
@@ -64,6 +64,9 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
         return PageResult.Again(error);
     }
 
+    /// <summary>The keys of the app's own doors end with the other devices (decision 1088); said only by an app that has such keys.</summary>
+    private IComponent[] KeysEnd() => scopes.Any ? [new Muted("account.keys_end")] : [];
+
     public override void Define(PageBody page)
     {
         page.Title("account.totp");
@@ -74,9 +77,10 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                 [
                     new ProblemNotice(Form.Problem),
                     new Form("/account/authenticator",
-                        new HiddenField("remove", "1"),
+                        [new HiddenField("remove", "1"),
                         new Muted("account.totp_remove_intro"),
-                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()) { Id = id },
+                        .. KeysEnd(),
+                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()]) { Id = id },
                 ],
                 [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.totp_remove", ButtonKind.Primary) { FormId = id, IconName = Ic.X }]));
             return;
@@ -99,6 +103,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                     new ProblemNotice(Form.Problem),
                     new Form("/account/authenticator", [.. Carry(),
                         new Muted("account.totp_intro"),
+                        .. KeysEnd(),
                         new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()]) { Id = id },
                 ],
                 [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next", ButtonKind.Primary) { FormId = id, IconName = Ic.Right }]));

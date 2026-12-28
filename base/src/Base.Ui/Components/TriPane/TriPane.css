@@ -36,3 +36,4 @@
 }
 @media (min-width: 1400px) { .tri-pane { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.05fr); } }
 @media (min-width: 1700px) { .tri-pane { grid-template-columns: 360px minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--s4); } }
+.tri-pane .tickrow.current { scroll-initial-target: nearest; }     /* a row is a page of its own (decision 1091): the list opens where its row is */

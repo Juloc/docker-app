@@ -23,7 +23,7 @@ public sealed record TickRow(string Key, string Title)
     public string? LineIcon { get; init; }
     public string? End { get; init; }
     public bool Current { get; init; }
-    /// <summary>A part of this server that answers what the row opens: <c>TriPane.js</c> puts it into the third area (the link stays for without script).</summary>
+    /// <summary>No effect since decision 1091: the row is a plain link and the page it leads to writes what is open. Kept so that an app still builds.</summary>
     public string? Pane { get; init; }
     /// <summary>More space for a figure at the end (in a bold figure).</summary>
     public bool Strong { get; init; }

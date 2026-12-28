@@ -119,7 +119,12 @@ public sealed class SessionStore(NpgsqlDataSource db)
         await db.ExecAsync("delete from sessions where user_id = $1 and id = $2", ct, userId, sessionId) == 1;
 
     public Task<int> DeleteOthersAsync(Guid userId, Guid keepId, CancellationToken ct = default) =>
-        db.ExecAsync("delete from sessions where user_id = $1 and id <> $2", ct, userId, keepId);
+        db.InTransactionAsync(async (conn, tx) =>
+        {
+            var ended = await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and id <> $2", ct, userId, keepId);
+            await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, userId);          // the keys of the app's own doors end with them (decision 1088)
+            return ended;
+        }, ct);
 
     /// <summary>Ends the sessions of a person that began with <paramref name="strength"/> except the one named: removing a passkey ends the other passkey sessions, so a stolen device does not stay signed in (AUTH-17).</summary>
     public Task<int> DeleteByStrengthAsync(Guid userId, string strength, Guid keepId, CancellationToken ct = default) =>

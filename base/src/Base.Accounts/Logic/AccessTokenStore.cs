@@ -29,11 +29,22 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     /// <summary>A token that ended (ran out or was revoked) stays in the list this many days, then it goes.</summary>
     public const int KeepEndedDays = 90;
 
+    /// <summary>At most this many live keys of one scope a person gives themself (<see cref="CreateOwnKey"/>).</summary>
+    public const int OwnLimit = 10;
+
     /// <summary>A new token: the prefix and 256 random bits, URL-safe.</summary>
     public static string NewToken() => Prefix + SessionTokens.New();
 
     /// <summary>The SHA-256 of a token, as stored (the same hash as a session's).</summary>
     public static string Hash(string token) => SessionTokens.Hash(token);
+
+    /// <summary>
+    /// The stored hash of a key of a scope (decision 1088): for an app's own scope the scope stands in the input (<c>drive:</c> and the key), so a program that knows no scopes and compares the hash of the bare key never finds one and never takes it for a tool token.
+    /// </summary>
+    public static string Hash(string token, string scope) => Hash(scope == TokenScope.Tools ? token : scope + ":" + token);
+
+    /// <summary>Ends every key of an app's own scope a person has, never a tool token: what a new password, a new authenticator and "sign out all others" do, in their own transaction.</summary>
+    internal const string EndScopedSql = "update access_tokens set revoked_at = now() where user_id = $1 and scope <> 'tools' and revoked_at is null";
 
     /// <summary>Whether a string could be a token of ours at all (no database is asked for one that cannot).</summary>
     public static bool LooksLikeToken(string? token) => token is { Length: > 8 and <= MaxLength } && token.StartsWith(Prefix, StringComparison.Ordinal);
@@ -44,7 +55,7 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     // the first parameter says whether the caller sees everybody's (an administrator); the second is the caller
     internal const string ListSql = """
         select t.id, t.user_id, u.name, t.name, t.read_only, t.created_at, cb.name, t.expires_at, t.last_used_at, t.revoked_at,
-               case when t.revoked_at is not null then 'revoked' when t.expires_at <= now() then 'expired' else 'active' end
+               case when t.revoked_at is not null then 'revoked' when t.expires_at <= now() then 'expired' else 'active' end, t.scope
         from access_tokens t join users u on u.id = t.user_id left join users cb on cb.id = t.created_by
         where $1 or t.user_id = $2
         order by (t.revoked_at is null and t.expires_at > now()) desc, t.created_at desc
@@ -54,7 +65,7 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     internal const string PeopleSql = $"select u.id, u.name from users u where ($1 or u.id = $2) and {PersonUsable} order by lower(u.name) limit 200";
 
     internal static AccessTokenRow ReadRow(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.Time(5), r.TextOrNull(6), r.Time(7), r.IsDBNull(8) ? null : r.Time(8), r.IsDBNull(9) ? null : r.Time(9), r.GetString(10));
+        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.Time(5), r.TextOrNull(6), r.Time(7), r.IsDBNull(8) ? null : r.Time(8), r.IsDBNull(9) ? null : r.Time(9), r.GetString(10), r.GetString(11));
 
     internal static TokenPerson ReadPerson(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1));
 
@@ -62,14 +73,14 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     /// Makes a token for a person inside the caller's transaction and returns it (the only time it exists in clear). The person is read with a share lock, so one who is blocked or deleted at the same moment cannot be given a token; null when there is
     /// no such active person.
     /// </summary>
-    public async Task<AccessTokenCreated?> CreateAsync(SqlTx tx, Guid creator, Guid person, string name, int days, bool readOnly, DateTimeOffset now, CancellationToken ct)
+    public async Task<AccessTokenCreated?> CreateAsync(SqlTx tx, Guid creator, Guid person, string name, int days, bool readOnly, DateTimeOffset now, CancellationToken ct, string scope = TokenScope.Tools)
     {
         var names = await tx.QueryAsync($"select u.name from users u where u.id = $1 and {PersonUsable} for share of u", static r => r.GetString(0), ct, person);
         if (names.Count != 1) return null;
         var token = NewToken();
         var id = Ids.New();
         var expires = now.AddDays(days);
-        await tx.ExecAsync("insert into access_tokens (id, user_id, name, hash, read_only, created_at, created_by, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct, id, person, name, Hash(token), readOnly, now, creator, expires);
+        await tx.ExecAsync("insert into access_tokens (id, user_id, name, hash, read_only, created_at, created_by, expires_at, scope) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)", ct, id, person, name, Hash(token, scope), readOnly, now, creator, expires, scope);
         return new AccessTokenCreated(id, token, name, expires, readOnly, names[0]);
     }
 
@@ -82,6 +93,31 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
         var rows = await tx.QueryAsync(
             "update access_tokens t set revoked_at = $2 where t.id = $1 and t.revoked_at is null and ($3 or t.user_id = $4) returning t.name, (select name from users where id = t.user_id), t.user_id",
             static r => (Name: r.GetString(0), PersonName: r.GetString(1), PersonId: r.GetGuid(2)), ct, id, now, everybody, caller);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>
+    /// How many live keys of a scope a person has, inside the transaction that may make one more: it first takes a lock of that person and scope until the commit, so two requests at once cannot both pass the limit.
+    /// </summary>
+    public async Task<long> LockOwnAsync(SqlTx tx, Guid person, string scope, CancellationToken ct)
+    {
+        await tx.ExecAsync("select pg_advisory_xact_lock(hashtextextended('token:' || $1::text || ':' || $2, 0))", ct, person, scope);
+        return (await tx.QueryAsync("select count(*) from access_tokens where user_id = $1 and scope = $2 and revoked_at is null and expires_at > now()", static r => r.GetInt64(0), ct, person, scope))[0];
+    }
+
+    internal const string OwnListSql = """
+        select id, name, created_at, expires_at, last_used_at from access_tokens
+        where user_id = $1 and scope = $2 and revoked_at is null and expires_at > now()
+        order by created_at desc
+        limit 200
+        """;
+
+    internal static OwnKey ReadOwn(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.Time(2), r.Time(3), r.IsDBNull(4) ? null : r.Time(4));
+
+    /// <summary>Takes back one of the caller's OWN keys of an app's scope (never a tool token, never another person's); its name, or null when there is no such live one.</summary>
+    public async Task<string?> RevokeOwnAsync(SqlTx tx, Guid id, Guid caller, DateTimeOffset now, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("update access_tokens set revoked_at = $3 where id = $1 and user_id = $2 and scope <> $4 and revoked_at is null returning name", static r => r.GetString(0), ct, id, caller, now, TokenScope.Tools);
         return rows.Count == 1 ? rows[0] : null;
     }
 

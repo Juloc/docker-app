@@ -3,6 +3,7 @@
 // DeskModel.js; this only draws it. The caller says which items there are (items), what each is called (name) and what a drop means (onDrop gets the names in the new order; room is the box a copy may be dropped in when it is wider than the bar that scrolls); the order is kept by the caller, never here.
 import { dragGesture } from './Drag.js';
 import { sortValid, edgeScroll, sortIndex, moveTo } from './DeskModel.js';
+import { still } from './glide.js';
 
 const FLIP_MS = 135;
 
@@ -39,7 +40,7 @@ export function sortRow(e, o) {
       const lefts = nodes.map((n) => n.getBoundingClientRect().left);
       moveTo(nodes, start, to).forEach((n, i) => { n.style.order = String(i); });
       index = to;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!still()) {
         nodes.forEach((n, i) => {
           const shift = lefts[i] - n.getBoundingClientRect().left;
           if (shift && n !== item) n.animate([{ translate: shift + 'px 0' }, { translate: '0px 0' }], { duration: FLIP_MS, easing: 'ease-out' });

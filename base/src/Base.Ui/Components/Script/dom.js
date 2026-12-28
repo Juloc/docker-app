@@ -136,5 +136,12 @@ export function clockFormat(el) {
   return make(lang, zone) ?? make(lang, undefined) ?? make(undefined, zone) ?? new Intl.DateTimeFormat(undefined, opts);
 }
 
+/** A path of this server, from an address the server wrote into an element, as path and query; null for anything else (another origin, "//host", a backslash, no text). */
+export const localPath = (p) => {
+  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) return null;
+  const u = new URL(p, location.origin);
+  return u.origin === location.origin ? u.pathname + u.search : null;
+};
+
 // the header of a get that asks for one part, never of a post
 export const PART_ASK = { 'X-Base-Part': '1' };

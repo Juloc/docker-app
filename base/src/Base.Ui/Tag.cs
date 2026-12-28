@@ -74,7 +74,7 @@ public sealed class Tag
     public static readonly Tag BKeys = E("b-keys"), BPrint = E("b-print"), BWhen = E("b-when");
 
     // the media parts, the release calendar, the endless view and the picture in full, on a line of their own
-    public static readonly Tag BReleaseDays = E("b-releasedays"), BPicture = E("b-picture"), BEndless = E("b-endless"), BTabs = E("b-tabs"), BStepper = E("b-stepper"), BScores = E("b-scores");
+    public static readonly Tag BReleaseDays = E("b-releasedays"), BPicture = E("b-picture"), BEndless = E("b-endless"), BStepper = E("b-stepper"), BScores = E("b-scores");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context"), BRowGestures = E("b-rowgestures");
@@ -89,7 +89,7 @@ public sealed class Tag
     public static readonly Tag BWidgets = E("b-widgets"), Iframe = E("iframe"), BPick = E("b-pick"), BPickDlg = E("b-pickdlg"), BPickSave = E("b-picksave"), BPickDone = E("b-pickdone");
 
     // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
-    public static readonly Tag BGrid = E("b-grid"), BSeasons = E("b-seasons"), BHeadText = E("b-headtext");
+    public static readonly Tag BGrid = E("b-grid"), BHeadText = E("b-headtext");
 
     // decision 469: the home screen of a phone is arranged by holding and dragging (Home.js); it works without it
     public static readonly Tag BHome = E("b-home");

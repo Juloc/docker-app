@@ -30,6 +30,7 @@
 .mb-av { --cut: var(--plate-fill); position: relative; overflow: visible; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; flex: none; }
 .mb-av .avatar { width: 30px; height: 30px; font-size: 12px; }
 .mb-av > .nav-badge.count { position: absolute; top: -2px; right: -4px; margin: 0; box-shadow: var(--cut-own); }
+.mb-av:has(> .bell-count) > .nav-badge.count:not(.bell-count) { right: auto; left: -4px; }     /* the number of notifications at the right, what hangs on the settings at the left */
 @media (min-width: 900px) { .shell:not(.topbar) .mb-bell { display: none; } }
 
 @media (min-width: 900px) { .side .nav-item:not(.person-row) { gap: var(--s4); padding-left: var(--s4); } }

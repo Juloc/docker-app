@@ -8,6 +8,7 @@
 // Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
 import { isTextTarget } from './DeskKeys.js';
 import { backStep, recentsOrder } from './PhoneBack.js';
+import { still } from './glide.js';
 
 const PHONE = '(max-width: 599px)';
 const MODES = ['sw-over', 'sw-cards', 'sw-app'];
@@ -123,7 +124,7 @@ class BSwitch extends HTMLElement {
     const all = this.#phone ? this.#desk.windows() : this.#windows();
     for (const win of all) this.#closeCard(win, false);
     const home = () => { if (this.#mode === 'sw-cards') this.#leave(); };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) home(); else setTimeout(home, CLOSE_MS + 40);
+    if (still()) home(); else setTimeout(home, CLOSE_MS + 40);
   }
 
   // a press on the navigation outside an open panel closes the panel by itself (light dismiss) before the click comes: the panels that were open at the press are kept, so that press is one step, not two
@@ -318,7 +319,7 @@ class BSwitch extends HTMLElement {
 
   #closeCard(win, quick) {
     const done = () => { if (win.isConnected) this.#desk.closeWindow(win); };
-    if (quick || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+    if (quick || still()) { done(); return; }
     win.classList.add('sw-out');
     setTimeout(done, CLOSE_MS);
   }

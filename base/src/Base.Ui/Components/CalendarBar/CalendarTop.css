@@ -1,7 +1,7 @@
 /* The calendar's bar in a phone's top bar and its two sheets (decision 910). Below 900 px the bar in the page is not drawn (display none, so a screen reader hears it once); the date is cut, never a button. */
 .cal-top { display: flex; flex: 1 1 0; align-items: center; gap: var(--s1); min-width: 0; }
 .cal-date { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--s1); min-width: 0; min-height: 40px; color: var(--text); text-decoration: none; font: 600 var(--text-m)/1.2 var(--font-head); letter-spacing: -0.02em; }
-/* always one line: the page's other keys leave the bar first (BarFit) */
+/* always one line: the date is cut before a key of the bar gives way */
 .cal-date > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-date > .icon { flex: none; width: 14px; height: 14px; color: var(--text-2); }
 .cal-top > .cal-view { flex: none; gap: var(--s1); height: 36px; min-height: 36px; min-width: 0; padding-inline: var(--s3); font-size: var(--text-s); }

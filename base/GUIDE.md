@@ -125,6 +125,7 @@ await notifier.SendAsync(personId, new NotificationDraft("backup.late", "The bac
 
 - Every `Notifier.SendAsync` also reaches the phones that switched push on; the app writes nothing. It needs `site.address` (https origin, `/settings/installation`).
 - A service worker of the app's own replaces the base's; then there is no push switch. A failing `INotificationSink` never fails the send.
+- A message about another app: `new NotificationDraft(…) { IconApp = id }` (the id of the host's icon door, `DeskOptions.AppIcons`) puts that app's icon on the phone (decision 1089). Give `FromName` with it (the name you know the app by): the list, the toast and the page show it instead of your own (decision 1092).
 
 ## Messages to people through the hub
 
@@ -266,6 +267,21 @@ public sealed class Chat(Upstream upstream) : Service<ChatIn, EventStream<Piece>
     }
 }
 ```
+
+## A key of its own for one door (a drive over WebDAV)
+
+- A key opens the door of its scope and nothing else; a tool token never opens yours (SEC-10). Declare the scope, list every method as a door, map it behind `KeyDoor`:
+
+```csharp
+TokenScopes = [new("drive", "files.drive_key", SelfService: true, "files.read")],          // text key in de and en; the right it needs
+RawDoors = [new("PROPFIND", "/dav/{**path}", DoorProof.ScopedKey, "drive"), ...],          // one entry per method
+app.MapMethods("/dav/{**path}", methods, (HttpContext ctx) => KeyDoor.RunAsync(ctx, "drive", (scope, caller) => Dav(ctx, scope, caller)));
+```
+- Your settings page calls `CreateOwnKey(new("drive", computer, days))` (answer: the key, once), `ListOwnKeys("drive")`, `RevokeOwnKey(id)`; its forms carry `Confirms = CreateOwnKey.Purpose` / `RevokeOwnKey.Purpose`.
+- The scope's right is asked when a key is made and at every call (403 without it); what else the person may do (writing, the owner of a file) your services check. Only HTTPS, no browser; a read-only key gets GET, HEAD, OPTIONS, PROPFIND.
+- One key has 1200 calls a minute at these doors, then 429 with `Retry-After`; set `CallsPerMinute` on the scope for another number.
+- A new password, a new or removed authenticator and "sign out all others" end these keys (never tool tokens).
+- Serve a person's file with a fixed content type and `Content-Disposition: attachment`, and bound the body size yourself.
 
 ## The tool door: a model uses your app as one person
 
@@ -571,7 +587,7 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 - A secret in a row of your own: `RowSecret.Seal(table, rowId, plain)` / `Open(...)`, never your own cryptography.
 - A browser library: copy its built files to `src/<App>/Vendor/<library>/` with a `VERSION` file; no npm, no build step.
 - Settings areas: a `Place` with `SettingsGroup`; the side menu swaps to Back and the areas.
-- A link to a dialog page is marked `Dialog = true`.
+- A dialog page is a page that calls `page.AddDialog(...)`; an ordinary link to it opens it as a window over the page (DIALOG-01), nothing to mark. `[Page(..., Window = PageWindow.Never)]` is for a list or a whole page that shows a dialog only in a rare case (each press on a link to it would ask twice); `Always` and `Dialog = true` on a link are for a card the search does not see (one put on with `page.Add`). A page opened so runs in the page under it: its own script starts from `onPage` or a custom element, not once at load. Its card brings no scripts of its own: a part adds its module with `h.Use` when it writes, the answer names them (`X-Base-Scripts`) and the dialog loads them before it shows the card (decision 1085); so nothing imports a field's module "for dialogs".
 
 ## Finished parts with their own page in the catalogue
 

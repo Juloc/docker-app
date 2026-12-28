@@ -8,6 +8,7 @@
 const STEP_MS = 3000;
 const RETRY_MS = 2000;
 const WAIT_S = 25;
+import { localPath } from './dom.js';
 import { reloadOnce, runsAgain } from './stream-plan.js';
 import { setShare } from './Meter.js';
 
@@ -50,7 +51,7 @@ class BJob extends HTMLElement {
   // ---- a job with steps ----
 
   #steps() {
-    const poll = local(this.dataset.poll);
+    const poll = localPath(this.dataset.poll);
     if (!poll) return;
     this.#seq = Number(this.dataset.seq) || 0;
     this.#seen = true;
@@ -169,11 +170,5 @@ class BJob extends HTMLElement {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const local = (p) => {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) return null;
-  const u = new URL(p, location.origin);
-  return u.origin === location.origin ? u.pathname + u.search : null;
-};
 
 customElements.define('b-job', BJob);

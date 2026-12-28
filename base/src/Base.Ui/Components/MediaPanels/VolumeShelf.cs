@@ -52,7 +52,7 @@ public sealed class VolumeShelf(params Volume[] volumes) : IComponent
         {
             if (v.Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(volumes), "A progress is a whole percent from 0 to 100.");
             h.Open(Tag.Li); h.Class("volume"u8); if (v.Open) h.Class("open"u8); if (v.State == EpisodeState.Seen) h.Class("seen"u8); if (v.State == EpisodeState.Missing) h.Class("missing"u8);
-            h.Open(Tag.A); h.Class("volume-key"u8); h.Set(Attr.Href, v.Href); h.Flag(PanelStay.Mark); if (v.Id is not null) { MediaCard.CheckId(v.Id, nameof(v.Id)); h.Set(Attr.Id, v.Id); } h.Set(Expanded, v.Open ? "true" : "false");
+            h.Open(Tag.A); h.Class("volume-key"u8); h.Set(Attr.Href, v.Href); if (v.Id is not null) { MediaCard.CheckId(v.Id, nameof(v.Id)); h.Set(Attr.Id, v.Id); } h.Set(Expanded, v.Open ? "true" : "false");
             TakePicture.Write(ref h, v.Image, v.Sources, v.KindIcon, false, disc: false, room: List ? "44px" : MediaPicture.CardRoom(Size, true));
             if (v.State == EpisodeState.Seen) SeenSign.Write(ref h, EpisodeWord.Read, List ? "small" : "volume-sign");
             h.Open(Tag.Span); h.Class("volume-words"u8);

@@ -119,6 +119,11 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public IReadOnlyList<ApiDoor> Doors { get; init; } = [];
 
     /// <summary>
+    /// The app's own scopes of access tokens (decision 1088): a key with one of them opens the app's doors of that scope (<see cref="KeyDoor"/>, a <see cref="RawDoors"/> entry with <see cref="DoorProof.ScopedKey"/>) and nothing else. Empty for most apps.
+    /// </summary>
+    public IReadOnlyList<TokenScope> TokenScopes { get; init; } = [];
+
+    /// <summary>
     /// The endpoints the app maps itself that are no page and no service (a sign-in centre's <c>/oidc/token</c>, a hook another server posts to), each with the proof it answers by instead of a session (SEC-03, SEC-07; decision 400). They join the base's list
     /// (<see cref="RawDoors.Of"/>), so there is ONE list that a test of the host compares with the endpoints it really maps; the base maps nothing for them and checks only the declaration at the start (<see cref="RawDoors.Check"/>), and an own door
     /// (<see cref="Doors"/>) may not cover one of them. Empty for most apps.

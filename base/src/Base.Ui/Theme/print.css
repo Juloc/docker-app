@@ -1,7 +1,9 @@
-/* The printed page (decision 951), linked with media="print" on every page: paper or PDF, A4 and Letter. No layer, so it wins over the look of the screen. Sizes are fixed lengths that fit both papers
+/* The printed page (decision 951), linked on every page: paper or PDF, A4 and Letter. No layer, so it wins over the look of the screen. Sizes are fixed lengths that fit both papers
    (the smaller height of a landscape page is A4's, of a portrait page Letter's), never the window's: a page of paper has no scrolling. */
 @page { margin: 10mm; }
 @page base-wide { size: landscape; margin: 10mm; }
+/* linked like every other stylesheet, so it is there before the first paint, and in force on paper only (decision 1086): a stylesheet that arrives later makes the browser lay the page out again */
+@media print {
 
 /* black on white whatever the scheme: every colour of the look is a light-dark() pair */
 :root, :root[data-scheme] { color-scheme: light !important; --pr-line: color-mix(in oklab, var(--text) 30%, var(--surface)); --pr-faint: color-mix(in oklab, var(--text) 18%, var(--surface)); --pr-edge: color-mix(in oklab, var(--text) 50%, transparent); }
@@ -116,3 +118,4 @@ body:has(.mgrid:not(.pick)) { page: base-wide; }
 .se.is-busy::before { background: var(--pr-faint); }
 .se > span { grid-column: 2; grid-row: 1; color: var(--text-2) !important; }
 .se > b { grid-column: 3; grid-row: 1; white-space: normal !important; }
+}

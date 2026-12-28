@@ -21,12 +21,6 @@ public sealed partial class CalendarBar
 
     internal IComponent Top => new TopForm(this);
 
-    // the date and the view's key in one line on a phone. The same for every view, so the page's keys do not come and go with the view; what has no room beside them stands behind the "⋮"
-    private const int Room = 190;
-
-    /// <summary>The room a part in the phone's bar asks for (<see cref="BarFit"/>); 0 for a part that is no calendar bar.</summary>
-    internal static int RoomOf(IComponent? slot) => slot is TopForm ? Room : 0;
-
     private sealed class TopForm(CalendarBar bar) : IComponent
     {
         public void Write(ref Html h) => bar.WriteTop(ref h);

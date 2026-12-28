@@ -9,7 +9,11 @@ namespace Base.Web.Notifications;
 
 /// <summary>A notification was stored for a person: the row as it is, and the number of unread ones the person has now. What a <see cref="INotificationSink"/> is told.</summary>
 /// <param name="HeldUntil">Set while the person's quiet hours hold the push back (decision 783): the end of the window. A sink that reaches the person's phone or mail waits (the summary of the window's end tells them); the bell has the row already.</param>
-public sealed record NotificationSent(Guid Person, NotificationRow Row, int Unread, DateTimeOffset? HeldUntil = null);
+public sealed record NotificationSent(Guid Person, NotificationRow Row, int Unread, DateTimeOffset? HeldUntil = null)
+{
+    /// <summary>The draft's <see cref="NotificationDraft.IconApp"/>.</summary>
+    public string? IconApp { get; init; }
+}
 
 /// <summary>
 /// The seam for what happens beside the bell when a notification is stored (decision 399): the host registers one with <c>services.AddSingleton&lt;INotificationSink, MySink&gt;()</c> and <see cref="Notifier"/> tells it after the commit, in the order of
@@ -75,7 +79,7 @@ public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumera
             await tx.CommitAsync(ct);
         }
         live.Publish(Topic(person), EventName, "{\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"unread\":" + unread.ToString(CultureInfo.InvariantCulture) + "}");
-        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false, draft.Actions is { Count: > 0 } ? draft.Actions : null), unread, heldUntil);
+        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false, draft.Actions is { Count: > 0 } ? draft.Actions : null, draft.IconApp, draft.FromName), unread, heldUntil) { IconApp = draft.IconApp };
         foreach (var sink in sinks)
         {
             try { await sink.SentAsync(sent, ct); }

@@ -1,0 +1,25 @@
+/* RowEnds: the round keys at the ends of a row that is wider than its place. Swipe.js says where more follows (more-left, more-right); without script and where everything fits there are none. A phone has them too, smaller (their press area stays a finger's),
+   so a person sees that there is more to the left (decision 1091). They stand in the middle of the row's box; --swipe-end-at says another height (over tabs that are joined to what they show, beside the heads of columns: no card lies under a key) */
+.swipe-end { display: none; }
+.swipe-box { position: relative; min-width: 0; }     /* the box around a row and its keys */
+.swipe.more-left:not(.cols):has(~ .swipe-end) { --fade-l: 52px; }     /* nothing is read under a key, and the edge is soft; beside the heads of columns (.cols) the small edge is enough */
+.swipe.more-right:not(.cols):has(~ .swipe-end) { --fade-r: 52px; }
+.swipe.more-left ~ .swipe-end[data-step="-1"], .swipe.more-right ~ .swipe-end[data-step="1"] { position: absolute; z-index: 2; inset-block-start: var(--swipe-end-at, calc(50% - 13px)); display: grid; place-items: center; width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--key-fill); color: var(--text); box-shadow: var(--raised); cursor: pointer; }
+.swipe-end::before { content: ""; position: absolute; inset: -9px; }
+.swipe-end > .icon { width: 14px; height: 14px; }
+.swipe-end[data-step="-1"] { inset-inline-start: 2px; }
+.swipe-end[data-step="1"] { inset-inline-end: 2px; }
+.tab-panel:not(.open) > .swipe-end { --swipe-end-at: 8px; }
+@media (min-width: 600px) {
+  .swipe.more-left:not(.cols):has(~ .swipe-end) { --fade-l: 88px; }
+  .swipe.more-right:not(.cols):has(~ .swipe-end) { --fade-r: 88px; }
+  .swipe.more-left ~ .swipe-end[data-step="-1"], .swipe.more-right ~ .swipe-end[data-step="1"] { inset-block-start: var(--swipe-end-at, calc(50% - 17px)); width: 34px; height: 34px; }
+  .swipe-end::before { inset: -5px; }
+  .swipe-end > .icon { width: auto; height: auto; }
+  .swipe-end[data-step="-1"] { inset-inline-start: 6px; }
+  .swipe-end[data-step="1"] { inset-inline-end: 6px; }
+  .tab-panel:not(.open) > .swipe-end { --swipe-end-at: 6px; }
+}
+.swipe-end:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+@media (hover: hover) { .swipe-end:hover { color: var(--accent-ink); } }
+@media (forced-colors: active) { .swipe-end { border: 1px solid ButtonText; } }

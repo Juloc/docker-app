@@ -13,9 +13,9 @@ public sealed record TriArea(string LabelKey, IComponent Body)
 
 /// <summary>
 /// Three areas side by side (who | what of them | the one that is open), each scrolling by itself (<c>new TriPane(a, b, c) { Step = 1 }</c>, decision 990). Below 900 px one area at a time, chosen by <see cref="Step"/> (0, 1, 2);
-/// the page writes the way back in the area's head with the class <c>tri-back</c> (and <c>data-step</c> to only turn the step), shown only there. A row of the second area with <c>data-pane</c> (<see cref="TickRow.Pane"/>) is asked for and put into the third area by <c>TriPane.js</c>. Without script the step comes from the address.
-/// The page writes what is open first: when the address names none, the third area holds the first row's content and that row is marked, so nothing changes after the page is seen (decision 878). Up to 1250 px the third area takes the place of the second, and
-/// opening it is a step of the history: Back leads to the list.
+/// the page writes the way back in the area's head with the class <c>tri-back</c> (and <c>data-step</c> to only turn the step), shown only there. A row of the second area is a plain link to the page that shows it: the server writes the three areas with it open, and the step comes from the address (decision 1091, no script).
+/// The page writes what is open first: when the address names none, the third area holds the first row's content and that row is marked, so nothing changes after the page is seen (decision 878). Up to 1250 px the third area takes the place of the second: it is a page
+/// of its own, Back leads to the list, and the list opens with its chosen row in sight where the browser knows <c>scroll-initial-target</c>.
 /// </summary>
 public sealed class TriPane(TriArea first, TriArea second, TriArea third) : IComponent
 {
@@ -26,7 +26,6 @@ public sealed class TriPane(TriArea first, TriArea second, TriArea third) : ICom
     public void Write(ref Html h)
     {
         h.Use("c/TriPane.css");
-        h.Use("c/TriPane.js");
         h.Open(Tag.BTriPane); h.Class("tri-pane"u8); h.Class(Step switch { 1 => "s1", 2 => "s2", _ => "s0" }); if (Fill) h.Class("fill"u8);
         Area(ref h, first, "a1");
         Area(ref h, second, "a2");

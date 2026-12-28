@@ -62,6 +62,7 @@ One line per rule; its number (`AUTH-03`) is cited by code and never reused. **M
 - **SEC-07 (MUST)** An own door (`BaseAppOptions.Doors`) under `/api` answers 401 for every method without a passing check of its own and never falls back to the session. *Why:* session and device key never mix. *Test:* `DoorTests.A_door_answers_401_without_a_passing_check_for_every_method`
 - **SEC-08 (MUST)** The service worker shows the phone push and nothing else: it answers no request (no fetch handler, no routes) and keeps no page, no file and no answer. *Why:* nothing signed-in shows after sign-out, and a page is an ordinary page of the server (the owner's decision of 28 December). *Test:* `ContractPwaTests.The_worker_answers_no_request_and_keeps_nothing`
 - **SEC-09 (MUST)** Every connection to an address a person or hub names goes through `Base.Web.Net.Outbound` (`CheckAddress`), never an own check; `BlockOwn` also refuses the server itself and its networks. *Why:* typed addresses reach the private network. *Test:* `OutboundTests.Some_addresses_are_refused_by_every_set_of_rules`
+- **SEC-10 (MUST)** An access token opens only the door of its scope: everything that reads one names the scope (without one, `tools`), another scope is answered like an unknown key, a door with scoped keys takes HTTPS only, no cookie and no browser. *Why:* a key lost from a computer's drive must not open the person's tools, nor the other way round. *Test:* `TokenScopeTests.A_key_of_another_scope_is_answered_like_an_unknown_one_in_both_directions`
 
 ## PERF: speed by construction
 
@@ -115,7 +116,7 @@ One line per rule; its number (`AUTH-03`) is cited by code and never reused. **M
 
 ## DIALOG: dialogs
 
-- **DIALOG-01 (GUIDE)** A dialog is a page of its own address first (`DialogCard`): centred up to 940 px on a wide screen, a sheet from below on a phone.
+- **DIALOG-01 (GUIDE)** A dialog is a page of its own address first (`DialogCard`, put on the page with `page.AddDialog`): centred up to 940 px on a wide screen, a sheet from below on a phone. With script an ordinary link of the site to such a page opens it as a window over the page the person is on; nothing marks the link or the page (decision 1090).
 
 ## MOBILE: phones
 
@@ -155,7 +156,7 @@ One line per rule; its number (`AUTH-03`) is cited by code and never reused. **M
 - **UI-11 (GUIDE)** Sub-parts are tabs at the top, not menu entries.
 - **UI-12 (GUIDE)** Settings and administration are a list of areas on a phone; on a wide screen the side menu becomes Back and the areas.
 - **UI-13 (GUIDE)** One way back at one fixed place (menu top, or top bar left on a phone).
-- **UI-14 (GUIDE)** The foot of the side menu holds only Settings and the person (Account, Look, Sign out); the bell is top right.
+- **UI-14 (GUIDE)** The foot of the side menu holds only Settings and the person (Account, Look, Sign out) with the bell of a computer beside it; a phone has no bell, the number stands on the profile picture and its menu leads to the notifications.
 - **UI-15 (GUIDE)** Settings areas: the app's own, System (people, connections, installation), Me (account, appearance, AI).
 - **UI-17 (GUIDE)** A table looks like a file explorer: rows 32-36 px, sortable, resizable columns, multi-select, right-click menu.
 - **UI-18 (GUIDE)** Every important fact is a text column; never only a dot or an icon.
@@ -164,13 +165,14 @@ One line per rule; its number (`AUTH-03`) is cited by code and never reused. **M
 - **UI-21 (GUIDE)** At most one level of indent; no boxes in boxes.
 - **UI-22 (GUIDE)** A click on a row opens the item's own page: facts on top, actions in one row.
 - **UI-23 (GUIDE)** On a phone an entry has two lines (name, key fact) and the rest in a panel.
-- **UI-25 (GUIDE)** Page actions stand in the bottom dock on a wide screen (`ActionsDock`) and in the top bar on a phone; the phone pill holds only places.
+- **UI-25 (GUIDE)** A page has ONE list of actions (decision 1091): from 900 px it stands in the bottom dock (`ActionsDock`), below 900 px in the top bar; the phone pill holds only places. Only the drawing differs, never the set, the order or the words.
 - **UI-26 (GUIDE)** One save per area, in the top bar.
 - **UI-27 (GUIDE)** Settings are one column of at most about 720 px.
 - **UI-28 (GUIDE)** The page keeps room at the bottom as high as the pill.
 - **UI-29 (GUIDE)** No chart without data: a short sentence instead.
-- **UI-30 (GUIDE)** On a phone the top bar holds title, at most one main action, "⋮", then the profile; chosen rows turn it into the selection bar.
+- **UI-30 (GUIDE)** Below 900 px the top bar holds title (cut, never a key dropped), search where the page has one, the ONE main action, "⋮" with ALL the others (none: no "⋮"), then the profile, the same at every width; chosen rows turn it into the selection bar.
 - **UI-31 (GUIDE)** Every item kind has a list page and ONE page that creates, edits and deletes it, Delete apart; a small item is a dialog.
+- **UI-32 (GUIDE)** A tab, a filter, a page number, a season is a plain link that loads its page: no script changes a page on navigation; as little JavaScript as possible. The one exception is the frame with a bar that plays on (`SoftNav.js`, written only by the frame bar). A posted tick, a window over the page, live numbers and rows added while scrolling stay in place (decision 1091).
 
 ## DOC: the README
 

@@ -34,10 +34,17 @@ public enum DoorProof
 
     /// <summary>The token of a link in the address (the public door of a shared file, FILE-04): no session, no Origin (it is a plain GET from anywhere). The token is shape-checked, then looked up by its hash; wrong tries are counted per address, and everything that does not open is one 404.</summary>
     Link,
+
+    /// <summary>
+    /// An access token of one of the app's own scopes (decision 1088), as a Bearer token or as the password of Basic: a door of the app behind <see cref="KeyDoor"/>. The session cookie is never read, a browser is refused, only HTTPS; wrong keys are counted per address.
+    /// The only kind that may also list the methods of WebDAV.
+    /// </summary>
+    ScopedKey,
 }
 
 /// <summary>One endpoint of the 1.0 host that is not a page.</summary>
-public sealed record RawDoor(string Method, string Path, DoorProof Proof);
+/// <param name="Scope">With <see cref="DoorProof.ScopedKey"/>, and only there: the app's token scope that opens the door.</param>
+public sealed record RawDoor(string Method, string Path, DoorProof Proof, string? Scope = null);
 
 /// <summary>
 /// The endpoints of the 1.0 host that are not pages, ALL of them, in ONE place (SEC-03). A page guards itself in the pipeline (session, permission, origin, form token); these
@@ -144,20 +151,44 @@ public static class RawDoors
 
     private static readonly string[] Methods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
+    /// <summary>The further methods a door with a scoped key may list (WebDAV).</summary>
+    private static readonly string[] DavMethods = ["OPTIONS", "HEAD", "PROPFIND", "PROPPATCH", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK"];
+
     /// <summary>
     /// Stops the start when an own raw door of the app is not allowed (decision 400): a method of <c>GET POST PUT PATCH DELETE</c> in capitals, a plain path of this server (it starts with <c>/</c>, segments of letters, digits, dash, underscore, dot, a route
     /// value as a whole segment <c>{name}</c>, no query, no fragment, no space, no empty segment, no trailing slash), and not one the base lists (or one the app lists twice), whatever the case. A door the app maps but does not list is found by the test of the host.
+    /// A door with <see cref="DoorProof.ScopedKey"/> (decision 1088) names a scope of <c>BaseAppOptions.TokenScopes</c>, may also list the methods of WebDAV and may end in <c>{**name}</c> behind a plain first segment (not under <c>/api</c>, not over a path of the base).
     /// </summary>
     public static void Check(BaseAppOptions options)
     {
         var taken = All.Concat(Connect).Concat(PlatformSettings).Concat(Outside).Concat(Files(new FilesOptions())).Concat(Desk(new Base.Web.Desk.DeskOptions { AppIcons = _ => null })).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
+        var served = taken.ToArray();       // the base's own, before the app's join them
         foreach (var d in options.RawDoors)
         {
-            if (!Methods.Contains(d.Method, StringComparer.Ordinal)) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the method is one of {string.Join(", ", Methods)}, in capitals.");
-            if (d.Path is not { Length: > 1 } path || path[0] != '/' || path.EndsWith('/') || path.Contains("//") || path.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '{' or '}')))
+            var keyed = d.Proof == DoorProof.ScopedKey;
+            if (keyed ? !options.TokenScopes.Any(s => s.Name == d.Scope) : d.Scope is not null)
+                throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': a door with a scoped key names a scope of TokenScopes, every other door names none.");
+            if (!Methods.Contains(d.Method, StringComparer.Ordinal) && !(keyed && DavMethods.Contains(d.Method, StringComparer.Ordinal)))
+                throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the method is one of {string.Join(", ", Methods)}, in capitals (WebDAV's only with a scoped key).");
+            var plain = keyed && d.Path is not null ? WithoutRest(d, served) : d.Path;
+            if (plain is not { Length: > 1 } path || path[0] != '/' || path.EndsWith('/') || path.Contains("//") || path.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '{' or '}')))
                 throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the path is a plain path of this server (it starts with /, segments of letters, digits, dash, underscore and dot, a route value is a whole segment {{name}}, no query, no fragment).");
-            if (!taken.Add(d.Method + " " + RouteBinding.Shape(path).ToLowerInvariant())) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}' is already on the list (the base's, or declared twice).");
+            if (!taken.Add(d.Method + " " + RouteBinding.Shape(d.Path!).ToLowerInvariant())) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}' is already on the list (the base's, or declared twice).");
         }
+    }
+
+    // a catch-all at the end of a scoped door: what stands before it is checked as a path of its own, and it must not reach over a path the base serves
+    private static string WithoutRest(RawDoor d, string[] served)
+    {
+        var last = d.Path.LastIndexOf('/');
+        if (last < 0 || !d.Path.AsSpan(last + 1).StartsWith("{*", StringComparison.Ordinal) || !d.Path.EndsWith('}')) return d.Path;
+        var prefix = d.Path[..last];
+        var name = d.Path[(last + 1)..].Trim('{', '}').TrimStart('*');
+        var under = prefix.ToLowerInvariant() + "/";
+        if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit) || prefix.Length < 2 || prefix[1] == '{' || under.StartsWith("/api/", StringComparison.Ordinal)
+            || served.Any(t => (t[(t.IndexOf(' ') + 1)..] + "/").StartsWith(under, StringComparison.Ordinal)))
+            throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': a rest of the path stands behind a plain first segment, not under /api and not over a path that is already listed.");
+        return prefix;
     }
 
     /// <summary>The largest body any of these takes (a form of a few short fields, or one signed token), as for the sign-in.</summary>

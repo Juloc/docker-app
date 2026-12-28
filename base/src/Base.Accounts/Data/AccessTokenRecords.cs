@@ -9,7 +9,7 @@ public static class AccessTokenState
 }
 
 /// <summary>A token of the list: who it belongs to, its name, what it may, when it ends and when it was last used. Never the token, never its hash.</summary>
-public sealed record AccessTokenRow(Guid Id, Guid PersonId, string PersonName, string Name, bool ReadOnly, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, DateTimeOffset? RevokedAt, string State);
+public sealed record AccessTokenRow(Guid Id, Guid PersonId, string PersonName, string Name, bool ReadOnly, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, DateTimeOffset? RevokedAt, string State, string Scope = TokenScope.Tools);
 
 /// <summary>A person a token can be made for (an active one).</summary>
 public sealed record TokenPerson(Guid Id, string Name);
@@ -32,3 +32,12 @@ public sealed record AccessTokenCreated(Guid Id, string Token, string Name, Date
 {
     public override string ToString() => $"AccessTokenCreated {{ Id = {Id}, Name = {Name} }}";
 }
+
+/// <summary>A live key of the caller's own, of one scope (<see cref="ListOwnKeys"/>): never the key, never its hash.</summary>
+public sealed record OwnKey(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt);
+
+/// <summary>The caller's own live keys of one scope.</summary>
+public sealed record OwnKeyList(IReadOnlyList<OwnKey> Keys);
+
+/// <summary>A new key of the caller's own: a scope of the app, the name (usually the computer) and how many days it lives (1 to 365).</summary>
+public sealed record NewOwnKey(string Scope, string Name, int Days);

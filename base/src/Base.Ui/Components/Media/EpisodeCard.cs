@@ -366,7 +366,6 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css"); h.Use("c/Swipe.js");
         var many = items.Length > Many && items.All(x => x.Short is not null);
-        h.Use("c/SeasonTabs.js");
         h.Open(Tag.Div); h.Class("season-row"u8); if (many) h.Class("many"u8);
         if (many) { h.Open(Tag.Span); h.Class("season-word"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span); }
         h.Open(Tag.Div); h.Class("season-track"u8);
@@ -395,10 +394,7 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
-        // for a mouse: a key at each end where more follows, shown by the script; the row swipes and follows the wheel all the same
-        MediaRow.WriteArrow(ref h, "media.row.previous", Ic.Left, "-1");
-        MediaRow.WriteArrow(ref h, "media.row.next", Ic.Right, "1");
-        h.Open(Tag.BSeasons); h.Close(Tag.BSeasons);
+        new RowEnds("media.row.previous", "media.row.next").Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }

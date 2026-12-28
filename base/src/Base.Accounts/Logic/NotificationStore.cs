@@ -12,7 +12,7 @@ public static class NotificationStore
 {
     /// <summary>The newest of a person, paged by the id of the oldest seen (<c>$2</c>, null for the first page) or one by its id (<c>$3</c>); the number of unread comes in the same batch.</summary>
     public const string ListSql = """
-        select id, app, kind, title, body, link, level, created_at, read_at is not null, actions::text
+        select id, app, kind, title, body, link, level, created_at, read_at is not null, actions::text, icon_app, from_name
         from notifications
         where user_id = $1 and ($2::bigint is null or id < $2) and ($3::bigint is null or id = $3)
         order by id desc limit $4
@@ -21,7 +21,7 @@ public static class NotificationStore
     public const string UnreadSql = "select count(*) from notifications where user_id = $1 and read_at is null";
 
     public static NotificationRow ReadRow(NpgsqlDataReader r) =>
-        new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.TextOrNull(5), r.GetString(6), r.Time(7), r.GetBoolean(8), ReadActions(r.TextOrNull(9)));
+        new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.TextOrNull(5), r.GetString(6), r.Time(7), r.GetBoolean(8), ReadActions(r.TextOrNull(9)), r.TextOrNull(10), r.TextOrNull(11));
 
     private static IReadOnlyList<NotificationAction>? ReadActions(string? json)
     {
@@ -64,8 +64,8 @@ public static class NotificationStore
     {
         if (d.Key is not null) await tx.ExecAsync("delete from notifications where user_id = $1 and app = $2 and kind = $3 and key = $4", ct, person, app, d.Kind, d.Key);
         var ids = await tx.QueryAsync("""
-            insert into notifications (user_id, app, kind, key, title, body, link, level, held_until, actions) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb) returning id
-            """, static r => r.GetInt64(0), ct, person, app, d.Kind, d.Key, d.Title.Trim(), d.Body, d.Link, d.Level, heldUntil, ownActions ? WriteActions(d.Actions) : null);
+            insert into notifications (user_id, app, kind, key, title, body, link, level, held_until, actions, icon_app, from_name) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12) returning id
+            """, static r => r.GetInt64(0), ct, person, app, d.Kind, d.Key, d.Title.Trim(), d.Body, d.Link, d.Level, heldUntil, ownActions ? WriteActions(d.Actions) : null, d.IconApp, d.FromName?.Trim());
         await tx.ExecAsync("""
             delete from notifications where user_id = $1 and id < coalesce((select min(id) from (select id from notifications where user_id = $1 order by id desc limit $2) k), 0)
             """, ct, person, NotificationRules.Keep);

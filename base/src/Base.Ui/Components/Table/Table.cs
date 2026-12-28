@@ -82,8 +82,8 @@ public readonly record struct TableSort(string Key, bool Descending, string Base
 public sealed record TableUnder<TRow>(string Page, Cell<TRow> Details);
 
 /// <summary>
-/// The side panel a click on a row opens (decision 421). With script the panel is fetched from <paramref name="Start"/> + the row's id + <paramref name="End"/> (a <see cref="Part"/> that answers a <see cref="SidePanel"/>) and shown beside the
-/// narrowed table, and the address gets <c>?panel=&lt;id&gt;</c> (<see cref="Query"/>) so a reload keeps it. The page answers the same address itself: it reads <c>panel</c>, writes the same <see cref="SidePanel"/> on the page and says
+/// The side panel a click on a row opens (decision 421). With script a click loads the list's address with <c>?panel=&lt;id&gt;</c> (<see cref="Query"/>), a plain page (decision 1091; <paramref name="Start"/> and <paramref name="End"/> name no request
+/// of a script any more). The page answers that address itself: it reads <c>panel</c>, writes the <see cref="SidePanel"/> on the page and says
 /// <paramref name="IsOpen"/> for the row that is open, so it works without script (PAGE-01). Without script the row's own link still leads to the row's page.
 /// </summary>
 public readonly record struct TablePanel<TRow>(string Start, string End, Func<TRow, Guid> Id)

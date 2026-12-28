@@ -111,7 +111,7 @@ internal static class Profile
         h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class(cls); h.Set(Attr.Href, Bell.Address); h.Set(Attr.Data("profile"), "bell"); if (current) h.Set(Attr.AriaCurrent, "page");
         h.Set(Attr.AriaLabel, BellName(ref h, unread)); h.AttrT(Attr.Title, "notif.bell");
         Icon.Write(ref h, Ic.Bell);
-        if (unread > 0) { h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); h.Class("bell-count"u8); h.Set(Attr.Data("bell"), "count"); if (unread > 99) h.Text("99+"); else h.Number(unread); h.Close(Tag.Span); }
+        if (unread > 0) Count(ref h, unread);
         h.Close(Tag.A);
     }
 
@@ -131,16 +131,22 @@ internal static class Profile
         h.Close(Tag.Div);
     }
 
-    /// <summary>The phone's top bar: the bell, then the picture that opens the popover.</summary>
-    public static void PhoneKeys(ref Html h, string name, ProfileState s, bool current, MenuBadge? alert = null)
+    /// <summary>The top bar's picture, which opens the popover and carries the number of new notifications (decision 1091: a phone's bar has no bell; the popover leads to them). <paramref name="bell"/>: the top bar frame's bell of a wide screen.</summary>
+    public static void PhoneKeys(ref Html h, string name, ProfileState s, MenuBadge? alert = null, bool bell = false, bool current = false)
     {
         h.Use("c/Profile.css");
-        BellKey(ref h, s.Unread, "mb-bell"u8, current);
+        if (bell) BellKey(ref h, s.Unread, "mb-bell"u8, current);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("icon-only"u8); h.Class("mb-av"u8); Opens(ref h); h.Set(Attr.Data("profile"), "avatar");
         h.Set(Attr.AriaLabel, Raw(ref h, "profile.open") + ": " + Line(ref h, s, out _)); h.AttrT(Attr.Title, "profile.open");
         Avatar(ref h, name, s);
+        if (s.Unread > 0) Count(ref h, s.Unread);
         alert?.Write(ref h);      // what hangs on the administration or the settings, which are lines of this menu on a phone (decision 1028)
         h.Close(Tag.Button);
+    }
+
+    private static void Count(ref Html h, int unread)
+    {
+        h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); h.Class("bell-count"u8); h.Set(Attr.Data("bell"), "count"); if (unread > 99) h.Text("99+"); else h.Number(unread); h.Close(Tag.Span);
     }
 
     private static void WriteLine(ref Html h, ProfileState s)
@@ -149,14 +155,23 @@ internal static class Profile
         h.Open(Tag.Span); h.Class("pr-line"u8); if (tone != "") h.Class(tone); h.Text(line); h.Close(Tag.Span);
     }
 
-    private static void Entry(ref Html h, string href, string icon, string textKey, bool chev = false, string? cls = null, int count = 0, MenuBadge? badge = null, string? alarm = null)
+    private static void Entry(ref Html h, string href, string icon, string textKey, bool chev = false, string? cls = null, MenuBadge? badge = null, string? alarm = null)
     {
         h.Open(Tag.A); h.Class("menu-item"u8); if (cls is not null) h.Class(cls); h.Set(Attr.Href, href); if (alarm is not null) h.Set(Attr.Data("alarm"), alarm);
         Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
-        if (count > 0) { h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); if (count > 99) h.Text("99+"); else h.Number(count); h.Close(Tag.Span); }
         badge?.Write(ref h);
         if (chev) Icon.WriteSmall(ref h, Ic.Right, "chev");
+        h.Close(Tag.A);
+    }
+
+    // the line of the popover that leads to the notifications, with their number; a phone only
+    private static void Bells(ref Html h, int unread)
+    {
+        h.Open(Tag.A); h.Class("menu-item"u8); h.Class("phone-only"u8); h.Set(Attr.Href, Bell.Address); h.Set(Attr.Data("profile"), "bell"); h.Set(Attr.AriaLabel, BellName(ref h, unread));
+        Icon.WriteSmall(ref h, Ic.Bell);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T("notif.bell"); h.Close(Tag.Span);
+        if (unread > 0) Count(ref h, unread);
         h.Close(Tag.A);
     }
 
@@ -184,7 +199,7 @@ internal static class Profile
     }
 
     /// <summary>The popover of the profile, written once on every page of the shell. <paramref name="role"/> is the person's role in words (empty: none), <paramref name="next"/> the page light and dark come back to without script.</summary>
-    /// <param name="phone">Lines that stand here on a phone only, with the notifications, because the calm top bar leaves them out (decision 982); null: none.</param>
+    /// <param name="phone">Lines that stand here on a phone only, because the top bar frame's phone bar has no gears (decision 1091); null: none.</param>
     public static void Popover(ref Html h, string name, string role, string theme, ProfileState s, string next, IReadOnlyList<(string Href, string Icon, string TextKey)>? phone = null, MenuItem[]? page = null, IReadOnlyList<(string Href, string Icon, string TextKey, MenuBadge Badge)>? bar = null)
     {
         h.Use("c/Profile.css");
@@ -200,11 +215,8 @@ internal static class Profile
         h.Close(Tag.A);
         Running(ref h, s);
         Entry(ref h, ActivitiesAt, Ic.Activity, "profile.all", chev: true);
-        if (phone is not null)
-        {
-            Entry(ref h, Bell.Address, Ic.Bell, "notif.bell", cls: "phone-only", count: s.Unread);
-            foreach (var (href, icon, key) in phone) Entry(ref h, href, icon, key, cls: "phone-only");
-        }
+        Bells(ref h, s.Unread);      // a phone has no bell in its bar (decision 1091)
+        foreach (var (href, icon, key) in phone ?? []) Entry(ref h, href, icon, key, cls: "phone-only");
         if (page is { Length: > 0 })
         {
             h.Open(Tag.Div); h.Class("phone-only"u8);
@@ -270,12 +282,12 @@ public sealed class ProfileSnapshot(ShellInfo info, Caller caller, int unread) :
 }
 
 /// <summary>
-/// The shell's profile part as one of its two shapes from a given state, for the catalogue and for tests (the shell writes it from the caller and what the app runs): the row of a computer (<c>Phone</c> false) or the bell and the picture of a phone's top bar.
+/// The shell's profile part as one of its two shapes from a given state, for the catalogue and for tests (the shell writes it from the caller and what the app runs): the row of a computer (<c>Phone</c> false) or the picture of a phone's top bar.
 /// <paramref name="running"/> are the jobs running now, <paramref name="unseen"/> the results not seen yet, <paramref name="unread"/> the new notifications.
 /// </summary>
 public sealed class ShellProfile(string name, IReadOnlyList<ActivityView> running, IReadOnlyList<ActivityResult> unseen, int unread) : IComponent
 {
-    /// <summary>The keys of the phone's top bar instead of the row of a computer.</summary>
+    /// <summary>The picture of the phone's top bar instead of the row of a computer.</summary>
     public bool Phone { get; init; }
 
     /// <summary>The page of the notifications is open: the row is marked as the current page.</summary>
@@ -284,6 +296,6 @@ public sealed class ShellProfile(string name, IReadOnlyList<ActivityView> runnin
     public void Write(ref Html h)
     {
         var state = new ProfileState(running, unseen, unread);
-        if (Phone) Profile.PhoneKeys(ref h, name, state, Current); else Profile.Row(ref h, name, state, Current);
+        if (Phone) Profile.PhoneKeys(ref h, name, state); else Profile.Row(ref h, name, state, Current);
     }
 }

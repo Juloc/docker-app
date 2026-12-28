@@ -96,9 +96,3 @@ public sealed class TakeGrid(params TakeCard[] cards) : IComponent
         h.Close(Tag.Div); h.Close(Tag.Div);
     }
 }
-
-/// <summary>A link inside a <see cref="TabPanel"/> that opens something in place (a volume, an edition): the page keeps its scroll place, also far down.</summary>
-public static class PanelStay
-{
-    public static readonly Attr Mark = Attr.Data("stay");
-}

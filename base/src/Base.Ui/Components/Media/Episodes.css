@@ -141,17 +141,12 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .season-tabs.many .season-tab > strong { font-size: var(--text-m); }
 .season-tabs.many .season-state { width: 1.75rem; justify-content: center; }
 .season-tabs.many .season-state .meter-row { flex: 1 1 auto; min-width: 0; }
-.season-track > .media-arrow { position: absolute; z-index: 1; top: 50%; translate: 0 -50%; }
-.season-track > .media-arrow[data-step="-1"] { inset-inline-start: 6px; }
-.season-track > .media-arrow[data-step="1"] { inset-inline-end: 6px; }
-@media (min-width: 780px) { .season-tabs.swipe.more-left { --fade-l: 88px; } .season-tabs.swipe.more-right { --fade-r: 88px; } }     /* nothing is read under the key at the end */
-b-seasons { display: none; }
 .episode-choice .season-row + .season-row .season-tab { min-height: 42px; }
 /* the switch of the view as two signs, beside the seasons at every width */
 .episode-head > .capsule.icons { align-self: center; padding: 3px; -webkit-mask-image: none; mask-image: none; }
 .episode-head > .capsule.icons > .capsule-item { width: 42px; height: 38px; min-height: 38px; padding: 0; }
 .episode-head > .capsule.icons .icon { width: 18px; height: 18px; }
-@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } .season-track > .media-arrow { display: none; } }
+@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } }
 /* a slim row (EpisodeLayout.Rows): a track, a chapter. A small raised card like a row of the explorer table; two columns where there is room, read down and then across like the back of a record */
 .episode-grid.slim { display: block; }
 .episode-grid.slim > li { display: block; break-inside: avoid; padding-block-end: 5px; }

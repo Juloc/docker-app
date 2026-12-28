@@ -259,6 +259,7 @@ result-box
 result-card
 ring--meter-and-spark
 round-close-button
+row-ends
 rows-that-decide-which-keys-stand
 rows-with-a-chart--amount-and-fold
 rows-with-a-small-middle

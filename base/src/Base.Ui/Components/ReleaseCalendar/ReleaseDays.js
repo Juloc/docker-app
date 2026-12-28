@@ -1,5 +1,6 @@
 // <b-releasedays>: the days of a week or month under each other (ReleaseHours, ReleaseMonthBoard on a phone). The strip or board above is links to the days, so it works without this script; with it the list opens at the chosen day,
 // a press scrolls gently without a step in the history, and the day one is at is marked while one scrolls.
+import { still } from './glide.js';
 class BReleaseDays extends HTMLElement {
   #still = 0;
   #wait = 0;
@@ -19,7 +20,7 @@ class BReleaseDays extends HTMLElement {
     if (!day) return;
     this.#still = Date.now() + (gentle ? 800 : 100);
     const stick = this.querySelector('.rk-stick'), top = parseFloat(getComputedStyle(stick).top) || 0;
-    scrollTo({ top: scrollY + day.getBoundingClientRect().top - top - stick.offsetHeight - 6, behavior: gentle && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    scrollTo({ top: scrollY + day.getBoundingClientRect().top - top - stick.offsetHeight - 6, behavior: gentle && !still() ? 'smooth' : 'instant' });
   }
 
   #onClick = (e) => {

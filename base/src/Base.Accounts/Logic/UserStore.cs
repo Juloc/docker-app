@@ -223,6 +223,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             {
                 await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
                 await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);        // a new password forgets every remembered device (AUTH-18)
+                await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, id);                              // and ends the keys of the app's own doors (decision 1088)
             }
         }, ct);
 
@@ -236,6 +237,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
             await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
             await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);            // a new authenticator forgets every remembered device (AUTH-18)
+            await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, id);
         }, ct);
 
     /// <summary>
@@ -266,6 +268,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
             await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);
             await conn.ExecAsync(tx, "delete from sign_in_steps where user_id = $1", ct, id);
+            await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, id);
             return true;
         }, ct);
 

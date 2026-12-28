@@ -667,7 +667,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// Everywhere else the link stays as it is written (use it with <see cref="NewTab"/>); where the desk does not take it, a new tab opens. Default false.</summary>
     public bool InDesk { get; init; }
 
-    /// <summary>The address is a dialog page (a <see cref="DialogCard"/>): with script the link opens that card as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483); without script it is a page of the shell.</summary>
+    /// <summary>The answer of the address is a card: with script the link opens it as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483). A link to a page that calls <c>AddDialog</c> does so without this (decision 1090); it is for a card the search does not see.</summary>
     public bool Dialog { get; init; }
 
     /// <summary>The link leads back (the head's Back, the cross of a card that is the page): written with <c>data-back</c>, so Return.js takes it to the place the person came from (decision 1061). For an app's own link that ends a page

@@ -38,6 +38,9 @@ public sealed record Caller(
     /// <summary>The person's session was made by signing in through an outside OpenID Connect provider (AUTH-19): no password and no authenticator here, and the sign-out goes on to the provider. Never true for a call that came with a token or a statement.</summary>
     public bool ViaOidc { get; init; }
 
+    /// <summary>For a caller of an app's own door with a scoped key (decision 1088): the scope of the key; the check inside a write asks for the same. Null for every other caller (a tool token's scope is <c>tools</c>).</summary>
+    public string? TokenScope { get; init; }
+
     /// <summary>The person turned single-key shortcuts off (decision 950, the setting <c>page_keys</c>).</summary>
     public bool KeysOff { get; init; }
 

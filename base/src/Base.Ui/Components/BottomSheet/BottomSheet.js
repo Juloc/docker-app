@@ -22,6 +22,7 @@ document.addEventListener('click', (event) => {
   opener = link; openerHref = link.getAttribute('href'); place = [scrollX, scrollY]; stepped = true;
   // open it inside the tap itself: a phone shows its keyboard only for a focus made during the person's gesture, and hashchange comes after it (the field was focused, the keyboard stayed shut)
   event.preventDefault();
+  link.closest('[popover]')?.hidePopover();      // a line of a "⋮" that opens a sheet: the menu goes, else it lies over the sheet
   location.hash = '#' + id;
   scrollTo(place[0], place[1]);          // the fragment must not move the page under the sheet
   sheet.openNow?.();

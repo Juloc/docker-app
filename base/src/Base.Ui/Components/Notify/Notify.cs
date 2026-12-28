@@ -7,7 +7,11 @@ namespace Base.Ui;
 /// One notification as the shell shows it (decision 399): written by the base's page, the centre of the desk and the toast from the stored row, so this part knows no table. <see cref="Title"/> and <see cref="Body"/> are plain text (written encoded, SEC-05);
 /// <see cref="Link"/> is a path of this server or an https address (anything else is not written as a link). <see cref="Level"/> is <c>info</c>, <c>ok</c>, <c>warn</c> or <c>danger</c>; <see cref="App"/> is the name of the app that sent it, the heading of its group.
 /// </summary>
-public sealed record NoticeEntry(long Id, string App, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read, IReadOnlyList<NoticeAction>? Actions = null);
+public sealed record NoticeEntry(long Id, string App, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read, IReadOnlyList<NoticeAction>? Actions = null, string? Picture = null)
+{
+    /// <summary>The message is about another app (its name is <see cref="App"/>), not of the app whose page this is (decision 1092).</summary>
+    public bool Other { get; init; }
+}
 
 /// <summary>One button of a notification (decision 949): its words as text, the page of this server it posts to, the accent look or the outline, and an icon.</summary>
 public sealed record NoticeAction(string Text, string Path, bool Primary = false, string? Icon = null, string? Confirms = null);
@@ -106,7 +110,7 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
             {
                 if (e.App != app) continue;
                 h.Open(Tag.Li); h.Class("notice-item"u8); if (e.Level is "danger" or "warn" or "ok") h.Class(e.Level); if (!e.Read) h.Class("unread"u8);
-                if (!e.Read) { h.Open(Tag.Span); h.Class("notice-new"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Bell); h.Close(Tag.Span); }      // unread: a symbol, never a dot
+                NoticePicture.Write(ref h, e);      // whose message it is; unread shows in the bold title and its key "mark as read"
                 h.Open(Tag.Div); h.Class("notice-main"u8);
                 var linked = e.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
                 // the app's name again inside the entry: a phone has no group heading, each card says whose it is (hidden on a wide screen)
@@ -139,6 +143,17 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
         h.Open(Tag.Span); h.Class("notice-time"u8);
         if (Format.DayNumber(at, h.Context.Zone) == Format.DayNumber(h.Context.Now, h.Context.Zone)) h.Clock(at); else h.ShortDate(at);
         h.Close(Tag.Span);
+    }
+}
+
+/// <summary>The icon of the app a notification is from (decision 1092), at the left of its card and of its toast: decoration, the name stands beside it. Only a path of this server is written.</summary>
+internal static class NoticePicture
+{
+    public static bool Write(ref Html h, NoticeEntry e)
+    {
+        if (e.Picture is not { } at || !RequestChecks.IsLocalPath(at)) return false;
+        h.Open(Tag.Img); h.Class("notice-pic"u8); h.Set(Attr.Src, at); h.Set(Attr.Alt, ""); h.Set(Attr.Width, "40"); h.Set(Attr.Height, "40");
+        return true;
     }
 }
 
@@ -189,8 +204,9 @@ public sealed class NoticeToast(NoticeEntry entry) : IComponent
         var danger = entry.Level == "danger";
         h.Use("c/Toast.css");
         h.Open(Tag.Div); h.Class("toast"u8); h.Class("hint"u8); if (entry.Level is "ok" or "danger") h.Class(entry.Level); if (linked) h.Class("has-action"u8); if (NoticeButtons.Any(entry)) h.Class("has-answers"u8); h.Set(Attr.Role, danger ? "alert" : "status");
-        Toast.Sign(ref h, entry.Level is "ok" or "danger" ? Toast.IconOf(entry.Level) : Ic.Bell, !danger);
+        if (!NoticePicture.Write(ref h, entry)) Toast.Sign(ref h, entry.Level is "ok" or "danger" ? Toast.IconOf(entry.Level) : Ic.Bell, !danger);
         h.Open(Tag.Span); h.Class("toast-text"u8);
+        if (entry.Picture is not null) { h.Open(Tag.Span); h.Class("toast-sub"u8); h.Text(entry.App); h.Close(Tag.Span); }
         h.Open(Tag.B); h.Text(entry.Title); h.Close(Tag.B);
         if (entry.Body.Length > 0) { h.Open(Tag.Span); h.Class("toast-sub"u8); h.Text(entry.Body); h.Close(Tag.Span); }
         h.Close(Tag.Span);

@@ -100,11 +100,9 @@ internal static class PageDocument
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, "/accent/" + accent + ".css");
         }
-        // the look of the printed page (decision 951): for paper only, last, so it wins; the browser does not wait for it to show the page
-        if (assets.Has("print.css"))
-        {
-            h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, assets.Url("print.css")); h.Set(Attr.Media, "print");
-        }
+        // the look of the printed page (decision 951), last, so it wins on paper. Its rules stand in "@media print" and the file is linked like the others (decision 1086): with media="print" it arrived after the first
+        // paint, and the browser then laid the page out again with the font that had come meanwhile
+        if (assets.Has("print.css")) Style(ref h, assets, "print.css");
         // the modules last: a module is deferred by the browser anyway, and a page that used no scripted part links none (CODE-06, PAGE-01)
         if (deskOrigin is not null && assets.Has("dock.js")) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("dock.js")); h.Close(Tag.Script); }      // first, so the page's own modules find baseDock
         if (appTouch) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("c/AppTouch.js")); h.Close(Tag.Script); }

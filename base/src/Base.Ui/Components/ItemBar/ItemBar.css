@@ -35,9 +35,8 @@
 /* the phone (below 900 px): at most ONE band between the top bar and the content (decision of 14 Dec).
  * The toolbar's filters are icons in the top bar and the lines of its "⋮" are in the top bar's "⋮" (the frame writes them, Shell.FilterLinks); the toolbar itself is drawn only while it has something to show
  * (the search field the top bar's icon opened, or active filters as a row of chips), and then as a light row, not a card. */
-.top-filter { display: none; position: relative; flex: none; place-items: center; }
 @media (max-width: 899px) {
-  .top-filter .head-dot.on-filter { top: 4px; right: 2px; background: var(--accent); color: var(--on-accent); }
+  .head-more > .head-dot.on-filter { top: 4px; right: 2px; background: var(--accent); color: var(--on-accent); }
   .list-bar-row > :is(.btn, .list-bar-slot, b-menu, .menu-wrap) { display: none; }
   .list-bar:not(:has(.list-bar-chips, .list-bar-search:target, .list-bar-search:focus-within, .list-bar-search input[value]:not([value=""]))) { display: none; }
   .list-bar { position: static; margin: 0 0 var(--s3); padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
@@ -60,5 +59,4 @@
 }
 /* an icon-only button is a square of its own size in every kind (a ghost's side padding made it wider than its row: the top bar ran 4 px out of a phone) */
 /* (an icon-only button is a square of its size in every kind: Button.css) */
-@media (max-width: 899px) { .head-more, .top-search { width: var(--touch); height: var(--touch); }
-.top-filter { display: inline-grid; width: var(--touch); height: var(--touch); } }
+@media (max-width: 899px) { .head-more, .top-search { width: var(--touch); height: var(--touch); } }
