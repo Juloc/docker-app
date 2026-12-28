@@ -213,7 +213,9 @@ internal static class StackHead
                 var state = StackCells.Cell(ref h, "state", new StackEntry(line));
                 StackTags.Badge(ref h, state.State ?? "hidden"); h.Text(state.Text + " · " + StackRules.Ready(line) + " "); h.T("sk.ready");
             }
-            h.Close(Tag.Span); h.Close(Tag.P);
+            h.Close(Tag.Span);
+            if (line is not null) { h.Text(" "); StacksMarkup.TagsOf(ref h, line); }      // whose stack it is (app, core, foreign): not a state
+            h.Close(Tag.P);
         }));
         page.Add(new Tabs("stack.tabs", [.. tabs]));
     }
