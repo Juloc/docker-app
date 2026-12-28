@@ -79,4 +79,31 @@ public class SecretMaskTests
         Assert.Equal(["a ***", "b", "TOKEN ***"], lines);
         Assert.Equal(2, count);
     }
+
+    // made-up values: a password under a name that does not say so (decision 259)
+    private const string Typed = "Gruen-Wald-" + "7-Laterne-Boot", Mixed = "aB3" + "xY7qLm9ZtR2wK5";
+
+    [Fact]
+    public void A_password_is_hidden_by_its_look_when_its_name_does_not_say_so()
+    {
+        var file = "services:\n  web:\n    image: x:1\n    environment:\n      App__Owner: " + Typed + "\n      App__Code: \"a$$" + Mixed + "\"\n      App__Own: /own/maps/packs-v5\n      App__Max: \"200000000\"\n";
+        var shown = new SecretMask(SecretMask.ComposeSecretValues(file)).Apply(file).Text;
+        Assert.DoesNotContain(Typed, shown);
+        Assert.DoesNotContain(Mixed, shown);
+        Assert.Contains("App__Own: /own/maps/packs-v5", shown);
+        Assert.Contains("App__Max: \"200000000\"", shown);
+    }
+
+    [Theory]
+    [InlineData("App__Owner", Typed, true)]
+    [InlineData("App__Code", Mixed, true)]
+    [InlineData("DB_PASSWORD", "x", true)]
+    [InlineData("App__Own", "/own/maps/packs-v5/Large2", false)]
+    [InlineData("App__Url", "https://Example.com/A1", false)]
+    [InlineData("SMTP_HOST", "smtp-relay.example.com:587", false)]
+    [InlineData("MODE", "production", false)]
+    [InlineData("App__Code", "${App__Code_2026_Long}", false)]
+    [InlineData("App__Max", "2000000000000000000000000", false)]
+    [InlineData("App__Empty", null, false)]
+    public void An_entry_is_a_secret_by_its_name_or_by_the_look_of_its_value(string name, string? value, bool secret) => Assert.Equal(secret, ComposeModel.IsSecret(name, value));
 }

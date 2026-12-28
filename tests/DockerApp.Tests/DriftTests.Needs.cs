@@ -11,17 +11,17 @@ public partial class DriftTests
     private const string Mount = "    volumes:\n      - data:/data\n      - /srv/share:/share:ro\n";
 
     /// <summary>Stored: the old image. Beside the app (under the import root): the new image and a read-only folder of the machine.</summary>
-    private static async Task<Rig> UpdatedBesideAsync(string extra = "")
+    private static async Task<Rig> UpdatedBesideAsync(string extra = "", string image = New)
     {
         var folder = Directory.CreateTempSubdirectory("importroot").FullName;
         var rig = await StartAsync(roots: "/srv/stacks=" + folder);
-        rig.Engine.AddProject("dr", "web", "running", image: New);
+        rig.Engine.AddProject("dr", "web", "running", image: image);
         rig.Engine.MountsOf["dr-web-1"] = [("dr_data", "/data", null, false)];
         rig.Engine.BindsOf["dr-web-1"] = [("/srv/share", "/share", true)];
         rig.Engine.LabelAll("dr", "com.docker.compose.project.config_files", "/srv/stacks/dr/compose.yml");
         rig.Engine.LabelAll("dr", "com.docker.compose.project.working_dir", "/srv/stacks/dr");
         Directory.CreateDirectory(Path.Combine(folder, "dr"));
-        File.WriteAllText(Path.Combine(folder, "dr", "compose.yml"), "# render\nservices:\n" + Part("web", New, extra).Replace("    volumes:\n      - data:/data\n", Mount, StringComparison.Ordinal) + Tail);
+        File.WriteAllText(Path.Combine(folder, "dr", "compose.yml"), "# render\nservices:\n" + Part("web", image, extra).Replace("    volumes:\n      - data:/data\n", Mount, StringComparison.Ordinal) + Tail);
         await SeedVersionsAsync(rig, "# render\nservices:\n" + Part("web", Old) + Tail);
         return rig;
     }
@@ -73,10 +73,12 @@ public partial class DriftTests
         Assert.DoesNotContain("cannot be read", html);
     }
 
-    [Fact]
-    public async Task A_refused_save_says_the_same()
+    [Theory]
+    [InlineData(New)]
+    [InlineData(Old)]      // the same image, only the folder is new (decision 259): rolled out without a word it would be gone
+    public async Task A_refused_save_says_the_same(string image)
     {
-        await using var rig = await UpdatedBesideAsync();
+        await using var rig = await UpdatedBesideAsync(image: image);
         var (_, token) = await rig.Kit.AddPersonAsync("Test Owner", "admin");
         var (html, status) = await PageAsync(rig, token, rig.Kit.Post("/stacks/dr/env/new", token, ("name", "B"), ("value", "1"), ("base", "1")));
         Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, status);

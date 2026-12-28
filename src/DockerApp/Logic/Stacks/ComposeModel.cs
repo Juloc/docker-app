@@ -102,6 +102,34 @@ public sealed partial class ComposeModel
 
     public static bool IsSecretName(string name) => SecretWord().IsMatch(name);
 
+    [GeneratedRegex(@"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?$")] private static partial Regex HostOrVersion();
+
+    /// <summary>
+    /// Whether an environment entry holds a secret: by its name, or by the look of its value (decision 259): a password under a name that does not say so (<c>APP_OWNER</c>) is one all the same. Long and mixed, no path, no address, no
+    /// host name, no reference. A wrong yes costs nothing: the value is dots and stands in .env.
+    /// </summary>
+    public static bool IsSecret(string name, string? value)
+    {
+        if (IsSecretName(name)) return true;
+        if (value is not { Length: >= 16 } v || v[0] == '/' || v.Contains("://", StringComparison.Ordinal) || v.StartsWith("${", StringComparison.Ordinal) || HostOrVersion().IsMatch(v)) return false;
+        var kinds = (v.Any(char.IsAsciiLetterLower) ? 1 : 0) + (v.Any(char.IsAsciiLetterUpper) ? 1 : 0) + (v.Any(char.IsAsciiDigit) ? 1 : 0) + (v.Any(c => !char.IsAsciiLetterOrDigit(c)) ? 1 : 0);
+        return kinds >= (v.Length >= 24 ? 2 : 3);
+    }
+
+    /// <summary>The values of the environment that are secrets by <see cref="IsSecret"/>, as they arrive and as the file may write them (<c>$$</c>, quoted): what a mask has to find in the text.</summary>
+    public static IEnumerable<string> SecretValues(string compose)
+    {
+        if (Parse(compose).Model is not { } model) yield break;
+        foreach (var item in model._services.SelectMany(s => s.Env.Items))
+        {
+            if (item.EnvValue is not { Length: > 0 } v || v.StartsWith("${", StringComparison.Ordinal) || !IsSecret(item.Name, v)) continue;
+            yield return v;
+            yield return Shown(v);
+            var quoted = Quote(v);
+            yield return quoted[1..^1];
+        }
+    }
+
     /// <summary>
     /// The named volumes a service mounts, read only (never edited): the short form <c>source:/target[:mode]</c> and the long form with <c>type: volume</c>, <c>source</c>, <c>target</c> and an optional <c>volume.subpath</c>. A mount the reader cannot follow is left out,
     /// so a caller that needs one finds none instead of a guess.

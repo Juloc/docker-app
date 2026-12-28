@@ -44,9 +44,11 @@ public sealed partial class SecretMask
     public static IEnumerable<string> EnvValues(string? envText) => string.IsNullOrWhiteSpace(envText) ? [] : EnvFile.Parse(envText).Vars.Select(v => v.Value);
 
     /// <summary>The values of the <c>environment</c> entries of a Compose text whose name looks secret (<c>NAME=value</c> and <c>NAME: value</c>; a reference like <c>${NAME}</c> is no value).</summary>
-    public static IEnumerable<string> ComposeSecretValues(string? compose)
+    public static IEnumerable<string> ComposeSecretValues(string? compose) =>
+        string.IsNullOrEmpty(compose) ? [] : NamedValues(compose).Concat(ComposeModel.SecretValues(compose)).Distinct(StringComparer.Ordinal);      // also a password whose name does not say so (decision 259)
+
+    private static IEnumerable<string> NamedValues(string compose)
     {
-        if (string.IsNullOrEmpty(compose)) yield break;
         foreach (Match m in KeyValue().Matches(compose))
         {
             var v = m.Groups["v"].Value;

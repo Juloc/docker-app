@@ -114,7 +114,7 @@ public sealed partial class ComposeModel
                 var now = service.Env.Items.FirstOrDefault(i => i.Name == entry.Name)?.EnvValue;
                 if (now is not null && typed == Shown(now)) return entry with { Value = null };
                 var whole = WholeReference().Match(typed) is { Success: true } m && m.Length == typed.Length;
-                if (!IsSecretName(entry.Name) || entry.Name.EndsWith("_FILE", StringComparison.Ordinal) || typed.Length == 0 || whole) return entry with { Value = Escaped(typed) };
+                if (!IsSecret(entry.Name, typed) || entry.Name.EndsWith("_FILE", StringComparison.Ordinal) || typed.Length == 0 || whole) return entry with { Value = Escaped(typed) };
                 return entry with { Value = ReferenceTo(Setting(service.Name, entry.Name, typed, now)) };
             }).ToList();
             result.Add(edit with { Environment = entries });

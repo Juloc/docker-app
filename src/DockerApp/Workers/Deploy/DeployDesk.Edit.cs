@@ -126,6 +126,9 @@ public sealed partial class DeployDesk
         // (decision 214) what runs cannot be read and an image differs: a roll-out of a text that does not name the running image would start an older program. The app's own update run and way back are not edits.
         if (rollOut && !wayBack && !again && action != "update.version" && drifted.Gaps?.Any(g => images!.TryGetValue(g.Service, out var next) && !DriftRules.SameImage(next, g.Runs)) == true)
             return Error.Conflict("running_newer", "An image that runs differs from the stored one and the running state cannot be read. Put the file that runs into the text, then save.");
+        // (decision 259) what runs was not taken over because an exception is missing: a change of one variable shows no difference, so what runs has and the stored file has not would go without a word
+        if (rollOut && action == "stack.env" && drifted.Needs.Count > 0)
+            return Error.Conflict("running_newer", "What runs cannot be taken over: an exception is missing. Allow it first, then save.");
         // (decision 248) a person's own edit, and the app's install and take-over, are rolled out on purpose; a tool's edit and the update run are not
         if (rollOut && !wayBack && !byClick && !action.StartsWith("app.", StringComparison.Ordinal) && RunsUnlike(drifted) is { } unlike) return unlike;
         var number = 0;

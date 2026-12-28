@@ -140,7 +140,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             : Locked("restart"));
         body.Add(s.Ports.Editable ? new FormControl(p + "ports", "edit.ports", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Ports.Value)).Hint("edit.ports_hint") : Locked("ports"));
         body.Add(s.Environment.Editable
-            ? new FormControl(p + "env", "edit.env", Form, ControlKind.Multiline, 8000, string.Join('\n', s.Environment.Value.Select(e => e.Value is null ? e.Name : e.Name + "=" + (ComposeModel.IsSecretName(e.Name) && e.Value.Length > 0 && !e.Value.StartsWith("${", StringComparison.Ordinal) ? Mask : ComposeModel.Shown(e.Value))))).Hint("edit.env_hint")
+            ? new FormControl(p + "env", "edit.env", Form, ControlKind.Multiline, 8000, string.Join('\n', s.Environment.Value.Select(e => e.Value is null ? e.Name : e.Name + "=" + (ComposeModel.IsSecret(e.Name, e.Value) && e.Value.Length > 0 && !e.Value.StartsWith("${", StringComparison.Ordinal) ? Mask : ComposeModel.Shown(e.Value))))).Hint("edit.env_hint")
             : Locked("environment"));
         body.Add(s.Volumes.Editable ? new FormControl(p + "volumes", "edit.volumes", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Volumes.Value)).Hint("edit.volumes_hint") : Locked("volumes"));
         return new Card(null, new BlockTitle(new TWith("edit.service", "name", s.Name)), body);

@@ -25,7 +25,7 @@ public sealed class ReadStackEnv(StackStore stacks, DeployDesk desk) : Service<S
         var parsed = EnvFile.Parse(version.Env);
         // the last line of a name is the one Compose takes
         var vars = parsed.Vars.GroupBy(v => v.Name).Select(g => g.Last()).Where(v => c.In.Name is null || v.Name == c.In.Name);
-        var rows = vars.Select(v => { var secret = ComposeModel.IsSecretName(v.Name); var shown = !secret || v.Name == c.In.Show; return new EnvRow(v.Name, shown ? v.Value : null, secret, secret && shown); }).ToList();
+        var rows = vars.Select(v => { var secret = ComposeModel.IsSecret(v.Name, v.Value); var shown = !secret || v.Name == c.In.Show; return new EnvRow(v.Name, shown ? v.Value : null, secret, secret && shown); }).ToList();
         if (c.In.Name is not null && rows.Count == 0) return Error.NotFound();
         var view = new EnvView(row.Name, cv, !EnvFile.IsBlank(version.Env), parsed.Why, rows, desk.HasHealthRow(row.Name)) { Services = ComposeModel.Parse(version.Compose).Model?.Services.Select(s => s.Name).ToList() ?? [] };
         if (c.In.Name is not { } name) return view;
