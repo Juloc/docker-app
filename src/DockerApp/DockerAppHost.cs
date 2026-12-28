@@ -39,8 +39,9 @@ public static class DockerAppHost
         Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
         Tools = new Base.Web.ToolDoorOptions(ListPage: 200),    // every tool on one page of tools/list (decision 170): a client that does not follow the cursor still sees them all
-        AccentHue = 0,                         // black has no hue: the colour is --accent-color in Assets/app.css (COLOR-01), the same as AccentColor (CONTRACT-02)
-        AccentColor = "#1f1f1f",
+        AccentHue = 215,                       // the blue of the app's sign (the owner, 28 Dec 2026): the colour is --accent-color in Assets/app.css (COLOR-01), the same as AccentColor (CONTRACT-02)
+        AccentColor = "#3b75c7",
+        AppIcon = "docker",                    // the family's picture of Docker: the tab, the installed app and the menu
         // this app has no use for the AI of the centre: its pages and cards stay out
         BaseApp = BasePageSet.All & ~BasePageSet.Ai,
         // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.

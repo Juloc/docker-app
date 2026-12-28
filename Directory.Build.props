@@ -1,6 +1,8 @@
 <Project>
   <!-- The version of the app, in exactly this one place. /api/health and "About" show it. -->
   <PropertyGroup>
+    <!-- the family picture of this app is embedded in base (BaseAppOptions.AppIcon) -->
+    <BaseAppIcon>docker</BaseAppIcon>
     <Version>0.2.1-dev.62</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>

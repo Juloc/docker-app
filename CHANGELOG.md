@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The app is blue and wears its own sign, in the menu, the tab and on the home screen.
 - **Stacks, containers, images, volumes and networks are one kind of list:** search and filters in one bar, one line per entry on a computer and two on a phone, filters that say their numbers, names in full as a tooltip. A stack's row leads to its page. Clean-up has its own sign.
 - A stack is changed without knowing Compose: variables, storage, ports and the program as rows, each change one small window; the updates page in its finished look
 - A folder of the machine is allowed and saved with one key, and after saving the page says whether the stack really runs.
