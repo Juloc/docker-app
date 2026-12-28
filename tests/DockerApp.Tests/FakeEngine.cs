@@ -186,6 +186,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The networks a test puts a container on (by its name), each with the names it answers to there (<c>Aliases</c>, <c>DNSNames</c>).</summary>
     public Dictionary<string, Dictionary<string, string[]>> NamesOn { get; } = [];
 
+    /// <summary>Folders of the machine a container holds, beside the volumes of <see cref="MountsOf"/>.</summary>
+    public Dictionary<string, (string Source, string Target, bool ReadOnly)[]> BindsOf { get; } = [];
+
     /// <summary>Containers (by name) that exit again whenever they are started or restarted: they never come back.</summary>
     public HashSet<string> StaysDown { get; } = [];
 
@@ -483,12 +486,12 @@ internal sealed class FakeEngine : IAsyncDisposable
             State = new { Status = state, Running = state is "running" or "paused", Paused = state == "paused", ExitCode = 0, OOMKilled = false, StartedAt = state is "running" or "paused" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
             HostConfig = new
             {
-                Mounts = MountsOf.TryGetValue(b.Name, out var asked) ? asked.Select(m => (object)new { Type = "volume", Source = m.Volume, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = m.Subpath is null ? null : new { Subpath = m.Subpath } }).ToArray() : null,
+                Mounts = MountsOf.TryGetValue(b.Name, out var asked) ? asked.Select(m => (object)new { Type = "volume", Source = m.Volume, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = m.Subpath is null ? null : new { Subpath = m.Subpath } }).Concat((BindsOf.GetValueOrDefault(b.Name) ?? []).Select(m => (object)new { Type = "bind", Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly })).ToArray() : null,
                 RestartPolicy = new { Name = clean ? "unless-stopped" : "always" }, NetworkMode = clean ? project + "_default" : "demo_default", Privileged = false, CapAdd = clean ? Array.Empty<string>() : new[] { "NET_ADMIN" },
                 PortBindings = clean ? new Dictionary<string, object[]> { ["80/tcp"] = [new { HostIp = "127.0.0.1", HostPort = "8081" }] } : b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
             },
             Mounts = MountsOf.TryGetValue(b.Name, out var given)
-                ? given.Select(m => (object)new { Type = "volume", Name = m.Volume, Source = "/var/lib/docker/volumes/" + m.Volume + "/_data", Destination = m.Target, RW = !m.ReadOnly }).ToArray()
+                ? given.Select(m => (object)new { Type = "volume", Name = m.Volume, Source = "/var/lib/docker/volumes/" + m.Volume + "/_data", Destination = m.Target, RW = !m.ReadOnly }).Concat((BindsOf.GetValueOrDefault(b.Name) ?? []).Select(m => (object)new { Type = "bind", Source = m.Source, Destination = m.Target, RW = !m.ReadOnly })).ToArray()
                 : clean
                 ? new object[] { new { Type = "volume", Name = project + "_data", Source = "/var/lib/docker/volumes/" + project + "_data/_data", Destination = "/data", RW = true } }
                 : b.N == 1

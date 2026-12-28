@@ -31,6 +31,9 @@ public sealed record DriftResult(string Code, int? Version = null, string? Text 
     /// <summary>What no source says of what runs (<c>service word</c>, names only): why nothing is faithful.</summary>
     public IReadOnlyList<string> Missing { get; init; } = [];
 
+    /// <summary>With <c>unreadable</c>: the exceptions that alone keep the app from taking the file of the disk or under an import root (decision 257); with them granted it would be taken. Shown to a person, never logged.</summary>
+    public IReadOnlyList<StackException> Needs { get; init; } = [];
+
     /// <summary>The rows of the updates page beside <see cref="Gaps"/>: what a take-over would change, or what the stored version says more than what runs.</summary>
     public IReadOnlyList<ImageGap> Rows { get; init; } = [];
 
@@ -171,6 +174,18 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         catch (JsonException) { return true; }
     }
 
+    /// <summary>The exceptions that would let a refused file through; empty when something refuses it that no exception can allow.</summary>
+    private List<StackException> Allowable(Context c, string text, Rendered rendered)
+    {
+        if (ComposeCheck.Source(text).Count > 0 || rendered.Output.Contains(rendered.Folder, StringComparison.Ordinal)) return [];
+        try
+        {
+            var check = ComposeCheck.Run(rendered.Output, ComposeContext.For(c.Stack, docker.Protected, c.Grants, c.OwnNetworks, c.SharedDb ? dbNetwork.Name : null));
+            return check.Refusals.All(f => f.Needs is not null) ? [.. check.Refusals.Select(f => f.Needs!).Distinct()] : [];
+        }
+        catch (JsonException) { return []; }
+    }
+
     private static List<ServiceFacts>? Facts(Running running, IReadOnlyList<ServiceFacts> stored)
     {
         var found = running.Services.Select(s => DriftRules.FromRunning(s, stored)).ToList();
@@ -272,7 +287,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
     }
 
     /// <summary>A source held against what runs, its images and environment entries drawn after it; null when it cannot be (it does not render, breaks a rule, names other services, or cannot take the images and entries).</summary>
-    private async Task<Judged?> JudgeAsync(Context c, Source source, CancellationToken ct, Rendered? known = null)
+    private async Task<Judged?> JudgeAsync(Context c, Source source, CancellationToken ct, Rendered? known = null, List<StackException>? needs = null)
     {
         var rendered = known ?? await RenderAsync(c.Stack, source.Compose, source.Env, ct);
         if (rendered is null || Facts(c.Running, rendered.Facts) is not { } running || !DriftRules.SameServices(rendered.Facts, running)) return null;
@@ -284,7 +299,13 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
             if (rendered is null || Facts(c.Running, rendered.Facts) is not { } again || !DriftRules.SameServices(rendered.Facts, again) || DriftRules.Diff(rendered.Facts, again).Any(ImageOrEnvironment)) return null;
             running = again;
         }
-        if (Refused(c, source.Compose, rendered)) return null;
+        if (Refused(c, source.Compose, rendered))
+        {
+            // (decision 257) refused only over what exceptions can allow, and faithful with them: those are the one reason
+            if (needs is not null && Allowable(c, source.Compose, rendered) is { Count: > 0 } wanted
+                && await JudgeAsync(c with { Grants = [.. c.Grants, .. wanted] }, source, ct, rendered) is { Holds: true }) needs.AddRange(wanted);
+            return null;
+        }
         var (mine, theirs) = Compare(c, rendered, running, unknown: false);
         return new Judged(source, mine, theirs);
     }
@@ -338,7 +359,10 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         return [.. theirs.Where(w => w.Split(' ', 2)[1] is var word && (Traits.Guarding.Contains(word) || word is "networks" or "aliases" or "fixed_address" or "volumes" or "ports"))];
     }
 
-    private sealed record Found(Source? Source, SortedSet<string> More, IReadOnlyList<string> Missing);
+    private sealed record Found(Source? Source, SortedSet<string> More, IReadOnlyList<string> Missing)
+    {
+        public IReadOnlyList<StackException> Needs { get; init; } = [];
+    }
 
     private static readonly IReadOnlyList<string> Nothing = [];
 
@@ -351,10 +375,11 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         var judged = new List<Judged>();
         var exists = anyVersionFile;
         var disk = await OnDiskAsync(c.Stack, ct);
+        var needs = new List<StackException>();
         async Task<Judged?> TryAsync(Source source, Rendered? already = null)
         {
             exists = true;
-            var j = await JudgeAsync(c, source, ct, already);
+            var j = await JudgeAsync(c, source, ct, already, source.Kind is "disk" or "file" ? needs : null);
             if (j is not null) judged.Add(j);
             return j;
         }
@@ -368,8 +393,13 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         try
         {
             var (look, error) = await adopt.OneAsync(c.Stack, c.Grants, ct);
-            if (error is null && look is { Source.Rebuilt: false, Check.Ok: true, Blockers.Count: 0 } && look.NeedValues.Count == 0 && !Rebuild.IsRebuilt(look.Compose))
-                if (await TryAsync(new Source("file", "from the file", look.Compose, look.Env)) is { Exact: true } imported) return Take(imported);
+            if (error is null && look is { Source.Rebuilt: false, Check: not null, Blockers.Count: 0 } && look.NeedValues.Count == 0 && !Rebuild.IsRebuilt(look.Compose))
+            {
+                var file = new Source("file", "from the file", look.Compose, look.Env);
+                // a refused file is no source (and does not count as one); it is only asked whether an exception is all it lacks
+                if (!look.Check.Ok) await JudgeAsync(c, file, ct, null, needs);
+                else if (await TryAsync(file) is { Exact: true } imported) return Take(imported);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The file of a project could not be looked at for the drift check: {Reason}", e.GetType().Name); }
         if (!healing && stored is not null && await TryAsync(stored, known) is { Exact: true } same) return Take(same);
@@ -377,8 +407,10 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
 
         var holds = judged.FirstOrDefault(j => j.Source.Kind == "stored" && j.Holds) ?? judged.FirstOrDefault(j => j.Holds);
         if (holds is not null) return Take(holds);
-        if (exists) return new Found(null, [], [.. (judged.FirstOrDefault(j => j.Source.Kind == "stored") ?? judged.FirstOrDefault())?.ContainerMore ?? []]);
-        return await RebuiltSourceAsync(c, ct);
+        var found = exists
+            ? new Found(null, [], [.. (judged.FirstOrDefault(j => j.Source.Kind == "stored") ?? judged.FirstOrDefault())?.ContainerMore ?? []])
+            : await RebuiltSourceAsync(c, ct);
+        return found.Source is null ? found with { Needs = [.. needs.Distinct()] } : found;
     }
 
     /// <summary>For a stack with no file at all: the text made from the containers, only when it says everything an inspect of them says (decision 230).</summary>
@@ -455,8 +487,8 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         if (running is null && !error) return DriftResult.None;
         var stored = await RenderAsync(stack, current.Compose, current.Env, ct);
         // a state that cannot be read still says which images run: an edit must not start an older one unnoticed (decision 214)
-        async Task<DriftResult> UnreadableAsync(IReadOnlyList<string> missing, IReadOnlyCollection<string>? unlike = null) =>
-            new("unreadable", Gaps: await GapsAsync(stack, stored?.Facts, current.Compose, ct)) { Missing = missing, Unlike = [.. unlike ?? []], Blind = blind };
+        async Task<DriftResult> UnreadableAsync(IReadOnlyList<string> missing, IReadOnlyCollection<string>? unlike = null, IReadOnlyList<StackException>? needs = null) =>
+            new("unreadable", Gaps: await GapsAsync(stack, stored?.Facts, current.Compose, ct)) { Missing = missing, Unlike = [.. unlike ?? []], Blind = blind, Needs = needs ?? [] };
         if (running is null || stored is null || Facts(running, stored.Facts) is not { } facts) return await UnreadableAsync([]);
         var same = DriftRules.SameServices(stored.Facts, facts);
         var differences = same ? DriftRules.Diff(stored.Facts, facts) : [];
@@ -473,7 +505,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         var kept = !rebuilt.Contains(current.Version) ? current : versions.Where(v => v.Version < current.Version).OrderByDescending(v => v.Version).Take(Earlier).FirstOrDefault(v => !rebuilt.Contains(v.Version));
         if (same && differences.Count == 0 && kept is null && Compare(context, stored, facts, unknown: true) is { ContainerMore.Count: 0, FileMore.Count: 0 }) return DriftResult.None;
         var found = await FindSourceAsync(context, current.Env, current.Compose, kept, healing, kept is not null, stored, ct);
-        if (found.Source is not { } source) return await UnreadableAsync(found.Missing, beyond);
+        if (found.Source is not { } source) return await UnreadableAsync(found.Missing, beyond, found.Needs);
 
         var more = string.Join(", ", found.More);
         if (source.Compose == current.Compose && source.Env == current.Env)
