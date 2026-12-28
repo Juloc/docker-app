@@ -23,6 +23,9 @@ public sealed record Unkept(string Compose, string Env, string Kind, bool Rebuil
 /// <summary>What the form sends: the version the edit starts from and, for each service, what it wants (a field left null is not touched).</summary>
 public sealed record StackFormInput(string Stack, int? BaseVersion, IReadOnlyList<ServiceEdit> Edits);
 
+/// <summary>The text the form made, with its new values for .env still sealed; <see cref="Note"/> is read by the save only.</summary>
+public sealed record StackSealedInput(string Stack, string Compose, string Note, int? BaseVersion, string Sealed);
+
 // ---- the settings of a stack (decision 89)
 
 /// <summary>A stack, the variable whose value may be shown (the one named in the address; every other secret stays masked) and, for the page of one variable, its name.</summary>
@@ -35,10 +38,24 @@ public sealed record StackEnvIn(string Stack, string? Show = null, string? Name 
 public sealed record EnvRow(string Name, string? Value, bool Secret, bool Shown);
 
 /// <summary>The settings of the version that runs: whether there is a file at all, why it cannot be edited here (<c>multiline</c>), and its variables.</summary>
-public sealed record EnvView(string Stack, int Version, bool Exists, string? Why, IReadOnlyList<EnvRow> Rows, bool Guarded);
-
-/// <summary>One change of the settings: <c>add</c> a new variable, <c>set</c> a value of one that exists, <c>remove</c> one, or <c>create</c> the file. The value is never kept anywhere but in the sealed version.</summary>
-public sealed record EnvSaveInput(string Stack, string Op, string Name, string? Value, int? BaseVersion)
+public sealed record EnvView(string Stack, int Version, bool Exists, string? Why, IReadOnlyList<EnvRow> Rows, bool Guarded)
 {
-    public static readonly string[] Ops = ["add", "set", "remove", "create"];
+    /// <summary>The services of the file, for the choice of a new variable; empty when the file cannot be read by the form.</summary>
+    public IReadOnlyList<string> Services { get; init; } = [];
+
+    /// <summary>With a name asked: removing it also takes the line <c>NAME: ${NAME}</c> out of the file.</summary>
+    public bool Listed { get; init; }
+
+    /// <summary>With a name asked: the places of the file that would still name it after it is removed.</summary>
+    public IReadOnlyList<EnvPlace> Places { get; init; } = [];
+}
+
+/// <summary>
+/// One change of the settings: <c>add</c> a new variable, <c>set</c> a value of one that exists, <c>remove</c> one. The value is never kept anywhere but in the sealed version. <see cref="Service"/> is, for <c>add</c>, the service that gets
+/// <c>NAME: ${NAME}</c> in the file (<see cref="EveryService"/>: each of them; null: the only one).
+/// </summary>
+public sealed record EnvSaveInput(string Stack, string Op, string Name, string? Value, int? BaseVersion, string? Service = null)
+{
+    public static readonly string[] Ops = ["add", "set", "remove"];
+    public const string EveryService = "*";
 }

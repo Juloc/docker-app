@@ -9,7 +9,7 @@ using static DockerApp.Databases.Answers;
 namespace DockerApp.Versions;
 
 /// <summary>
-/// The settings of a stack (decision 89): the tab "Umgebung" of the edit page and its small pages (add, change, remove, make the file). A value that looks like a secret is dots; "zeigen" opens it for that one variable (the name is in the address, never the value),
+/// The settings of a stack (decision 89): the tab "Umgebung" of the edit page and its small pages (add, change, remove). A value that looks like a secret is dots; "zeigen" opens it for that one variable (the name is in the address, never the value),
 /// and without script nothing is shown. Every change is the next version of the stack, saved and rolled out like an edit of the file.
 /// </summary>
 internal static class EnvTab
@@ -22,7 +22,7 @@ internal static class EnvTab
         var help = new Notice("info", new T("env.help"));
         if (v.Why is not null) return new El(Tag.Div, help, new Notice("warn", new T("env.why." + v.Why))).Class("stack");
         if (!v.Exists)
-            return new El(Tag.Div, help, new EmptyState(Ic.Plus, "env.none", "env.none.text", Path(v.Stack, "/create"), "env.make", Ic.Plus)).Class("stack");
+            return new El(Tag.Div, help, new EmptyState(Ic.Plus, "env.none", "env.none.text", Path(v.Stack, "/new"), "env.new", Ic.Plus)).Class("stack");
         Column<EnvRow>[] columns =
         [
             new("env.col.name", static (ref Html h, EnvRow r) => new MonoText(r.Name).Write(ref h)) { Wrap = true },
@@ -42,7 +42,7 @@ internal static class EnvTab
         return new El(Tag.Div, help, panel, v.Guarded ? new Muted("env.guarded") : new Text("")).Class("stack");
     }
 
-    public static string Hint(SaveResult s) => s.Outcome == "nothing_changed" ? "edit.nothing_changed" : s.Deploy is { Guarded: true } ? "edit.saved_guarded" : "edit.saved";
+    public static string Hint(SaveResult s) => s.Outcome == "nothing_changed" ? "edit.nothing_changed" : s.Outcome == "env_own_value" ? "env.saved_own_value" : s.Deploy is { Guarded: true } ? "edit.saved_guarded" : "edit.saved";
     public static string Landing(SaveResult s, string stack) => s.DeployError is null ? Back(stack) : "/stacks/" + stack + "?tab=versions";
     public static string? LandingHint(SaveResult s) => s.DeployError is null ? Hint(s) : "env.saved_not_rolled";
 }
@@ -86,10 +86,10 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRu
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await Load(c);                                                  // what stands in the way is shown again
+        await Load(c);                                                  // the choice of services and what stands in the way are shown again
         form0 = form.Get("base");
         int? basis = int.TryParse(form.Get("base"), out var b) ? b : null;
-        var r = await c.Run(save, new EnvSaveInput(_name, "add", form.Get("name").Trim(), form.Get("value"), basis));
+        var r = await c.Run(save, new EnvSaveInput(_name, "add", form.Get("name").Trim(), form.Get("value"), basis, form.Get("service") is { Length: > 0 } chosen ? chosen : null));
         return !r.Ok ? Failed(r.Error!) : PageResult.Redirect(EnvTab.Landing(r.Value, _name), EnvTab.LandingHint(r.Value));
     }
 
@@ -97,11 +97,16 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRu
     {
         page.Title("env.new.title").Back("/stacks/" + _name + "/edit?tab=env").Layout("narrow stack");
         foreach (var notice in MissingExceptions.Notices(_name, _needs)) page.Add(notice);
-        page.Add(new Card(null, MissingExceptions.Says(_needs, Form.Problem) ? new Text("") : new ProblemNotice(Form.Problem),
-            new Form("/stacks/" + _name + "/env/new",
-                new HiddenField("base", _v?.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? form0),
-                new FormControl("name", "env.field.name", Form, maxLength: 128, start: "").Required().Hint("env.field.name_hint").Hints("off").Raw(),
-                new FormControl("value", "env.field.value", Form, maxLength: 4000, start: "").Hint("env.field.value_hint").Hints("off").Raw()) { Id = "env-new" }));
+        var fields = new List<IComponent>
+        {
+            new HiddenField("base", _v?.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? form0),
+            new FormControl("name", "env.field.name", Form, maxLength: 128, start: "").Required().Hint("env.field.name_hint").Hints("off").Raw(),
+            new FormControl("value", "env.field.value", Form, maxLength: 4000, start: "").Hint("env.field.value_hint").Hints("off").Raw(),
+        };
+        // one service: no question; several: which of them gets it
+        if (_v?.Services is { Count: > 1 } services)
+            fields.Add(new FormSelect("service", "env.field.service", Form, [.. services.Select(s => new Choice(s, "", Text: s)), new Choice(EnvSaveInput.EveryService, "env.field.service_all")], EnvSaveInput.EveryService));
+        page.Add(new Card(null, MissingExceptions.Says(_needs, Form.Problem) ? new Text("") : new ProblemNotice(Form.Problem), new Form("/stacks/" + _name + "/env/new", [.. fields]) { Id = "env-new" }));
         page.Add(new Muted("env.new.note"));
         page.Add(new ActionBar(null, null, new LinkButton("/stacks/" + _name + "/edit?tab=env", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("env.save", ButtonKind.Primary) { FormId = "env-new", IconName = "check" }) { Pill = true });
     }
@@ -171,39 +176,30 @@ public sealed class StackEnvRemovePage(ReadStackEnv read, SaveStackEnv save, Tak
         _name = c.Route("name") ?? "";
         _var = c.Route("var") ?? "";
         var r = await c.Run(save, new EnvSaveInput(_name, "remove", _var, null, null));
+        if (!r.Ok) await Load(c);                                       // the question is shown again
         return !r.Ok ? Failed(r.Error!) : PageResult.Redirect(EnvTab.Landing(r.Value, _name), EnvTab.LandingHint(r.Value));
     }
 
     public override void Define(PageBody page)
     {
         var back = "/stacks/" + _name + "/edit?tab=env";
-        page.Title("env.remove.title").AddDialog(new ConfirmDialog("env.remove.title", [new Muted(new TWith("env.remove.text", "name", _var)), new Muted("env.remove.keeps")], "env.remove", "/stacks/" + _name + "/env/" + Uri.EscapeDataString(_var) + "/remove", back, danger: true, icon: Ic.Trash));
+        var question = new List<IComponent> { new Muted(new TWith("env.remove.text", "name", _var)) };
+        // (decision 258) what happens to the Compose file, and where the name stays
+        if (_v.Listed) question.Add(new Muted("env.remove.line"));
+        if (_v.Places.Count > 0)
+        {
+            var number = System.Globalization.CultureInfo.InvariantCulture;
+            var places = new Sequence();
+            var first = true;
+            foreach (var p in _v.Places.Take(20))
+            {
+                if (!first) places.Add(new Text("; "));
+                first = false;
+                places.Add(p.Service is { } service ? new Say("env.remove.place", ("service", service), ("line", p.Line.ToString(number))) : new TWith("env.remove.place_line", "line", p.Line.ToString(number)));
+            }
+            question.Add(new Muted(new Sequence().Add(new T("env.remove.still")).Add(new Text(" ")).Add(places)));
+        }
+        question.Add(new Muted("env.remove.keeps"));
+        page.Title("env.remove.title").AddDialog(new ConfirmDialog("env.remove.title", [.. question], "env.remove", "/stacks/" + _name + "/env/" + Uri.EscapeDataString(_var) + "/remove", back, danger: true, icon: Ic.Trash));
     }
-}
-
-/// <summary>The question before the file .env is made.</summary>
-[Page("/stacks/{name}/env/create", "docker.write", MaxBody = 4096)]
-public sealed class StackEnvCreatePage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
-{
-    private EnvView _v = null!;
-    private string _name = "";
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _name = c.Route("name") ?? "";
-        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 213)
-        var r = await c.Run(read, new StackEnvIn(_name));
-        if (!r.Ok) { c.Fail(r.Error!); return; }
-        _v = r.Value;
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        _name = c.Route("name") ?? "";
-        var r = await c.Run(save, new EnvSaveInput(_name, "create", "", null, null));
-        return !r.Ok ? Failed(r.Error!) : PageResult.Redirect(EnvTab.Landing(r.Value, _name), EnvTab.LandingHint(r.Value));
-    }
-
-    public override void Define(PageBody page) =>
-        page.Title("env.make.title").AddDialog(new ConfirmDialog("env.make.title", [new Muted("env.make.text")], "env.make", "/stacks/" + _name + "/env/create", "/stacks/" + _name + "/edit?tab=env", danger: false, icon: Ic.Plus));
 }

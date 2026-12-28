@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
@@ -29,6 +31,22 @@ internal static class VersionBuild
         await using var sql = await SqlTx.BeginAsync(db, c.Ct);
         if (await stacks.FindAsync(sql, name, c.Ct) is not null) return null;
         return Of(await adopt.OneAsync(name, await exceptions.GrantsAsync(sql, name, c.Ct), c.Ct));
+    }
+
+    /// <summary>The first save of a live stack that is not kept takes it over as it runs (decision 103), then saves the next version; only a person in the browser. The version the save starts from, or why not.</summary>
+    public static async Task<(int? Basis, Error? Refused)> KeptForSaveAsync<T>(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db, Call<T> c, string stack, string compose, string? note, int? basis)
+    {
+        if (c.Caller.Via != Via.Browser || stack == ComposeContext.SelfStack) return (basis, null);
+        await using (var look = await SqlTx.BeginAsync(db, c.Ct))
+            if (await stacks.FindAsync(look, stack, c.Ct) is not null) return (basis, null);
+        // what the save would refuse is refused before the take-over, which commits and writes the files
+        var unkept = await UnkeptAsync(adopt, stacks, exceptions, db, c, stack, personOnly: true);
+        if (desk.RefuseSave(Actor.Of(c.Caller), stack, compose, null, (note ?? "").Trim(), true, true, unkept?.Kind) is { } refused) return (null, refused);
+        await using var tx = await SqlTx.BeginAsync(db, c.Ct);
+        var taken = await adopt.TakeOverForEditAsync(tx, Actor.Of(c.Caller), true, stack, c.Ct);
+        if (!taken.Ok) return (null, taken.Error!);
+        await tx.CommitAsync(c.Ct);
+        return (null, null);
     }
 
     private static Unkept? Of((DockerApp.Adopt.Analysis? Item, string? Error) r) => r.Error is null && r.Item is not null ? new Unkept(r.Item.Compose, r.Item.Env, r.Item.Kind, r.Item.Source.Rebuilt) : null;
@@ -137,7 +155,7 @@ public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStor
 
 /// <summary>The same for the form: what its fields come to as text, then the look at that text. A wrong field answers with the field's name (every wrong one at once).</summary>
 [NoTool("the form is the page's: a model sends the whole file to PreviewStackText")]
-public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackFormInput, EditPreview>
+public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db, SecretBox secrets) : Service<StackFormInput, EditPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackFormInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
@@ -146,7 +164,61 @@ public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStor
     {
         var unkept = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true);
         var text = await desk.FormToTextAsync(c.In.Stack, c.In.BaseVersion, c.In.Edits, c.Ct, unkept);
-        return text.Ok ? await desk.PreviewAsync(c.In.Stack, text.Value!, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, unkept) : text.Error!;
+        if (!text.Ok) return text.Error!;
+        var (compose, settings) = text.Value;
+        var preview = await desk.PreviewAsync(c.In.Stack, compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, unkept, settings);
+        return preview.Ok && settings.Count > 0 ? preview.Value! with { Sealed = SealedSettings.Seal(secrets, c.In.Stack, settings) } : preview;
+    }
+}
+
+/// <summary>
+/// The form's new values between "Check" and "Save" (decision 258): sealed with the base's <see cref="SecretBox"/> and bound to the stack, so a secret the person typed is not written back into the page and nobody else can make one.
+/// </summary>
+internal static class SealedSettings
+{
+    private static readonly Guid Purpose = new("7c1d0f0a-6a0e-4d0b-9a55-5f3f2b0a2e58");
+
+    private sealed record Held(string Stack, IReadOnlyList<EnvSetting> Settings);
+
+    public static string Seal(SecretBox secrets, string stack, IReadOnlyList<EnvSetting> settings) => secrets.SealText(JsonSerializer.Serialize(new Held(stack, settings)), Purpose);
+
+    public static IReadOnlyList<EnvSetting>? Open(SecretBox secrets, string stack, string value) =>
+        secrets.OpenText(value, Purpose) is { } text && JsonSerializer.Deserialize<Held>(text) is { } held && held.Stack == stack ? held.Settings : null;
+}
+
+/// <summary>A look at a text the form made that still carries its new values (back to the text, then check again).</summary>
+[NoTool("the settings of a stack hold secrets; a model never writes them (decision 89)")]
+public sealed class PreviewStackSealed(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db, SecretBox secrets) : Service<StackSealedInput, EditPreview>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackSealedInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
+
+    protected override async ValueTask<Result<EditPreview>> Run(Call<StackSealedInput> c)
+    {
+        if (SealedSettings.Open(secrets, c.In.Stack, c.In.Sealed) is not { } settings) return Error.Invalid("invalid", "That is not a step of the edit.");
+        var preview = await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true), settings);
+        return preview.Ok ? preview.Value! with { Sealed = c.In.Sealed } : preview;
+    }
+}
+
+/// <summary>Saves the text the form made together with its new values as the next version, and rolls it out.</summary>
+[NoTool("the settings of a stack hold secrets; a model never writes them (decision 89)")]
+public sealed class SaveStackSealed(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db, SecretBox secrets) : Service<StackSealedInput, SaveResult>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackSealedInput input) =>
+        Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion) ?? (DeployDesk.IsOwnNote((input.Note ?? "").Trim()) ? Error.Invalid("invalid", "A note may not start with rollback: or env:.") : null);
+
+    protected override async ValueTask<Result<SaveResult>> Run(Call<StackSealedInput> c)
+    {
+        if (SealedSettings.Open(secrets, c.In.Stack, c.In.Sealed) is not { } settings) return Error.Invalid("invalid", "That is not a step of the edit.");
+        var (basis, refused) = await VersionBuild.KeptForSaveAsync(desk, adopt, stacks, exceptions, db, c, c.In.Stack, c.In.Compose, c.In.Note, c.In.BaseVersion);
+        if (refused is not null) return refused;
+        var (row, current) = await desk.CurrentAsync(c.In.Stack, c.Ct);
+        if (row is null || current is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
+        if (basis is { } from && from != current.Version) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
+        if (DeployDesk.WithSettings(current.Env, settings) is not { } env) return DeployDesk.EnvTextOnly;
+        return await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, env, (c.In.Note ?? "").Trim(), current.Version, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
     }
 }
 
@@ -161,24 +233,8 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
         Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion) ?? (DeployDesk.IsOwnNote((input.Note ?? "").Trim()) ? Error.Invalid("invalid", "A note may not start with rollback: or env:.") : null);
     protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c)
     {
-        var basis = c.In.BaseVersion;
-        // the first save of a live stack that is not kept takes it over as it runs (decision 103), then saves the next version; only a person in the browser
-        if (c.Caller.Via == Via.Browser && c.In.Stack != ComposeContext.SelfStack)
-        {
-            bool kept;
-            await using (var look = await SqlTx.BeginAsync(db, c.Ct)) kept = await stacks.FindAsync(look, c.In.Stack, c.Ct) is not null;
-            if (!kept)
-            {
-                // what the save would refuse is refused before the take-over, which commits and writes the files
-                var look = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true);
-                if (desk.RefuseSave(Actor.Of(c.Caller), c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), true, true, look?.Kind) is { } refused) return refused;
-                await using var tx = await SqlTx.BeginAsync(db, c.Ct);
-                var taken = await adopt.TakeOverForEditAsync(tx, Actor.Of(c.Caller), true, c.In.Stack, c.Ct);
-                if (!taken.Ok) return taken.Error!;
-                await tx.CommitAsync(c.Ct);
-                basis = null;
-            }
-        }
+        var (basis, refused) = await VersionBuild.KeptForSaveAsync(desk, adopt, stacks, exceptions, db, c, c.In.Stack, c.In.Compose, c.In.Note, c.In.BaseVersion);
+        if (refused is not null) return refused;
         return await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), basis, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
     }
 }

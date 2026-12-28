@@ -16,7 +16,7 @@ namespace DockerApp.Versions;
 /// </summary>
 // the text of a file is up to 700 lines, shown in the box and again in the difference: more than the default 100 kB of HTML; a file is sent back whole (MaxBody)
 [Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300, Trips = 4)]   // the head and the exceptions card of the stack page are on this page too (one more trip than a plain editor)
-public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv, StackHeads heads, DockerApp.Exceptions.ReadExceptions readExceptions, TakeRunningForEdit take) : Page
+public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, PreviewStackSealed previewSealed, SaveStackSealed saveSealed, ReadStackEnv readEnv, StackHeads heads, DockerApp.Exceptions.ReadExceptions readExceptions, TakeRunningForEdit take) : Page
 {
     public const string Mask = "••••";
     private static readonly string[] Rules = ["", "no", "always", "unless-stopped", "on-failure"];
@@ -29,6 +29,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private EnvView? _env;
     private string? _show;
     private string? _draft;         // the text the person was working on, when a step leads back to the editor
+    private string? _sealed;        // the form's new values for .env, carried sealed with that text
     private StackLine? _head;
     private bool _unkeptEnv;
     private DockerApp.Stacks.ExceptionList? _exceptions;
@@ -103,19 +104,22 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             }
             case "check_text":
             {
-                var r = await c.Run(previewText, new StackTextInput(_name, form.Get("compose"), basis));
+                var held = form.Get("sealed");
+                var r = held.Length > 0 ? await c.Run(previewSealed, new StackSealedInput(_name, form.Get("compose"), "", basis, held)) : await c.Run(previewText, new StackTextInput(_name, form.Get("compose"), basis));
                 if (!r.Ok) return Failed(r.Error!);
                 _preview = r.Value;
                 return PageResult.Render();
             }
             case "back":
                 _draft = form.Get("compose");
+                _sealed = form.Get("sealed");
                 _tab = "text";
                 return PageResult.Render();
             case "save":
             {
-                var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis));
-                if (!r.Ok) { _draft = form.Get("compose"); _forceText = true; return Failed(r.Error!); }
+                var held = form.Get("sealed");
+                var r = held.Length > 0 ? await c.Run(saveSealed, new StackSealedInput(_name, form.Get("compose"), form.Get("note").Trim(), basis, held)) : await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis));
+                if (!r.Ok) { _draft = form.Get("compose"); _sealed = held; _forceText = true; return Failed(r.Error!); }
                 if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", EnvTab.Hint(r.Value));
                 _saved = r.Value;
                 return PageResult.Render();
@@ -136,7 +140,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             : Locked("restart"));
         body.Add(s.Ports.Editable ? new FormControl(p + "ports", "edit.ports", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Ports.Value)).Hint("edit.ports_hint") : Locked("ports"));
         body.Add(s.Environment.Editable
-            ? new FormControl(p + "env", "edit.env", Form, ControlKind.Multiline, 8000, string.Join('\n', s.Environment.Value.Select(e => e.Value is null ? e.Name : e.Name + "=" + (ComposeModel.IsSecretName(e.Name) && e.Value.Length > 0 && !e.Value.StartsWith("${", StringComparison.Ordinal) ? Mask : e.Value)))).Hint("edit.env_hint")
+            ? new FormControl(p + "env", "edit.env", Form, ControlKind.Multiline, 8000, string.Join('\n', s.Environment.Value.Select(e => e.Value is null ? e.Name : e.Name + "=" + (ComposeModel.IsSecretName(e.Name) && e.Value.Length > 0 && !e.Value.StartsWith("${", StringComparison.Ordinal) ? Mask : ComposeModel.Shown(e.Value))))).Hint("edit.env_hint")
             : Locked("environment"));
         body.Add(s.Volumes.Editable ? new FormControl(p + "volumes", "edit.volumes", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Volumes.Value)).Hint("edit.volumes_hint") : Locked("volumes"));
         return new Card(null, new BlockTitle(new TWith("edit.service", "name", s.Name)), body);
@@ -164,10 +168,11 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             return new El(Tag.Div, tabs, source, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit"), Exceptions()).Class("stack");
         }
         var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
+        var carried = _sealed is { Length: > 0 } ? new HiddenField("sealed", _sealed) : (IComponent)new Text("");
         var box = new Card(null,
             new BlockTitle(f.Kept ? (IComponent)new TWith("edit.file_of", "version", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)) : new T("edit.file_running")),
             new El(Tag.Div,
-                new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-edit").Class("dk-text"));
+                new Form("/stacks/" + _name + "/edit?tab=text", basis, carried, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-edit").Class("dk-text"));
         _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-text", IconName = "check", Name = "do", Value = "check_text" }];
         return new El(Tag.Div, tabs, source, intro, box, Exceptions()).Class("stack");
     }
@@ -181,6 +186,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         IComponent diff = p.Added + p.Removed == 0 ? new QuietLine("info", new T("edit.no_change")) : new DiffBox(p.Diff, "edit.diff_label");
         var main = new El(Tag.Div, new Card(null, head, diff) { Flush = p.Added + p.Removed > 0 }, VersionBodies.Check(p, _name, true)).Class("stack");
         var form = new List<IComponent> { new HiddenField("base", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("compose", p.Compose) };
+        if (p.Sealed is { } values) form.Add(new HiddenField("sealed", values));
         // the buttons are the pill's and name the form: put it back (the edit again) and, when the check passed, save and roll out
         List<IComponent> pill = [new Button("edit.back", ButtonKind.Quiet) { FormId = "edit-review", IconName = "left", Name = "do", Value = "back" }];
         if (p.Ok)

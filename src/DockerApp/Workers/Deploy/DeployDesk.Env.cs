@@ -8,8 +8,8 @@ namespace DockerApp.Deploy;
 // Decision 89: the settings (.env) of a stack are edited one variable at a time and saved as the NEXT version, rolled out like every other edit (SaveAsync). The note of the version names the variable, never its value.
 public sealed partial class DeployDesk
 {
-    /// <summary>The note of a version made by a change of the settings: <c>env:add NAME</c>, <c>env:set NAME</c>, <c>env:remove NAME</c> or <c>env:create</c> (the page says it in words).</summary>
-    public static string EnvNote(string op, string name) => "env:" + op + (op == "create" ? "" : " " + name);
+    /// <summary>The note of a version made by a change of the settings: <c>env:add NAME</c>, <c>env:set NAME</c> or <c>env:remove NAME</c> (the page says it in words).</summary>
+    public static string EnvNote(string op, string name) => "env:" + op + " " + name;
 
     public async Task<Result<SaveResult>> SaveEnvAsync(Actor actor, string? address, EnvSaveInput input, bool byClick, CancellationToken ct)
     {
@@ -28,16 +28,18 @@ public sealed partial class DeployDesk
         var parsed = EnvFile.Parse(basis.Env);
         if (parsed.Why is not null) return Error.Conflict("env_text_only", "The settings file cannot be changed here.");
         var exists = parsed.Vars.Any(v => v.Name == input.Name);
+        var compose = basis.Compose;
+        IReadOnlyList<string> own = [];
         string? next;
         switch (input.Op)
         {
-            case "create":
-                if (!EnvFile.IsBlank(basis.Env)) return Error.Conflict("env_exists", "This stack has a settings file already.");
-                next = EnvFile.Header;
-                break;
             case "add":
                 if (exists) return Error.Conflict("env_name_taken", "A variable of that name exists already.");
-                next = EnvFile.Set(basis.Env, input.Name, input.Value ?? "");
+                // (decision 258) the value reaches a container only when the file names it: the same version gets both
+                var referred = ComposeModel.Refer(compose, input.Name, input.Service);
+                if (referred.Problem is { } problem) return Error.Conflict(problem, problem == "env_no_service" ? "Say which service gets the variable." : "The environment of the service cannot be changed here, so nothing was saved.");
+                (compose, own) = (referred.Text!, referred.Own);
+                next = EnvFile.Set(EnvFile.IsBlank(basis.Env) ? EnvFile.Header : basis.Env, input.Name, input.Value ?? "");
                 break;
             case "set":
                 if (!exists) return Error.NotFound();
@@ -46,10 +48,12 @@ public sealed partial class DeployDesk
             default:
                 if (!exists) return Error.NotFound();
                 next = EnvFile.Remove(basis.Env, input.Name);
+                compose = ComposeModel.Unrefer(compose, input.Name);
                 break;
         }
         if (next is null) return Error.Invalid("invalid", "That cannot be written.");
         if (next == basis.Env) return Error.Conflict("env_unchanged", "Nothing changed.");
-        return await SaveAsync(actor, address, stack, basis.Compose, next, EnvNote(input.Op, input.Name), basis.Version, byClick, "stack.env", ct);
+        var saved = await SaveAsync(actor, address, stack, compose, next, EnvNote(input.Op, input.Name), basis.Version, byClick, "stack.env", ct);
+        return saved.Ok && own.Count > 0 ? saved.Value! with { Outcome = "env_own_value" } : saved;
     }
 }

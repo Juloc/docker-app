@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A new variable now really reaches the container: it is written into `.env` and, in the same step, into the service of your choice in the Compose file; removing it takes that line out again. The first variable makes the `.env` file.
+- A password typed into the Compose form arrives exactly as typed, also with a `$` in it, and goes into `.env` instead of the Compose file.
 - When a change made outside the app cannot be taken over only because an exception is missing, the page says which one and offers to allow it, instead of asking you to paste the file that runs.
 - Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.

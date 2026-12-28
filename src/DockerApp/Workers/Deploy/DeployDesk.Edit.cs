@@ -28,7 +28,7 @@ public sealed partial class DeployDesk
     }
 
     /// <summary>What a new text would come to, without changing anything: the check, the images that would change, the difference to the version it starts from.</summary>
-    public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null)
+    public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null, IReadOnlyList<EnvSetting>? settings = null)
     {
         if (Refuse(stack, byClick) is { } refused) return refused;
         if (new NewVersion(composeText, "", "", "person", "x").Check() is { } invalid) return invalid;
@@ -50,16 +50,29 @@ public sealed partial class DeployDesk
             }
         }
         if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
-        var (check, images, error) = await CheckFileAsync(stack, composeText, basis.Env, ct);
+        if (WithSettings(basis.Env, settings ?? []) is not { } env) return EnvTextOnly;
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct);
         if (error is not null) return error;
         var running = await RunningAsync(stack, ct);
         var changes = running.Error is null ? Differences(images!, running.Images!) : [];
         // (decision 233) what this text would take away from the running containers is said beside the other warnings
-        var takes = await drift.TakesAsync(stack, composeText, basis.Env, ct);
+        var takes = await drift.TakesAsync(stack, composeText, env, ct);
         var all = LineDiff.Compute(basis.Compose, composeText);
         var (added, removed) = LineDiff.Counts(all);
         var guarded = Health().ContainsKey(stack);
         return new EditPreview(composeText, basis.Version, check!.Refusals, [.. check.Warnings, .. takes.Select(w => new Finding(w, "takes_away"))], check.Allowed, changes, LineDiff.Hunks(all), added, removed, guarded);
+    }
+
+    public static Error EnvTextOnly => Error.Conflict("env_text_only", "The settings file cannot be changed here.");
+
+    /// <summary>The settings of a version with these values written into them; null when the file cannot be rewritten.</summary>
+    public static string? WithSettings(string env, IReadOnlyList<EnvSetting> settings)
+    {
+        var made = env;
+        foreach (var setting in settings)
+            if (EnvFile.Set(EnvFile.IsBlank(made) ? EnvFile.Header : made, setting.Name, setting.Value) is not { } next) return null;
+            else made = next;
+        return made;
     }
 
     /// <summary>What a save refuses before anything is written: the rules of what may be touched, and the text. <paramref name="kind"/> is the stack's kind when it is known (a stack that is not kept yet: the kind its take-over would give).</summary>
@@ -202,7 +215,7 @@ public sealed partial class DeployDesk
     /// What the form comes to as text: the file of the version the edit starts from with the touched fields changed (<see cref="ComposeModel.Apply"/>). A wrong field answers with the names the form gives its fields (<c>s0_image</c>: the first service, its image),
     /// every wrong one at once (FORM-02). A file that the form cannot hold is <c>text_only</c>.
     /// </summary>
-    public async Task<Result<string>> FormToTextAsync(string stack, int? baseVersion, IReadOnlyList<ServiceEdit> edits, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null)
+    public async Task<Result<(string Text, IReadOnlyList<EnvSetting> Settings)>> FormToTextAsync(string stack, int? baseVersion, IReadOnlyList<ServiceEdit> edits, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null)
     {
         StackVersion? basis;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
@@ -222,8 +235,10 @@ public sealed partial class DeployDesk
         if (ComposeModel.Parse(basis.Compose).Model is not { } model) return Error.Conflict("text_only", "This file can only be edited as text.");
         var names = model.Services.Select(s => s.Name).ToList();
         var fields = new Validator();
-        var text = model.Apply(edits);
-        if (text.Text is not null) return text.Text;
+        var typed = model.Typed(edits, basis.Env);
+        var text = model.Apply(typed.Edits);
+        if (text.Text is not null) return (text.Text, typed.Settings);
+        edits = typed.Edits;
         // find every wrong field, not only the first: apply each field of each edit on its own
         foreach (var edit in edits)
         {

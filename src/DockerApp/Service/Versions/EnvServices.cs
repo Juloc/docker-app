@@ -27,11 +27,14 @@ public sealed class ReadStackEnv(StackStore stacks, DeployDesk desk) : Service<S
         var vars = parsed.Vars.GroupBy(v => v.Name).Select(g => g.Last()).Where(v => c.In.Name is null || v.Name == c.In.Name);
         var rows = vars.Select(v => { var secret = ComposeModel.IsSecretName(v.Name); var shown = !secret || v.Name == c.In.Show; return new EnvRow(v.Name, shown ? v.Value : null, secret, secret && shown); }).ToList();
         if (c.In.Name is not null && rows.Count == 0) return Error.NotFound();
-        return new EnvView(row.Name, cv, !EnvFile.IsBlank(version.Env), parsed.Why, rows, desk.HasHealthRow(row.Name));
+        var view = new EnvView(row.Name, cv, !EnvFile.IsBlank(version.Env), parsed.Why, rows, desk.HasHealthRow(row.Name)) { Services = ComposeModel.Parse(version.Compose).Model?.Services.Select(s => s.Name).ToList() ?? [] };
+        if (c.In.Name is not { } name) return view;
+        var without = ComposeModel.Unrefer(version.Compose, name);
+        return view with { Listed = without != version.Compose, Places = ComposeModel.Naming(without, name) };
     }
 }
 
-/// <summary>Changes one variable of the settings (or makes the file) as the next version and rolls it out like an edit of the file (under the guard when the stack has a health check). The value goes into the sealed version and nowhere else; the note and the history name the variable only.</summary>
+/// <summary>Changes one variable of the settings (a new one also gets its line in the Compose file, decision 258) as the next version and rolls it out like an edit of the file (under the guard when the stack has a health check). The value goes into the sealed version and nowhere else; the note and the history name the variable only.</summary>
 [NoTool("the settings of a stack hold secrets; a model never writes them (decision 89)")]
 public sealed class SaveStackEnv(DeployDesk desk) : Service<EnvSaveInput, SaveResult>
 {
@@ -42,12 +45,9 @@ public sealed class SaveStackEnv(DeployDesk desk) : Service<EnvSaveInput, SaveRe
         var v = new Validator();
         if (Checks.Stack(input.Stack) is { } bad) return bad;
         v.OneOf("op", input.Op, EnvSaveInput.Ops);
-        if (input.Op != "create")
-        {
-            // a new variable has the strict name; the others only have to be one the file can hold
-            if (input.Op == "add" ? !EnvFile.ValidName(input.Name) : input.Name is not { Length: > 0 and <= 128 } || !input.Name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '.' or '-')) v.Fail("name", Validator.NotValid);
-            if (input.Op is "add" or "set" && !EnvFile.ValidValue(input.Value ?? "")) v.Fail("value", Validator.NotValid);
-        }
+        // a new variable has the strict name; the others only have to be one the file can hold
+        if (input.Op == "add" ? !EnvFile.ValidName(input.Name) : input.Name is not { Length: > 0 and <= 128 } || !input.Name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '.' or '-')) v.Fail("name", Validator.NotValid);
+        if (input.Op is "add" or "set" && !EnvFile.ValidValue(input.Value ?? "")) v.Fail("value", Validator.NotValid);
         return v.Error ?? Checks.Version(input.BaseVersion);
     }
 

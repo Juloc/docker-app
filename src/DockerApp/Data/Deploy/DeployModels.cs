@@ -66,6 +66,9 @@ public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<
     IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool Guarded, int? Masked = null)
 {
     public bool Ok => Refusals.Count == 0;
+
+    /// <summary>The form's new values for .env, sealed (only the pages' own services open it); null when there are none.</summary>
+    public string? Sealed { get; init; }
 }
 
 /// <summary>
