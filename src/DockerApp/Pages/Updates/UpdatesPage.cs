@@ -19,11 +19,15 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, UpdateScan
     /// <summary>The fields of the update window: on or off, which days, from which hour and for how many hours (in the installation's time zone), and how often the registries are asked. The rule of each setting is the check; a wrong value stands at its field.</summary>
     private UpdatesView _view = UpdatesView.NotRead;
     private bool _canWrite, _canSet;
+    private string? _query;
+    private Guid? _open;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
         _canSet = c.Allows(BasePermissions.Settings);
+        _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
+        if (Guid.TryParse(c.Query("panel"), out var id)) _open = id;
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -41,17 +45,19 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, UpdateScan
 
     public override void Define(PageBody page)
     {
-        page.Title("upd.title").LargeHeadings();                    // the updates design (22 Dec): a title, the facts under it, no hero
+        page.Title("upd.title").HeadUnseen().SearchInPage();
         if (_view.Problems.Count > 0) page.Add(UpdatesBodies.NotChecked(_view.Problems));
         var searching = scanner.Searching;
-        page.Add(UpdateListPart.Region(_view, _canWrite, _canSet, searching));
+        page.Add(UpdateListPart.Region(_view, _canWrite, _canSet, searching, _query, _open));
         // without script a search that runs is followed by asking the page again
         if (searching is not null) page.Add(new NoScriptRefresh(3));
         // the design's two keys: "Update all" is the main one and the check the quiet one beside it; with nothing to take together the check is the only key
         var all = _canWrite ? UpdatesList.ForAll(_view).Count : 0;
         var fetch = UpdateSearchKey.Of(searching, all >= 2 ? ButtonKind.Tonal : ButtonKind.Primary);
         IComponent[] keys = all >= 2 ? [new LinkButton("/updates/all", "upd.all", ButtonKind.Primary) { IconName = Signs.Update, Dialog = true, Words = [("n", N(all))] }, fetch] : [fetch];
-        if (_canWrite) page.Add(new ActionBar(null, null, keys) { Pill = true, InHeadWide = true });
+        // with nothing listed there is no bar of a table to hold the way to the settings
+        if (_canSet && _view.Rows.Count == 0 && _view.Skipped.Count == 0) keys = [.. keys, new LinkButton("/settings/updates", "upd.settings", ButtonKind.Quiet) { IconName = "sliders" }];
+        if (_canWrite) page.Add(new ActionBar(null, null, keys) { Pill = true });
     }
 }
 
@@ -168,10 +174,10 @@ public sealed class UpdateListPart(ReadUpdates read, UpdateScanner scanner) : Pa
     private UpdatesView _view = UpdatesView.NotRead;
     private bool _canWrite, _canSet;
 
-    public static IComponent Region(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching) =>
-        new LiveRegion(LiveNames.RegionUpdate, Address, view.Running is { } going ? LiveNames.UpdateStream(going.Id) : LiveNames.CheckStream, Body(view, canWrite, canSet, searching));
+    public static IComponent Region(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching, string? query, Guid? open) =>
+        new LiveRegion(LiveNames.RegionUpdate, Address, view.Running is { } going ? LiveNames.UpdateStream(going.Id) : LiveNames.CheckStream, Body(view, canWrite, canSet, searching, query, open));
 
-    private static IComponent Body(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching) => new El(Tag.Div, new UpdatesList(view, canWrite, canSet, searching)).Class("stack");
+    private static IComponent Body(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching, string? query = null, Guid? open = null) => new El(Tag.Div, new UpdatesList(view, canWrite, canSet, searching, query, open)).Class("stack");
 
     public override async ValueTask Load(PageContext c)
     {

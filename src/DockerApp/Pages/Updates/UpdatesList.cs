@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using Base.Ui;
 using DockerApp.Actions;
+using DockerApp.Machine;
 
 namespace DockerApp.Updates;
 
@@ -10,7 +11,7 @@ namespace DockerApp.Updates;
 /// The updates as base's <see cref="UpdateList"/> of <see cref="UpdateRow"/>s (decision 245): one row for each stack, because a run updates all services of a stack together. A row says where its update is (ready, running, done, failed) from the
 /// candidates of the last check and the run that goes on; a stack that no update is offered for says why in its second line and has the key to its file.
 /// </summary>
-public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching = null) : IComponent
+public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching = null, string? query = null, Guid? open = null) : IComponent
 {
     /// <summary>The failures after which the old version runs again, so a row may say "put back".</summary>
     public static bool PutBack(string code) => code is "rolled_back" or "not_running" or "tool_failed" or "no_address_range";
@@ -85,52 +86,91 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet, Se
     /// <summary>The version an update ended at, from the history's words (<c>1.3.0 -> 1.4.0</c>): the last one, a tag without a piece of a fingerprint.</summary>
     public static string? DoneVersion(string? words) => words?.Split(" -> ") is [.., var to] && to.Length > 0 ? MovedTag(to.Split(", ")[0]) : null;
 
+    /// <summary>One stack of the table: what it runs and what is offered, its state in one short word, the sentence that explains it (folded under the row), and which keys it has.</summary>
+    public sealed record Line(string Stack, string? From, string? To, string Kind, string Word, string? Sentence, string? Notes, bool Start, bool Skip, bool Skipped = false);
+
+    private static readonly Attr Letter = Attr.Data("letter");
+
     public void Write(ref Html h)
     {
-        var rows = new List<Base.Ui.UpdateRow>();
+        var lines = new List<Line>();
         var byStack = view.Rows.GroupBy(r => r.Candidate.Stack, StringComparer.Ordinal).ToList();
-        foreach (var stack in byStack) rows.Add(Row(ref h, stack.Key, [.. stack]));
+        foreach (var stack in byStack) lines.Add(Row(ref h, stack.Key, [.. stack]));
         // a stack the run has brought up to date is no candidate any more: its row stays for as long as the run is shown
         foreach (var item in view.Run?.Items ?? [])
-            if (byStack.All(s => s.Key != item.Stack)) rows.Add(Row(ref h, item.Stack, []));
+            if (byStack.All(s => s.Key != item.Stack)) lines.Add(Row(ref h, item.Stack, []));
+        foreach (var skipped in view.Skipped.GroupBy(r => r.Stack, StringComparer.Ordinal))
+            lines.Add(new Line(skipped.Key, skipped.First().From, MovedTag(skipped.First().To), "hidden", Word(ref h, "upd.skipped"), Word(ref h, "upd.skipped_sub"), null, false, canWrite, true));
 
-        // how the machine updates by itself, and for who may set it the way there; it stands before the first check too
-        var auto = view.Window.On ? "upd.auto_on" : "upd.auto_off";
+        // one line in the head: when it was looked, how the machine updates by itself, and the way to set that
+        var auto = Word(ref h, view.Window.On ? "upd.auto_on" : "upd.auto_off");
+        var when = view.CheckedAt is { } checkedAt ? Word(ref h, "upd.checked_at", ("when", Time(checkedAt))) : Word(ref h, "upd.never");
+        var head = searching is { } p ? Word(ref h, "upd.busy") + " " + p.Done.ToString(CultureInfo.InvariantCulture) + "/" + p.Of.ToString(CultureInfo.InvariantCulture) : when + " · " + auto;
         if (view.CheckedAt is null && searching is not null) new EmptyState(Ic.Search, "upd.busy", "upd.busy.text").Write(ref h);
-        else if (view.CheckedAt is not { } checkedAt)
+        else if (lines.Count == 0)
         {
-            if (canSet) new QuietLink("/settings/updates", auto).Write(ref h);
-            new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);
+            // nothing to list: the one line says when it was looked (the way to the settings is a key of the page then)
+            if (view.CheckedAt is null) new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);
+            else new UpdateFacts { Done = true, Checked = head }.Write(ref h);
         }
-        else
-        {
-            var waiting = rows.Count(r => r.State != UpdateRowState.Done && r.Key is null);
-            var putBack = rows.Count(r => r.State == UpdateRowState.Failed && r.PutBack);
-            var kept = rows.Count(r => r.Key is not null);
-            new UpdateFacts { PutBack = putBack, Done = waiting == 0 && kept == 0, Checked = Word(ref h, "upd.checked_at", ("when", Time(checkedAt))) }.Write(ref h);
-            // the design's line at the right of the facts (the base's facts have no place for a link yet)
-            if (canSet) new QuietLink("/settings/updates", auto).Write(ref h);
-            new UpdateList(rows) { Title = Word(ref h, "upd.list_title"), Subtitle = "Docker", Current = rows.Count == 0 }.Write(ref h);
-            Skipped(ref h);
-            new UpdateNote(Word(ref h, "upd.copy_note")).Write(ref h);
-        }
+        else Table(lines, head).Write(ref h);
         History(ref h);
     }
 
-    /// <summary>What a person skipped (decision 260), as the design's block of its own, with the way back.</summary>
-    private void Skipped(ref Html h)
+    private static Guid Id(Line l) => RowIds.Of(ListPanels.StackPath(l.Stack));
+
+    private Table<Line> Table(IReadOnlyList<Line> all, string head)
     {
-        var rows = new List<Base.Ui.UpdateRow>();
-        foreach (var stack in view.Skipped.GroupBy(c => c.Stack, StringComparer.Ordinal))
-            rows.Add(new Base.Ui.UpdateRow(stack.Key, "/stacks/" + Uri.EscapeDataString(stack.Key))
+        IReadOnlyList<Line> shown = query is null ? all : [.. all.Where(l => l.Stack.Contains(query, StringComparison.OrdinalIgnoreCase))];
+        static string Go(string what) => "/go/" + TableMenu<Line>.IdMark + "/" + what;
+        var menu = new TableMenu<Line>(Id,
+            MenuItem.Post("upd.row.update", Go("run"), Signs.Update).Only("start").Icon(),
+            MenuItem.Post("upd.row.skip", Go("skip"), Ic.X).Only("skip").Icon(),
+            MenuItem.Post("upd.row.back", Go("unskip"), "undo").Only("back").Icon(),
+            MenuItem.Link("upd.open", Go("page"), Ic.Eye))
+        { KeepColumn = 160, Flags = l => (l.Start ? "start " : "") + (l.Skipped ? "back" : l.Skip ? "skip" : "") };
+        Column<Line>[] columns =
+        [
+            new("col.name", (ref Html h, Line l) => Name(ref h, l.Stack)) { Link = static (ref Html h, Line l) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack)) },
+            new("col.state", static (ref Html h, Line l) => StateTag.Write(ref h, l.Kind, null, l.Word, l.Kind switch { "ok" => "check-circle", "waiting" => "clock", "blocked" => "alert", "warn" => "alert", _ => Ic.Minus }, false)) { Width = ColumnWidth.Narrow },
+            new("col.from", static (ref Html h, Line l) => { if (l.From is { } f) h.Text(f); }) { Width = ColumnWidth.Narrow, Wrap = true },
+            new("col.to", static (ref Html h, Line l) => { if (l.To is { } t) h.Text(t); }) { Width = ColumnWidth.Narrow, Wrap = true },
+        ];
+        return new Table<Line>(shown, columns, "upd.current")
+        {
+            LabelKey = "upd.title", Explorer = true, Key = "updates",
+            Head = new FilterBar("upd.search", "/updates", []) { SearchValue = query ?? "", SearchPlaceholderKey = "upd.search" },
+            Status = canSet ? new TableStatus(new Text(head), "/settings/updates", "upd.settings") : new TableStatus(new Text(head)),
+            RowMenu = canWrite ? menu : null,
+            Panel = new TablePanel<Line>("", "", Id)
             {
-                Id = stack.Key, Undo = true, To = MovedTag(stack.First().To), Symbol = Sign(stack.Key), ImageHref = view.Pictures.GetValueOrDefault(stack.Key),
-                SkipAddress = canWrite ? "/updates/skip" : null, SkipFields = canWrite ? [("t", stack.Key), ("undo", "1")] : [],
-            });
-        if (rows.Count > 0) new UpdateList(rows) { Title = Word(ref h, "upd.skipped"), Subtitle = Word(ref h, "upd.skipped_sub"), Symbol = "x" }.Write(ref h);
+                IsOpen = l => Id(l) == open, Has = static l => l.Sentence is not null || l.Notes is not null,
+                Under = new TableUnder<Line>("/updates", static (ref Html h, Line l) =>
+                {
+                    if (l.Sentence is { } sentence) { h.Open(Tag.P); h.Text(sentence); h.Close(Tag.P); }
+                    if (l.Notes is { } notes) { h.Open(Tag.P); h.Text(notes); h.Close(Tag.P); }
+                }),
+            },
+        };
     }
 
-    /// <summary>What was updated or put back lately (base's "Recently"), the newest five; a failure that changed nothing stands on its row, not here.</summary>
+    private void Name(ref Html h, string stack)
+    {
+        var picture = view.Pictures.GetValueOrDefault(stack);
+        var symbol = view.Symbols.GetValueOrDefault(stack);
+        if (picture is not null || symbol is not null)
+        {
+            h.Open(Tag.Span); h.Class("dk-name"u8);
+            h.Open(Tag.Span); h.Class("app-lead"u8); new AppIcon("/", stack, symbol, picture).Write(ref h); h.Close(Tag.Span);
+            Lists.Name(ref h, stack);
+            h.Close(Tag.Span);
+            return;
+        }
+        h.Open(Tag.Span); h.Class("dk-two"u8); h.Class("dk-lead"u8); h.Set(Attr.Title, stack);
+        h.Set(Letter, stack.FirstOrDefault(char.IsLetterOrDigit) is var c && c != default ? char.ToUpperInvariant(c).ToString() : "·");
+        h.Text(stack);
+        h.Close(Tag.Span);
+    }
     private void History(ref Html h)
     {
         var past = view.Done.Where(d => d.Result == "ok" || PutBack(d.Result)).Take(5)
@@ -159,9 +199,8 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet, Se
         return string.Join(", ", words);
     }
 
-    private Base.Ui.UpdateRow Row(ref Html h, string stack, IReadOnlyList<UpdateRow> found)
+    private Line Row(ref Html h, string stack, IReadOnlyList<UpdateRow> found)
     {
-        var path = "/stacks/" + Uri.EscapeDataString(stack);
         var item = view.Run?.Items.FirstOrDefault(i => i.Stack == stack);
         var hand = found.FirstOrDefault(r => UpdatesBodies.NeedsHand(r) || r.State == "manual");
         var offered = found.Where(UpdatesBodies.May).ToList();
@@ -170,88 +209,65 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet, Se
         var other = found.FirstOrDefault(r => r.State == "runs_other" && !r.Candidate.IsUpdate) ?? hand;
         var services = found.Select(r => r.Candidate.Service).Distinct(StringComparer.Ordinal).ToList();
         var running = view.Running is not null && item is { State: StepState.Wait or StepState.Run };
-        var detail = running ? "/updates/runs/" + view.Running!.Id : hand is not null ? path + "/settings" : path;
 
-        string? from = shown?.Candidate.From, to = shown?.Candidate.To, brief = null, now = null, done = null;
-        var state = UpdateRowState.Ready;
-        var mark = 0;
-        var percent = 0;
+        string? from = shown?.Candidate.From, to = shown?.Candidate.To, brief = null;
+        var state = "waiting";
+        var word = Word(ref h, "upd.state.ready");
+        string? sentence = null;
         var putBack = false;
         var start = canWrite && offered.Count > 0 && hand is null;
-        UpdateRowKey? key = null;
 
         var failed = item is { State: StepState.Failed } ? item.Code ?? "other" : hand is null ? found.FirstOrDefault(r => r.State == "failed")?.Code : null;
         if (running)
         {
-            state = UpdateRowState.Running;
-            var (at, word) = item!.State == StepState.Wait ? (0, "queued") : Step(item);
-            mark = at;
-            percent = ActionPlan.Percent(item.Steps, false);
-            brief = Word(ref h, "upd.doing." + word);
-            now = brief + " · " + percent.ToString(CultureInfo.InvariantCulture) + " %";
+            var (_, doing) = item!.State == StepState.Wait ? (0, "queued") : Step(item);
+            word = Word(ref h, "upd.doing." + doing) + " " + ActionPlan.Percent(item.Steps, false).ToString(CultureInfo.InvariantCulture) + " %";
             start = false;
         }
         else if (item is { State: StepState.Done })
         {
-            state = UpdateRowState.Done;
-            if (to is null) done = Word(ref h, "upd.done_note");
+            (state, word) = ("ok", Word(ref h, "upd.state.done"));
+            if (to is null) sentence = Word(ref h, "upd.done_note");
             start = false;
         }
         else if (hand is not null)
         {
-            (from, brief) = hand.State switch
+            (sentence, brief) = hand.State switch
             {
                 "runs_other" => (Why(ref h, RunsOther(other!.Candidate.Image, other.Candidate.Runs)), Word(ref h, "upd.state.runs_other")),
                 "side_file_missing" => (Word(ref h, "upd.why.side_file_missing", ("what", hand.Candidate.Runs ?? "")), Word(ref h, "upd.state.side_file_missing")),
                 "runs_unlike_stored" => (Word(ref h, "upd.why.runs_unlike_stored", ("what", What(ref h, hand.Candidate.Runs ?? ""))), Word(ref h, "upd.state.runs_unlike_stored")),
                 _ => (Word(ref h, hand.Code is { } why && UpdatesBodies.HasText(why) ? "upd.err." + why : "upd.manual_text"), Word(ref h, "upd.state.manual")),
             };
-            to = null;
-            key = new UpdateRowKey("upd.open", "file", canWrite ? path + "/settings" : null);      // without a question and an action no key is drawn, and the head still does not count the row
+            (from, to, state, word) = (null, null, "warn", brief!);
         }
         else if (failed is not null)
         {
             var reason = Word(ref h, "upd.err." + (UpdatesBodies.HasText(failed) ? failed : "other"));
             var shortKey = "upd.short." + failed;
             var few = Word(ref h, h.Texts.Has(shortKey) ? shortKey : "upd.state.failed");
-            if (PutBack(failed))
-            {
-                state = UpdateRowState.Failed;
-                putBack = true;
-                mark = item is null ? 2 : Step(item).Mark;
-                now = reason;
-                brief = few;
-            }
-            else
-            {
-                // nothing was changed, so there is nothing to call "put back": the reason is the second line and the key starts it again
-                (from, to, brief) = (reason, null, few);
-            }
+            (state, word, sentence) = ("blocked", few, reason);
+            // nothing was changed, so there is nothing to call "put back"; the key starts it again
+            putBack = PutBack(failed);
+            if (!putBack) (from, to) = (null, null);
         }
         else if (shown is { State: "waiting", Candidate.MayRunFrom: { } day }) to += " · " + Word(ref h, "upd.short_from", ("day", day.ToString("dd.MM.", CultureInfo.InvariantCulture)));
         else if (shown is { Core: { } ask })
         {
             var at = Time(ask.AskedAt);
-            (from, to) = (Word(ref h, ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, ("when", at)), null);
+            (sentence, from, to, word) = (Word(ref h, ask.State is null ? "upd.core.asked" : "upd.core.state." + ask.State, ("when", at)), null, null, Word(ref h, "upd.state.core"));
         }
         else if (shown is { State: "core" }) to += " · " + Word(ref h, view.JulosInUse && view.JulosKnown ? "upd.short_core_julos" : "upd.short_core");
         else if (shown is { Candidate.Major: true })
         {
-            brief = Word(ref h, "upd.short_major");          // a phone has no room for the versions and the word
-            to += " · " + brief;
+            (state, word) = ("warn", Word(ref h, "upd.short_major"));
         }
 
-        if (hand is null && state == UpdateRowState.Ready && failed is null && shown is { Candidate.Change: "moved" })
+        if (hand is null && state == "waiting" && failed is null && shown is { Candidate.Change: "moved" })
             (from, to) = (Word(ref h, "upd.moved", ("tag", MovedTag(shown.Candidate.From))), null);
-        if (services.Count > 1 && hand is null && state == UpdateRowState.Ready && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
+        if (services.Count > 1 && hand is null && state == "waiting" && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
         var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
-        return new Base.Ui.UpdateRow(stack, detail)
-        {
-            Id = stack, State = state, From = from, To = to, Symbol = Sign(stack), ImageHref = view.Pictures.GetValueOrDefault(stack),
-            // the design's second key: a row that waits for this person's yes can be told no
-            SkipAddress = canWrite && offered.Count > 0 && hand is null && state is UpdateRowState.Ready or UpdateRowState.Failed ? "/updates/skip" : null, SkipFields = [("t", stack)], NowShort = brief, Now = now, Note = done, Step = mark, StepPercent = 50, Percent = percent, PutBack = putBack, Key = key,
-            ActionAddress = start ? "/updates/run" : null, ActionFields = [("t", stack)],
-            Notes = notes is null ? null : new UpdateNotes(stack, [new UpdateNoteLine(UpdateNoteKind.Plain, notes.Length > 300 ? notes[..300] : notes, null)]),
-        };
+        var skip = canWrite && offered.Count > 0 && hand is null && !running && item is not { State: StepState.Done };
+        return new Line(stack, from, to, state, word, sentence, notes is null ? null : notes.Length > 300 ? notes[..300] : notes, start, skip);
     }
 }
