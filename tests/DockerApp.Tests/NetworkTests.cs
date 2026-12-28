@@ -91,11 +91,10 @@ public class NetworkTests
         Assert.Contains("Intern<", list);                                                           // db-intern has no way out (the words come from the texts)
         Assert.DoesNotContain(FakeEngine.Secret, list);
         Assert.Equal(2, Regex.Matches(list, "<a class=\"(?![^\"]*fit-twin)[^\"]*\" href=\"/networks/new\"").Count);   // one per place (InHeadWide): the head on a computer, the pill on a phone
-        Assert.Matches(@"/go/[0-9a-f-]+/remove", list);                                            // an empty network has its delete place
-        var row = (string name) => { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); return list[i..list.IndexOf("</tr>", i, StringComparison.Ordinal)]; };
-        Assert.DoesNotContain("/remove", row("demo_default"));                                    // one with containers does not
-        Assert.DoesNotContain("/remove", row("bridge"));                                          // nor one of Docker's own
-        Assert.DoesNotContain("/remove", row("caddy_default"));                                   // nor a protected one
+        Assert.Contains("/go/{id}/remove", list);                                                   // the one menu of the page
+        Assert.DoesNotContain("remove", RowWords.Of(list, "demo_default"));                          // one with containers does not have it
+        Assert.DoesNotContain("remove", RowWords.Of(list, "bridge"));                                // nor one of Docker's own
+        Assert.DoesNotContain("remove", RowWords.Of(list, "caddy_default"));                         // nor a protected one
 
         var (search, _) = await GetAsync(kit, "/networks?q=intern", owner.Token);
         Assert.Contains(">db-intern<", search);

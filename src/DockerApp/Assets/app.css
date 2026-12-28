@@ -93,7 +93,8 @@
 
 /* a name in the title of a row: two lines at most, then an ellipsis (the whole name is its tooltip); a stack's has the app's picture in front */
 .dk-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
-.dk-letter::before { content: attr(data-letter); }
+.dk-lead { position: relative; min-height: 36px; padding-left: 46px; align-content: center; }
+.dk-lead::before { content: attr(data-letter); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--ico-bg); color: var(--ico-fg); font-weight: 600; }
 .dk-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 /* the notice "list changed" (the base's live table changes values only, decision 446): fixed, hidden until the script shows it, and takes no room in the page */

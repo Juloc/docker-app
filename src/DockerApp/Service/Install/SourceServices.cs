@@ -29,11 +29,14 @@ public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceR
 
 /// <summary>Fetches a source now and reads its files again.</summary>
 [Tool(Main = true)]
-public sealed class FetchAppSource(SourceDesk desk) : Service<SourceKey, SourceFetched>
+public sealed class FetchAppSource(SourceDesk desk, IHostApplicationLifetime lifetime, ILogger<FetchAppSource> log) : Service<SourceKey, SourceFetched>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
-    protected override async ValueTask<Result<SourceFetched>> Run(Call<SourceKey> c) => await desk.FetchAsync(c.In.Id, c.Ct);
+    // a person's click does not wait for the forge: the row of the source says how it ended; a tool waits for the answer
+    protected override async ValueTask<Result<SourceFetched>> Run(Call<SourceKey> c) => c.Caller.Via == Via.Browser
+        ? await Behind.Soon(desk.FetchAsync(c.In.Id, lifetime.ApplicationStopping), new SourceFetched(c.In.Id, "behind", null, 0, 0), log)
+        : await desk.FetchAsync(c.In.Id, c.Ct);
 }
 
 /// <summary>Removes a source and its entries. Apps that were installed from it are not touched. Dangerous: the door asks the person once, so there is no input of its own to confirm.</summary>

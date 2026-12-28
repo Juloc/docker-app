@@ -60,11 +60,11 @@ public class PauseTests
         var list = await PageAsync(kit, "/containers", owner.Token);
         string Row(string html, string name) { var i = html.IndexOf(">" + name + "<", StringComparison.Ordinal); return html[i..html.IndexOf("</tr>", i, StringComparison.Ordinal)]; }
         // pause stands in the row's "⋯": the words of the row say which entries of the one menu it has
-        string Words(string name) { var at = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var row = list[list.LastIndexOf("<tr", at, StringComparison.Ordinal)..at]; return System.Text.RegularExpressions.Regex.Match(row, "data-f=\"([^\"]*)\"").Groups[1].Value; }
+        string[] Words(string name) => RowWords.Of(list, name);
         Assert.Contains("/go/{id}/pause", list);
-        Assert.Contains("pause", Words("demo-db-1").Split(' '));                                  // a running container can be paused
-        Assert.DoesNotContain("pause", Words("shop-api-1").Split(' '));                           // a stopped one cannot
-        Assert.Contains("pause", Words("caddy-caddy-1").Split(' '));                              // a core one too (MUI-3: one rule with the stacks list; the guard decides)
+        Assert.Contains("pause", Words("demo-db-1"));                                  // a running container can be paused
+        Assert.DoesNotContain("pause", Words("shop-api-1"));                           // a stopped one cannot
+        Assert.Contains("pause", Words("caddy-caddy-1"));                              // a core one too (MUI-3: one rule with the stacks list; the guard decides)
         Assert.Empty(engine.Writes());
 
         engine.Clear();
@@ -75,8 +75,8 @@ public class PauseTests
 
         list = await PageAsync(kit, "/containers", owner.Token);
         Assert.Contains("Pausiert", Row(list, "demo-db-1"));                                        // the state tag says it in words
-        Assert.Matches(@"action=""/go/[0-9a-f-]+/unpause""", Row(list, "demo-db-1"));            // and the place holds "Weiter", one click
-        Assert.DoesNotContain("/terminal", Row(list, "demo-db-1"));                              // a paused container has no shell to open
+        Assert.Contains("unpause", RowWords.Of(list, "demo-db-1"));                                 // and "Weiter" is offered, one click
+        Assert.DoesNotContain("terminal", RowWords.Of(list, "demo-db-1"));                          // a paused container has no shell to open
         Assert.Contains("name=\"do\" value=\"unpause\"", await PageAsync(kit, "/containers/demo-db-1", owner.Token));
 
         Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1", owner.Token, ("do", "unpause")), TestContext.Current.CancellationToken)));

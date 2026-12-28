@@ -86,13 +86,15 @@ public static class ContainersTable
 
     private static MenuItem Post(string verb, string label, string icon) => MenuItem.Post(label, Go(verb), icon, false, Back(verb)).Only(verb);
 
+    /// <summary>ONE menu for the page (base's <c>TableMenu</c>): its entries stand as keys in every row where the table is wide enough (pause and remove only behind "⋯"), so a row carries no form of its own.</summary>
     private static readonly TableMenu<ContainerLine> Menu = new(Id,
-        MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs),
-        MenuItem.Link("container.tab_terminal", Go("terminal"), Signs.Terminal).Only("terminal"),
-        Post("restart", "act.restart", Signs.Restart), Post("pause", "act.pause", Signs.Pause), Post("unpause", "act.unpause", Signs.Resume), Post("stop", "act.stop", Signs.Stop), Post("start", "act.start", Signs.Start),
-        MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Signs.Remove, danger: true, dialog: true).Only("remove"));
+        MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs).Icon(),
+        MenuItem.Link("container.tab_terminal", Go("terminal"), Signs.Terminal).Only("terminal").Icon(),
+        Post("restart", "act.restart", Signs.Restart).Icon(), Post("pause", "act.pause", Signs.Pause), Post("unpause", "act.unpause", Signs.Resume).Icon(), Post("stop", "act.stop", Signs.Stop).Icon(), Post("start", "act.start", Signs.Start).Icon(),
+        MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Signs.Remove, danger: true, dialog: true).Only("remove"))
+    { KeepColumn = 160 };
 
-    private static readonly TableMenu<ContainerLine> ReadMenu = new(Id, MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs)) { PhoneOnly = true };
+    private static readonly TableMenu<ContainerLine> ReadMenu = new(Id, MenuItem.Link("container.tab_logs", Go("logs"), Signs.Logs).Icon()) { KeepColumn = 160 };
 
     private static IReadOnlyList<ActionSlot> Acts(ContainerLine l, bool canWrite, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>
         kid(l) is { } f ? StackRules.KidActions(f.Line, f.Kid, canWrite) : [];
@@ -107,32 +109,12 @@ public static class ContainersTable
         return string.Join(' ', flags);
     }
 
-    /// <summary>The fixed places of a row (UI-19): what the one rule of the stacks offers is a key, what it greys is greyed with its reason, what it lacks is an empty place.</summary>
-    private static void Keys(ref Html h, ContainerLine l, bool canWrite, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid)
-    {
-        var id = Id(l);
-        var acts = Acts(l, canWrite, kid);
-        ActionSlot? Of(RowAct act) => acts.FirstOrDefault(a => a.Act == act);
-        RowAction.Link(ref h, "/go/", id, "/logs", "container.tab_logs", Signs.Logs);
-        if (Of(RowAct.Terminal) is not null) RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", Signs.Terminal); else RowAction.Gap(ref h);
-        void Press(ref Html h, ActionSlot? act, string verb, string label, string icon)
-        {
-            if (act is null) RowAction.Gap(ref h);
-            else if (act.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, act, true);
-            else RowAction.Post(ref h, "/go/", id, "/" + verb, label, icon, RowKind.Quiet, "do", verb, here);
-        }
-        Press(ref h, Of(RowAct.Restart), "restart", "act.restart", Signs.Restart);
-        // four keys and "⋯" (base sizes the column of the keys for five): pause and the dangerous remove stand in "⋯"; a paused container goes on with the key in the place of stop
-        if (Of(RowAct.Resume) is { } resume) Press(ref h, resume, "unpause", "act.unpause", Signs.Resume); else if (Of(RowAct.Stop) is { } stop) Press(ref h, stop, "stop", "act.stop", Signs.Stop); else Press(ref h, Of(RowAct.Start), "start", "act.start", Signs.Start);
-    }
-
-    public static Table<ContainerLine> Build(IReadOnlyList<ContainerLine> lines, HostLoad? hostLoad, bool canWrite, IComponent empty, string host, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid,
+    public static Table<ContainerLine> Build(IReadOnlyList<ContainerLine> lines, HostLoad? hostLoad, bool canWrite, IComponent empty, string host, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid,
         IComponent? head = null, IComponent? foot = null, TableSort? sort = null, bool withStack = true) =>
         new(lines, Columns(hostLoad, host, withStack), "containers.none")
         {
             LabelKey = "containers.label", Explorer = true, Key = withStack ? "containers" : "stack-containers", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
             RowMenu = canWrite ? Menu with { Flags = l => Flags(l, true, kid) } : ReadMenu,
-            Actions = (ref Html h, ContainerLine l) => Keys(ref h, l, canWrite, here, kid),
         };
 }

@@ -98,14 +98,18 @@ public sealed class StartUpdates(UpdateRunner runner) : Service<UpdateNow, Actio
     }
 }
 
-/// <summary>"Fetch the newest": the check now (registries asked, answers kept for two minutes). Answers whether a check was made; one that is already running is <c>check_busy</c>. Permission <c>docker.write</c>. A tool too (decision 202): a check only asks registries and writes nothing that matters.</summary>
+/// <summary>"Fetch the newest": the check now (registries asked, answers kept for two minutes). From a browser it starts behind the request and the page follows it; a tool waits for it. One that is already running is <c>check_busy</c>. Permission <c>docker.write</c>. A tool too (decision 202): a check only asks registries and writes nothing that matters.</summary>
 [Tool]
 public sealed class CheckUpdates(UpdateScanner scanner) : Service<None, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false };
 
-    protected override async ValueTask<Result<None>> Run(Call<None> c) =>
-        await scanner.ScanAsync(true, c.Ct, byPerson: c.Caller.Via == Via.Browser) is null ? Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.") : default(None);
+    protected override async ValueTask<Result<None>> Run(Call<None> c)
+    {
+        // a person's click is answered at once (some registry may take minutes); a tool keeps its answer: the check was made
+        var made = c.Caller.Via == Via.Browser ? scanner.StartSearch() : await scanner.ScanAsync(true, c.Ct, byPerson: false) is not null;
+        return made ? default(None) : Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.");
+    }
 }
 
 /// <summary>One run as its page shows it. From memory; nothing here asks Docker.</summary>

@@ -23,13 +23,13 @@ public static class ListPanels
         return all;
     }
 
-    public static FactList Image(ImageLine l)
+    public static IComponent Image(ImageLine l, bool canWrite)
     {
         var i = l.Image;
         var digest = Explorer.Hex(i.Fingerprints.Count > 0 ? i.Fingerprints[0] : i.Id);
         var at = digest.IndexOf('@');
         digest = at < 0 ? digest : Explorer.Hex(digest[(at + 1)..]);
-        return new FactList(
+        var facts = new FactList(
         [
             ("images.full_name", i.Tags.Count > 0 ? new Text(string.Join(", ", i.Tags)) : new T("images.dangling_name")),
             ("col.digest", new MonoText(digest[..Math.Min(12, digest.Length)])),
@@ -37,9 +37,16 @@ public static class ListPanels
             ("col.source", ImagesTable.Registry(l) is { } registry ? new Text("Registry " + registry) : new T("images.built_here")),
             ("col.created", MachineBuild.Time(i.Created) is { } made ? new Moment(made) : new Text("–")),
         ]);
+        if (!canWrite) return facts;
+        // the acts of the row also stand in its facts, as plain forms: the way without script (the keys of a row are the script's)
+        var path = ImagePath(Explorer.Hex(i.Id));
+        List<IComponent> keys = [];
+        if (!ImagesTable.Own(l) && !l.Dangling) keys.Add(new PostButton(path + "/pull", "act.pull") { Kind = ButtonKind.Quiet, Mini = false, IconName = Signs.Pull });
+        keys.Add(new PostButton(path + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Signs.Remove });
+        return new Sequence().Add(facts).Add(Explorer.PanelFoot([.. keys]));
     }
 
-    public static FactList Volume(VolumeLine l)
+    public static IComponent Volume(VolumeLine l, bool canWrite)
     {
         var v = l.Volume;
         List<(string, IComponent)> facts =
@@ -51,6 +58,10 @@ public static class ListPanels
         ];
         if (v.Driver is { } d) facts.Add(("col.driver", new Text(d)));
         if (v.Mountpoint is { } m) facts.Add(("col.mountpoint", new MonoText(m)));
-        return new FactList(facts);
+        var list = new FactList(facts);
+        if (!canWrite) return list;
+        List<IComponent> keys = [new PostButton(VolumePath(v.Name) + "/copy", "act.copy") { Kind = ButtonKind.Quiet, Mini = false, IconName = Signs.Copy }];
+        if (l.CanDelete) keys.Add(new LinkButton(VolumePath(v.Name) + "/confirm/delete", "act.delete", ButtonKind.QuietDanger) { IconName = Signs.Remove, Dialog = true });
+        return new Sequence().Add(list).Add(Explorer.PanelFoot([.. keys]));
     }
 }

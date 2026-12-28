@@ -193,11 +193,12 @@ internal static class Checks
 
 /// <summary>Fetches the images of a stack again: from the app's file, from its files where they are, or by the engine (decision 102). A person's click; a model has update_stack.</summary>
 [NoTool("a person's click on the stack; a model has pull_stack")]
-public sealed class PullStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
+public sealed class PullStackByPerson(DeployDesk desk, IHostApplicationLifetime lifetime, ILogger<PullStackByPerson> log) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.Ct);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) =>
+        await Behind.Soon(desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, lifetime.ApplicationStopping), new StackDone(c.In.Stack, "pull", "behind", 0), log);
 }
 
 /// <summary>Fetches the newest images of a stack without starting them (decision 202). A kept stack from the app's file, one in reach from its files where they are, any other by the engine; counts against the deploy budget; refuses a core stack and the app itself (<c>protected</c>).</summary>
@@ -238,11 +239,12 @@ public sealed class RestartStack(DeployDesk desk) : Service<StackInput, ActionId
 
 /// <summary>Takes a stack down: its containers stop and are removed; volumes and databases stay. A person's click on the stack's page; a model has down_stack.</summary>
 [NoTool("a person's click on the stack; a model has down_stack")]
-public sealed class DownStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
+public sealed class DownStackByPerson(DeployDesk desk, IHostApplicationLifetime lifetime, ILogger<DownStackByPerson> log) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.In.Confirmed, c.Ct);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) =>
+        await Behind.Soon(desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.In.Confirmed, lifetime.ApplicationStopping), new StackDone(c.In.Stack, "down", "behind", 0), log);
 }
 
 /// <summary>The plain update of a stack by a person's click: a kept stack as the tool does, any other in place when its files are in reach (<c>file_unreachable</c> when not); a core stack after the yes (<c>confirmed</c>).</summary>

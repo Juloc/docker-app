@@ -144,3 +144,6 @@ public sealed record UpdateListView(DateTimeOffset? CheckedAt, IReadOnlyList<Upd
 public sealed record UpdateStatusRow(string App, string State, string? Step, string? Result);
 
 public sealed record UpdateStatusView(string? Job, bool Running, IReadOnlyList<UpdateStatusRow> Apps);
+
+/// <summary>How far a search for updates is: the stacks looked at, of how many (0 of 0 at its start).</summary>
+public sealed record SearchProgress(int Done, int Of);

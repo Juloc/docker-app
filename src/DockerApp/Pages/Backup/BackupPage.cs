@@ -66,7 +66,7 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 return started.Ok ? PageResult.Redirect("/backup", "backup.started") : PageResult.Again(started.Error!);
             case "test":
                 var tested = await c.Run(test, default);
-                return tested.Ok ? PageResult.Redirect("/backup", "backup.tested") : PageResult.Again(tested.Error!);
+                return tested.Ok ? PageResult.Redirect("/backup", tested.Value.State == "behind" ? "backup.test_behind" : "backup.tested") : PageResult.Again(tested.Error!);
             case "nas":
                 var added = await c.Run(addNas, default);
                 return added.Ok ? PageResult.Redirect("/backup", "backup.nas_added") : PageResult.Again(added.Error!);

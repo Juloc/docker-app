@@ -96,7 +96,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (verb == "pull")
         {
             var result = await c.Run(pull, new StackCallInput(name));
-            return result.Ok ? PageResult.Redirect(Noted(here ?? back, "pull", null, true, name)) : Answers.Failed(result.Error!);
+            return !result.Ok ? Answers.Failed(result.Error!) : result.Value.Reach == "behind" ? PageResult.Redirect(here ?? back, "stack.pull.behind") : PageResult.Redirect(Noted(here ?? back, "pull", null, true, name));
         }
         if (verb == "update")
         {
@@ -106,7 +106,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (verb == "down")
         {
             var result = await c.Run(down, new StackCallInput(name));
-            return result.Ok ? PageResult.Redirect(Noted(here ?? back, "down", null, true, name)) : Answers.Failed(result.Error!);
+            return !result.Ok ? Answers.Failed(result.Error!) : result.Value.Reach == "behind" ? PageResult.Redirect(here ?? back, "stack.down.behind") : PageResult.Redirect(Noted(here ?? back, "down", null, true, name));
         }
         if (verb == "address")
         {
@@ -186,7 +186,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             var shownStack = _head;
             var kids = (shownStack.Kids ?? []).GroupBy(k => k.Row.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             List<ContainerLine> lines = [.. (shownStack.Kids ?? []).Select(k => new ContainerLine(k.Row, shownStack.Name, k.Tag, k.Load, shownStack.CanAct && !k.Own, shownStack.Adopted))];
-            page.Add(ContainersTable.Build(lines, heads.Host, _canWrite, new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"), _host, "/stacks/" + Uri.EscapeDataString(_name),
+            page.Add(ContainersTable.Build(lines, heads.Host, _canWrite, new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"), _host,
                 l => (shownStack, kids[l.Row.Name]), withStack: false));
             page.Add(StackFacts(shownStack));
             if (_head.Catalog && _canWrite)

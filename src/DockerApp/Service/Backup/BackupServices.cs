@@ -117,12 +117,17 @@ public sealed class AcceptNasHostKey(NasTargets nas, HubPeople hub) : Service<No
 
 /// <summary>The button "Test a restore now" of the page: one test, and the stored result is what the page then shows. Not a tool: it starts containers on the machine.</summary>
 [NoTool("a test restore starts throw-away containers; it is a person's button on the backup page")]
-public sealed class RunBackupTestByPerson(BackupTestDesk tests, HubPeople hub) : Service<None, TestRow>
+public sealed class RunBackupTestByPerson(BackupTestDesk tests, HubPeople hub, IHostApplicationLifetime lifetime, ILogger<RunBackupTestByPerson> log) : Service<None, TestRow>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
 
-    protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
-        BackupTestAnswer.Of(await tests.TryRunAsync(await NasConfirm.PersonAsync(c.Caller, hub, c.Ct), c.Ct));
+    // the test puts a whole backup back: the click does not wait for it, the list of the tests shows how it ended
+    protected override async ValueTask<Result<TestRow>> Run(Call<None> c)
+    {
+        var person = await NasConfirm.PersonAsync(c.Caller, hub, c.Ct);
+        var outcome = await Behind.Soon(tests.TryRunAsync(person, lifetime.ApplicationStopping), new TestOutcome(new TestRow(Guid.Empty, DateTimeOffset.UtcNow, "", null, "behind", ""), null), log);
+        return BackupTestAnswer.Of(outcome);
+    }
 }
 
 /// <summary>Puts the newest backup back in throw-away containers and checks it (decision 202); the answer is the test's row (stack, state, what it checked). A test at a time and never beside a backup or a restore (<c>backup_busy</c>, <c>restore_busy</c>). A set that sits only on the NAS

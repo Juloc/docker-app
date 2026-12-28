@@ -10,7 +10,7 @@ namespace DockerApp.Updates;
 /// The updates as base's <see cref="UpdateList"/> of <see cref="UpdateRow"/>s (decision 245): one row for each stack, because a run updates all services of a stack together. A row says where its update is (ready, running, done, failed) from the
 /// candidates of the last check and the run that goes on; a stack that no update is offered for says why in its second line and has the key to its file.
 /// </summary>
-public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet) : IComponent
+public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet, SearchProgress? searching = null) : IComponent
 {
     /// <summary>The failures after which the old version runs again, so a row may say "put back".</summary>
     public static bool PutBack(string code) => code is "rolled_back" or "not_running" or "tool_failed" or "no_address_range";
@@ -96,7 +96,8 @@ public sealed class UpdatesList(UpdatesView view, bool canWrite, bool canSet) : 
 
         // how the machine updates by itself, and for who may set it the way there; it stands before the first check too
         var auto = view.Window.On ? "upd.auto_on" : "upd.auto_off";
-        if (view.CheckedAt is not { } checkedAt)
+        if (view.CheckedAt is null && searching is not null) new EmptyState(Ic.Search, "upd.busy", "upd.busy.text").Write(ref h);
+        else if (view.CheckedAt is not { } checkedAt)
         {
             if (canSet) new QuietLink("/settings/updates", auto).Write(ref h);
             new EmptyState(Ic.CheckCircle, "upd.never", "upd.never.text").Write(ref h);

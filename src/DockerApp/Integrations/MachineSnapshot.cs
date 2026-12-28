@@ -24,6 +24,9 @@ public static class LiveNames
     public static string InstallTopic(string id) => "install:" + id;
     public static string InstallStream(string id) => "/api/live/install/" + id;
     public static string UpdateTopic(string id) => "update:" + id;
+    /// <summary>The id of "the search for updates" on the update stream: there is one at a time.</summary>
+    public const string CheckId = "00000000000000000000000000000000";
+    public static string CheckStream => UpdateStream(CheckId);
     public static string UpdateStream(string id) => "/api/live/update/" + id;
     public static string BatchStream(string id) => "/api/live/batch/" + id;
     public static string LogsStream(string container, bool trusted = false) => (trusted ? "/api/live/logs-all/" : "/api/live/logs/") + container;

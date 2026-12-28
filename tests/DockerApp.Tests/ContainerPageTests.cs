@@ -83,13 +83,12 @@ public partial class ContainerPageTests
         Assert.DoesNotContain("name=\"do\" value=\"pause\"", sib);
         Assert.Contains("aria-disabled=\"true\"", sib);
         var (list, _) = await GetAsync(kit, "/containers", owner.Token);
-        string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
-        Assert.Contains("aria-disabled=\"true\"", Row(sibling));
-        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/(stop|pause)""", Row(sibling));
-        Assert.Matches(@"/go/[0-9a-f-]+/restart""", Row(sibling));
-        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));                              // the core's stop is a place in the row now (it leads to the question)
-        Assert.Matches(@"/go/[0-9a-f-]+/terminal""", Row("caddy-caddy-1"));
-        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row(loose));
+        Assert.DoesNotContain("stop", RowWords.Of(list, sibling));                                    // the app's own project: not offered in the list; its page says why
+        Assert.DoesNotContain("pause", RowWords.Of(list, sibling));
+        Assert.Contains("restart", RowWords.Of(list, sibling));
+        Assert.Contains("stop", RowWords.Of(list, "caddy-caddy-1"));                                  // the core's stop is offered (the button is the confirmation)
+        Assert.Contains("terminal", RowWords.Of(list, "caddy-caddy-1"));
+        Assert.Contains("stop", RowWords.Of(list, loose));
     }
 
     [Fact]
@@ -110,28 +109,22 @@ public partial class ContainerPageTests
         Assert.Contains("href=\"/stacks/demo\"", list);                                                    // the stack as a link
         Assert.Contains("href=\"/containers/demo-web-1\"", list);                                          // the name leads to the whole page (no side panel)
         Assert.DoesNotContain("/panels/containers/", list);
-        Assert.Contains("class=\"t-gap\"", list);                                                          // a place a row lacks is a gap, so the icons keep their places
         Assert.Contains("badge ok", list);
         Assert.DoesNotContain("data-sheet", list);                                                           // the app's own sheet is gone
         Assert.Contains("class=\"t-menu\"", list);                                                        // base's row menu: the "⋯" of a phone
-        string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
-        Assert.Contains("href=\"/go/" + DockerApp.RowIds.Of("/containers/demo-web-1") + "/logs\"", Row("demo-web-1"));   // its Logs lead on to the one logs view
-        // no stop asks (decision 165): the button is the confirmation, the core's too; only removing a container opens a dialog
-        Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));
-        Assert.Contains("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
-        Assert.DoesNotContain("/confirm/stop", Row("caddy-caddy-1"));
-        Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("docker-app-app-1"));                       // the app's own container has no stop
-        Assert.DoesNotContain("/confirm/stop", Row("docker-app-app-1"));
+        // one menu for the page: its entries post (no stop asks, decision 165); only removing a container opens a dialog
+        Assert.Contains("href=\"/go/{id}/logs\"", list);
+        Assert.Contains("action=\"/go/{id}/stop\"", list);
+        Assert.DoesNotContain("/confirm/stop", list);
+        Assert.Contains("start", RowWords.Of(list, "shop-api-1"));
+        Assert.Contains("stop", RowWords.Of(list, "caddy-caddy-1"));
+        Assert.DoesNotContain("stop", RowWords.Of(list, "docker-app-app-1"));                       // the app's own container has no stop
         // the old address of a sheet leads to the container's page; a word that names nothing leads nowhere
         var old = await kit.Client.SendAsync(kit.Get("/containers?sheet=c%3Ademo-web-1", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal("/containers/demo-web-1", old.Headers.Location?.OriginalString);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(kit, "/containers?sheet=c%3A..%2Fx", owner.Token)).Response.StatusCode);
-        // the actions that fit a container's state: a stopped container's start is a form of its own, a stop and a restart ask first, the core's and the app's own have none
-        Assert.Matches(@"action=""/go/[0-9a-f-]+/start""", Row("shop-api-1"));
-        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("demo-db-1"));
-        Assert.Matches(@"/go/[0-9a-f-]+/restart""", Row("demo-db-1"));
-        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));                                   // (MUI-3) the core's Stop has its place in the row like in the stacks list; it leads to the question
-        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/stop""", Row("docker-app-app-1"));
+        Assert.Contains("restart", RowWords.Of(list, "demo-db-1"));
+        Assert.Contains("stop", RowWords.Of(list, "demo-db-1"));
         Assert.DoesNotContain(">bad name", list);                      // a name that is no plain name is not shown
         Assert.Contains("t-explorer", list);                              // the list is the base's explorer table (not a live region: a redraw would lose a ticked row)
 

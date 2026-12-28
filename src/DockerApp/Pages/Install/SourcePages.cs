@@ -35,7 +35,7 @@ public sealed class SourcesPage(ListAppSources read, AddAppSource add, FetchAppS
                 return PageResult.Redirect("/install/sources", added.Value.State == "error" ? "install.src.added_error" : "install.src.added");
             case "fetch":
                 var fetched = await c.Run(fetch, new SourceKey(id));
-                return fetched.Ok ? PageResult.Redirect("/install/sources", fetched.Value.State == "error" ? "install.src.added_error" : "install.src.fetched_ok") : Failed(fetched.Error!);
+                return fetched.Ok ? PageResult.Redirect("/install/sources", fetched.Value.State == "error" ? "install.src.added_error" : fetched.Value.State == "behind" ? "install.src.behind" : "install.src.fetched_ok") : Failed(fetched.Error!);
             case "remove":
                 var removed = await c.Run(remove, new SourceRemoval(id, form.Get("confirm") == "1"));
                 if (removed.Ok) return PageResult.Redirect("/install/sources", "install.src.removed");

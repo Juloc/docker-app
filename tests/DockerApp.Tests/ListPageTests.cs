@@ -139,6 +139,19 @@ public partial class OverviewPageTests
     }
 
     [Fact]
+    public async Task Thirty_five_stacks_stay_light_and_no_row_carries_a_form()
+    {
+        await using var engine = new FakeEngine();
+        for (var i = 0; i < 31; i++) engine.AddProject("stack-" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture), "web", "running");
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var (html, _) = await GetAsync(kit, "/stacks", owner.Token);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(html), 1, 70_000);
+        Assert.DoesNotContain("name=\"do\"", html.Split("<tbody>")[1].Split("</tbody>")[0]);      // the keys come from the one menu of the page
+    }
+
+    [Fact]
     public async Task The_first_paint_of_a_live_cell_is_the_words_the_stream_sends()
     {
         await using var engine = new FakeEngine();

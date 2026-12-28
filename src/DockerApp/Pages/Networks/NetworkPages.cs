@@ -51,20 +51,16 @@ public static class NetworkTable
 
     private static string Go(string what) => "/go/" + TableMenu<NetworkLine>.IdMark + "/" + what;
 
-    private static readonly TableMenu<NetworkLine> Menu = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<NetworkLine>.HereMark)).Only("remove"))
-    { PhoneOnly = true };
+    private static readonly TableMenu<NetworkLine> Menu = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<NetworkLine>.HereMark)).Only("remove").Icon())
+    { KeepColumn = 100 };
 
     private static readonly TableMenu<NetworkLine> ReadMenu = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye)) { PhoneOnly = true };
 
-    public static Table<NetworkLine> Build(IReadOnlyList<NetworkLine> lines, bool canWrite, string here, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
+    public static Table<NetworkLine> Build(IReadOnlyList<NetworkLine> lines, bool canWrite, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
         new(lines, Columns, "net.none")
         {
             LabelKey = "net.label", Explorer = true, Key = "networks", Head = head, Foot = foot, Sort = sort, Empty = empty,
             RowMenu = canWrite ? Menu with { Flags = l => l.CanDelete ? "remove" : "" } : ReadMenu,
-            Actions = canWrite ? (ref Html h, NetworkLine l) =>
-            {
-                if (l.CanDelete) RowAction.Post(ref h, "/go/", Id(l), "/remove", "act.remove", Signs.Remove, RowKind.Danger, "do", "remove", here); else RowAction.Gap(ref h);
-            } : null,
         };
 }
 
@@ -113,7 +109,7 @@ public sealed class NetworksPage(ReadNetworks read, TextCatalog texts) : Page
     {
         page.Title("net.title").HeadUnseen().SearchInPage();
         if (_view.Error is { } error) { page.Add(new Notice("danger", new T(Display.ErrorKey(error)))); return; }
-        page.Add(NetworkTable.Build(_shown, _canWrite, Lists.Address("/networks", _sort, Words()), new EmptyState(Ic.Search, "net.none", "net.none.text"), Lists.Bar("net.search", "/networks", _query, _filters, _sort),
+        page.Add(NetworkTable.Build(_shown, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), Lists.Bar("net.search", "/networks", _query, _filters, _sort),
             Lists.Foot(_shown.Count, _view.Lines.Count, null, new EngineLine(_view.At)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/networks", ("name", false), Words()))));
         // "New network" is the action pill's, not the bar's (it stood twice)
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });

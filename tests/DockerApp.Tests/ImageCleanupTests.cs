@@ -188,10 +188,11 @@ public class ImageCleanupTests
 
         var list = await BodyAsync(kit, "/images", owner.Token);
         Assert.DoesNotContain("form=\"bulk-t\"", list);                                        // no ticks, as the approved draft: many go by the clean-up
-        Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" of a phone
-        Assert.Contains("/go/" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)) + "/remove", list);     // and its key in the row
+        Assert.Contains("/go/{id}/remove", list);                                                       // the one menu of the page: the keys of the rows and their "⋯"
+        Assert.Contains("data-id=\"" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)) + "\"", list);
         var details = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
         Assert.Contains("class=\"facts", details);                                                      // the row folds open to its facts
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/remove", details);                  // and to its acts, the way without script
         Assert.Contains("href=\"/cleanup\"", list);
 
         // a get leads to the list; only the post acts (decision 165)

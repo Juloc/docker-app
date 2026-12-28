@@ -3,9 +3,9 @@ using Base.Ui;
 namespace DockerApp.Machine;
 
 /// <summary>The containers of this machine: the one bar (search, state, stack) over base's explorer table (<see cref="ContainersTable"/>). Live by VALUES only: see <see cref="LiveCells"/>.</summary>
-// every row carries its keys as small forms of base (about 2 kB), so a page of 80 rows is heavier than the usual 100 kB
+// a full page of 80 rows is about 140 kB (the shell of the list is 28 kB, a row a good 1 kB)
 [Page("/containers", "docker.read")]
-[Budget(Kb = 220)]
+[Budget(Kb = 150)]
 public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCatalog texts) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
@@ -63,7 +63,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
     {
         page.Title("containers.title").HeadUnseen().SearchInPage();
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, _view.Catalog)) page.Add(p);
-        page.Add(ContainersTable.Build(_shown, _view.Host, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host, Here(), Kid,
+        page.Add(ContainersTable.Build(_shown, _view.Host, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host, Kid,
             Lists.Bar("containers.search", "/containers", _query, _filters, _sort), Lists.Foot(_count, _view.Lines.Count, _next is null ? null : Lists.Address("/containers", _sort, ("f", _state), ("stack", _stack), ("q", _query), ("after", _next)), new EngineLine(_view.At, _view.Catalog)),
             new TableSort(_sort.Key, _sort.Descending, Lists.Address("/containers", ("name", false), ("f", _state), ("stack", _stack), ("q", _query)))));
         page.Add(new LiveRows(LiveNames.StreamContainerCells, _view.Counts.All, Here()));
@@ -73,7 +73,7 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads, TextCa
 
 /// <summary>The images of this machine as the approved draft has them: search, origin, state and stack in one bar; image, origin, state, size, used by, date and source in the table; a row folds open to its facts. The images are counted every five minutes, and the foot says when.</summary>
 [Page("/images", "docker.read")]
-[Budget(Kb = 220)]
+[Budget(Kb = 160)]
 public sealed class ImagesPage(ReadImages read, TextCatalog texts) : Page
 {
     private ImagesView _view = ImagesView.NotRead;
@@ -129,7 +129,7 @@ public sealed class ImagesPage(ReadImages read, TextCatalog texts) : Page
 
 /// <summary>The volumes: search, state and stack in one bar; name, state, size, stack, who uses it and the newest copy in the table; a row folds open to its facts. A warning shows when the backup folder is 80 per cent full.</summary>
 [Page("/volumes", "docker.read")]
-[Budget(Kb = 220)]
+[Budget(Kb = 150)]
 public sealed class VolumesPage(ReadVolumes read, TextCatalog texts) : Page
 {
     private VolumesView _view = VolumesView.NotRead;

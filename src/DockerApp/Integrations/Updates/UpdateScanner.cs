@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 using Base.Data;
+using Base.Service;
+using Microsoft.Extensions.Hosting;
+using Base.Web;
 using DockerApp.Actions;
 using DockerApp.Deploy;
 using DockerApp.Docker;
@@ -19,7 +22,7 @@ namespace DockerApp.Updates;
 /// A database is offered nothing of another major (decision 221, <see cref="DatabaseImage"/>).
 /// Before a kept stack that is not core is looked at, what runs is taken over (decision 219): the check compares from what runs, and where that cannot be read, the service gets no candidate but a row that says so.
 /// </summary>
-public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, DeployDesk deploy, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log, DockerApp.Install.InstallDesk installs)
+public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, DeployDesk deploy, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log, DockerApp.Install.InstallDesk installs, LiveHub hub, IHostApplicationLifetime lifetime)
 {
     public const int MaxRegistryCalls = 200;
     public static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10), CacheForced = TimeSpan.FromMinutes(2);
@@ -27,11 +30,34 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
     public static readonly Actor Check = new("docker", "update check", null);
 
     private volatile UpdateScan _scan = UpdateScan.Never;
+    private volatile UpdateScan? _partial;                 // what a search that runs has found so far, over what the last one said
+    private volatile SearchProgress? _searching;
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, IReadOnlyList<string>? Tags, string? Digest, string? Code)> _cache = new();
 
     /// <summary>The last check (never: no candidates, <see cref="UpdateScan.Made"/> false).</summary>
-    public UpdateScan Current => UpdateRules.Without(_scan.Candidates.Count == 0 ? _scan : _scan with { Candidates = [.. _scan.Candidates.Where(catalogFile.Read().Offers)] }, _skips);
+    public UpdateScan Current => UpdateRules.Without(Shown.Candidates.Count == 0 ? Shown : Shown with { Candidates = [.. Shown.Candidates.Where(catalogFile.Read().Offers)] }, _skips);
+
+    private UpdateScan Shown => _partial ?? _scan;
+
+    /// <summary>The search a person started and how far it is (stacks looked at, of how many); null when none runs.</summary>
+    public SearchProgress? Searching => _searching;
+
+    /// <summary>Starts "fetch the newest" behind the request (a registry may take minutes); false when a check already runs. The page hears of every stack on <see cref="LiveNames.CheckStream"/>.</summary>
+    public bool StartSearch()
+    {
+        if (_one.CurrentCount == 0 || _searching is not null) return false;
+        _searching = new SearchProgress(0, 0);
+        _ = Task.Run(async () =>
+        {
+            try { await ScanAsync(true, lifetime.ApplicationStopping, byPerson: true); }
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "The search for updates did not end"); }
+            finally { _searching = null; _partial = null; Tell(); }
+        });
+        return true;
+    }
+
+    private void Tell() => hub.PublishRegion(LiveNames.UpdateTopic(LiveNames.CheckId), LiveNames.RegionUpdate);
 
     private volatile IReadOnlyList<UpdateSkip> _skips = [];
 
@@ -95,8 +121,18 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             var images = 0;
             var calls = 0;
             var blocked = new HashSet<string>(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var listed in kept)
             {
+                if (_searching is not null)
+                {
+                    // the stacks looked at show what was found now, the others what the last check said
+                    _searching = new SearchProgress(seen.Count, kept.Count);
+                    _partial = new UpdateScan(now, [.. found, .. _scan.Candidates.Where(c => !seen.Contains(c.Stack))], [.. problems, .. _scan.Problems.Where(p => !seen.Contains(p.Stack))], images)
+                    { Others = [.. others, .. _scan.Others.Where(r => !seen.Contains(r.Candidate.Stack))], Held = held };
+                    Tell();
+                }
+                seen.Add(listed.Name);
                 var mine = facts.Where(f => f.Stack == listed.Name).ToList();
                 var core = listed.Kind == "core" || Core.Names.Contains(listed.Name) || docker.Protected.Contains(listed.Name) || listed.Name == ComposeContext.SelfStack;
                 IReadOnlyList<ImageGap> gaps = [];

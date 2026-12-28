@@ -67,21 +67,16 @@ public static class ImagesTable
     private static string Go(string what) => "/go/" + TableMenu<ImageLine>.IdMark + "/" + what;
 
     private static readonly TableMenu<ImageLine> Menu = new(Id,
-        MenuItem.Post("act.pull", Go("pull"), Signs.Pull, false, ("next", TableMenu<ImageLine>.HereMark)).Only("pull"),
-        MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<ImageLine>.HereMark)))
-    { PhoneOnly = true, Flags = l => Own(l) || l.Dangling ? "" : "pull" };
+        MenuItem.Post("act.pull", Go("pull"), Signs.Pull, false, ("next", TableMenu<ImageLine>.HereMark)).Only("pull").Icon(),
+        MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<ImageLine>.HereMark)).Icon())
+    { KeepColumn = 100, Flags = l => Own(l) || l.Dangling ? "" : "pull" };
 
     public static Table<ImageLine> Build(IReadOnlyList<ImageLine> lines, bool canWrite, string here, Guid? open, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
         new(lines, Columns(here), "images.none")
         {
             LabelKey = "images.label", Explorer = true, Key = "images", Head = head, Foot = foot, Sort = sort, Empty = empty,
-            Panel = new TablePanel<ImageLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<ImageLine>(here, (ref Html h, ImageLine l) => ListPanels.Image(l).Write(ref h)) },
+            Panel = new TablePanel<ImageLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<ImageLine>(here, (ref Html h, ImageLine l) => ListPanels.Image(l, canWrite).Write(ref h)) },
             RowMenu = canWrite ? Menu : null,
-            Actions = canWrite ? (ref Html h, ImageLine l) =>
-            {
-                if (!Own(l) && !l.Dangling) RowAction.Post(ref h, "/go/", Id(l), "/pull", "act.pull", Signs.Pull, RowKind.Quiet, "do", "pull", here); else RowAction.Gap(ref h);
-                RowAction.Post(ref h, "/go/", Id(l), "/remove", "act.remove", Signs.Remove, RowKind.Danger, "do", "remove", here);
-            } : null,
         };
 }
 
@@ -119,9 +114,9 @@ public static class VolumesTable
     private static string Go(string what) => "/go/" + TableMenu<VolumeLine>.IdMark + "/" + what;
 
     private static readonly TableMenu<VolumeLine> Menu = new(Id,
-        MenuItem.Post("act.copy", Go("copy"), Signs.Copy, false, ("next", TableMenu<VolumeLine>.HereMark)),
-        MenuItem.Link("act.delete", Go("delete"), Signs.Remove, danger: true, dialog: true).Only("delete"))
-    { PhoneOnly = true, Flags = l => l.CanDelete ? "delete" : "" };
+        MenuItem.Post("act.copy", Go("copy"), Signs.Copy, false, ("next", TableMenu<VolumeLine>.HereMark)).Icon(),
+        MenuItem.Link("act.delete", Go("delete"), Signs.Remove, danger: true, dialog: true).Only("delete").Icon())
+    { KeepColumn = 100, Flags = l => l.CanDelete ? "delete" : "" };
 
     public static TableSelection<VolumeLine> Selection() => new("/bulk/volumes/ask", "t", static (ref Html h, VolumeLine l) => h.Set(Attr.Value, l.Volume.Name), new BulkAction("act.copy", "copy", Signs.Copy));
 
@@ -129,12 +124,7 @@ public static class VolumesTable
         new(lines, Columns(here), "volumes.none")
         {
             LabelKey = "volumes.label", Explorer = true, Key = "volumes", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
-            Panel = new TablePanel<VolumeLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<VolumeLine>(here, (ref Html h, VolumeLine l) => ListPanels.Volume(l).Write(ref h)) },
+            Panel = new TablePanel<VolumeLine>("", "", Id) { IsOpen = l => Id(l) == open, Under = new TableUnder<VolumeLine>(here, (ref Html h, VolumeLine l) => ListPanels.Volume(l, canWrite).Write(ref h)) },
             RowMenu = canWrite ? Menu : null,
-            Actions = canWrite ? (ref Html h, VolumeLine l) =>
-            {
-                RowAction.Post(ref h, "/go/", Id(l), "/copy", "act.copy", Signs.Copy, RowKind.Quiet, "do", "copy", here);
-                if (l.CanDelete) RowAction.Link(ref h, "/go/", Id(l), "/delete", "act.delete", Signs.Remove, RowKind.Danger, dialog: true); else RowAction.Gap(ref h);
-            } : null,
         };
 }

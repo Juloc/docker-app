@@ -7,9 +7,7 @@ namespace DockerApp.Machine;
 /// The stacks list, the first page of the app: base's one bar (search, state, whose, update) over base's explorer table (<see cref="StacksTable"/>). Everything lives in the address: <c>f</c> (running, problems, stopped), <c>tag</c> (core, app,
 /// foreign), <c>u</c> (yes: an update is offered), <c>q</c> and the sort. Live by VALUES only (base decision 446).
 /// </summary>
-// every row carries its keys as small forms of base (about 3 kB), so 80 rows are heavier than the usual 100 kB
 [Page("/stacks", "docker.read")]
-[Budget(Kb = 260)]
 public sealed class StacksPage(ReadOverview read, TextCatalog texts) : Page
 {
     private OverviewView _all = OverviewView.NotRead;
@@ -94,7 +92,7 @@ public sealed class StacksPage(ReadOverview read, TextCatalog texts) : Page
         page.Title("stacks.title").HeadUnseen().SearchInPage();
         if (_ran is { } r) page.Add(NoteView(r));
         foreach (var p in OverviewBodies.Problems(_all.Error, _all.Stacks.Count > 0, _all.Catalog)) page.Add(p);
-        page.Add(StacksTable.Build(_shown, _all, _canWrite, _host, Here(), new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"),
+        page.Add(StacksTable.Build(_shown, _all, _canWrite, _host, new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"),
             Lists.Bar("stacks.search", "/stacks", _query, _filters, _sort), Lists.Foot(_count, _all.Stacks.Count, _next is null ? null : Lists.Address("/stacks", _sort, ("f", _state), ("tag", _tag), ("u", _update), ("q", _query), ("after", _next)), new EngineLine(_all.At, _all.Catalog)),
             new TableSort(_sort.Key, _sort.Descending, Lists.Address("/stacks", ("name", false), ("f", _state), ("tag", _tag), ("u", _update), ("q", _query)))));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = Signs.Update }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = Signs.CleanUp }) { Pill = true });
