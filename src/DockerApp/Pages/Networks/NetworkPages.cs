@@ -32,7 +32,7 @@ public static class NetworkTable
 
     private static void Users(ref Html h, NetworkLine l)
     {
-        if (l.Users.Count == 0) { h.T("net.users.none"); return; }
+        if (l.Users.Count == 0) return;
         var (names, more) = NetworkRules.FirstUsers(l.Users);
         h.Open(Tag.Span); h.Set(Attr.Title, string.Join(", ", l.Users.Select(u => u.Name))); h.Text(string.Join(", ", names));
         if (more > 0) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" +"); h.Num(more); h.Close(Tag.Span); }
@@ -41,33 +41,30 @@ public static class NetworkTable
 
     private static readonly Column<NetworkLine>[] Columns =
     [
-        new("col.name", static (ref Html h, NetworkLine l) => h.Text(l.Network.Name)) { Link = static (ref Html h, NetworkLine l) => h.Set(Attr.Href, Path(l.Network.Name)), SortKey = "name" },
-        new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "–")) { Hideable = true, PhoneHide = true, SortKey = "driver", From = ColumnFrom.M, Width = ColumnWidth.Narrow },
-        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { new MonoText(s).Write(ref h); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M, Width = ColumnWidth.Medium },
+        new("col.name", static (ref Html h, NetworkLine l) => Lists.Name(ref h, l.Network.Name)) { Link = static (ref Html h, NetworkLine l) => h.Set(Attr.Href, Path(l.Network.Name)), SortKey = "name" },
+        new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access" },
         new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count", Width = ColumnWidth.Narrow },   // F22: "0 containers", not a bare number on the phone line
-        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium, Wrap = true },
-        new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access", Width = ColumnWidth.Narrow },
+        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { PhoneHide = true, Wrap = true, Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
+        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) new MonoText(s).Write(ref h); }) { PhoneHide = true, SortKey = "subnet", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
+        new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "")) { PhoneHide = true, SortKey = "driver", Priority = ColumnPriority.Low, Width = ColumnWidth.Small },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<NetworkLine>.IdMark + "/" + what;
 
-    private static readonly TableMenu<NetworkLine> MenuRead = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye));
+    private static readonly TableMenu<NetworkLine> Menu = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Post("act.remove", Go("remove"), Signs.Remove, true, ("next", TableMenu<NetworkLine>.HereMark)).Only("remove"))
+    { PhoneOnly = true };
 
-    private static readonly TableMenu<NetworkLine> MenuWrite = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Separator(), MenuItem.Post("act.remove", Go("remove"), Ic.Trash, danger: true));
+    private static readonly TableMenu<NetworkLine> ReadMenu = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye)) { PhoneOnly = true };
 
-    /// <summary>The two fixed places of a row (UI-19): see it, and delete it when nothing is on it and it is not one of Docker's own.</summary>
-    private static void Slots(ref Html h, NetworkLine l, bool canWrite)
-    {
-        var id = Id(l);
-        RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
-        if (canWrite && l.CanDelete) RowAction.Post(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger, "do", "remove", "/networks"); else RowAction.Gap(ref h);
-    }
-
-    public static Table<NetworkLine> Build(IReadOnlyList<NetworkLine> lines, bool canWrite, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
+    public static Table<NetworkLine> Build(IReadOnlyList<NetworkLine> lines, bool canWrite, string here, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
         new(lines, Columns, "net.none")
         {
             LabelKey = "net.label", Explorer = true, Key = "networks", Head = head, Foot = foot, Sort = sort, Empty = empty,
-            RowMenu = canWrite ? MenuWrite : MenuRead, Actions = (ref Html h, NetworkLine l) => Slots(ref h, l, canWrite),
+            RowMenu = canWrite ? Menu with { Flags = l => l.CanDelete ? "remove" : "" } : ReadMenu,
+            Actions = canWrite ? (ref Html h, NetworkLine l) =>
+            {
+                if (l.CanDelete) RowAction.Post(ref h, "/go/", Id(l), "/remove", "act.remove", Signs.Remove, RowKind.Danger, "do", "remove", here); else RowAction.Gap(ref h);
+            } : null,
         };
 }
 
@@ -78,38 +75,48 @@ internal static class NetworkWords
 }
 
 /// <summary>
-/// The networks (decision 87): every network of the machine as one explorer table with a search, and a button for a new one. Docker is asked at each visit (one list, one look at each network).
+/// The networks (decision 87): every network of the machine as base's explorer table with a search, filters for the way out and the use, and a button for a new one. Docker is asked at each visit (one list, one look at each network).
 /// </summary>
 [Page("/networks", "docker.read")]
-public sealed class NetworksPage(ReadNetworks read) : Page
+public sealed class NetworksPage(ReadNetworks read, TextCatalog texts) : Page
 {
     private NetworksView _view = NetworksView.NotRead;
+    private IReadOnlyList<NetworkLine> _shown = [];
+    private string _access = "", _use = "";
     private string? _query;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
+    private FilterItem[] _filters = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _access = Lists.Pick(c.Query("a"), "open", "internal");
+        _use = Lists.Pick(c.Query("f"), "used", "unused");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _sort = Explorer.ParseSort(c, NetworkTable.SortKeys, "name");
         var result = await c.Run(read, new NetworkFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, NetworkTable.Sorts) };
+        _view = result.Value;
+        _shown = Explorer.Sorted([.. _view.Lines.Where(l => (_access.Length == 0 || l.Network.Internal == (_access == "internal")) && (_use.Length == 0 || (l.Users.Count > 0) == (_use == "used")))], _sort.Key, _sort.Descending, NetworkTable.Sorts);
+        var words = new Lists.Words(texts, c);
+        _filters =
+        [
+            FilterItem.Select("a", "col.access", [words.Plain("", "chip.all"), words.Counted("open", "net.access.open", _view.Lines.Count(l => !l.Network.Internal)), words.Counted("internal", "net.access.internal", _view.Lines.Count(l => l.Network.Internal))], _access),
+            FilterItem.Select("f", "col.stand", [words.Plain("", "chip.all"), words.Counted("used", "store.in_use", _view.Lines.Count(l => l.Users.Count > 0)), words.Counted("unused", "store.unused", _view.Lines.Count(l => l.Users.Count == 0))], _use),
+        ];
     }
 
-    private string Here(bool withSort = true) => Explorer.Address("/networks", ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
+    private (string, string?)[] Words() => [("a", _access), ("f", _use), ("q", _query)];
 
     public override void Define(PageBody page)
     {
-        page.Title("net.title").Sub("net.sub");
+        page.Title("net.title").HeadUnseen().SearchInPage();
         if (_view.Error is { } error) { page.Add(new Notice("danger", new T(Display.ErrorKey(error)))); return; }
-        List<(string, string)> keep = [];
-        if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
+        page.Add(NetworkTable.Build(_shown, _canWrite, Lists.Address("/networks", _sort, Words()), new EmptyState(Ic.Search, "net.none", "net.none.text"), Lists.Bar("net.search", "/networks", _query, _filters, _sort),
+            Lists.Foot(_shown.Count, _view.Lines.Count, null, new EngineLine(_view.At)), new TableSort(_sort.Key, _sort.Descending, Lists.Address("/networks", ("name", false), Words()))));
         // "New network" is the action pill's, not the bar's (it stood twice)
-        var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null);
-        page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At)), new TableSort(_sort.Key, _sort.Descending, Here(false))));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
     }
 }
 
@@ -153,7 +160,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         };
         page.Add(new Card("net.facts", new ValuesBox([.. facts])));
         page.Add(new Table<NetworkUser>(_line.Users, UserColumns, "net.users.none") { LabelKey = "net.users.label", Empty = new EmptyState(Ic.Search, "net.users.none", "net.users.none.text") });
-        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new PostButton("/networks/" + n.Name + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash }) { Pill = true, InHeadWide = true });
+        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new PostButton("/networks/" + n.Name + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Signs.Remove }) { Pill = true, InHeadWide = true });
     }
 }
 
