@@ -90,9 +90,9 @@ public partial class DriftTests
         var admin = await rig.Kit.AddPersonAsync("admin", "admin");
         async Task<string> PageAsync(string path) => await (await rig.Kit.Client.SendAsync(rig.Kit.Get(path, admin.Token), ct)).Content.ReadAsStringAsync(ct);
         var updates = await PageAsync("/updates");
-        Assert.Contains("/stacks/dr/settings", updates);
-        Assert.DoesNotContain("/go/{id}/run", updates);
-        Assert.DoesNotContain("name=\"t\" value=\"dr\"", updates);
+        Assert.Contains("hand", RowWords.Of(updates, "dr"));                 // the row's way on is its settings
+        Assert.Contains("/go/{id}/settings", updates);
+        Assert.DoesNotContain("start", RowWords.Of(updates, "dr"));
         var stack = await PageAsync("/stacks/dr");
         Assert.DoesNotContain("value=\"update\"", stack);
         Assert.DoesNotContain("/updates/run?t=dr", stack);

@@ -87,7 +87,7 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
     public static string? DoneVersion(string? words) => words?.Split(" -> ") is [.., var to] && to.Length > 0 ? MovedTag(to.Split(", ")[0]) : null;
 
     /// <summary>One stack of the table: what it runs and what is offered, its state in one short word, the sentence that explains it (folded under the row), and which keys it has.</summary>
-    public sealed record Line(string Stack, string? From, string? To, string Kind, string Word, string? Sentence, string? Notes, bool Start, bool Skip, bool Skipped = false);
+    public sealed record Line(string Stack, string? From, string? To, string Kind, string Word, string? Sentence, string? Notes, bool Start, bool Skip, bool Skipped = false, bool Hand = false);
 
     private static readonly Attr Letter = Attr.Data("letter");
 
@@ -127,8 +127,9 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
             MenuItem.Post("upd.row.update", Go("run"), Signs.Update).Only("start").Icon(),
             MenuItem.Post("upd.row.skip", Go("skip"), Ic.X).Only("skip").Icon(),
             MenuItem.Post("upd.row.back", Go("unskip"), "undo").Only("back").Icon(),
-            MenuItem.Link("upd.open", Go("page"), Ic.Eye))
-        { KeepColumn = 160, Flags = l => (l.Start ? "start " : "") + (l.Skipped ? "back" : l.Skip ? "skip" : "") };
+            MenuItem.Link("upd.open", Go("settings"), "sliders").Only("hand").Icon(),
+            MenuItem.Link("row.open", Go("page"), Ic.Eye))
+        { KeepColumn = 160, Flags = l => (l.Start ? "start " : "") + (l.Skipped ? "back" : l.Skip ? "skip" : "") + (l.Hand && canWrite ? " hand" : "") };
         Column<Line>[] columns =
         [
             new("col.name", (ref Html h, Line l) => Name(ref h, l.Stack)) { Link = static (ref Html h, Line l) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack)) },
@@ -268,6 +269,6 @@ public sealed partial class UpdatesList(UpdatesView view, bool canWrite, bool ca
         if (services.Count > 1 && hand is null && state == "waiting" && failed is null && from is not null) from = string.Join(", ", services) + " · " + from;
         var notes = found.Select(r => r.Candidate.Notes).FirstOrDefault(n => !string.IsNullOrEmpty(n));
         var skip = canWrite && offered.Count > 0 && hand is null && !running && item is not { State: StepState.Done };
-        return new Line(stack, from, to, state, word, sentence, notes is null ? null : notes.Length > 300 ? notes[..300] : notes, start, skip);
+        return new Line(stack, from, to, state, word, sentence, notes is null ? null : notes.Length > 300 ? notes[..300] : notes, start, skip, Hand: hand is not null && !running && item is not { State: StepState.Done });
     }
 }
