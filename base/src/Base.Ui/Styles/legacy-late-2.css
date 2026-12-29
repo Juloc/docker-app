@@ -67,6 +67,7 @@ a.row:hover > .chev { transform: translateX(3px); }
 .pt-0 { --pt: 0; } .pt-1 { --pt: 1; } .pt-2 { --pt: 2; } .pt-3 { --pt: 3; } .pt-4 { --pt: 4; } .pt-5 { --pt: 5; } .pt-6 { --pt: 6; } .pt-7 { --pt: 7; } .pt-8 { --pt: 8; } .pt-9 { --pt: 9; } .pt-10 { --pt: 10; }     /* a whole percent as its tens and its ones (PercentClass) */
 .po-0 { --po: 0; } .po-1 { --po: 1; } .po-2 { --po: 2; } .po-3 { --po: 3; } .po-4 { --po: 4; } .po-5 { --po: 5; } .po-6 { --po: 6; } .po-7 { --po: 7; } .po-8 { --po: 8; } .po-9 { --po: 9; }
 .rng {
+  --rail: 6px;     /* how thick the groove is */
   --p: calc((var(--pt, 0) * 10 + var(--po, 0)) * 1%);
   --groove: linear-gradient(to right, var(--accent) var(--p), transparent var(--p)), var(--slider-rail);
   -webkit-appearance: none;
@@ -82,9 +83,10 @@ a.row:hover > .chev { transform: translateX(3px); }
   cursor: pointer;
 }
 .rng:dir(rtl) { --groove: linear-gradient(to left, var(--accent) var(--p), transparent var(--p)), var(--slider-rail); }
-.rng::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--slider-dent); }
-.rng::-moz-range-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--slider-dent); }
-.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--slider-line); transition: box-shadow 0.2s; }
+.rng.thick { --rail: 10px; }     /* the one line a page is about (what plays over the whole window) */
+.rng::-webkit-slider-runnable-track { height: var(--rail); border-radius: calc(var(--rail) / 2); background: var(--groove); box-shadow: var(--slider-dent); }
+.rng::-moz-range-track { height: var(--rail); border-radius: calc(var(--rail) / 2); background: var(--groove); box-shadow: var(--slider-dent); }
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: calc((var(--rail) - 18px) / 2); border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--slider-line); transition: box-shadow 0.2s; }
 .rng::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--slider-line); transition: box-shadow 0.2s; }
 .rng:is(:focus-visible, :active)::-webkit-slider-thumb { box-shadow: var(--slider-focus); }
 .rng:is(:focus-visible, :active)::-moz-range-thumb { box-shadow: var(--slider-focus); }

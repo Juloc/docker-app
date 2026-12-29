@@ -40,7 +40,7 @@ public sealed class PickField(string name, string labelKey, FormState state, IRe
         {
             // a row under one that can be chosen says which: "Bakery, Food"
             var parent = rows.FirstOrDefault(r => r.Id == now.ParentId && r.Choosable);
-            PickRows.Sign(ref h, now);
+            PickRows.Sign(ref h, PickRows.Closed(now, rows.FirstOrDefault(r => r.Id == now.ParentId)));
             PickRows.Name(ref h, now.Name, parent?.Name ?? now.Sub);
         }
         else if (NoneKey is not null) PickList.None(ref h, NoneKey, NoneIcon);

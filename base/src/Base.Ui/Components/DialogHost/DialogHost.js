@@ -275,7 +275,8 @@ const askInside = async (e, form) => {
 async function post(e) {
   const form = e.target;
   if (form instanceof HTMLFormElement && e.currentTarget === host && methodOf(form) === 'get' && !e.defaultPrevented) { askInside(e, form); return; }
-  if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post') return;
+  // someone in the window took it already (a <b-swap> posts and changes its own parts, a passkey asks first): sent here too it would go out twice
+  if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post' || e.defaultPrevented) return;
   e.preventDefault();
   // one post at a time: a second tap or Enter while the first is on its way does nothing, so a bank login is never sent twice (Finanzen, 15 Dec)
   if (sending.has(form)) return;

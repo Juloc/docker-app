@@ -1,10 +1,10 @@
 // <b-phone class="p-bars">: the phone's status bar and navigation (decision 851). The server wrote both and they work without this (a tap on the status bar opens the notices by its popovertarget, Home is a link, Open apps a popover);
 // this adds the pull down: a finger that starts on the status bar or on the head of the home screen and moves down opens the notices panel from the top. What Back, Home and Open apps do with the open programs is Switch.js's.
 
+import { PHONE } from './PhoneShell.js';
 import { statusMarks } from './PhoneStatus.js';
 
 const PULL = 56;               // px a finger moves down before the panel opens
-const PHONE = '(max-width: 599px)';
 
 class BPhone extends HTMLElement {
   #start = null;

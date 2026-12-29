@@ -14,7 +14,7 @@
 
 /* which one shows: the launcher below 600 px, the desk from it (one address serves both) */
 .d-desk { display: none; }
-@media (min-width: 600px) {
+@media (min-width: 600px) and (not ((pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)))) {
   .d-desk { display: block; position: fixed; inset: 0; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); --row-h: 34px; --control-h: 32px; --bar-h: 60px; --bar-now: var(--bar-h); --bar-m: 14px; --win-r: 20px; --win-bar: 36px; --bar-room: calc(var(--bar-now) + 2 * var(--bar-m)); }
   @media (max-height: 760px), (max-width: 1024px) { .d-desk { --bar-h: 51px; --bar-m: 10px; } }
   .launcher:not(.inline) { display: none; }
@@ -262,9 +262,9 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-calt th { padding: 2px 0 6px; color: var(--text-2); font-weight: 500; }
 .d-calt td { height: 36px; font-variant-numeric: tabular-nums; }
 .d-calt td.today { background: radial-gradient(circle closest-side, var(--accent-fill) 94%, transparent 100%); color: var(--on-accent); font-weight: 700; }      /* today in a round mark of the accent, as the day in To-Do */
-@media (max-width: 599px) { .d-notices .d-cal { display: none; } }
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) { .d-notices .d-cal { display: none; } }
 /* the clock's popover on a wide screen (the owner's reference of 18 Dec): no panel of its own, single glass cards stacked above the taskbar, the notices over the calendar card with the time */
-@media (min-width: 600px) {
+@media (min-width: 600px) and (not ((pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)))) {
   .d-notices.anchored { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; padding: 16px; margin: 0; border-radius: 0; width: min(392px, calc(100vw - 20px)); scrollbar-width: none; }      /* the padding is room for the cards' shadows (Anchored.js puts the panel 16 px further out) */
   .d-notices.anchored:popover-open { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
   .d-notices.anchored .notice-panel { display: flex; flex-direction: column; min-height: 0; }
@@ -326,7 +326,7 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-shown { z-index: 25; }
 .menu.d-menu[popover] { bottom: calc(var(--bar-room) + 4px); left: var(--bar-m); right: auto; left: auto; top: auto; }
 .menu.d-menu.placed[popover] { bottom: auto; right: auto; }
-@media (max-width: 599px) { .menu.d-menu[popover] { bottom: auto; top: calc(env(safe-area-inset-top) + 60px); right: var(--s3); } }
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) { .menu.d-menu[popover] { bottom: auto; top: calc(env(safe-area-inset-top) + 60px); right: var(--s3); } }
 
 /* ---------- the app switcher (decision 395, SHELL-03; Switch.js) ----------
  * The modes are classes of the desk (sw-strip, sw-over, sw-cards, sw-app) and the custom properties --cw --ch --k (the size of a window and the scale of a thumbnail); a window stays where it is in the document, so its frame lives on:
@@ -392,7 +392,11 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-desk.sw-over .d-win.sw-sel > .d-wbody { box-shadow: var(--ring-pick); }
 .d-desk.sw-over .d-win { cursor: pointer; }
 
-@media (max-width: 599px) {
+
+/* the phone's bars (decision 851): the status bar at the top (a slim Tray of the compact kind; a tap or a pull down opens the notices panel from the top) and the navigation at the bottom (Back, Home, Open apps). Both stand above the launcher, the cards and the open app;
+ * the panel, the drawer and the recent apps leave their room. Only tokens and the base's plate material. */
+.p-bars { display: none; }
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) {
   .d-desk.sw-cards { --home-h: var(--p-nav); display: block; position: fixed; inset: 0; z-index: 45; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); background: color-mix(in oklab, var(--surface-2) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .d-desk.sw-app { --home-h: var(--p-nav); display: block; position: fixed; inset: 0; z-index: 45; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); background: var(--surface); }
   .d-desk.sw-cards :is(.d-bar, .d-dock, .d-wall), .d-desk.sw-app :is(.d-bar, .d-dock, .d-wall, .d-widgets, .d-snap) { display: none; }
@@ -409,12 +413,6 @@ b-desk.dragging iframe { pointer-events: none; }
   .d-desk.sw-app .d-work > .d-win.focus, .d-desk.sw-app .d-work > .d-win.focus.st-min { display: flex; left: 0; top: 0; width: 100%; height: 100%; min-height: 0; border-radius: 0; box-shadow: none; }
   .d-desk.sw-app .d-win.focus > .d-wbar, .d-desk.sw-app .d-win.focus > .d-rs { display: none; }
   .d-desk.sw-app .d-win.focus > .d-wbody, .d-desk.sw-app .d-win.focus > .d-wbody > iframe { border-radius: 0; }
-}
-
-/* the phone's bars (decision 851): the status bar at the top (a slim Tray of the compact kind; a tap or a pull down opens the notices panel from the top) and the navigation at the bottom (Back, Home, Open apps). Both stand above the launcher, the cards and the open app;
- * the panel, the drawer and the recent apps leave their room. Only tokens and the base's plate material. */
-.p-bars { display: none; }
-@media (max-width: 599px) {
   :root { --p-sb: 32px; --p-nav: 48px; }
   .p-bars { display: contents; }
   .p-status { position: fixed; top: 0; left: 0; right: 0; z-index: 60; box-sizing: border-box; height: calc(env(safe-area-inset-top) + var(--p-sb)); padding: env(safe-area-inset-top) var(--s4) 0; display: flex; align-items: center; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -449,13 +447,13 @@ b-desk.dragging iframe { pointer-events: none; }
   .p-q.on { background: var(--accent-soft); }
   .d-notices .notice-bulk { position: sticky; top: 0; z-index: 2; margin: var(--s3) calc(-1 * var(--s3)) 0; padding: var(--s1) var(--s3) var(--s1) var(--s4); background: var(--surface-2); }      /* the head stays while the panel scrolls */
 }
-@media (min-width: 600px) { .p-head, .p-quick, .p-grip { display: none; } }
+@media (min-width: 600px) and (not ((pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)))) { .p-head, .p-quick, .p-grip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .d-desk.sw-cards .d-work > .d-win { transition: none; } }
 
 /* the search of the desk (decision 398): a panel like Spotlight on a desktop (centred, near the top), a sheet from the top on a phone; the results are the dense list of the kit, grouped by source. No lines: the groups are told apart by their names and by room */
 .d-spot { position: fixed; inset: 12vh auto auto 50%; translate: -50% 0; margin: 0; z-index: 45; width: min(600px, calc(100vw - 24px)); max-height: min(70dvh, 640px); padding: 14px 14px var(--s2); border: 0; border-radius: 24px; overflow-y: auto; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-3); }
 .d-spot::backdrop { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-@media (max-width: 599px) { .d-spot { inset: 12px auto auto 50%; max-height: calc(100dvh - 24px); } }
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) { .d-spot { inset: 12px auto auto 50%; max-height: calc(100dvh - 24px); } }
 b-search { display: block; }
 .search-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-top: var(--s3); }
 .search-hint, .search-none { margin: 0; padding: var(--s2) var(--s1); color: var(--text-2); font-size: var(--text-s); }

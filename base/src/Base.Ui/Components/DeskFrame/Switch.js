@@ -6,11 +6,11 @@
 //          a program of the launcher opens in a window of the desk that fills the screen.
 // A program that cannot be shown in a window (no data-frame) is not a card. Without this script nothing of it shows (PAGE-01: the windows, the launcher's recents and the button's place are server markup that works without it).
 // Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
+import { PHONE } from './PhoneShell.js';
 import { isTextTarget } from './DeskKeys.js';
 import { backStep, recentsOrder } from './PhoneBack.js';
 import { still } from './glide.js';
 
-const PHONE = '(max-width: 599px)';
 const MODES = ['sw-over', 'sw-cards', 'sw-app'];
 const Z0 = 5;
 const SLOP = 10;                // px a press must move before it is a swipe
@@ -42,6 +42,7 @@ class BSwitch extends HTMLElement {
     this.#mq = matchMedia(PHONE);
     if (!this.#mq.matches) this.#desk.classList.remove('sw-app');      // the server wrote it for a phone that is wide now (a turned phone, decision 1132)
     this.#mq.addEventListener('change', this.#resized);
+    addEventListener('resize', this.#turned);
     this.#desk.addEventListener('click', this.#click);
     this.#desk.addEventListener('pointerdown', this.#down);
     this.#desk.addEventListener('pointermove', this.#move);
@@ -66,6 +67,7 @@ class BSwitch extends HTMLElement {
 
   disconnectedCallback() {
     this.#mq?.removeEventListener('change', this.#resized);
+    removeEventListener('resize', this.#turned);
     this.#desk?.removeEventListener('click', this.#click);
     this.#desk?.removeEventListener('pointerdown', this.#down);
     this.#desk?.removeEventListener('pointermove', this.#move);
@@ -336,6 +338,9 @@ class BSwitch extends HTMLElement {
     if (!this.#phone) this.#hidden = app ? null : front;
     else if (front && !front.classList.contains('st-min') && front !== this.#hidden) this.#enter('sw-app');
   };
+
+  // a phone that is turned stays a phone (decision 1144): nothing changes but the size of the cards
+  #turned = () => this.#fit();
 
   #keydown = (e) => {
     if (e.key === 'Escape') {

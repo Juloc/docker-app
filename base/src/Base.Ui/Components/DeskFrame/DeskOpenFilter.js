@@ -154,6 +154,12 @@ function cleanApp(data, appOrigin, own) {
   return found;
 }
 
+/** The app of the desk an address of another origin belongs to, for a link the desk's own page shows (decision 1145): {app, url} or null; <own> as for {@link acceptOpen}. */
+export function appFor(url, own) {
+  const found = cleanApp({ url }, own?.origin, own);
+  return found && new URL(found.url).origin !== own.origin ? { app: found.app, url: found.url } : null;
+}
+
 /**
  * What the desk may do for this message, or null (drop it): {kind: 'open', url, title} or {kind: 'title', title}; from a program with sessions also
  * {kind: 'hello'}, {kind: 'session', id, name, windows, pins, path, mark, programs} (null when not sent or, for path and mark, not right; an empty list of windows is a session without windows), {kind: 'session', id, end: true}, {kind: 'front', id, win}, {kind: 'bar', tools} and {kind: 'keys', all}.

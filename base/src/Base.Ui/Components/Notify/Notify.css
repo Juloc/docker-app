@@ -28,7 +28,7 @@ a.notice-title:hover { text-decoration: underline; }
 .d-notices .notice-list { gap: var(--s2); }
 .notice-from { display: none; }
 /* a phone (the mockup of the lock screen): no group heading; each app's entries are cards joined with a 3 px seam, rounded at the ends of the block, the card says "App · time" above its title */
-@media (max-width: 599px) {
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) {
   .notice-app { display: none; }
   .notice-items { gap: 3px; }
   .notice-item { padding: 14px 16px 14px 14px; border-radius: 10px; background: var(--surface); }

@@ -9,6 +9,7 @@
 // one level up (null: at the top), `inside(at)` says whether the view on screen is further in than `at`, the address of this page the person came to first. Inside, the arrow leads up; else to the place they came from, and up only when
 // there is none. A press for up asks the page first ('base:up', cancelable), so it can take the step in place; the address is followed when it does not.
 // A link with data-back goes to that very entry. A form posts up to five such places in _back; the server takes the first when the post finished something (PageHost, BackPlaces).
+import './NewVersion.js';      // every page of the frame notices a new version of the server (decision 1146)
 import { onPage } from './dom.js';
 import { leaveOr } from './LeaveGuard.js';
 import { leftOpen } from './Step.js';        // Back closes the window over the page first (decision 1067): on every page of the frame

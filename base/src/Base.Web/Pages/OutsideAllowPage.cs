@@ -13,6 +13,12 @@ internal static class OutsideAllow
 {
     private const string WindowMark = ".w";
 
+    /// <summary>The name of the connect page's own window in <c>/outside/window</c> (decision 1145): no provider, its landing is <see cref="ConnectAskPage.Address"/>.</summary>
+    public const string Connect = "base-connect";
+
+    /// <summary>A connect of the connect page that runs in a window of its own (a frame of a desk, an installed app): its way back ends there.</summary>
+    public static void RememberConnect(HttpContext ctx, AppId app) => ctx.Response.Cookies.Append(Name(app, ctx.Request.IsHttps), Connect + WindowMark, Options(ctx.Request));
+
     private static string Name(AppId app, bool https) => Cookies.Name(app, "allowfor", https);
 
     private static CookieOptions Options(HttpRequest request) => Cookies.Options(request, TimeSpan.FromMinutes(10));
@@ -21,12 +27,13 @@ internal static class OutsideAllow
         ctx.Response.Cookies.Append(Name(app, ctx.Request.IsHttps), window ? provider + WindowMark : provider, Options(ctx.Request));
 
     /// <summary>Reads the cookie and takes it away: null when there is none or it names no provider of this app.</summary>
-    public static (OutsideProvider Provider, bool Window)? Take(HttpContext ctx, AppId app, OutsideRegistry registry, bool ai)
+    public static (OutsideProvider? Provider, bool Window)? Take(HttpContext ctx, AppId app, OutsideRegistry registry, bool ai)
     {
         var name = Name(app, ctx.Request.IsHttps);
         if (!ctx.Request.Cookies.TryGetValue(name, out var value)) return null;
         Forget(ctx, app);
         var window = value.EndsWith(WindowMark, StringComparison.Ordinal);
+        if (value == Connect + WindowMark) return (null, true);
         return AiLink.Find(registry, window ? value[..^WindowMark.Length] : value, ai) is { } provider ? (provider, window) : null;
     }
 

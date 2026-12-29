@@ -111,5 +111,6 @@ internal static partial class CatalogueForms
         ["AppFrame"] = "the app's setting of its frame", ["PageWindow"] = "how a link to a page opens; no look",
         ["Radius"] = "the app's look (BaseAppOptions.Look)", ["Density"] = "the app's look (BaseAppOptions.Look)", ["Elevation"] = "the app's look (BaseAppOptions.Look)", ["Hover"] = "the app's look (BaseAppOptions.Look)",
         ["Font"] = "the app's look (BaseAppOptions.Look)", ["Side"] = "the app's look (BaseAppOptions.Look)",
+        ["ChatState"] = "where an answer of a chat stands; the Chat example and /base/catalog/chat show them", ["ChatWho"] = "who wrote a message; the two sides of the Chat example",
     };
 }

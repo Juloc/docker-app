@@ -73,6 +73,10 @@ async function change(event, url, type) {
     const answer = await fetch(url, { headers: { Accept: 'text/html' }, credentials: 'same-origin', signal: event.signal });
     if ((answer.headers.get('Content-Disposition') ?? '').startsWith('attachment')) { download(url, type); return; }
     if (!good({ status: answer.status, type: answer.headers.get('Content-Type'), answerUrl: answer.url, pageUrl: location.href })) return plain();
+    // a server with another version (decision 1146, kit.js): a plain load, so this document and its scripts are new too
+    const mine = performance.getEntriesByType('navigation')[0]?.serverTiming?.find((t) => t.name === 'build')?.description;
+    const theirs = /build;desc="?([\w-]+)/.exec(answer.headers.get('Server-Timing') ?? '')?.[1];
+    if (mine && theirs && mine !== theirs) return plain();
     const next = new DOMParser().parseFromString(await answer.text(), 'text/html');
     const kept = keeper();
     const fresh = kept && next.querySelector(`[data-keep="${CSS.escape(kept.dataset.keep)}"]`);

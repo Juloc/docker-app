@@ -29,5 +29,5 @@
 .d-wlist [data-act="g-show"].cur { background: var(--accent-soft); }
 .d-wlist .d-ml.danger { color: var(--danger); }
 /* the phone's bar is as it was: no pale marks there */
-@media (max-width: 599px) { .d-keys > .d-gpin { display: none; } }
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) { .d-keys > .d-gpin { display: none; } }
 @media (forced-colors: active) { .d-gr { border: 1px solid CanvasText; } .d-gr.on { border-width: 2px; } }

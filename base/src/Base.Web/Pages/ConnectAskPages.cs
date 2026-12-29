@@ -18,6 +18,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
 
     private AskView _view = new([]);
     private string? _result;
+    private bool _partitioned;
     private IReadOnlyList<string> _missing = [];
 
     private static readonly Choice[] Kinds = [new(ConnectionKind.Hub, "linkto.kind_hub"), new(ConnectionKind.App, "linkto.kind_app")];
@@ -46,6 +47,8 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         var view = await c.Run(read, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
         _view = view.Value;
+        // the session of a frame of another site is its own (partitioned): a window has not got it, so the way on is this page in a tab
+        _partitioned = Cookies.ReadSession(app, c.Request).Framed;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -66,7 +69,8 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
             if (view.Ok) _view = view.Value;
             return PageResult.Again(started.Error!);
         }
-        OutsideAllow.Forget(c.Request.HttpContext, app);          // a connect started here ends here, whatever an abandoned "Allow" left
+        // a connect started here ends here, whatever an abandoned "Allow" left; one that runs in a window of its own (a granter is never framed) comes back to the page that waits (decision 1145)
+        if (form.Get("window") == "1") OutsideAllow.RememberConnect(c.Request.HttpContext, app); else OutsideAllow.Forget(c.Request.HttpContext, app);
         return PageResult.GoOn(started.Value.Url);
     }
 
@@ -111,7 +115,9 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         page.Add(new Card("linkto.start",
             new Muted("linkto.start_hint"),
             new ProblemNotice(Form.Problem),
-            new Form(Address, [.. FormParts()]) { Confirms = "connect.ask" }));
+            _partitioned
+                ? new LinkButton(Address, "outside.new_tab", ButtonKind.Primary) { NewTab = true, Wide = true }
+                : new OutsideWindow(OutsideAllow.Connect, new Form(Address, [.. FormParts()]) { Confirms = "connect.ask" })));
         page.Add(new Card("linkto.list", new Table<ConnectionRow>(_view.Connections, Columns, "linkto.empty") { LabelKey = "linkto.list", Empty = new EmptyState(Ic.Globe, "linkto.empty") }));
     }
 }
@@ -134,7 +140,11 @@ internal sealed class ConnectBackPage(FinishConnectAsk finish, OutsideRegistry o
         var done = await c.Run(finish, new ConnectBackInput(One("code"), One("state"), One("iss"), One("error"), c.Origin));
         // a connect that was started to allow Google (decision 1054) or the AI (decision 1059) at the hub goes back to that provider's landing page, when it worked and nothing is missing
         var missing = done.Ok ? done.Value.Missing : null;
-        if (OutsideAllow.Take(c.Request.HttpContext, app, outside, options.BaseApp.HasFlag(BasePageSet.Ai)) is { } back && done.Ok && missing is null) { c.Redirect(OutsideDoors.End(back.Provider, "allowed", back.Window)); return; }
+        var back = OutsideAllow.Take(c.Request.HttpContext, app, outside, options.BaseApp.HasFlag(BasePageSet.Ai));
+        if (back is { Provider: { } provider } && done.Ok && missing is null) { c.Redirect(OutsideDoors.End(provider, "allowed", back.Value.Window)); return; }
+        // the connect page's own window (decision 1145) closes on a clean end only; anything that has something to say stays in it, where it can be read
+        var word = done.Ok && missing is null ? "ready" : !done.Ok && ConnectOutcome.Of(done.Error!) == ConnectOutcome.Denied ? "denied" : null;
+        if (back is { Provider: null } && word is not null) { c.Redirect(ConnectRules.WithQuery(OutsideWindow.DonePath, ("outside", OutsideAllow.Connect), ("result", word))); return; }
         c.Redirect(ConnectAskPage.Address + "?r=" + (done.Ok ? ConnectOutcome.Ok : ConnectOutcome.Of(done.Error!))
             + (missing is null ? "" : "&m=" + string.Join(',', missing.Select(m => m.Code).Distinct(StringComparer.Ordinal))));
     }

@@ -18,9 +18,9 @@ class BCheckTree extends HTMLElement {
   #changed(e) {
     const item = e.target.closest('.ck-item');
     if (!item) return;
-    if (e.target.parentElement.matches('.ck-all')) for (const box of item.querySelectorAll('.ck-rows input')) { box.checked = e.target.checked; box.indeterminate = false; }
+    if (e.target.parentElement.matches('.ck-all')) for (const box of item.querySelectorAll('.ck-rows input')) if (!(e.target.checked && box.closest('.ck-gone'))) { box.checked = e.target.checked; box.indeterminate = false; }
     for (let one = item; one; one = one.parentElement.closest('.ck-item')) {      // it and what stands over it
-      const rows = under(one);
+      const rows = under(one).filter((r) => !r.classList.contains('ck-gone') || boxOf(r).checked);      // an unticked row that can no longer be chosen does not count
       if (rows.length) Object.assign(boxOf(one), headState(rows.map((r) => ({ checked: boxOf(r).checked, partly: boxOf(r).indeterminate }))));
     }
   }

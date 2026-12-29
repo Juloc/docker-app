@@ -407,6 +407,11 @@ internal sealed class CataloguePage(AppInfo info, CatalogueApp app) : Page
             page.Title("catalog.title").Add(new PickList("category", [.. CatalogueExamples.CategoryRows(), new PickRow("new", "Newly added") { Colour = 2 }]) { NoneKey = "picker.none", Source = Catalogue.Path + "?pick=rows" });
             return;
         }
+        if (_query?.Invoke("pick") == "checks")
+        {
+            page.Title("catalog.title").Add(new CheckTree("rows", "catalog.pick.accounts", [.. CatalogueExamples.ManyRows(), new PickRow("new", "Newly added") { Colour = 2 }]));
+            return;
+        }
         if (_sheet is { } when)
         {
             page.Title("catalog.title").Add(new DialogCard("catalog.entry.entry", Catalogue.Path, CatalogueExamples.EntrySheet(Catalogue.Path, when), [],

@@ -141,25 +141,30 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
 }
 
 /// <summary>
-/// The pictures of an app on its page (decision 942): large, 16:10, side by side in a well that is swiped or scrolled; each opens in full in a new tab. Decoration beside the words of the page: a picture has the caption as its name. The well takes the focus, so the arrow keys scroll it.
+/// The pictures of an app on its page (decision 942): large, 16:10, side by side in a well that is swiped or scrolled; a press shows one large over the page (<c>&lt;b-gallery&gt;</c>, decision 1145: never a new tab, which leaves a window of the desk); without script each is a link to the picture. Decoration beside the words of the page: a picture has the caption as its name. The well takes the focus, so the arrow keys scroll it.
 /// </summary>
 /// <param name="pictures">Paths of this server with a caption each, at most <see cref="Max"/>.</param>
 public sealed class AppGallery(IReadOnlyList<(string Src, string Caption)> pictures) : IComponent
 {
     public const int Max = 12;
 
+    private static readonly Attr DataShot = Attr.Data("shot");
+
     public void Write(ref Html h)
     {
         if (pictures.Count > Max) throw new ArgumentException($"An app shows at most {Max} pictures.", nameof(pictures));
-        h.Use("c/AppShelf.css");
+        h.Use("c/AppShelf.css"); h.Use("c/Gallery.js");
+        h.Open(Tag.BGallery);
         h.Open(Tag.Ul); h.Class("card"u8); h.Class("as-pictures"u8); h.Set(Attr.Tabindex, "0"); h.AttrT(Attr.AriaLabel, "appgallery.label");
         foreach (var (src, caption) in pictures)
         {
             if (!RequestChecks.IsOwnImagePath(src)) throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(pictures));
-            h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, src); h.NewTab();
+            h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, src); h.Flag(DataShot);
             h.Open(Tag.Img); h.Set(Attr.Src, src); h.Set(Attr.Alt, caption); h.Close(Tag.Img);
             h.Close(Tag.A); h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
+        Gallery.LargeWindow(ref h, pictures.Count);
+        h.Close(Tag.BGallery);
     }
 }

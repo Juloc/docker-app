@@ -311,7 +311,7 @@ internal static partial class CatalogueExamples
                 new TakeCard("E-book") { Sub = new Text("English"), Lines = [(Ic.List, new Text("24 chapters"))], Availability = MediaAvailability.Have, Progress = 32, ProgressText = "32 % read", Current = true, Key = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book } },
                 new TakeCard("Audiobook") { KindIcon = Ic.Headphones, Sub = new Text("English"), Lines = [(Ic.Clock, new Text("9 h 25 min"))], Availability = MediaAvailability.Have, Key = new LinkButton("/base/catalog", "catalog.media.play", ButtonKind.Neutral) { IconName = Ic.Headphones } })) { MoreHref = "/base/catalog" },
             new PanelCols([new PanelCard(people)], [facts]) { Level = true },
-            new PanelPart("catalog.media.details", new TrackList(new Track("1", "Low Tide", "/base/catalog", "2:41"), new Track("2", "Night Ferry", "/base/catalog", "3:15") { Current = true }, new Track("3", "Beacon", null, null) { Note = "not available" })));
+            new PanelPart("catalog.media.details", new TrackList(new Track("1", "Low Tide", "/base/catalog", "2:41") { Play = new MediaPost("/base/catalog", ("start", "1")) }, new Track("2", "Night Ferry", "/base/catalog", "3:15") { Current = true }, new Track("3", "Beacon", null, null) { Note = "not available" })));
         // end
     }
 

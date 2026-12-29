@@ -48,6 +48,9 @@ chart-donut
 chart-lines
 chart-with-gaps
 chart-with-legend
+chat
+chat-blocks
+chat-list-and-head
 check-chips
 check-list
 check-list-with-colours-and-sparks
@@ -246,6 +249,7 @@ period-stepper
 phone-top-bar-switch
 pick-field
 pick-field--a-tree
+pick-field--several
 pill
 popover-anchored-to-a-button
 post-and-swap

@@ -10,7 +10,7 @@
 .ck-all { position: absolute; z-index: 1; top: 0; inset-inline-start: var(--s3); min-height: 48px; }
 summary.ck-row { padding-inline-start: calc(var(--s3) + 26px + var(--s2)); font-weight: 600; list-style: none; }
 summary.ck-row::-webkit-details-marker { display: none; }
-summary.ck-row > :is(.pf-end, .icon) { flex: none; color: var(--text-2); font-size: var(--text-s); font-weight: 400; }
+summary.ck-row > :is(.pf-end, .icon), summary.ck-row .pf-valued > .pf-end { flex: none; color: var(--text-2); font-size: var(--text-s); font-weight: 400; }
 summary.ck-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .ck-fold[open] > .ck-row > .icon { rotate: 180deg; }
 .ck-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 0 var(--s1) var(--s2) var(--s5); }

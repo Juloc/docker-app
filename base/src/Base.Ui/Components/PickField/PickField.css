@@ -12,6 +12,23 @@ b-choose { min-width: 0; }
 .pf-empty { color: var(--text-2); }
 .pf-sub { color: var(--text-2); font-size: var(--text-s); }
 .pf-end { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* a row with a figure: it floats at the end of the name's line; where both do not fit it goes on behind the second line, and the name breaks only between words */
+.pf-name.pf-valued { display: flow-root; }
+.pf-valued > span { overflow-wrap: break-word; hyphens: manual; }
+.pf-valued > .pf-sub { display: block; }
+.pf-valued > .pf-end { float: inline-end; margin-inline-start: var(--s2); }
+
+/* several (PickManyField): the chosen rows stand side by side in the field and share its width */
+.pf[data-pf-many] .pf-now { flex-wrap: wrap; row-gap: var(--s1); }
+.pf-one { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s1); min-width: 0; }
+.pf-more { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pf-one > .icon { flex: none; color: var(--text-2); }
+/* its window: the tree of check boxes takes the list's place, the search and the keys stand still */
+@media (scripting: enabled) {
+  .pf-win .ck > * { flex: none; }
+  .pf-win .ck > .ck-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .pf-win .pf-body.long > .ck > .ck-list { flex-basis: 100dvh; }
+}
 
 .pf-recent { display: grid; gap: var(--s1); }
 .pf-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -53,4 +70,7 @@ b-choose { min-width: 0; }
 /* without script the choices stand open under the label; what only script does is not drawn */
 @media (scripting: none) {
   .pf-key, .pf-search:not(form .pf-search), .pf-recent, .pf-form [data-pf-card], .pf [data-pf-card] { display: none; }
+  /* several: every group stands open, and the box of a heading that only script turns is not drawn */
+  .pf-win details.ck-fold::details-content { content-visibility: visible; block-size: auto; }
+  .pf-win .ck-all > input:not([name]) { display: none; }
 }

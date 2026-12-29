@@ -6,6 +6,9 @@ public sealed record Track(string Number, string Name, string? Href, string? Len
     /// <summary>Who plays it, when that differs from the album; null for none.</summary>
     public string? Artists { get; init; }
 
+    /// <summary>What a press on the number does: it plays the song (a post, so no GET changes data), while the row leads to <see cref="Href"/>, the song's own place. Null: the whole row is one key, as on an album.</summary>
+    public MediaPost? Play { get; init; }
+
     /// <summary>The heart of the song; null for none.</summary>
     public MediaHeart? Heart { get; init; }
 
@@ -30,7 +33,15 @@ public sealed class TrackList(params Track[] tracks) : IComponent
         foreach (var t in tracks)
         {
             h.Open(Tag.Li); h.Open(Tag.Div); h.Class("episode-row"u8); if (t.Current) h.Class("current"u8); if (t.Href is null) h.Class("missing"u8); if (t.Id is not null) { MediaCard.CheckId(t.Id, nameof(t.Id)); h.Set(Attr.Id, t.Id); }
-            h.Open(Tag.Span); h.Class("episode-no"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.B); h.Text(t.Number); h.Close(Tag.B); if (t.Href is not null) Icon.WriteSmall(ref h, "play"); h.Close(Tag.Span);
+            if (t.Play is { } play)
+            {
+                Form.Begin(ref h, play.Action, "track-play");
+                foreach (var (name, value) in play.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
+                h.Open(Tag.Button); h.Class("episode-no"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, "media.cover.play", ("title", t.Name)); h.AttrT(Attr.Title, "media.cover.play", ("title", t.Name));
+                h.Open(Tag.B); h.Text(t.Number); h.Close(Tag.B); Icon.WriteSmall(ref h, "play"); h.Close(Tag.Button);
+                h.Close(Tag.Form);
+            }
+            else { h.Open(Tag.Span); h.Class("episode-no"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.B); h.Text(t.Number); h.Close(Tag.B); if (t.Href is not null) Icon.WriteSmall(ref h, "play"); h.Close(Tag.Span); }
             h.Open(Tag.Div); h.Class("episode-text"u8);
             h.Open(Tag.Strong); if (t.Href is { } href) { h.Open(Tag.A); h.Class("episode-link"u8); h.Set(Attr.Href, href); h.Text(t.Name); h.Close(Tag.A); } else h.Text(t.Name); h.Close(Tag.Strong);
             if (t.Artists is not null) { h.Open(Tag.Span); h.Class("track-by"u8); h.Text(t.Artists); h.Close(Tag.Span); }

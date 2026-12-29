@@ -26,6 +26,10 @@ public sealed class CheckTree(string name, string labelKey, IReadOnlyList<PickRo
     internal string NothingKey { get; init; } = "picklist.nothing";
     /// <summary>The rows are the matches of a search of the server: none at all says so.</summary>
     internal bool Searched { get; init; }
+    /// <summary>Rows that are chosen but can no longer be (<see cref="PickManyField"/> marks them).</summary>
+    internal IReadOnlySet<string>? Gone { get; init; }
+    /// <summary>A group that holds a tick stands open (<see cref="PickManyField"/>).</summary>
+    internal bool OpenTicked { get; init; }
 
     public void Write(ref Html h)
     {
@@ -46,38 +50,37 @@ public sealed class CheckTree(string name, string labelKey, IReadOnlyList<PickRo
     }
 
     // whether a row's box is ticked, and whether something under it is not: a ticked row under it ticks it, and so does its own tick
-    private static (bool On, bool Partly) State_(PickRow r, ILookup<string, PickRow> under, HashSet<string> own, HashSet<string> parents)
+    internal static (bool On, bool Partly) Ticked(PickRow r, ILookup<string, PickRow> under, HashSet<string> own, HashSet<string> parents)
     {
         var kids = under[r.Id].ToList();
         if (kids.Count == 0) return (own.Contains(r.Id), false);
-        var states = kids.Select(k => State_(k, under, own, parents)).ToList();
+        var states = kids.Select(k => Ticked(k, under, own, parents)).ToList();
         var on = states.Any(s => s.On) || (r.Choosable && parents.Contains(r.Id));
         return (on, on && !states.All(s => s.On && !s.Partly));
     }
 
-    private void Item(ref Html h, PickRow r, ILookup<string, PickRow> under, HashSet<string> own, HashSet<string> parents)
+    private void Item(ref Html h, PickRow r, ILookup<string, PickRow> under, HashSet<string> own, HashSet<string> parents, PickRow? heading = null)
     {
         var kids = under[r.Id].ToList();
-        var (on, partly) = State_(r, under, own, parents);
-        h.Open(Tag.Div); h.Class("ck-item"u8);
+        var (on, partly) = Ticked(r, under, own, parents);
+        h.Open(Tag.Div); h.Class("ck-item"u8); if (Gone?.Contains(r.Id) == true) h.Class("ck-gone"u8);
         if (kids.Count == 0)
         {
-            h.Open(Tag.Label); h.Class("check"u8); h.Class("ck-row"u8);
+            h.Open(Tag.Label); h.Class("check"u8); h.Class("ck-row"u8); PickRows.Borrow(ref h, r, heading);
             Box(ref h, r.Choosable ? name : null, r.Id, on);
             Face(ref h, r);
-            PickRows.End(ref h, r.End);
             h.Close(Tag.Label);
             h.Close(Tag.Div);
             return;
         }
         h.Open(Tag.Label); h.Class("check"u8); h.Class("ck-all"u8); Box(ref h, r.Choosable ? ParentName ?? name : null, r.Id, on, partly, r.Name); h.Close(Tag.Label);
-        h.Open(Tag.Details); h.Class("ck-fold"u8);
-        h.Open(Tag.Summary); h.Class("ck-row"u8);
+        h.Open(Tag.Details); h.Class("ck-fold"u8); if (OpenTicked && on) h.Flag(Attr.Open);
+        h.Open(Tag.Summary); h.Class("ck-row"u8); PickRows.Borrow(ref h, r, heading);
         Face(ref h, r);
-        h.Open(Tag.Span); h.Class("pf-end"u8); h.Text(r.End ?? kids.Count.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span);
+        if (string.IsNullOrEmpty(r.End)) { h.Open(Tag.Span); h.Class("pf-end"u8); h.Text(kids.Count.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span); }      // a figure of its own stands with the name
         Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
-        h.Open(Tag.Div); h.Class("ck-rows"u8); foreach (var k in kids) Item(ref h, k, under, own, parents); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("ck-rows"u8); foreach (var k in kids) Item(ref h, k, under, own, parents, r); h.Close(Tag.Div);
         h.Close(Tag.Details);
         h.Close(Tag.Div);
     }
@@ -85,7 +88,7 @@ public sealed class CheckTree(string name, string labelKey, IReadOnlyList<PickRo
     private static void Face(ref Html h, PickRow r)
     {
         PickRows.Sign(ref h, r);
-        PickRows.Name(ref h, r.Name, r.Sub);
+        PickRows.Name(ref h, r.Name, r.Sub, r.End);
     }
 
     private static void Box(ref Html h, string? field, string value, bool on, bool partly = false, string? label = null)

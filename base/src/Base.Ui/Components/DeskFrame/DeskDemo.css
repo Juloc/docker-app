@@ -95,7 +95,7 @@
 .d-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; outline: none; }
 
 /* the same windows on a phone (decision 851): the window is the app and fills the screen, so the side list becomes one scrolling row of places above the list (as the pages of base do on a phone), the list fills the room and the columns that do not fit go */
-@media (max-width: 599px) {
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) {
   .d-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .d-app.single { grid-template-rows: minmax(0, 1fr); }
   .d-app-side { flex-direction: row; align-items: center; gap: var(--s1); margin: var(--s2) var(--s3) 0; padding: var(--s1); border-radius: var(--r-full); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; position: relative; }

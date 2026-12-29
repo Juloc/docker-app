@@ -2,6 +2,7 @@
 // An installed app that leaves its address for the hub is kept in a browser frame by Android, even after the way back. So, only in an installed app and never in a frame:
 // a press opens the hub's flow in a window of its own, whose way back ends on /sign-in/window; that page tells this window (a channel of this origin) and closes.
 // This window then goes on to the next stop, signed in. Without script, in a browser tab and in a frame of a desk the form posts in place, as before.
+// A part that says data-framed (decision 1145, the page where an account is connected) does it in a frame of a desk too.
 const CHANNEL = 'base-hub-window';
 const DONE = '/sign-in/window';
 const installed = () => window.top === window
@@ -10,7 +11,7 @@ const local = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWit
 
 class BHubWindow extends HTMLElement {
   connectedCallback() {
-    if (!installed()) return;
+    if (!installed() && !this.dataset.framed) return;
     const form = this.querySelector('form');
     if (!form) return;
     form.addEventListener('submit', (e) => {

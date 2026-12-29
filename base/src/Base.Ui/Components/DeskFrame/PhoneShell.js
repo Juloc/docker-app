@@ -1,0 +1,3 @@
+// THE ONE rule for "this is a phone" of the desk (decision 1144), used by every script of the shell and written out, word for word, in its stylesheets (PhoneShellTests): a window narrower than 600 px, or a touch phone (coarse pointer, no
+// hover) whose SCREEN has a short side under 600 px, so a phone that is turned stays a phone. The screen, not the window: the on-screen keyboard makes the window of a tablet low (interactive-widget=resizes-content), never its screen.
+export const PHONE = '(max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px))';

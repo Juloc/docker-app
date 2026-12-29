@@ -1,6 +1,6 @@
 /* The taskbar joins the lower edge while a window is large or snapped (decision 961, linked by DeskFrame after its own styles): the full width, square, lower, one fine edge at the top; the windows and the menus over the
  * bar follow by --bar-room and --bar-m. Without such a window (closed, made small, minimised) the bar floats again. The pictures keep their size, so nothing in the bar changes but its frame. No script: the state is the windows' own. */
-@media (min-width: 600px) {
+@media (min-width: 600px) and (not ((pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)))) {
   .d-desk:has(> .d-work > .d-win:is(.st-max, .st-left, .st-right, .st-tl, .st-tr, .st-bl, .st-br, .st-third1, .st-third2, .st-third3, .st-l23, .st-r23)) { --bar-m: 0px; --bar-now: min(48px, var(--bar-h)); }
   .d-desk:has(> .d-work > .d-win:is(.st-max, .st-left, .st-right, .st-tl, .st-tr, .st-bl, .st-br, .st-third1, .st-third2, .st-third3, .st-l23, .st-r23)) > .d-dock { border-radius: 0; background: color-mix(in oklab, var(--surface) 88%, transparent); box-shadow: var(--edge-bar); }
   .d-desk:has(> .d-work > .d-win:is(.st-max, .st-left, .st-right, .st-tl, .st-tr, .st-bl, .st-br, .st-third1, .st-third2, .st-third3, .st-l23, .st-r23)) > .d-dock .d-start-btn { width: calc(var(--bar-now) - 4px); height: calc(var(--bar-now) - 4px); }
@@ -13,14 +13,14 @@
   .d-work > .d-win:is(.st-left, .st-right, .st-tl, .st-tr, .st-bl, .st-br, .st-third1, .st-third2, .st-third3, .st-l23, .st-r23) { --win-r: 0px; box-shadow: var(--edge-snap); }
   .d-work > .d-win.st-max { --win-r: 0px; box-shadow: none; }
 }
-@media (min-width: 600px) and (prefers-reduced-motion: no-preference) {
+@media (min-width: 600px) and (not ((pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)))) and (prefers-reduced-motion: no-preference) {
   .d-desk > .d-dock { transition: left var(--dur) var(--ease), right var(--dur) var(--ease), bottom var(--dur) var(--ease), height var(--dur) var(--ease), border-radius var(--dur) var(--ease); }
 }
 
 /* a phone with a program in front (decision 1132): a pull down does not reload the desk under it, and what the page wrote into the window does not show before the program's frame stands there */
-@media (max-width: 599px) {
+@media (max-width: 599px), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) {
   :root:has(.d-desk.sw-app) { overscroll-behavior-y: contain; }
 }
-@media (max-width: 599px) and (scripting: enabled) {
+@media (max-width: 599px) and (scripting: enabled), (pointer: coarse) and (hover: none) and ((max-device-width: 599px) or (max-device-height: 599px)) and (scripting: enabled) {
   .d-desk.sw-app .d-win[data-frame]:not([data-own]) > .d-wbody > :not(iframe) { visibility: hidden; }
 }

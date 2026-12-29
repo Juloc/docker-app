@@ -34,14 +34,14 @@ class BGallery extends HTMLElement {
 
   disconnectedCallback() { this.#events?.abort(); }
 
-  #links() { return [...this.querySelectorAll('.gal-item, .gal-strip a')]; }
+  #links() { return [...this.querySelectorAll('.gal-item, .gal-strip a, [data-shot]')]; }
 
   #click(e) {
     const step = e.target.closest('button[data-step]');
     if (step) { this.#show(this.#at + Number(step.dataset.step)); return; }
     const box = this.querySelector('.gal-lb');
     if (e.target.closest('button[data-close]')) { box?.hidePopover(); return; }
-    const link = e.target.closest('.gal-item, .gal-strip a');
+    const link = e.target.closest('.gal-item, .gal-strip a, [data-shot]');
     if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     this.#show(this.#links().indexOf(link));

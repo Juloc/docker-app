@@ -77,6 +77,10 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 .sheet-body.pf-body > *, .sheet-body b-choose.pf-form > * { flex: none; margin-block: 0; }
 .sheet-body.pf-body > .pf-list, .sheet-body b-choose.pf-form > .pf-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .sheet-body.pf-body > .pf-list.long, .sheet-body b-choose.pf-form > .pf-list.long { flex-basis: 100dvh; }     /* a long list takes the height there is from the start: the window stays as it is while one searches */
+/* several (PickManyField): the tree shrinks so that its list scrolls, and the key "new" stays under it. Here, not in PickField.css: that layer lies under the rule above */
+.sheet-body.pf-body > .ck { flex: 0 1 auto; min-height: 0; }
+.sheet-body.pf-body.long > .ck { flex-basis: 100dvh; }
+.sheet-body.pf-body > .ck ~ .btn.pf-new { align-self: flex-end; }
 .pf-win > .sheet-head > .icon-only { flex: none; }
 /* without script the choices stand open under the label, not as a window */
 @media (scripting: none) {

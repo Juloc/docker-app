@@ -7,13 +7,20 @@ namespace Base.Ui;
 /// </summary>
 public sealed class HubWindow(IComponent form) : IComponent
 {
+    private static readonly Attr DataFramed = Attr.Data("framed");
+
+    /// <summary>The page stands in a frame of a desk and its session is the frame's own of the SAME site (a window has it): the press opens the window there too (decision 1145).</summary>
+    public bool Framed { get; init; }
+
     /// <summary>The page the window's flow ends on: it tells the app's window and closes (<see cref="HubWindowDone"/>).</summary>
     public const string DonePath = "/sign-in/window";
 
     public void Write(ref Html h)
     {
         h.Use("c/HubWindow.js");
-        new El(Tag.BHubWindow, form).Write(ref h);
+        var part = new El(Tag.BHubWindow, form);
+        if (Framed) part.Set(DataFramed, "1");
+        part.Write(ref h);
     }
 }
 

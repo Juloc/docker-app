@@ -314,6 +314,11 @@ b-stepper:has(input:focus-visible) { box-shadow: var(--field-focus); }
 .track-heart { position: relative; z-index: 2; flex: none; }
 .track-heart form { margin: 0; }
 .track-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a song whose number is a key of its own: it plays, the row leads to the song. A finger has no pointer to bring the sign up, so there it always shows */
+.track-play { display: contents; }
+.track-play > .episode-no { position: relative; z-index: 1; padding: 0; border: 0; background: none; cursor: pointer; }
+.track-play > .episode-no::before { content: ""; position: absolute; inset: -8px -10px -8px -12px; }     /* a finger hits it as high as the row, beside the words */
+@media (hover: none) { .track-play > .episode-no { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--accent-ink); } .track-play > .episode-no > b { opacity: 0; } .track-play > .episode-no > .icon { opacity: 1; } }
 
 /* a row of titles among panels: its heading is one of theirs */
 .tab-panel-body .media-row > .cluster > h2 { font-size: var(--text-l); padding-inline-start: var(--s1); }

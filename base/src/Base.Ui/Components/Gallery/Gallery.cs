@@ -62,13 +62,18 @@ public sealed class Gallery : IComponent
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
-        // the large picture: a popover (no script, not shown) that the script fills and opens; Escape and a press beside it close it
+        LargeWindow(ref h, _items.Length);
+    }
+
+    /// <summary>The large picture over the page (also <see cref="AppGallery"/>): a popover (no script, not shown) that the script fills and opens; Escape, Back and a press beside it close it.</summary>
+    internal static void LargeWindow(ref Html h, int count)
+    {
         h.Open(Tag.Div); h.Class("gal-lb"u8); h.Set(Popover, "auto"); h.Set(Attr.Role, "dialog"); h.AttrT(Attr.AriaLabel, "gallery.big");
         h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Close(Tag.Img);
         h.Open(Tag.Div); h.Class("gal-nav"u8);
-        if (_items.Length > 1) Key(ref h, Ic.Left, "gallery.prev", DataStep, "-1");
+        if (count > 1) Key(ref h, Ic.Left, "gallery.prev", DataStep, "-1");
         h.Open(Tag.B); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.B);
-        if (_items.Length > 1) Key(ref h, Ic.Right, "gallery.next", DataStep, "1");
+        if (count > 1) Key(ref h, Ic.Right, "gallery.next", DataStep, "1");
         Key(ref h, Ic.X, "common.close", DataClose, "1");
         h.Close(Tag.Div);
         h.Close(Tag.Div);

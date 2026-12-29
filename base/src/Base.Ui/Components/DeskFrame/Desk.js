@@ -6,7 +6,9 @@
 // policy allows (SEC-02). At most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes of this element and
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
-import { acceptOpen, acceptAsk, acceptAt, acceptBack, allowOf, placeAllowed } from './DeskOpenFilter.js';
+import './NewVersion.js';      // the desk stays open for days: like every page notices a new version of the server (decision 1146)
+import { PHONE } from './PhoneShell.js';
+import { acceptOpen, acceptAsk, acceptAt, acceptBack, allowOf, appFor, placeAllowed } from './DeskOpenFilter.js';
 import { frontCookie } from './DeskFront.js';
 import { FrameKeys } from './FrameKeys.js';
 import { programBar } from './ProgramBar.js';
@@ -21,7 +23,6 @@ import { resolveBindings, matchBinding, isTextTarget } from './DeskKeys.js';
 
 const MAX = 20;
 const PHONE_MAX = 6;            // the programs a phone keeps alive at once
-const PHONE = '(max-width: 599px)';
 const SWITCHING = ['sw-over', 'sw-cards'];     // the modes in which a window is a thumbnail or a card: it is not moved, resized or snapped
 const SLOP = 4;                 // px a press must move before it is a drag
 const STEP = 0.05;              // the keys move and resize in steps of 5 % of the work area
@@ -153,6 +154,7 @@ class BDesk extends HTMLElement {
     document.addEventListener('fullscreenchange', this.#fullscreenChange);
     addEventListener('pagehide', this.#leave);
     addEventListener('message', this.#message);
+    document.addEventListener('click', this.#appLink);
     this.#watchLook();
     // a phone keeps few programs alive: what is over the cap (the oldest first, the order the server wrote) is let go, never the one in front
     if (matchMedia(PHONE).matches) for (const win of this.#all.filter((w) => !w.classList.contains('focus')).slice(0, Math.max(0, this.#all.length - PHONE_MAX))) win.remove();
@@ -196,6 +198,7 @@ class BDesk extends HTMLElement {
     document.removeEventListener('fullscreenchange', this.#fullscreenChange);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
+    document.removeEventListener('click', this.#appLink);
     this.#looks?.close();
     this.#allKeys.end();
     this.#watch?.disconnect();
@@ -1292,8 +1295,7 @@ class BDesk extends HTMLElement {
     const port = e.ports?.[0];
     const win = this.#all.find((w) => { const f = this.#frameOf(w); return f && f.contentWindow && f.contentWindow === e.source; });
     if (!port || !win) return true;
-    // only tiles the desk page itself wrote: what a window shows is in its frame and not in this document
-    const apps = [...document.querySelectorAll('a.tl[data-app][data-frame]')].map((link) => ({ id: link.dataset.app, href: absolute(link.getAttribute('href') ?? ''), link }));
+    const apps = this.#tiles();
     const ask = acceptOpen(e, this.#frameOf(win).contentWindow, this.#originOf(win), { origin: location.origin, apps });
     const tile = ask && apps.find((a) => a.id === ask.app && a.href.startsWith(new URL(ask.url).origin))?.link;
     const full = tile && !this.#windowsOf(ask.app).length && this.#all.length >= MAX && !matchMedia(PHONE).matches;
@@ -1302,6 +1304,25 @@ class BDesk extends HTMLElement {
     port.postMessage(yes);      // only true or false leaves the desk here
     return true;
   }
+
+  // only tiles the desk page itself wrote: what a window shows is in its frame and not in this document
+  #tiles() { return [...document.querySelectorAll('a.tl[data-app][data-frame]')].map((link) => ({ id: link.dataset.app, href: absolute(link.getAttribute('href') ?? ''), link })); }
+
+  // a notice or a hit of the search that leads into an app of the desk opens it there, not in a new tab (decision 1145); an app that is open keeps its window and gets another one at that address
+  #appLink = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || this.#switching) return;
+    const link = e.target instanceof Element ? e.target.closest('.d-notices a[target="_blank"], .d-spot a[target="_blank"], .toasts a[target="_blank"]') : null;
+    if (!link) return;
+    const apps = this.#tiles();
+    const ask = appFor(link.href, { origin: location.origin, apps });
+    const tile = ask && apps.find((a) => a.id === ask.app && a.href.startsWith(new URL(ask.url).origin))?.link;
+    if (!tile) return;
+    const win = this.#windowsOf(ask.app).at(-1);
+    if (!win && this.#all.length >= MAX && !matchMedia(PHONE).matches) return;
+    e.preventDefault();
+    link.closest('[popover]:popover-open')?.hidePopover();
+    if (win) { this.#openUrl(win, ask.url, ''); if (matchMedia(PHONE).matches) this.classList.add('sw-app'); } else this.#openApp(tile, { url: ask.url, title: '' });
+  };
 
   // as a click on the tile: an open window of the app only comes to the front (what the person does in it stays), a new one shows the asked address
   #openApp(tile, { url, title }) {
