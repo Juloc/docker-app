@@ -7,7 +7,11 @@ namespace Base.Ui;
 /// tints the chip with the tone tokens of the notice and the badge; the words and an icon still say it, colour is never the only sign. A <paramref name="Cat"/> (0 to 7, a category colour; with an icon) draws the icon in that colour and the chosen chip
 /// tinted with it and ringed (decision 956).
 /// </summary>
-public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null, bool Disabled = false, string? Tone = null, int? Cat = null);
+public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null, bool Disabled = false, string? Tone = null, int? Cat = null)
+{
+    /// <summary>What the chip stands for is still being worked on (a source that is asked): the small ring of a <see cref="StateChip"/> turns before its words, in the place of the icon.</summary>
+    public bool Waiting { get; init; }
+}
 
 /// <summary>
 /// A row of filter chips (<c>chips()</c> of 0.x): wraps on a wide screen, one row you swipe on a phone. Every chip is a link, so it works without script and the choice lives in the address; the chosen
@@ -34,7 +38,7 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
             if (c.Tone is not null) h.Class(c.Tone is "ok" or "warn" or "danger" ? c.Tone : throw new ArgumentException("A chip has no tone '" + c.Tone + "' (ok, warn or danger).", nameof(c.Tone)));
             if (c.Cat is { } cat) { h.Class("hue"u8); h.Class(cat is >= 0 and <= 7 ? "cat-" + cat.ToString(System.Globalization.CultureInfo.InvariantCulture) : throw new ArgumentException("A chip's category colour is 0 to 7.", nameof(c.Cat))); }
             if (c.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
-            if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
+            if (c.Waiting) { h.Open(Tag.I); h.Close(Tag.I); } else if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
             if (c.Count is { } n) { h.Gap(); h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
             h.Close(Tag.A);

@@ -7,6 +7,7 @@
 .title-head-body { --gutter: var(--s4); display: grid; min-width: 0; }
 .title-head-poster { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r-m); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
 .title-head-poster.square { aspect-ratio: 1; }
+.title-head-poster > .pic-sign { position: absolute; inset: 0; margin: auto; color: var(--on-scrim); }
 .title-head-poster > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .title-head-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge-large); pointer-events: none; }
 .title-head-heart { position: absolute; z-index: 2; top: var(--s3); inset-inline-end: var(--s3); }
@@ -37,6 +38,7 @@
 .title-head-second { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
 .title-head-second:not(:first-child) { grid-column: 1 / -1; }
 .title-head-second > :not(b-menu), .title-head-second > b-menu > .btn-split { flex: 1 1 0; min-width: min(9rem, 100%); }
+.title-head-second > form:has(> .switch) { flex: 0 0 max-content; }     /* a switch with its word is as wide as they are */
 .title-asked > span { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title-asked > [aria-hidden] { visibility: hidden; }
 /* the text: three lines; the end of the third gives way to "More", a small key with an arrow, which opens the rest. A text that fits (.whole, TitleHead.js) has neither, and nothing moves for it */

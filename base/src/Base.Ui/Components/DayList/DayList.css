@@ -10,7 +10,7 @@ b-days { display: block; }
 
 /* a row that is a link looks like the row that was a button in 0.x */
 a.day-row { text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { a.day-row:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); } }
+@media (hover: hover) { a.day-row:hover { background: var(--hover, color-mix(in oklab, var(--accent) 6%, transparent)); } }
 a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -3px; border-radius: var(--r-m); }
 
 /* the way on: real links; script takes the earlier days in place */

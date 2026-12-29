@@ -44,7 +44,7 @@ a.row:focus-visible, button.row:focus-visible, .row.link:focus-visible { outline
 .addrow { display: flex; align-items: center; gap: 12px; min-height: 58px; border: 0; font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; user-select: none; transition: transform 0.25s var(--spring), box-shadow 0.3s, background 0.3s, color 0.3s; width: calc(100% + 20px); margin: 0 -10px; padding: 6px var(--s2); border-radius: var(--r-l); background: none; color: var(--text); }
 .addrow .dot { color: var(--accent-ink); }
 .addrow::after { content: ""; flex: none; margin-left: auto; margin-right: 6px; width: 8px; height: 8px; border-right: 1.8px solid var(--text-3); border-top: 1.8px solid var(--text-3); transform: rotate(45deg); transition: transform 0.3s var(--spring); }
-.addrow:hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
+.addrow:hover { background: var(--hover, color-mix(in oklab, var(--accent-ink) 6%, transparent)); }
 .addrow:hover::after { transform: translateX(3px) rotate(45deg); }
 .addrow:active { transform: scale(0.98); }
 .addrow:focus-visible, .delrow:focus-visible { outline: none; box-shadow: var(--focus-soft); }
@@ -101,6 +101,12 @@ a.row:hover > .chev { transform: translateX(3px); }
 .switch input:checked + .sw, .switch[aria-checked="true"] > .sw, button.sw[aria-checked="true"] { background: var(--switch-on); }
 .switch input:checked + .sw::after, .switch[aria-checked="true"] > .sw::after { transform: translateX(22px); --own: var(--accent); background: var(--own); box-shadow: var(--raised); }     /* on: the knob is the coloured key */
 .switch:active input:checked + .sw::after, .switch[aria-checked="true"]:active > .sw::after { width: 31px; transform: translateX(18px); }
+/* small, in a table and on a key (PostSwitch.Key) */
+:is(.table.rich .switch, .switch.key) .sw { width: 36px; height: 20px; border-radius: 10px; }
+:is(.table.rich .switch, .switch.key) .sw::after { top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: var(--raised-small); }
+:is(.table.rich .switch, .switch.key):active .sw::after { width: 16px; }
+:is(.table.rich .switch, .switch.key) input:checked + .sw::after, :is(.table.rich .switch, .switch.key)[aria-checked="true"] > .sw::after, :is(.table.rich .switch, .switch.key):active input:checked + .sw::after, :is(.table.rich .switch, .switch.key)[aria-checked="true"]:active > .sw::after { width: 16px; transform: translateX(16px); }
+:is(.table.rich .switch, .switch.key) input:checked + .sw, :is(.table.rich .switch, .switch.key)[aria-checked="true"] > .sw { animation: none; }
 .switch input:focus-visible + .sw, .switch:focus-visible > .sw { outline: none; box-shadow: var(--field-focus); }
 .switch input:checked:focus-visible + .sw { box-shadow: var(--field-focus); }
 .capsule { -webkit-user-select: none; user-select: none; align-items: center; gap: 2px; backdrop-filter: none; -webkit-backdrop-filter: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--shadow-field); min-width: 186px; }
@@ -183,7 +189,7 @@ a.row:hover > .chev { transform: translateX(3px); }
 .btile .icon { width: 16px; height: 16px; }
 .nav { gap: 4px; }
 .nav-item .icon { width: 16px; height: 16px; }
-.nav-item:hover { background: var(--accent-soft); color: var(--text); }
+.nav-item:hover { background: var(--hover, var(--accent-soft)); color: var(--text); }
 .nav-item[aria-current="page"] { --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }     /* the chosen place is a white key on the set-in list */
 .nav-item[aria-current="page"]:hover { background: var(--key-fill); color: var(--accent-ink); }
 .nav-foot { padding-top: var(--s2); border-top: 0; }
@@ -193,7 +199,7 @@ a.row:hover > .chev { transform: translateX(3px); }
 
 
 /* ---- the rest of what floats: a soft shadow, no edge ---- */
-.menu-item:hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
+.menu-item:hover { background: var(--hover, color-mix(in oklab, var(--accent-ink) 6%, transparent)); }
 .menu-item:focus-visible { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); box-shadow: var(--ring); }
 .dd-list, .float-bar, .action-bar { border: 0; }
 .selection-bar { -webkit-user-select: none; user-select: none; border: 0; }
@@ -252,7 +258,7 @@ b-table .c-sel .t-check:checked::before { background: var(--accent); border-colo
 .field > label:has(.rv) { display: flex; justify-content: space-between; }
 /* only a row that can be pressed answers to the pointer, and only where there is one to hover with (decision 1011) */
 @media (hover: hover) {
-  .row:where(a, button, label, summary, .link, [tabindex], :has(.ur-name)):hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
+  .row:where(a, button, label, summary, .link, [tabindex], :has(.ur-name)):hover { background: var(--hover, color-mix(in oklab, var(--accent-ink) 6%, transparent)); }
   .row:where(a, button, label, summary, .link, [tabindex], :has(.ur-name)):hover .dot { transform: scale(1.05); }
 }
 
@@ -342,7 +348,7 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 .sideframe .side { position: static; display: flex; flex: none; flex-direction: column; gap: 4px; width: 230px; height: auto; padding: 22px 14px; border: 0; border-radius: 0; background: var(--side-fill); box-shadow: var(--side-line); }
 .side > a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: var(--r-btn); color: var(--text-2); font-weight: 500; line-height: 1.45; cursor: pointer; text-decoration: none; transition: background 0.25s, color 0.25s; }
 .side > a .icon, .side > a .ic { width: 16px; height: 16px; }
-.side > a:hover { background: var(--accent-soft); color: var(--text); }
+.side > a:hover { background: var(--hover, var(--accent-soft)); color: var(--text); }
 .side > a.on { --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }
 .side > a.on:hover { background: var(--key-fill); color: var(--accent-ink); }
 .side > a.foot { margin-top: auto; }
@@ -363,16 +369,16 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 .back-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 0 0 -6px; padding: 0 var(--s2) 0 4px; border-radius: var(--r-btn); color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; transition: background 0.25s, color 0.25s; }
 .back-link .icon { width: 18px; height: 18px; }
 @media (max-width: 899px) { .back-link.wide-only { display: none; } }
-.back-link:hover { background: var(--accent-soft); color: var(--text); }
+.back-link:hover { background: var(--hover, var(--accent-soft)); color: var(--text); }
 .back-link:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .fld-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .fld-pair > * { min-width: 0; }
 .schip { --tone: var(--accent); --own: var(--tag-fill); display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px 0 var(--s2); border-radius: var(--r-btn); background: var(--own); color: var(--tag-ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: var(--raised-tag); }
 .schip .icon { width: 14px; height: 14px; stroke-width: 2.2; }
-.schip > i { flex: none; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+:is(.schip, .chip) > i { flex: none; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
 .schip.ok { --tone: var(--ok); }
 .schip.fail { --tone: var(--danger); }
-@media (prefers-reduced-motion: reduce) { .schip > i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.schip, .chip) > i { animation: none; } }
 .badge.countdown .icon { width: 13px; height: 13px; }
 .late-text { color: var(--danger); font-weight: 600; }
 .tint-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cat, var(--text-3)); vertical-align: middle; }
@@ -715,7 +721,7 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 /* the strip of a week with due dots */
 .wstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .ws-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; border-radius: calc(18px * var(--r-k)); color: var(--text-2); font-size: 12px; font-weight: 600; text-decoration: none; transition: background 0.25s; }
-a.ws-day:hover { background: var(--accent-soft); }
+a.ws-day:hover { background: var(--hover, var(--accent-soft)); }
 a.ws-day:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .ws-num { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--text); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ws-day.today .ws-num { box-shadow: var(--focus-in); }
@@ -733,7 +739,7 @@ a.ws-day:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 /* file tiles: a square picture (a thumbnail, or the ending of the name on the colour of its kind), the name and a second line */
 .fgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
 .ftile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 8px var(--s2); border-radius: calc(20px * var(--r-k)); background: var(--surface-1); color: var(--text); text-decoration: none; transition: background 0.25s; }
-a.ftile:hover { background: var(--surface-2); }
+a.ftile:hover { background: var(--hover, var(--surface-2)); }
 a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .ft-pic { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-m); background: var(--surface-3); color: var(--text-2); }
 .ft-pic > img { width: 100%; height: 100%; object-fit: cover; }
@@ -777,7 +783,7 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 /* the list of countries: a row each with a flag, the name and the code */
 .clist { position: relative; display: grid; max-height: 340px; overflow: auto; padding: 6px; border-radius: calc(18px * var(--r-k)); background: var(--surface-1); }
 .crow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: var(--hl-r); cursor: pointer; transition: background 0.2s; }
-.crow:hover { background: var(--accent-soft); }
+.crow:hover { background: var(--hover, var(--accent-soft)); }
 .crow:has(input:checked) { background: var(--accent-soft); }
 .crow:has(input:focus-visible) { box-shadow: var(--focus-soft); }
 .c-flag { display: inline-flex; flex: none; width: 28px; justify-content: center; }

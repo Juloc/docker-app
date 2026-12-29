@@ -50,5 +50,5 @@ b-groupcols { display: none; }
   .gc-foot .ur-list.gc-list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
 }
 /* the head of a group that folds answers the mouse and goes down (decision 1037) */
-@media (hover: hover) { summary.gc-head:hover { background: var(--over-soft); } }
+@media (hover: hover) { summary.gc-head:hover { background: var(--hover, var(--over-soft)); } }
 summary.gc-head:active { transform: translateY(1px); }

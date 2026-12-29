@@ -8,7 +8,7 @@
 /* the head of the days: the weekday in small capitals over a round date, today filled in the accent */
 .calgrid .gh { margin-bottom: 6px; }
 .gd { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: var(--r-m); color: var(--text-2); text-decoration: none; }
-a.gd:hover { background: var(--surface-2); }
+a.gd:hover { background: var(--hover, var(--surface-2)); }
 a.gd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gd-w { font: 600 11px/1.2 var(--font); text-transform: uppercase; letter-spacing: 0.04em; }
 .gd-n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--text); font: 500 22px/1 var(--font-head); font-variant-numeric: tabular-nums; }
@@ -30,7 +30,7 @@ a.gd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wd-chip.wd-bar.wd-cl { --el: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .wd-chip.wd-bar.wd-cr { --er: 1px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .wd-more { align-self: flex-start; margin-inline: 1px; padding: 0 6px; border-radius: 6px; color: var(--text-2); font: 600 11px/16px var(--font); text-decoration: none; }
-a.wd-more:hover { background: var(--surface-2); }
+a.wd-more:hover { background: var(--hover, var(--surface-2)); }
 .wd-more:focus-visible { outline: 2px solid var(--accent); }
 .wd-chip.wd-x, .wd-more-p { display: none; }
 @media (max-width: 899px) { .wd-chip.wd-p, .wd-more-w { display: none; } .wd-more-p { display: block; } }

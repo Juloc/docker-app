@@ -74,3 +74,7 @@
 .menu-item:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 /* loading: whatever waits looks the same. A button shows its spinner (Button.css), a place that waits for content is a skeleton (Deferred, the Notify panel, .loading), and anything busy (a form being sent, a day list fetching more, the notification panel) fades to 60 percent with the working cursor and takes no tap */
 [aria-busy="true"] { opacity: 0.6; cursor: progress; pointer-events: none; transition: opacity 0.15s ease; }
+.btn.icon-only.over-key{ width: 44px;}
+.btn.icon-only.over-key.large{ width: 56px;}
+.btn.icon-only.over-key.main{ width: 72px;}
+.btn.icon-only.over-key.in-bar{ width: 48px;}

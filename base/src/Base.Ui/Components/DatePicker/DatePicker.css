@@ -31,7 +31,7 @@ b-date { display: block; position: relative; }
 .bd-more.months { grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
 .bd-more.years { grid-template: repeat(6, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
 .bd-part { align-self: center; min-width: 0; height: 100%; max-height: 52px; padding: 0; border: 0; border-radius: var(--hl-r); background: transparent; color: var(--text); font: 500 var(--text-m)/1.2 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
-.bd-part:hover { background: var(--accent-soft); }
+.bd-part:hover { background: var(--hover, var(--accent-soft)); }
 .bd-part:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 0; }
 .bd-part[aria-current] { box-shadow: var(--ring-in-accent); color: var(--accent); font-weight: 700; }
 .bd-part[aria-pressed="true"] { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); font-weight: 700; }
@@ -53,6 +53,7 @@ b-date[data-range] { display: flex; align-items: center; gap: var(--s2); }
 /* the calendar that stands open in its card (CalendarPick): the card is its plate; a month is turned by the arrows and by a swipe sideways */
 .bd-inline.bd-inline { display: flex; flex-direction: column; gap: var(--s3); width: 100%; max-width: 24rem; margin-inline: auto; padding: 0; background: none; box-shadow: none; }
 @media (scripting: enabled) { b-date > .ck-save { display: none; } }
+@media (scripting: none) { b-date > .bd-inline.bd-inline { display: none; } }
 b-date > .ck-save { margin-top: var(--s3); }
 /* today says its name under its number */
 :where(b-date) .mgrid.pick .mg-cell.today:not(.sel) .mg-day { color: var(--accent-ink); }

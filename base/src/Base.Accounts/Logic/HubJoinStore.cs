@@ -5,9 +5,9 @@ using Npgsql;
 namespace Base.Accounts;
 
 /// <summary>What a sign-in through the hub left behind while it waits for one press (migration 039). <see cref="UserId"/> is the account the question named last; with <see cref="Connect"/> it is the account that asked from its own settings.</summary>
-public sealed record HubPending(string Sub, string Sid, string Role, string Name, string? Hint, DateTimeOffset? AuthTime, Guid? UserId, bool Connect, bool HaveAccount, string? Back, string Issuer)
+public sealed record HubPending(string Sub, string Sid, string Role, string Name, string? Hint, DateTimeOffset? AuthTime, Guid? UserId, bool Connect, bool HaveAccount, string? Back, string Issuer, IReadOnlyDictionary<string, string>? Look = null)
 {
-    public HubIdentity Identity => new(Sub, Sid, Name, Role, Hint, AuthTime);
+    public HubIdentity Identity => new(Sub, Sid, Name, Role, Hint, AuthTime, Look);
 }
 
 /// <summary>
@@ -18,7 +18,7 @@ public sealed class HubJoinStore(NpgsqlDataSource db, SecretBox box, TimeProvide
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    private const string Columns = "id, sub, sid, role, name, hint, auth_time, user_id, connect, have_account, back, issuer";
+    private const string Columns = "id, sub, sid, role, name, hint, auth_time, user_id, connect, have_account, back, issuer, look::text";
 
     private static bool Fits(string? value) => value is { Length: > 0 and <= 100 };
 
@@ -29,14 +29,22 @@ public sealed class HubJoinStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         var token = SessionTokens.New();
         var now = clock.GetUtcNow();
         await db.ExecAsync("delete from hub_joins where expires_at < $1", ct, now);
-        await db.ExecAsync("insert into hub_joins (id, token_hash, sub, sid, role, name, hint, auth_time, user_id, connect, back, expires_at, issuer) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)", ct,
-            id, SessionTokens.Hash(token), who.Sub, who.Sid, who.Role, name, who.Hint is null ? null : Convert.ToBase64String(box.Encrypt(who.Hint, id)), who.AuthTime, connect, connect is not null, back, now + Lifetime, issuer);
+        await db.ExecAsync("insert into hub_joins (id, token_hash, sub, sid, role, name, hint, auth_time, user_id, connect, back, expires_at, issuer, look) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, case when $14::text[] is null then null else jsonb_object($14::text[], $15::text[]) end)", ct,
+            id, SessionTokens.Hash(token), who.Sub, who.Sid, who.Role, name, who.Hint is null ? null : Convert.ToBase64String(box.Encrypt(who.Hint, id)), who.AuthTime, connect, connect is not null, back, now + Lifetime, issuer,
+            (object?)who.Look?.Keys.ToArray() ?? DBNull.Value, (object?)who.Look?.Values.ToArray() ?? DBNull.Value);
         return token;
+    }
+
+    private static Dictionary<string, string>? ReadLook(string? json)
+    {
+        if (json is null) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
     }
 
     private HubPending Read(NpgsqlDataReader r) =>
         new(r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.TextOrNull(5) is { } hint ? box.Decrypt(Convert.FromBase64String(hint), r.GetGuid(0)) : null,
-            r.IsDBNull(6) ? null : r.Time(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.GetBoolean(8), r.GetBoolean(9), r.TextOrNull(10), r.GetString(11));
+            r.IsDBNull(6) ? null : r.Time(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.GetBoolean(8), r.GetBoolean(9), r.TextOrNull(10), r.GetString(11), ReadLook(r.TextOrNull(12)));
 
     /// <summary>The row of this cookie, or null when there is none, it is used, it ran out, or the app is connected to another hub now. Takes nothing.</summary>
     public async Task<HubPending?> FindAsync(string? token, CancellationToken ct = default) =>

@@ -2,7 +2,7 @@
 // the page is that state and the count is current at the next page. With it the element follows the person's live stream (stream.js: one connection per address) for the event "notify" whose data is {"id":n,"unread":m}: it keeps the
 // numbers of the bells current, asks the base's part for the toast of the new notification (the marker header, this origin only) and shows it in its own region, and refills the centre (data-src, the list the page shows) when it is open
 // and when it opens. The event "menu" (no data) says that the numbers of the menu changed (decision 1040): the badges are asked of the base's part once for a burst, not while the page is hidden. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
-import { fragment, styled } from './dom.js';
+import { fragment, styled, methodOf } from './dom.js';
 import { subscribe, framed } from './stream.js';
 import { syncMenuBadges } from './menu-badges.js';
 import { gathered } from './MenuCountsPlan.js';
@@ -289,7 +289,7 @@ class BNotify extends HTMLElement {
   // mark as read, dismiss, read all and clear in the panel (K11): the form is sent here and the list is asked for again, so the page does not reload and the panel stays open (a form without script posts as ever)
   #submit = async (e) => {
     const form = e.target;
-    if (!(form instanceof HTMLFormElement) || form.method !== 'post') return;
+    if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post') return;
     const address = new URL(form.action, location.href);
     if (address.origin !== location.origin) return;
     e.preventDefault();

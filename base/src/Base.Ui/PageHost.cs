@@ -678,7 +678,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                     return;
                 }
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
-                    ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem), Cookies.Options(request, HintAge));
+                    ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem, result.HintProblem), Cookies.Options(request, HintAge));
                 if (back is not null) SeeOther(ctx, scope, back, t0, t1);
                 else if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, Landing(ctx, result, places), t0, t1);
                 else { SetCounts(ctx, scope, 0, t0, t1); await GoOn.WriteAsync(ctx, SetFor(ctx, caller), result.To!); }       // another server: a page that moves on, not a redirect a form-action would refuse
@@ -949,6 +949,9 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
     {
         desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
+        desktop.SeenBattery = Tray.ReadBattery(ctx.Request.Cookies[Tray.BatteryCookie]);
+        desktop.SeenFront = ctx.Request.Cookies[DeskFront.Cookie];
+        desktop.SeenInstallOffer = ctx.Request.Cookies[InstallAsk.Cookie] == "offered";
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
         if (desktop.MicrophoneOrigins is { Count: > 0 } microphone) ctx.Items[Base.Service.SecurityHeaders.MicrophoneForKey] = microphone;
         // a popup that an app's cross-site frame opens would lose its opener as soon as it reaches another origin: the desk lets its popups keep it (decision 759)

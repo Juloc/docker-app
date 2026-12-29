@@ -7,7 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Base.Web;
 
 /// <summary>The checked statements of an ID token.</summary>
-public sealed record HubIdToken(string Sub, string Sid, string? Name, string? Role, DateTimeOffset? AuthTime = null);
+public sealed record HubIdToken(string Sub, string Sid, string? Name, string? Role, DateTimeOffset? AuthTime = null, IReadOnlyDictionary<string, string>? Look = null);
 
 /// <summary>
 /// The checked claims of the hub's statement for a tool call (SEC-07, TOOL-03): <see cref="Sub"/> the person's hub <c>sub</c>, <see cref="Azp"/> the hub's id of the connected caller (the <c>ai</c> app), <see cref="ClientId"/> and <see cref="ClientName"/> the client
@@ -18,6 +18,9 @@ internal sealed record HubStatement(string Sub, string Azp, string ClientId, str
 
 /// <summary>The checked statements of a logout token.</summary>
 public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
+
+/// <summary>The checked statements of the hub's event that a person's settings changed (decision 1138): the person and all their values, each as the hub wrote it (not yet checked by the rules of the settings).</summary>
+public sealed record HubSettingsToken(string Sub, string Jti, DateTimeOffset ExpiresAt, IReadOnlyDictionary<string, string> Look);
 
 /// <summary>The checked statements of the hub's order about its Google grant (decision 892): the person, and whether it is to be revoked (else only asked about).</summary>
 public sealed record HubGoogleGrant(string Sub, bool Revoke, string Jti, DateTimeOffset ExpiresAt);
@@ -60,7 +63,12 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
     /// <summary>The longest an order of the hub lives (<c>exp</c> minus <c>iat</c>).</summary>
     private static readonly TimeSpan OrderLife = TimeSpan.FromMinutes(2);
 
-    private static readonly string[] OrderTypes = [GoogleGrantType, AiChoiceType];
+    /// <summary>The header <c>typ</c> of the hub's event that a person's settings changed (decision 1138), and the name of the event in its <c>events</c> claim. Every other check of the hub's tokens refuses the type.</summary>
+    public const string SettingsType = "settings+jwt";
+
+    public const string SettingsEvent = "urn:base:event:settings";
+
+    private static readonly string[] OrderTypes = [GoogleGrantType, AiChoiceType, SettingsType];
 
     /// <summary>Which of the hub's orders a header <c>typ</c> says (any case, with or without the <c>application/</c> prefix), or null.</summary>
     private static string? OrderType(string? typ) =>
@@ -133,7 +141,7 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             // one role as a text; anything else (a list, a number) is no role at all
             // when the person last signed in at the hub (AUTH-15); a hub that does not say gives no proof of a fresh sign-in
             var authTime = p.Number("auth_time") is { } at && at > 0 && at < 253402300799 ? DateTimeOffset.FromUnixTimeSeconds(at) : (DateTimeOffset?)null;
-            return new HubIdToken(sub, sid, p.Text("preferred_username") ?? p.Text("name"), p.Text("role"), authTime);
+            return new HubIdToken(sub, sid, p.Text("preferred_username") ?? p.Text("name"), p.Text("role"), authTime, Look(p));
         }
     }
 
@@ -155,6 +163,48 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             var issued = DateTimeOffset.FromUnixTimeSeconds(iat);
             if (issued > now + Skew || now - issued > LogoutMaxAge) return Invalid;
             return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero));
+        }
+    }
+
+    /// <summary>
+    /// The settings a token carries (decision 1138), under the names of the settings: the standard claims <c>locale</c> and <c>zoneinfo</c> and the object <c>base_ui</c> with <c>scheme</c>, <c>accent</c> and <c>density</c>. Only these are read; a value that is
+    /// no short text is left out. What a value may be is decided by the rule of its setting (<see cref="HubValues"/>).
+    /// </summary>
+    private static Dictionary<string, string> Look(Payload p)
+    {
+        var look = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p.Text("locale") is { } locale) look["lang"] = locale;
+        if (p.Text("zoneinfo") is { } zone) look["zone"] = zone;
+        if (p.Object("base_ui") is { } ui)
+        {
+            var own = new Payload(ui);
+            foreach (var key in new[] { "scheme", "accent", "density" })
+                if (own.Text(key) is { } value) look[key] = value;
+        }
+        return look;
+    }
+
+    /// <summary>
+    /// The hub's event that a person's settings changed (decision 1138): checked like the logout token by the same code (signature, issuer, audience, lifetime; here with the header <c>typ</c> exactly <see cref="SettingsType"/>), then the event
+    /// <see cref="SettingsEvent"/>, no nonce, <c>sub</c>, <c>jti</c> and a recent issue time. That it is used once is the door's (it remembers the <c>jti</c>).
+    /// </summary>
+    public async Task<Result<HubSettingsToken>> ValidateSettingsTokenAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct = default)
+    {
+        var checkedToken = await ValidateAsync(jwt, meta, clientId, ct, order: SettingsType);
+        if (!checkedToken.Ok) return checkedToken.Error!;
+        var t = checkedToken.Value;
+        if (!string.Equals(t.Typ, SettingsType, StringComparison.Ordinal)) return Invalid;
+        var p = Read(t, out var doc);
+        using (doc)
+        {
+            if (p.Object("events") is not { } events || !events.TryGetProperty(SettingsEvent, out var ev) || ev.ValueKind != JsonValueKind.Object) return Invalid;
+            if (p.Has("nonce")) return Invalid;
+            if (p.Text("sub") is not { } sub || p.Text("jti") is not { } jti) return Invalid;
+            var now = clock.GetUtcNow();
+            if (p.Number("iat") is not { } iat || iat is <= 0 or >= 253402300799) return Invalid;
+            var issued = DateTimeOffset.FromUnixTimeSeconds(iat);
+            if (issued > now + Skew || now - issued > LogoutMaxAge) return Invalid;
+            return new HubSettingsToken(sub, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero), Look(p));
         }
     }
 

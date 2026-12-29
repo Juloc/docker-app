@@ -8,7 +8,7 @@
 .sd-n { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--text); font: 500 20px/1 var(--font-head); font-variant-numeric: tabular-nums; }
 .sd.today .sd-w { color: var(--accent); }
 .sd.today .sd-n { --own: var(--accent); background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-small); }
-a.sd:hover .sd-n { background: var(--surface-2); }
+a.sd:hover .sd-n { background: var(--hover, var(--surface-2)); }
 a.sd.today:hover .sd-n { background: var(--accent); }
 .se-list { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .se { --own: var(--cat); display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 6px 12px; border-radius: 10px; background: var(--cat); color: var(--on-cat); text-decoration: none; box-shadow: var(--raised-small); }
@@ -31,7 +31,7 @@ a.se:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .sched:not(.narrow) .se > b { grid-column: 3; grid-row: 1; font-weight: 500; }
   .sched:not(.narrow) .se:has(> .se-place) { grid-template-columns: 12px 150px minmax(0, 1fr) minmax(0, 1fr); }
   .sched:not(.narrow) .se > .se-place { grid-column: 4; overflow: hidden; text-overflow: ellipsis; }
-  .sched:not(.narrow) a.se:hover { background-color: var(--surface-2); }
+  .sched:not(.narrow) a.se:hover { background-color: var(--hover, var(--surface-2)); }
   .sched:not(.narrow) .se.is-done > b, .sched:not(.narrow) .se.is-skipped > b { color: var(--text-2); }
   .sched:not(.narrow) .se-list { gap: 0; }
 }
@@ -43,7 +43,7 @@ a.se:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sched.narrow .se::before { content: ""; grid-column: 1; grid-row: 1; align-self: center; width: 10px; height: 10px; border-radius: 50%; background: var(--cat); }
 .sched.narrow .se > b { grid-column: 2; grid-row: 1; white-space: nowrap; }
 .sched.narrow .se > span { grid-column: 2; grid-row: 2; overflow: hidden; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
-.sched.narrow a.se:hover { background-color: var(--surface-2); }
+.sched.narrow a.se:hover { background-color: var(--hover, var(--surface-2)); }
 .sched.narrow .se[aria-current] { background-color: var(--accent-soft); box-shadow: var(--raised-small); }
 /* a very wide screen (decision 909): the days run in two columns, read down and then across */
 @media (min-width: 1900px) { .sched:not(.narrow) { columns: 2; column-gap: var(--s6, 40px); column-rule: 1px solid var(--hair-2); } .srow { break-inside: avoid; border-bottom: 1px solid var(--hair-2); } .srow + .srow { border-top: 0; } .sm-title { break-after: avoid; } .sched > .sm-title:first-child { margin-top: 0; } }

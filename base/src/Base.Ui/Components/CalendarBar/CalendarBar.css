@@ -4,7 +4,7 @@
 .calbar { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .calbar-step { display: inline-flex; flex: none; }
 .calbar-date { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: var(--r-full); color: var(--text); text-decoration: none; font: 500 var(--text-l)/1.2 var(--font-head); letter-spacing: -0.02em; white-space: nowrap; }
-.calbar-date:hover { background: var(--surface-2); }
+.calbar-date:hover { background: var(--hover, var(--surface-2)); }
 .calbar-date:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .calbar-date > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .calbar-date > .calbar-short { display: none; }

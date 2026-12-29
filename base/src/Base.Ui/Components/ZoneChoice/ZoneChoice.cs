@@ -17,6 +17,9 @@ public sealed class ZoneChoice(string name, string labelKey, FormState state, st
     /// <summary>Offers "as this device" (<see cref="Zones.Device"/>) as the first row.</summary>
     public bool WithDevice { get; init; }
 
+    /// <summary>The words of "as at the hub" (decision 1138): then it is the first row, posted as <see cref="ColorChoice.Hub"/>.</summary>
+    public string? HubText { get; init; }
+
     /// <summary>The zone the person's device told, when known: what the row "as this device" shows.</summary>
     public string? DeviceZone { get; init; }
 
@@ -60,7 +63,8 @@ public sealed class ZoneChoice(string name, string labelKey, FormState state, st
         h.Set(Attr.AriaLabelledBy, id + "-label " + id + "-value");
         FieldFrame.Described(ref h, id, HintKey, error);
         h.Open(Tag.Span); h.Class("zval"u8); h.Set(Attr.Id, id + "-value");
-        if (chosen == Zones.Device && WithDevice) Value(ref h, deviceRow, device is not null, true);
+        if (chosen == ColorChoice.Hub && HubText is not null) Value(ref h, new Row(ColorChoice.Hub, HubText, "", 0), false, false);
+        else if (chosen == Zones.Device && WithDevice) Value(ref h, deviceRow, device is not null, true);
         else if (Zones.IsKnown(chosen)) Value(ref h, RowOf(h.Texts, chosen, listed.FirstOrDefault(e => e.Id == chosen).Country ?? "", now), true, false);
         h.Close(Tag.Span);
         Icon.WriteSmall(ref h, Ic.Down, "zchev");
@@ -71,6 +75,12 @@ public sealed class ZoneChoice(string name, string labelKey, FormState state, st
         FieldFrame.Described(ref h, id, HintKey, error);
 
         OpenGroup(ref h, "zonechoice.group.device");
+        if (HubText is not null)
+        {
+            h.Open(Tag.Option); h.Set(Attr.Value, ColorChoice.Hub); if (chosen == ColorChoice.Hub) h.Flag(Attr.Selected);
+            h.Text(HubText);
+            h.Close(Tag.Option);
+        }
         if (WithDevice)
         {
             h.Open(Tag.Option); h.Set(Attr.Value, Zones.Device); if (chosen == Zones.Device) h.Flag(Attr.Selected);
@@ -144,7 +154,7 @@ public sealed class ZoneChoice(string name, string labelKey, FormState state, st
     }
 
     /// <summary>The city of a zone: the text <c>zonecity.area.city</c> where the name differs from the zone's own, else the last part of the name (with the region of a three-part name, except Argentina's).</summary>
-    internal static string CityOf(TextSet texts, string id)
+    public static string CityOf(TextSet texts, string id)
     {
         var key = "zonecity." + id.Replace('/', '.').ToLowerInvariant();
         if (texts.Has(key)) return WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(key)));

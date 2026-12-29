@@ -104,6 +104,12 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
             await AuditAsync(user.Name, "hub.refused", ip, "joined at another hub, disconnected or blocked");
             return user.HubLinked ? HubJoins.Taken : HubJoins.Gone;
         }
+        if (who.Look is { } look)
+        {
+            // what the hub set for the person (decision 1138): a fault here must not undo a sign-in that stands
+            try { await HubLayer.ReplaceAsync(db, user.Id, who.Sub, look, ct); }
+            catch (NpgsqlException e) { log.LogError(e, "The settings the hub sent could not be stored"); }
+        }
         await AuditAsync(user.Name, "hub.login", ip);
         log.LogInformation("Signed in through the central sign-in: {User} from {Ip}", user.Name, ip);
         return new SignedIn(user.Name, user.HubLinked ? user.Roles : [who.Role!], token, 0);
@@ -175,6 +181,7 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
         await conn.ExecAsync(tx, "update users set hub_sub = null, hub_linked = false, hub_name = null, hub_issuer = null where id = $1", ct, userId);
         await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and hub_sid is not null", ct, userId);
         await conn.ExecAsync(tx, "delete from hub_joins where user_id = $1", ct, userId);
+        await conn.ExecAsync(tx, "delete from hub_settings where user_id = $1", ct, userId);
         await audit.AddAsync(conn, tx, name, "hub.unlinked", ip, null, ct);
         await tx.CommitAsync(ct);
         log.LogWarning("Central sign-in: the account of {User} is no longer joined to the hub, from {Ip}", name, ip);

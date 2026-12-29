@@ -17,6 +17,9 @@ public readonly record struct Tile(string Value, string TitleKey, string? LineKe
 /// </summary>
 public sealed class ChoiceTiles(string name, string labelKey, FormState state, Tile[] tiles, string start = "") : IComponent
 {
+    /// <summary>One under another at every width: for three tiles with a sentence each, which would stand two and one with a hole beside the last. Not for tiles of a kind.</summary>
+    public bool Stacked { get; init; }
+
     public void Write(ref Html h)
     {
         if (tiles.Length is < 2 or > 12) throw new ArgumentException("Choice tiles are two to twelve.", nameof(tiles));
@@ -28,7 +31,7 @@ public sealed class ChoiceTiles(string name, string labelKey, FormState state, T
         var id = "f-" + name;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Class("choices"u8); if (kinds) h.Class("kinds"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("choices"u8); if (kinds) h.Class("kinds"u8); else if (Stacked) h.Class("stacked"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, labelKey);
         FieldFrame.Described(ref h, id, null, error);
         for (var i = 0; i < tiles.Length; i++)
         {

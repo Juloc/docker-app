@@ -57,7 +57,7 @@ public sealed class Attr
     public static readonly Attr Popover = Of("popover"), PopoverTarget = Of("popovertarget"), PopoverTargetAction = Of("popovertargetaction"), Open = Of("open"), Selected = Of("selected"), Min = Of("min"), Max = Of("max"), Step = Of("step"),
         FormId = Of("form"), Tabindex = Of("tabindex"), Hidden = Of("hidden"), Colspan = Of("colspan"), RowSpan = Of("rowspan"), AriaLive = Of("aria-live"), AriaModal = Of("aria-modal"),
         AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
-        DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataSide = Data("side"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
+        DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataSide = Data("side"), DataHover = Data("hover"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
 
     public static readonly Attr Disabled = Of("disabled"), Controls = Of("controls"), Preload = Of("preload"), Playsinline = Of("playsinline"), Checked = Of("checked"), Multiple = Of("multiple"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
 }

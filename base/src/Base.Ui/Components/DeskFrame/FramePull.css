@@ -1,0 +1,2 @@
+/* the mark of a pull that will reload (FramePull.js, decision 1132): a round plate at the top of the program's page */
+.b-pull { position: fixed; top: var(--s3); left: 50%; translate: -50% 0; z-index: 100; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); color: var(--text-2); box-shadow: var(--lift-2); font: 22px/1 var(--font); pointer-events: none; }

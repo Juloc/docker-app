@@ -107,7 +107,7 @@
 .rs2 .psh .mp button, .rs2 .psh .mx { display: grid; place-items: center; width: 36px; height: 34px; border-radius: 9px; }
 .rs2 :where(.psh) .mown { display: grid; gap: 2px; }
 .rs2 :where(.psh) .mo { display: flex; align-items: center; gap: 4px; border-radius: 9px; padding-right: 2px; }
-.rs2 :where(.psh) .mo:hover { background: var(--accent-soft); }
+.rs2 :where(.psh) .mo:hover { background: var(--hover, var(--accent-soft)); }
 .rs2 :where(.prow, .psh) .lift { position: relative; z-index: 3; background: var(--surface); box-shadow: var(--plate-float); opacity: .95; }
 .rs2 :where(.psh) .mo.lift { background: var(--accent-soft); }
 .rs2 :where(.psh) .mo .gr { display: grid; place-items: center; width: 34px; height: 36px; color: var(--text-2); touch-action: none; cursor: grab; }

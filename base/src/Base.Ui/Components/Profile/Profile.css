@@ -2,7 +2,7 @@
 .person-row { --cut: var(--side-fill); display: flex; align-items: center; height: 48px; min-height: 0; padding: 0 var(--s1) 0 0; gap: 0; color: var(--text); }
 .person-row:hover { background: none; }
 .person-row > .pr-open { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s2) 0 var(--s4); border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.person-row > .pr-open:hover, .person-row > .pr-open[aria-expanded="true"] { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.person-row > .pr-open:hover, .person-row > .pr-open[aria-expanded="true"] { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .person-row > .pr-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .person-row > .pr-open > .avatar { flex: none; width: 30px; height: 30px; font-size: 12px; margin-inline: calc((16px - 30px) / 2); }
 .pr-bell-btn { --cut: var(--side-fill); position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; margin-left: var(--s1); overflow: visible; }

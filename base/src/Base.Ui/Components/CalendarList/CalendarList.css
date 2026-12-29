@@ -5,7 +5,7 @@
 .cl-g > summary::-webkit-details-marker { display: none; }
 .cl-g[open] { padding: 4px; border-radius: 18px; background: var(--accent-soft); }
 .cl-h { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s2) 0 var(--s3); border-radius: 12px; color: var(--text-2); font: 600 12.5px/1.2 var(--font); cursor: pointer; }
-.cl-h:hover { background: var(--surface-2); }
+.cl-h:hover { background: var(--hover, var(--surface-2)); }
 .cl-n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-h > .cl-chev { flex: none; width: 14px; height: 14px; transition: transform var(--dur-m); }
 .cl-g[open] .cl-chev { transform: rotate(180deg); }
@@ -25,7 +25,7 @@ span.cl-box { display: grid; place-items: center; border: 2px solid var(--cat); 
 .cl-mark { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--danger); }
 .cl-mark > .icon { width: 14px; height: 14px; }
 .cl-set { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--text-2); }
-.cl-set:hover { background: var(--surface-2); }
+.cl-set:hover { background: var(--hover, var(--surface-2)); }
 .cl-set > .icon { width: 16px; height: 16px; }
 /* no dots at rest: with a mouse they come on hover and with the keyboard's focus, where they stand, so nothing moves; for a finger a long press opens the menu (without script the dots stay there) */
 @media (hover: hover) {

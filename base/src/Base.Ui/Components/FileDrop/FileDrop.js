@@ -28,7 +28,6 @@ class BDrop extends HTMLElement {
     this.#both = this.hasAttribute('data-both');
     this.#auto = this.hasAttribute('data-auto');
     this.#folderInput = this.querySelector('.drop-input-folder');
-    if (this.#auto) this.classList.add('auto-send');
     this.#input.addEventListener('change', () => this.#take([...this.#input.files], this.#both));
     if (this.#folderInput) this.#folderInput.addEventListener('change', () => {
       const chosen = [...this.#folderInput.files].map((f) => this.#named(f, f.webkitRelativePath || f.name));

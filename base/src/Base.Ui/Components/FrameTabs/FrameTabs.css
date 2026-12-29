@@ -9,7 +9,7 @@
 .frame-tab { flex: 0 1 210px; min-width: 92px; height: 34px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s1) 0 var(--s2); border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
 .frame-tabs.left .frame-tab { flex: none; width: 100%; height: 40px; }
 .frame-tab:not(:has(.frame-tab-x)) { padding-right: var(--s2); }
-.frame-tab:hover { background: var(--accent-soft); }
+.frame-tab:hover { background: var(--hover, var(--accent-soft)); }
 .frame-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 .frame-tab-sign { flex: none; display: inline-grid; place-items: center; }
 .frame-tab-sign > .icon { width: 17px; height: 17px; }
@@ -17,10 +17,10 @@
 .frame-tab-name { flex: 1 1 auto; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frame-tab-lost { flex: none; font-size: 11px; font-weight: 600; color: var(--danger); }
 .frame-tab-x { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); }
-.frame-tab-x:hover { background: color-mix(in oklab, var(--text) 14%, transparent); }
+.frame-tab-x:hover { background: var(--hover, color-mix(in oklab, var(--text) 14%, transparent)); }
 .frame-tab-x > .icon { width: 13px; height: 13px; }
 .frame-tabs-place { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text-2); cursor: pointer; }
-.frame-tabs-place:hover { background: var(--accent-soft); }
+.frame-tabs-place:hover { background: var(--hover, var(--accent-soft)); }
 .frame-tabs-place > .icon { width: 16px; height: 16px; }
 .frame-tabs-body { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .frame-tabs-body > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }

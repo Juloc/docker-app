@@ -3,9 +3,6 @@
 .menu-wrap > .menu.up { top: auto; bottom: calc(100% + var(--s2)); }          /* no room below (Menu.js): it opens upwards */
 /* the switch in a table (from Table.css, decision 1083): legacy-late-2.css must keep beating it while a switch is pressed or focused */
 .t-switch-btn:focus-visible .sw { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.table.rich .switch .sw { width: 36px; height: 20px; border-radius: 10px; }
-.table.rich .switch .sw::after { top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: var(--raised-small); }
-.table.rich .switch:active .sw::after { width: 16px; }
 
 
 /* ---------- icons from the sprite ----------

@@ -22,14 +22,19 @@
   .ur-do > form > .btn.phone-round, .ur-do > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
   .ur-do > form > .btn.phone-round > .icon, .ur-do > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
-/* the key of an ordinary row (ListRow) with PhoneRound: the same round key on a phone */
+/* the key of an ordinary row (ListRow) and of the head of a folding card (FoldCard.Actions) with PhoneRound: the same round key on a phone */
 @media (max-width: 599px) {
-  .row > form > .btn.phone-round, .row > .btn.phone-round, .rks > form > .btn.phone-round, .rks > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
-  .row > form > .btn.phone-round > .icon, .row > .btn.phone-round > .icon, .rks > form > .btn.phone-round > .icon, .rks > .btn.phone-round > .icon { width: 19px; height: 19px; }
+  .fold-extra > form > .btn.phone-round, .fold-extra > .btn.phone-round, .row > form > .btn.phone-round, .row > .btn.phone-round, .rks > form > .btn.phone-round, .rks > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .fold-extra > form > .btn.phone-round > .icon, .fold-extra > .btn.phone-round > .icon, .row > form > .btn.phone-round > .icon, .row > .btn.phone-round > .icon, .rks > form > .btn.phone-round > .icon, .rks > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
 @media (max-width: 599px) {
   .as-two .as-do > form > .btn.phone-round, .as-two .as-do > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
   .as-two .as-do > form > .btn.phone-round > .icon, .as-two .as-do > .btn.phone-round > .icon { width: 19px; height: 19px; }
+}
+/* a card with the chevron in the middle (FoldCard.Middle): its own width decides */
+@container fold (max-width: 839px) {
+  .fold-extra > form > .btn.phone-round, .fold-extra > .btn.phone-round { width: var(--touch); height: var(--touch); min-width: 0; padding: 0; gap: 0; font-size: 0; border-radius: 50%; justify-content: center; }
+  .fold-extra > form > .btn.phone-round > .icon, .fold-extra > .btn.phone-round > .icon { width: 19px; height: 19px; }
 }
 /* the keys of a row (RowKeys) keep their words on one line */
 .rks .btn { white-space: nowrap; }

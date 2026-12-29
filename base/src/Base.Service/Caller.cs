@@ -41,6 +41,9 @@ public sealed record Caller(
     /// <summary>For a caller of an app's own door with a scoped key (decision 1088): the scope of the key; the check inside a write asks for the same. Null for every other caller (a tool token's scope is <c>tools</c>).</summary>
     public string? TokenScope { get; init; }
 
+    /// <summary>Only for a person who came through the hub, on a session: what the hub sent and what the person set here, so the appearance page can offer "as at the hub" (decision 1138). Null for everybody else.</summary>
+    public HubChoices? Hub { get; init; }
+
     /// <summary>The person turned single-key shortcuts off (decision 950, the setting <c>page_keys</c>).</summary>
     public bool KeysOff { get; init; }
 
@@ -55,6 +58,9 @@ public sealed record Caller(
     /// <summary>For a call that came with the hub's statement alone (no key): the address of the hub whose statement it was, so the check inside a write can see that hub is still the one this app is linked to. Null otherwise.</summary>
     public string? HubIssuer { get; init; }
 }
+
+/// <summary>The settings a person who came through the hub has two sources for: <see cref="Sent"/> by the hub and <see cref="Own"/> set here (key to the value as plain text), and the hub's name.</summary>
+public sealed record HubChoices(string Name, IReadOnlyDictionary<string, string> Sent, IReadOnlyDictionary<string, string> Own);
 
 /// <summary>What <see cref="ICallerReader"/> found: the caller (null: no such session) and, when the session was renewed, the new value of the cookie to send back.</summary>
 public readonly record struct CallerRead(Caller? Caller, string? NewToken);

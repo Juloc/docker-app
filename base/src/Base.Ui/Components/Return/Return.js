@@ -10,6 +10,7 @@
 // there is none. A press for up asks the page first ('base:up', cancelable), so it can take the step in place; the address is followed when it does not.
 // A link with data-back goes to that very entry. A form posts up to five such places in _back; the server takes the first when the post finished something (PageHost, BackPlaces).
 import { onPage } from './dom.js';
+import { leaveOr } from './LeaveGuard.js';
 import { leftOpen } from './Step.js';        // Back closes the window over the page first (decision 1067): on every page of the frame
 
 const MOST = 5, ROOM = 3500, FIELD = '_back', SENT = 'base.sent', FAILED = 'base.failed', FRESH = 30000;
@@ -196,20 +197,27 @@ export function besideAlready(written, base, list) {
 const listBeside = () => [...document.querySelectorAll('nav.nav-settings a[href]')].filter((a) => a.checkVisibility?.() ?? a.offsetParent).map((a) => a.getAttribute('href'));
 const wayOut = (a) => {
   const written = a.dataset.written ?? a.getAttribute('href');
-  return leadsBack(written, location.href, ownDesk()) && !besideAlready(written, location.href, listBeside());
+  // a link to the very page on screen (the cross of a card that is closed) leads nowhere
+  return leadsBack(written, location.href, ownDesk()) && new URL(written, location.href).href !== location.href && !besideAlready(written, location.href, listBeside());
 };
 
 /** Whether there is somewhere to go back to: an earlier page, or a way back the page wrote. */
-const canBack = () => before().length > 0 || !!wayUp() || [...document.querySelectorAll('a[data-back]')].some(wayOut);
+const canBack = () => before().length > 0 || !!wayUp() || [...document.querySelectorAll('a[data-back]')].some(wayOut) || (inPhoneShell() && (!!nav()?.canGoBack || !!history.state?.baseStep));
+// the phone shell's frame (the name is PhoneBack.js's): its Back key asks the page instead of the history (decision 1135), so a window over the page and a page the history alone leads back to count too
+const inPhoneShell = () => window.name === 'b-phone-shell';
 let told = null;
 const tellDesk = () => { told = canBack(); globalThis.baseDesk?.back?.(told); };
 
 // the desk's arrow is pressed: what the person would press in the page, so an edit still asks before it is left; a dialog that is open closes first
 function deskBack() {
+  if (inPhoneShell() && history.state?.baseStep) { history.back(); return; }      // a window over the page closes first (Step.js)
   const open = document.querySelector('dialog:modal .sheet-head a[href]');
   const link = open ?? [...document.querySelectorAll('a.head-arrow[href], a[data-back][href]')].find((a) => before().length > 0 || (a.matches('.head-arrow') && wayUp()) || wayOut(a));
-  if (link) link.click();
+  // on the phone, up to a place the history does not know (after a reload of the desk) replaces the page: else the next Back would lead down again (decision 1135)
+  if (link && inPhoneShell() && !open && link.matches('a[data-back]') && !link.hasAttribute('data-dialog') && !before().length && !wayUp() && !document.querySelector('b-back')) leaveOr(document, () => location.replace(link.href));
+  else if (link) link.click();
   else if (before()[0]) nav().traverseTo(before()[0].key);
+  else if (inPhoneShell() && nav()?.canGoBack) history.back();
 }
 
 let barHeard = false;

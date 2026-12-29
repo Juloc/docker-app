@@ -1,20 +1,33 @@
-/* RowEnds: the round keys at the ends of a row that is wider than its place. Swipe.js says where more follows (more-left, more-right); without script and where everything fits there are none. A phone has them too, smaller (their press area stays a finger's),
-   so a person sees that there is more to the left (decision 1091). They stand in the middle of the row's box; --swipe-end-at says another height (over tabs that are joined to what they show, beside the heads of columns: no card lies under a key) */
+/* RowEnds: the round keys at the ends of a row that is wider than its place. The stylesheet alone decides which is there, from the first paint (decision 1110): the row's own scroll place drives each key (a scroll timeline, its name on the box around row and keys),
+   so nothing appears or goes after the load and a row that fits has none. A browser without scroll timelines shows no keys (a finger and the wheel still move the row). A phone has them too, smaller (their press area stays a finger's), so a person sees that
+   there is more to the left (decision 1091). They stand in the middle of the row's box; --swipe-end-at says another height (over tabs that are joined to what they show, beside the heads of columns: no card lies under a key) */
 .swipe-end { display: none; }
 .swipe-box { position: relative; min-width: 0; }     /* the box around a row and its keys */
-.swipe.more-left:not(.cols):has(~ .swipe-end) { --fade-l: 52px; }     /* nothing is read under a key, and the edge is soft; beside the heads of columns (.cols) the small edge is enough */
-.swipe.more-right:not(.cols):has(~ .swipe-end) { --fade-r: 52px; }
-.swipe.more-left ~ .swipe-end[data-step="-1"], .swipe.more-right ~ .swipe-end[data-step="1"] { position: absolute; z-index: 2; inset-block-start: var(--swipe-end-at, calc(50% - 13px)); display: grid; place-items: center; width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--key-fill); color: var(--text); box-shadow: var(--raised); cursor: pointer; }
+@supports (animation-timeline: scroll()) {
+  :has(> .swipe-end) { timeline-scope: --row-ends; }     /* the box of row and keys, whatever its name (.swipe-box, a tab panel, the seasons' track) */
+  .swipe:has(~ .swipe-end) { scroll-timeline: --row-ends inline; }
+  .swipe:has(~ .swipe-end):not(.cols) { --row-fade: 52px; animation: row-fade-l linear both, row-fade-r linear both; animation-timeline: --row-ends, --row-ends; animation-range: 2px 3px, calc(100% - var(--row-end-pad, 4px) - 3px) calc(100% - var(--row-end-pad, 4px) - 2px); }     /* nothing is read under a key, and the edge is soft; beside the heads of columns (.cols) the small edge is enough */
+  .swipe-end { position: absolute; z-index: 2; inset-block-start: var(--swipe-end-at, calc(50% - 13px)); display: grid; visibility: hidden; place-items: center; width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--key-fill); color: var(--text); box-shadow: var(--raised); cursor: pointer; }
+  .swipe-end[data-step="-1"] { animation: row-end-back linear both; animation-timeline: --row-ends; animation-range: 2px 3px; }
+  .swipe-end[data-step="1"] { animation: row-end-on linear both; animation-timeline: --row-ends; animation-range: calc(100% - var(--row-end-pad, 4px) - 3px) calc(100% - var(--row-end-pad, 4px) - 2px); }     /* the room at the end of a row is not a cut item */
+}
+@media (max-width: 599px) { .swipe:not(.tabbar, .capsule) ~ .swipe-end { --row-end-pad: var(--s5); } }     /* the key's copy of the room at the row's end (legacy-late-5.css) */
+@keyframes row-end-back { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes row-end-on { from { visibility: visible; } to { visibility: hidden; } }
+@keyframes row-fade-l { from { --fade-l: 0px; } to { --fade-l: var(--row-fade); } }
+@keyframes row-fade-r { from { --fade-r: var(--row-fade); } to { --fade-r: 0px; } }
 .swipe-end::before { content: ""; position: absolute; inset: -9px; }
+/* a finger's press area reaches inward, never past the row's end: past it, it made a phone's page wider than its window */
+.swipe-end[data-step="-1"]::before { inset-inline: -2px -16px; }
+.swipe-end[data-step="1"]::before { inset-inline: -16px -2px; }
 .swipe-end > .icon { width: 14px; height: 14px; }
 .swipe-end[data-step="-1"] { inset-inline-start: 2px; }
 .swipe-end[data-step="1"] { inset-inline-end: 2px; }
 .tab-panel:not(.open) > .swipe-end { --swipe-end-at: 8px; }
 @media (min-width: 600px) {
-  .swipe.more-left:not(.cols):has(~ .swipe-end) { --fade-l: 88px; }
-  .swipe.more-right:not(.cols):has(~ .swipe-end) { --fade-r: 88px; }
-  .swipe.more-left ~ .swipe-end[data-step="-1"], .swipe.more-right ~ .swipe-end[data-step="1"] { inset-block-start: var(--swipe-end-at, calc(50% - 17px)); width: 34px; height: 34px; }
-  .swipe-end::before { inset: -5px; }
+  .swipe:has(~ .swipe-end):not(.cols) { --row-fade: 88px; }
+  .swipe-end { inset-block-start: var(--swipe-end-at, calc(50% - 17px)); width: 34px; height: 34px; }
+  .swipe-end[data-step]::before { inset: -5px; }
   .swipe-end > .icon { width: auto; height: auto; }
   .swipe-end[data-step="-1"] { inset-inline-start: 6px; }
   .swipe-end[data-step="1"] { inset-inline-end: 6px; }

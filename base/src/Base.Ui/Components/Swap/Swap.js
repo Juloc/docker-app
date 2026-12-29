@@ -2,7 +2,7 @@
 // inside the element (or of the undo button of a toast, which stands outside) posts the SAME body, with the session's token in it, to this origin; the browser follows the redirect; the answer must be a page of this one;
 // each part named in data-parts (data-swap="name") that the answer and the page both carry is put in place of the old one, the scroll place and the focus stay, the toast the answer carries is shown, the counts of the menu are
 // taken over and the toast is said in a polite live region. A fault before the post is sent: the form is sent as it is. After it (the post is done): the page the post led to is opened, never a second post.
-import { styled, announce, inert, fragment, PART_ASK } from './dom.js';
+import { styled, announce, inert, fragment, PART_ASK, methodOf } from './dom.js';
 import { putBadge } from './menu-badges.js';
 import { partNames, swappable, postable, fallback, replaceTarget, ledTo, pathTo, nodeAt } from './SwapPlan.js';
 
@@ -150,7 +150,7 @@ async function post(form, submitter, names) {
 function onSubmit(event, names) {
   const form = event.target;
   if (event.defaultPrevented || !(form instanceof HTMLFormElement) || typeof DOMParser !== 'function' || typeof fetch !== 'function') return;
-  if (!postable({ method: form.method, action: form.getAttribute('action') || '', pageUrl: location.href, enctype: form.enctype, hasFile: !!form.querySelector('input[type=file]') })) return;
+  if (!postable({ method: methodOf(form), action: form.getAttribute('action') || '', pageUrl: location.href, enctype: form.enctype, hasFile: !!form.querySelector('input[type=file]') })) return;
   event.preventDefault();
   if (busy) return;                                     // a second tap while the first post is on its way does nothing
   busy = true;

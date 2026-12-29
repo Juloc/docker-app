@@ -56,6 +56,7 @@ public sealed class MarkedField(string name, string labelKey, FormState? state =
         h.Open(Tag.Label); h.Class("sr-only"u8); h.Set(Attr.For, Id); h.T(labelKey); h.Close(Tag.Label);
         if (Send is not null) { h.Open(Tag.Div); h.Class("mf-line"u8); }
         h.Open(Tag.Div); h.Class("mf-box"u8); if (Grows) h.Class("grows"u8);
+        h.Open(Tag.Div); h.Class("mf-mirror"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);      // where the marks are painted: it stands from the start (decision 878)
         h.Open(area ? Tag.Textarea : Tag.Input); h.Class("mf-input"u8);
         h.Set(Attr.Id, Id); h.Set(Attr.NameOf, name);
         if (area) h.Set(Attr.Rows, (Grows ? 1 : Rows).ToString(System.Globalization.CultureInfo.InvariantCulture)); else h.Set(Attr.Type, "text");

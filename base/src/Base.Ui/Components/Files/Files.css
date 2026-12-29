@@ -4,7 +4,7 @@
 .duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 @media (min-width: 800px) { .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ftile.has-menu { position: relative; }
-.ftile.has-menu:hover { background: var(--surface-2); }
+.ftile.has-menu:hover { background: var(--hover, var(--surface-2)); }
 .ft-link:focus-visible { outline: none; box-shadow: var(--ring); }
 .ft-link { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-m); }
 /* the menu button stands over the corner of the picture on a soft ground of its own, so it shows on a photo as on a plain colour */

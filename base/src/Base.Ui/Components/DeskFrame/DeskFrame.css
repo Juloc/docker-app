@@ -25,7 +25,7 @@
 /* the tray at the right of the taskbar (decision 500): the overview, the search, the bell, the clock with the date and the person; the buttons are 36 px, 44 px on a tablet (touch) */
 .d-tray { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
 .d-mb { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 9px; justify-content: center; border: 0; border-radius: var(--hl-r); background: none; color: var(--text); font: inherit; cursor: pointer; }
-button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+button.d-mb:hover, button.d-mb:focus-visible { background: var(--hover, color-mix(in oklab, var(--text) 10%, transparent)); outline: none; }
 .d-mb b { font-weight: 650; }
 .d-mb .icon { width: 18px; height: 18px; }
 .d-rel { position: relative; display: inline-flex; }
@@ -59,7 +59,7 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-icons .tl .ico { --i: 52px; }
 .d-icons .tl { box-sizing: border-box; padding: 4px 0 0; gap: 4px; line-height: 1.2; }      /* a picture and up to two lines of name fit the cell */
 .d-icons .tl > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }     /* names on the wallpaper, readable in light and dark */
-.d-icons .tl:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.d-icons .tl:hover { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .d-icons .tl:focus-visible, .d-icons .tl.sel { background: var(--g); box-shadow: var(--g-edge); }
 .d-icons .tl.dragging { opacity: 0.8; pointer-events: none; z-index: 7; box-shadow: var(--lift-2); background: var(--g-strong); }
 .d-dock.drop-pin { box-shadow: var(--g-edge), var(--ring-drop-pin); }
@@ -113,25 +113,25 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-win { position: relative; display: flex; flex-direction: column; min-height: 200px; border-radius: var(--win-r); --own: var(--surface); background: var(--own); box-shadow: var(--plate-float); }
 .d-win.focus { box-shadow: var(--lift-3), var(--g-edge); }
 .d-work > .d-win.focus { z-index: 8; }
-.d-work > .d-win.st-max, .d-snap.max { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
-.d-work > .d-win.st-left, .d-snap.left { left: 0; top: 0; width: 50%; height: 100%; }
-.d-work > .d-win.st-right, .d-snap.right { left: 50%; top: 0; width: 50%; height: 100%; }
-.d-work > .d-win.st-tl, .d-snap.tl { left: 0; top: 0; width: 50%; height: 50%; }
-.d-work > .d-win.st-tr, .d-snap.tr { left: 50%; top: 0; width: 50%; height: 50%; }
-.d-work > .d-win.st-bl, .d-snap.bl { left: 0; top: 50%; width: 50%; height: 50%; }
-.d-work > .d-win.st-br, .d-snap.br { left: 50%; top: 50%; width: 50%; height: 50%; }
-.d-work > .d-win.st-third1, .d-snap.third1 { left: 0; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-third2, .d-snap.third2 { left: 33.333%; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-third3, .d-snap.third3 { left: 66.666%; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-l23, .d-snap.l23 { left: 0; top: 0; width: 66.667%; height: 100%; }
-.d-work > .d-win.st-r23, .d-snap.r23 { left: 33.333%; top: 0; width: 66.667%; height: 100%; }
+.d-work > .d-win.st-max, .d-work > .d-win.st-min:where([data-was="max"]), .d-snap.max { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+.d-work > .d-win.st-left, .d-work > .d-win.st-min:where([data-was="left"]), .d-snap.left { left: 0; top: 0; width: 50%; height: 100%; }
+.d-work > .d-win.st-right, .d-work > .d-win.st-min:where([data-was="right"]), .d-snap.right { left: 50%; top: 0; width: 50%; height: 100%; }
+.d-work > .d-win.st-tl, .d-work > .d-win.st-min:where([data-was="tl"]), .d-snap.tl { left: 0; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-tr, .d-work > .d-win.st-min:where([data-was="tr"]), .d-snap.tr { left: 50%; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-bl, .d-work > .d-win.st-min:where([data-was="bl"]), .d-snap.bl { left: 0; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-br, .d-work > .d-win.st-min:where([data-was="br"]), .d-snap.br { left: 50%; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-third1, .d-work > .d-win.st-min:where([data-was="third1"]), .d-snap.third1 { left: 0; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third2, .d-work > .d-win.st-min:where([data-was="third2"]), .d-snap.third2 { left: 33.333%; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third3, .d-work > .d-win.st-min:where([data-was="third3"]), .d-snap.third3 { left: 66.666%; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-l23, .d-work > .d-win.st-min:where([data-was="l23"]), .d-snap.l23 { left: 0; top: 0; width: 66.667%; height: 100%; }
+.d-work > .d-win.st-r23, .d-work > .d-win.st-min:where([data-was="r23"]), .d-snap.r23 { left: 33.333%; top: 0; width: 66.667%; height: 100%; }
 /* true full screen (Desk.js): the window covers the whole screen, the taskbar too; the browser's own full screen is asked for as well */
 .d-work > .d-win.fs { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 40; border-radius: 0; }
 .d-desk.has-fs .d-dock { visibility: hidden; }
 .d-win.st-min { display: none; }
 /* motion (Desk.js): a window glides into a snap place, to full size and back, and fades and shrinks to the taskbar and back; while it is dragged it moves by translate and is not eased. None under reduced motion. */
 .d-work > .d-win { position: absolute; left: var(--wx, 5%); top: var(--wy, 5%); width: var(--ww, 40%); height: var(--wh, 50%); z-index: 5; transition: left 0.22s var(--ease-soft, ease), top 0.22s var(--ease-soft, ease), width 0.22s var(--ease-soft, ease), height 0.22s var(--ease-soft, ease), border-radius 0.22s var(--ease-soft, ease), opacity 0.18s ease, scale 0.18s ease, display 0.18s allow-discrete; }
-.d-work > .d-win.st-min { opacity: 0; scale: 0.9; }
+.d-work > .d-win.st-min { opacity: 0; scale: 0.9; }      /* it keeps the place and size it had (data-was, above): its page would else be squeezed to the small form on the way out and grow on the way back */
 @keyframes win-in { from { opacity: 0; scale: 0.92; } }
 .d-work > .d-win.d-in { animation: win-in 0.18s var(--ease-soft, ease); }      /* a window that opens or comes back from the taskbar (Desk.js); never on the first paint of a saved layout */
 .d-desk.dragging .d-work > .d-win { transition: none; }
@@ -178,6 +178,7 @@ b-desk:defined .d-wbar { cursor: grab; touch-action: none; }      /* a finger dr
 b-desk.dragging, b-desk.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 b-desk.dragging iframe { pointer-events: none; }
 .d-rs { position: absolute; z-index: 2; touch-action: none; }
+@media (scripting: none) { .d-rs.d-rs { display: none; } }
 .d-rs[data-edge="n"] { top: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="s"] { bottom: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="e"] { right: -4px; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
@@ -231,10 +232,10 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-dock { position: absolute; z-index: 20; left: var(--bar-m); right: var(--bar-m); bottom: var(--bar-m); height: var(--bar-now, var(--bar-h)); display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) 0 var(--s2); border-radius: calc(var(--bar-h) * 0.36); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); }
 .d-dock.inline { position: relative; inset: auto; height: 60px; width: 100%; max-width: 760px; margin: 0 auto; border-radius: 22px; }
 .d-dk { position: relative; display: grid; place-items: center; width: calc(var(--bar-h) - 12px); height: calc(var(--bar-h) - 12px); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+.d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: var(--hover, color-mix(in oklab, var(--text) 10%, transparent)); outline: none; }
 .d-dk .ico { --i: calc(var(--bar-h) - 20px); }
 .d-dk[data-focused] { background: var(--key-fill); box-shadow: var(--raised); }       /* the active app: a light raised plate under its picture (decision 850) */
-.d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--accent-soft); box-shadow: var(--ring-key-on); }
+.d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--hover, var(--accent-soft)); box-shadow: var(--ring-key-on); }
 .d-item { display: grid; }
 .d-dock .d-start-btn { flex: none; margin: 0 calc(4px - var(--s2)) 0 0; width: calc(var(--bar-h) - 6px); height: calc(var(--bar-h) - 6px); }
 .d-start-btn .ico { --i: calc(var(--bar-h) - 12px); }      /* the JulOS 3D picture, no plate behind it */
@@ -280,7 +281,7 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-cal-nav { display: flex; align-items: center; gap: 2px; }
 .d-cal-nav[hidden] { display: none; }
 .d-cal-nav button { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--s2); border: 0; border-radius: var(--r-full); background: none; color: var(--text-2); cursor: pointer; }
-.d-cal-nav button:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.d-cal-nav button:hover { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .d-cal-nav .d-cal-today { color: var(--accent-ink); font-weight: 600; font-size: var(--text-s); padding: 0 var(--s3); }
 .d-cal-nav .icon { width: 16px; height: 16px; }
 /* the list or the menu over a key of the taskbar (the owner's reference of 22 Dec): opened by a click (the windows) or a right click and a long press (the menu), 9 px over the bar, in the middle of its key; an opaque plate; drawn by Desk.js */
@@ -313,7 +314,7 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-start .tl .ico { --i: 46px; }
 .d-start-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); }
 .d-sf { display: inline-flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: none; color: var(--text); font: 500 var(--text-s)/1 var(--font); cursor: pointer; }
-.d-sf:hover, .d-sf:focus-visible { background: color-mix(in oklab, var(--text) 8%, transparent); outline: none; }
+.d-sf:hover, .d-sf:focus-visible { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); outline: none; }
 .d-sf .icon { width: 18px; height: 18px; }
 .d-sf .avatar { width: 26px; height: 26px; font-size: 12px; }
 .d-sf-end { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
@@ -335,7 +336,7 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-card-x { display: none; }
 .d-sw-btn { display: none; }
 .d-tray-btn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); cursor: pointer; align-items: center; justify-content: center; }
-.d-tray-btn:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.d-tray-btn:hover { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .d-tray-btn .icon { width: 18px; height: 18px; }
 @media (scripting: enabled) { b-switch ~ .d-dock .d-sw-btn.d-sw-btn, b-switch ~ .d-start .d-sw-btn.d-sw-btn { display: inline-flex; } }
 .d-over-empty { display: none; }

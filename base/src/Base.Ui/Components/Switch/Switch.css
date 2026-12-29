@@ -23,3 +23,6 @@
 
 /* bare (decision 990): the switch alone, placed by another part (a tile of a PickBoard) */
 .switch.bare { min-height: 0; margin: 0; padding: 0; }
+
+/* PostSwitch.Key: the switch and its word on the plate of a key, in the row of keys of a page's head */
+.switch.key { width: auto; min-height: 0; margin: 0; padding: 0 var(--s3); gap: var(--s2); justify-content: center; border-radius: var(--r-full); }

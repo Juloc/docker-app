@@ -177,7 +177,7 @@ b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100
 .input[type="date"]::-webkit-calendar-picker-indicator, .input[type="month"]::-webkit-calendar-picker-indicator, .input[type="time"]::-webkit-calendar-picker-indicator { padding: 4px; border-radius: calc(8px * var(--r-k)); opacity: 0.7; cursor: pointer; }
 
 
-.input[type="date"]::-webkit-calendar-picker-indicator:hover, .input[type="month"]::-webkit-calendar-picker-indicator:hover, .input[type="time"]::-webkit-calendar-picker-indicator:hover { opacity: 1; background: var(--accent-soft); }
+.input[type="date"]::-webkit-calendar-picker-indicator:hover, .input[type="month"]::-webkit-calendar-picker-indicator:hover, .input[type="time"]::-webkit-calendar-picker-indicator:hover { opacity: 1; background: var(--hover, var(--accent-soft)); }
 
 
 /* the old native select, kept for markup written by hand; field({ type: 'select' }) makes a dropdown() instead */
@@ -234,3 +234,21 @@ b-marked.marked-field { display: block; min-width: 0; }
   .fbar:is(.strip, .on-ask) .fb-form .fb-row .fb-search .list-bar-search .input { height: 52px; min-height: 52px; font-size: 17px; border-radius: var(--r-full); background: var(--field); box-shadow: var(--set-in); padding-right: calc(var(--touch) + var(--s2)); }
   .fbar:is(.strip, .on-ask) .fb-form .list-bar-search .input::placeholder { font-size: 17px; }
 }
+
+/* a multiline field an app gave a number of lines (FormControl.Rows, decision 1131) starts that high and grows with its words: field-sizing: content leaves "rows" without effect, so the lines are the least height.
+ * Every other textarea is as high as its words. A composing window sizes its own (FloatField.css, which beats this sublayer). */
+.textarea.as-rows[rows="2"] { min-height: calc(2lh + 24px); }
+.textarea.as-rows[rows="3"] { min-height: calc(3lh + 24px); }
+.textarea.as-rows[rows="4"] { min-height: calc(4lh + 24px); }
+.textarea.as-rows[rows="5"] { min-height: calc(5lh + 24px); }
+.textarea.as-rows[rows="6"] { min-height: calc(6lh + 24px); }
+.textarea.as-rows[rows="7"] { min-height: calc(7lh + 24px); }
+.textarea.as-rows[rows="8"] { min-height: calc(8lh + 24px); }
+.textarea.as-rows[rows="9"] { min-height: calc(9lh + 24px); }
+.textarea.as-rows[rows="10"] { min-height: calc(10lh + 24px); }
+.textarea.as-rows[rows="11"] { min-height: calc(11lh + 24px); }
+.textarea.as-rows[rows="12"] { min-height: calc(12lh + 24px); }
+.textarea.as-rows[rows="13"] { min-height: calc(13lh + 24px); }
+.textarea.as-rows[rows="14"] { min-height: calc(14lh + 24px); }
+.textarea.as-rows[rows="15"] { min-height: calc(15lh + 24px); }
+.textarea.as-rows[rows="16"] { min-height: calc(16lh + 24px); }

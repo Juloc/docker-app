@@ -15,7 +15,7 @@
   .shell-main > .setup-banner { margin-right: calc(var(--touch) + var(--s2)); }
 }
 @media (max-width: 599px) {
-  .swipe:not(.tabbar, .capsule) { padding-inline-end: var(--s5); }     /* the soft edge only where something is cut: Swipe.js sets more-right; tabs that fit fill their bar (Tabs.css) */
+  .swipe:not(.tabbar, .capsule) { padding-inline-end: var(--s5); --row-end-pad: var(--s5); }     /* the soft edge only where something is cut: Swipe.js sets more-right; tabs that fit fill their bar (Tabs.css) */
 }
 /* A5, A9: one edge and three sizes inside a card: heading, label, field, hint and rows start at one left edge; the hint of a switch is as small as every hint; a notice is small text */
 .field-label { line-height: 1.45; margin-inline: 0; padding-inline: 0; }

@@ -351,9 +351,10 @@
   --on-tile: oklch(1 0 0);                                                          /* the symbol on a state tile */
   --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
   /* UNDER THE MOUSE (decision 1037): every pressable thing answers, from these tokens and those of the block "RAISED, resolved per element" below, only inside @media (hover: hover). No state moves or changes a size. */
+  --hover-share: 10%;                                                               /* how much of the accent a raised plate takes under the mouse; the look step Hover sets it, and --hover, the ground of what has no fill of its own */
   --over-tint: light-dark(oklch(from var(--accent) 0.55 c h), oklch(from var(--accent) 0.7 c h));     /* what a white plate takes under the mouse: the accent's hue at ONE lightness, so a near black accent does not look dirty and a pale one still shows (the violet of the look is the accent itself) */
   --over-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.11), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.14));     /* a key without a fill: the soft ground, as strong with a neutral accent as with a colour */
-  --over-row: color-mix(in oklab, var(--over-tint) 10%, var(--key-fill));             /* a raised row of a white key whose fill another token names (the explorer table) */
+  --over-row: color-mix(in oklab, var(--over-tint) var(--hover-share), var(--key-fill));             /* a raised row of a white key whose fill another token names (the explorer table) */
   --over-icon: color-mix(in oklab, var(--text) 8%, transparent);                   /* a key without a fill: a round soft ground */
   --over-danger-ink: color-mix(in oklab, var(--danger) 80%, var(--text));          /* red words on a hovered white key: the plate takes some of their contrast, the word gets it back */
   --m-lift: 1;                                                                      /* how strong the fall of a raised part is (the elevation step "strong" raises it) */
@@ -452,7 +453,7 @@
   --raised-step-fail: var(--raised), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
   --raised-result-ok: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent);
   --raised-result-fail: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
-  --over-plate: color-mix(in oklab, var(--over-tint) 10%, var(--own));                 /* under the mouse, a white raised plate: its own fill with a trace of the accent */
+  --over-plate: color-mix(in oklab, var(--over-tint) var(--hover-share), var(--own));                 /* under the mouse, a white raised plate: its own fill with a trace of the accent */
   --over-danger-plate: color-mix(in oklab, var(--danger) 10%, var(--own));          /* under the mouse, a white key with red words (.btn.dgo): a trace of the red, not of the accent */
   --over-shade: light-dark(oklch(from var(--own) clamp(0, (0.45 - l) * 1000, 1) 0 0), oklch(from var(--own) clamp(0, (0.78 - l) * 1000, 1) 0 0));     /* what a solid key is mixed with, by the lightness of its fill: black (light) or white (dark), and the other one where the fill has no room left that way */
   --over-ink: light-dark(oklch(from var(--btn-ink) min(l, 0.46) c h), var(--btn-ink));     /* the word of a tinted key under the mouse: in light never paler than this, so it stays readable on the deeper ground also with a pale accent */
@@ -507,6 +508,8 @@
   --m-plate-fall: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.7), oklch(0 0 0 / 0.85));
   --shadow-3: 0 30px 80px -24px var(--glow);
 }
+
+:root[data-hover="strong"] { --hover-share: 42%; --hover: color-mix(in oklab, var(--over-tint) 34%, transparent); }     /* the accent itself under the mouse, everywhere from this one line */
 
 /* the font: the three bundled faces (@font-face above); the system faces follow as the fallback */
 :root[data-font="inter-tight"] { --font: "Inter Tight", "Inter Tight Arial", "Inter Tight Roboto", "Inter Tight DejaVu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }

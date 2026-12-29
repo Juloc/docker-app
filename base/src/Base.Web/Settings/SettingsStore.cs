@@ -14,7 +14,7 @@ public sealed class SettingsStore(NpgsqlDataSource db)
     internal const string DeleteManySql = "delete from user_settings where user_id = $1 and key = any($2)";
 
     /// <summary>The statements that read the settings, one text each for both ways to ask them (the 0.x store on its own connection, the 1.0 services on the request's read connection).</summary>
-    internal const string PersonSql = "select key, value::text from user_settings where user_id = $1", InstanceSql = "select key, value::text from instance_settings";
+    internal const string PersonSql = "select key, value::text from person_settings where user_id = $1", InstanceSql = "select key, value::text from instance_settings";
 
     public async Task<IReadOnlyDictionary<string, string>> GetAllAsync(Guid userId, CancellationToken ct = default) =>
         (await db.QueryAsync(PersonSql, r => (r.GetString(0), r.GetString(1)), ct, userId)).ToDictionary(x => x.Item1, x => x.Item2);
@@ -27,6 +27,9 @@ public sealed class SettingsStore(NpgsqlDataSource db)
 
     public async Task<IReadOnlyDictionary<string, string>> GetInstanceAsync(CancellationToken ct = default) =>
         (await db.QueryAsync(InstanceSql, r => (r.GetString(0), r.GetString(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2);
+
+    /// <summary>The app's link to the hub is taken away: what the hub set for people goes with it (decision 1138).</summary>
+    public Task ClearHubLayerAsync(CancellationToken ct = default) => db.ExecAsync("delete from hub_settings", ct);
 
     /// <summary>The same two writes inside the transaction of a service that must change several settings together (a connect that replaces a key and every copy of it, decision 369).</summary>
     internal static ValueTask<int> SetInstanceAsync(SqlTx tx, string key, string json, CancellationToken ct) =>

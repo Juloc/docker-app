@@ -6,13 +6,14 @@
 // policy allows (SEC-02). At most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes of this element and
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
-import { acceptOpen, acceptAsk, acceptBack, allowOf, placeAllowed } from './DeskOpenFilter.js';
+import { acceptOpen, acceptAsk, acceptAt, acceptBack, allowOf, placeAllowed } from './DeskOpenFilter.js';
+import { frontCookie } from './DeskFront.js';
 import { FrameKeys } from './FrameKeys.js';
 import { programBar } from './ProgramBar.js';
 import { FrameSessions } from './FrameSessions.js';
-import { frameName } from './PhoneBack.js';
+import { frameName, pageStep } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keptPlace, keepPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
 import { DeskGroupsView } from './DeskGroupsView.js';
 import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
@@ -77,6 +78,9 @@ const ARROW_AT = 'base.desk.arrow-at', SILENT = 'base.desk.silent', ARROWS = 'ba
 function recentApps() {
   try { const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []; } catch { return []; }
 }
+// where the last closed window of each app was, and whether it was full or snapped, kept in this browser: another screen has other places (the owner, 29 Dec)
+const CLOSED_AT = 'base.desk.closed-at';
+function closedAt() { try { return JSON.parse(localStorage.getItem(CLOSED_AT) ?? '{}'); } catch { return {}; } }
 function noteRecent(id) {
   if (!id) return;
   try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentApps().filter((x) => x !== id)].slice(0, RECENT_MAX))); } catch { /* a browser that keeps nothing shows no row */ }
@@ -119,9 +123,14 @@ class BDesk extends HTMLElement {
   #wid = 0;                     // the counter of the ids of this desk's windows in the taskbar's model
   #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
   #allKeys = new FrameKeys({ keyboard: navigator.keyboard, tell: (win, message) => this.#tell(win, message) });      // the keys of the program in front in full screen (base.desk.keys)
+  #canBack = new WeakMap();    // window -> what its page last said: whether it has a way back (decision 1135)
   #backs = new WeakMap();      // window -> { said: when its page last spoke of going back, spoke: it ever did, timer: the grey arrow's last wait }
   #frames = new FrameSessions();      // the sessions programs told from their frames (base.desk.session), each bound to its window: only that frame is asked about it
   #groups = null;               // the remote groups of the taskbar (DeskGroupsView.js, decision 969)
+
+  #watch = null;
+  #inFront = null;              // the program in front of the phone, as last kept
+  #saidFront = '';
 
   get #all() { return [...this.querySelectorAll('.d-work > .d-win')]; }
 
@@ -144,8 +153,12 @@ class BDesk extends HTMLElement {
     document.addEventListener('fullscreenchange', this.#fullscreenChange);
     addEventListener('pagehide', this.#leave);
     addEventListener('message', this.#message);
-    // a phone keeps few programs alive: what is over the cap (the oldest first, the order the server wrote) is let go
-    if (matchMedia(PHONE).matches) for (const win of this.#all.slice(0, Math.max(0, this.#all.length - PHONE_MAX))) win.remove();
+    this.#watchLook();
+    // a phone keeps few programs alive: what is over the cap (the oldest first, the order the server wrote) is let go, never the one in front
+    if (matchMedia(PHONE).matches) for (const win of this.#all.filter((w) => !w.classList.contains('focus')).slice(0, Math.max(0, this.#all.length - PHONE_MAX))) win.remove();
+    // the program in front is kept for the next load as soon as it changes (decision 1132): the classes are the switcher's (Switch.js), the page is what its frame says
+    this.#watch = new MutationObserver(() => this.#keepFront());
+    this.#watch.observe(this, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-at'] });
     for (const win of this.#all) this.#adopt(win);
     this.#groups ??= new DeskGroupsView(this, this.#ports(), new Map(Object.entries(savedOrder().remote)));
     this.#picker = this.querySelector('.d-snaps');
@@ -183,11 +196,27 @@ class BDesk extends HTMLElement {
     document.removeEventListener('fullscreenchange', this.#fullscreenChange);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
+    this.#looks?.close();
     this.#allKeys.end();
+    this.#watch?.disconnect();
     removeEventListener('resize', this.#resized);
     clearTimeout(this.#timer);
     clearTimeout(this.#pickTimer);
     document.removeEventListener('click', this.#placeClick);
+  }
+
+  // ---- the program in front, for the next load (decision 1132) ----
+
+  #keepFront() {
+    if (!matchMedia(PHONE).matches) return;
+    const cls = this.classList;
+    // the open apps: what was in front stays kept until its card is closed
+    if ((cls.contains('sw-cards') || cls.contains('sw-over')) && this.#inFront?.isConnected) return;
+    const win = cls.contains('sw-app') ? this.#all.find((w) => w.classList.contains('focus')) ?? null : null;
+    if (win && win !== this.#inFront && this.#timer) { clearTimeout(this.#timer); this.#save(false); }      // the server must have the window when the page is asked for again
+    this.#inFront = win;
+    const cookie = frontCookie(win && { app: win.dataset.app, href: this.#kept(win.dataset.href ?? ''), at: win.dataset.at }, location.protocol === 'https:');
+    if (cookie !== this.#saidFront) document.cookie = this.#saidFront = cookie;
   }
 
   // ---- what the switcher may ask (Switch.js) ----
@@ -309,7 +338,7 @@ class BDesk extends HTMLElement {
     const href = win.dataset.href ?? '';
     if (!body || !win.hasAttribute('data-frame') || win.hasAttribute('data-own') || body.querySelector('iframe') || !web(href)) return;
     const frame = document.createElement('iframe');
-    frame.src = href;
+    frame.src = win.dataset.at ?? href;      // a phone that came back: the page it showed (decision 1132, the server checked its origin)
     frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): no second window there
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
@@ -322,6 +351,8 @@ class BDesk extends HTMLElement {
       this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame); this.#backLoaded(win);
       // decision 996: a desk without zoom asks every program it frames for the same (a pinch in a frame would zoom the whole desk); dock.js of the program checks the sender
       if (document.documentElement.classList.contains('app-touch')) this.#tell(win, { t: 'base.desk.nozoom' });
+      // a page that loaded right after a change may be older than the change: it looks too
+      if (Date.now() - this.#lookAt < 60000) this.#tell(win, { t: 'base.desk.look' });
     });
   }
 
@@ -1128,14 +1159,39 @@ class BDesk extends HTMLElement {
     return marks.some((m) => m !== 'no') ? true : marks.length ? false : null;
   }
 
+  // language, light or dark, density or colour changed at this server (decision 1138): the programs look at what counts for them. Said by the appearance page (AutoSave.js), or seen when this page is loaded again with another look
+  #lookAt = 0;
+  #looks = null;
+
+  #watchLook() {
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.#looks = new BroadcastChannel('base.look');
+      this.#looks.addEventListener('message', () => this.#lookChanged());
+    }
+    const root = document.documentElement;
+    const mine = [root.lang, root.dataset.scheme ?? '', root.dataset.density ?? '', document.querySelector('link[href^="/accent/"]')?.getAttribute('href') ?? ''].join('|');
+    try {
+      const kept = sessionStorage.getItem('base.desk.look');
+      sessionStorage.setItem('base.desk.look', mine);
+      if (kept !== null && kept !== mine) this.#lookChanged();
+    } catch { /* storage is off: only the word of the appearance page */ }
+  }
+
+  #lookChanged() {
+    this.#lookAt = Date.now();
+    for (const win of this.#all) this.#tell(win, { t: 'base.desk.look' });
+  }
+
   #message = (e) => {
     if (this.#appAsk(e)) return;      // on a phone too
-    if (matchMedia(PHONE).matches) return;      // the phone's desk is for a later round
+    // the page a program shows (decision 1132): a phone keeps it for the next load
+    if (e.data?.t === 'base.desk.at') { this.#standsAt(e); return; }
+    if (matchMedia(PHONE).matches) { this.#phoneSaid(e); return; }      // the phone's desk is for a later round: only its Back is heard
     // the window is found by the source of the message: the frame this desk made, never a name in the message
     const win = this.#all.find((w) => { const f = this.#frameOf(w); return f && f.contentWindow && f.contentWindow === e.source; });
     if (!win) return;
     const back = acceptBack(e, this.#frameOf(win).contentWindow, this.#originOf(win));
-    if (back) { this.#backSaid(win, back.can); return; }
+    if (back) { this.#canBack.set(win, back.can); this.#backSaid(win, back.can); return; }
     const ask = acceptAsk(e, this.#frameOf(win).contentWindow, this.#originOf(win), this.#docked(win), location.origin);
     if (!ask) return;
     if (ask.kind !== 'open' && ask.kind !== 'title') { this.#fromProgram(win, ask); return; }      // a session, its front window, the bar: these come right after one another, no pause between them
@@ -1145,6 +1201,30 @@ class BDesk extends HTMLElement {
     if (ask.kind === 'title') this.#retitle(win, ask.title);
     else this.#openUrl(win, ask.url, ask.title);
   };
+
+  #phoneSaid(e) {
+    const win = this.#all.find((w) => { const f = this.#frameOf(w); return f && f.contentWindow === e.source; });
+    const back = win && acceptBack(e, this.#frameOf(win).contentWindow, this.#originOf(win));
+    if (back) this.#canBack.set(win, back.can);
+  }
+
+  /** Back of the phone's navigation with <win> in front (decision 1135, PhoneBack.js pageStep): its page goes one level up. False: it has nowhere to go, and the home screen is to show. */
+  stepBack(win) {
+    const step = pageStep({ framed: !!(win && this.#frameOf(win)), can: win ? this.#canBack.get(win) : undefined });
+    if (step === 'ask') this.#tell(win, { t: 'base.desk.back' });
+    else if (step === 'history') history.back();
+    return step !== 'home';
+  }
+
+  #standsAt(e) {
+    if (!matchMedia(PHONE).matches) return;
+    const win = this.#all.find((w) => { const f = this.#frameOf(w); return f && f.contentWindow === e.source; });
+    const said = win && acceptAt(e, this.#frameOf(win).contentWindow, this.#originOf(win));
+    if (!said) return;
+    // a page of this server: only one that may be a window at all (the server refuses the same)
+    const at = this.#originOf(win) === location.origin ? this.#placeAt(said.url) : said.url;
+    if (at) win.dataset.at = at;
+  }
 
   // ---- back means back: the arrow in the title bar (decision 1065) ----
 
@@ -1240,6 +1320,7 @@ class BDesk extends HTMLElement {
 
   #showAt(win, url) {
     win.dataset.href = url;
+    delete win.dataset.at;
     const frame = this.#frameOf(win);
     if (frame) frame.src = url;
     this.#apartAt(win, url);
@@ -1348,7 +1429,7 @@ class BDesk extends HTMLElement {
     const tpl = [...this.querySelectorAll('template.d-owntpl')].find((t) => t.dataset.app === id);      // a program the host draws itself, not open yet (DeskFrame.OwnApps)
     if (tpl) {
       const win = document.importNode(tpl.content.firstElementChild, true);
-      this.#place(win, startPlace(this.#all.length, this.#work.getBoundingClientRect().height));
+      this.#startAt(win, id);
       this.#work.append(win);
       this.#adopt(win);
       this.#focus(win);
@@ -1357,6 +1438,13 @@ class BDesk extends HTMLElement {
     }
     const name = nameOf(link);
     return !!this.#make(id, name, href, link.querySelector('.ico'));
+  }
+
+  // where a new window opens: as the last window of the app was closed, full or snapped too; a first one, and one beside an open window of the same app, under the wall's icon row (decision 843)
+  #startAt(win, app) {
+    const kept = this.#windowsOf(app).length ? null : keptPlace(closedAt(), app);
+    this.#place(win, kept ?? startPlace(this.#all.length, this.#work.getBoundingClientRect().height));
+    if (kept && kept.state !== 'normal') win.classList.add('st-' + kept.state);
   }
 
   // a new window: the server's template, set by property (never markup). <icon> is the themed icon of the app (decision 468), copied. Null: no room, or no template (a page without windows of programs).
@@ -1377,7 +1465,7 @@ class BDesk extends HTMLElement {
     const mark = win.querySelector('.d-wbar .ico');
     if (mark && icon) mark.replaceWith(icon.cloneNode(true));
     this.#apartAt(win, href);
-    this.#place(win, startPlace(this.#all.length, this.#work.getBoundingClientRect().height));      // under the wall's icon row (decision 843)
+    this.#startAt(win, id);
     this.#work.append(win);
     this.#adopt(win);
     this.#focus(win);
@@ -1390,6 +1478,9 @@ class BDesk extends HTMLElement {
     const wasFront = win.classList.contains('focus');
     const had = wasFront || win.contains(document.activeElement);
     if (this.#drag?.win === win) this.#drag.gesture.cancel();      // while its frame is still there to hear that the drag ended
+    if (win.dataset.app && !matchMedia(PHONE).matches) {      // a phone shows every window over the whole screen: that is no place to remember
+      try { localStorage.setItem(CLOSED_AT, JSON.stringify(keepPlace(closedAt(), win.dataset.app, this.#geom(win), this.#state(win), win.dataset.was))); } catch { /* a browser that keeps nothing opens it at the usual place */ }
+    }
     if (win.hasAttribute('data-own') && win.dataset.app) { win.classList.remove('focus'); this.#closedOwn.set(win.dataset.app, win); }
     this.#forgetFrame(win);
     win.remove();

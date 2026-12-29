@@ -233,6 +233,8 @@ public static class TimeGrid
         // the end is an element of its own: a narrow block drops it, then the whole time, so a time is never cut (TimeGrid.css)
         h.Open(Tag.Span); h.Open(Tag.I); h.Text(Clock(block.Start)); h.Open(Tag.I); h.Text("–"); h.Text(Clock(block.Start + block.Minutes)); h.Close(Tag.I); h.Close(Tag.I);
         if (block.Sub is { Length: > 0 } sub) { h.Open(Tag.Small); h.Text(" · "); h.Text(sub); h.Close(Tag.Small); } h.Close(Tag.Span);
+        // the grip that stretches a movable block stands from the start (decision 878); TimeGrid.js drags it
+        if (move >= 0) { h.Open(Tag.I); h.Class("tg-grip"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.I); }
         if (block.Alert is { } alert)
         {
             h.Open(Tag.Em); h.Class("tg-alert"u8); h.AttrT(Attr.Title, alert.TextKey, alert.Values);

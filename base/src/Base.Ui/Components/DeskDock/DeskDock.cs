@@ -41,6 +41,17 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
     /// <summary>What stands between the start button and the keys, a search for instance (a host gives it).</summary>
     public IComponent? Lead { get; init; }
 
+    /// <summary>The windows the page is written with: their keys carry their strokes from the start (decision 878), as <c>Desk.js</c> would mark them.</summary>
+    internal IReadOnlyList<DeskWin> Windows { get; init; } = [];
+
+    private TaskKey Key(AppEntry app)
+    {
+        var front = Windows.FirstOrDefault(w => w.Focus && !w.Minimised);
+        var open = Windows.Count(w => w.App.Id == app.Id);
+        var active = front is not null && front.App.Id == app.Id;
+        return new TaskKey(app) { Dock = true, Strokes = active ? open : 0, Background = !active && open > 0 };
+    }
+
     public void Write(ref Html h)
     {
         h.Use("c/DeskFrame.css");
@@ -54,7 +65,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         Lead?.Write(ref h);
         // the keys of the apps, one group with the start button in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)
         h.Open(Tag.Span); h.Class("d-keys"u8);
-        foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), new TaskKey(app) { Dock = true }) { Class = "d-item" }.Write(ref h);
+        foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), Key(app)) { Class = "d-item" }.Write(ref h);
         h.Open(Tag.Span); h.Class("d-open"u8); h.Set(DataOpen, ""); h.Close(Tag.Span);
         h.Close(Tag.Span);
         Tray?.Write(ref h);

@@ -1,5 +1,6 @@
 /* ListRow.Fold: the row is the summary of a details; the chevron says it opens. */
-li.has-fold > details > summary.row { cursor: pointer; list-style: none; }
+li.has-fold > details { padding: 0; }     /* no plain details of a text (elements.css): the row is as high and as light as the others */
+li.has-fold > details > summary.row { cursor: pointer; list-style: none; font-weight: 400; }
 li.has-fold > details > summary::-webkit-details-marker { display: none; }
 li.has-fold > details > summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .row-chev { flex: none; width: 16px; height: 16px; color: var(--text-3); }

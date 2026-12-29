@@ -8,7 +8,7 @@ b-drop { position: relative; }
 .drop-form { display: block; }
 .drop-input { max-width: 100%; }
 .drop-send { margin-top: var(--s2); }
-.drop.auto-send .drop-send { display: none; }     /* data-auto (SendOnChoose): with script the form goes by itself; without script the button stays (the class is set by the script) */
+@media (scripting: enabled) { .drop[data-auto] .drop-send { display: none; } }     /* data-auto (SendOnChoose): with script the form goes by itself, so the key is missing from the first paint (decision 878); without script it stays */
 .drop-pick + .drop-input + .drop-pick { margin-inline-start: var(--s2); }
 .drop-error { margin: var(--s2) 0 0; }
 .drop-error[hidden] { display: none; }

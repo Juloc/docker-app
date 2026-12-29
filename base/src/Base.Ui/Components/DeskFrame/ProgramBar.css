@@ -6,7 +6,7 @@
 .d-wtools[data-program] { gap: 1px; }
 .d-wtools[data-program] > .d-grow { flex: 1; }
 .d-wtools[data-program] > .d-wtool { gap: 6px; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 13.5px; font-weight: 550; color: var(--text); position: relative; }
-.d-wtools[data-program] > .d-wtool:is(:hover, :focus-visible) { background: var(--accent-soft); }
+.d-wtools[data-program] > .d-wtool:is(:hover, :focus-visible) { background: var(--hover, var(--accent-soft)); }
 .d-wtools[data-program] > .d-wtool:not(.d-wtext):not(.d-wses) { width: 36px; padding: 0; }
 .d-wtools[data-program] > .d-wses { flex: 0 1 auto; max-width: 210px; gap: 10px; }
 .d-wtools[data-program] > .d-wses > b { font-weight: 650; font-size: 14px; }

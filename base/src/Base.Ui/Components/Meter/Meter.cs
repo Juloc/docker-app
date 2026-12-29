@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
-/// <summary>How wide an inline <see cref="Meter"/> is: <c>Auto</c> shows words and bar and, in a box narrower than 150 px, the percent and bar; <c>Narrow</c> always the percent and bar; <c>Bar</c> only the bar, upright (10 by 20 px). <c>Words</c> always says the words, however narrow the box is (at least 132 px).</summary>
-public enum MeterSize { Auto, Narrow, Bar, Words }
+/// <summary>How wide an inline <see cref="Meter"/> is: <c>Auto</c> shows words and bar and, in a box narrower than 150 px, the percent and bar; <c>Narrow</c> always the percent and bar; <c>Bar</c> only the bar, upright (10 by 20 px). <c>Short</c> is <c>Words</c> with a narrow column for a short figure ("12 / 24", "510 MB"), the bar gets the rest. <c>Words</c> always says the words, however narrow the box is (at least 132 px).</summary>
+public enum MeterSize { Auto, Narrow, Bar, Words, Short }
 
 /// <summary>
 /// A share of a total as a bar with a label (<c>meter()</c> of 0.x): "Storage 3 of 10 GB". The numbers may be fractions (<c>new Meter(3.2, 10)</c>: the bar only draws them, in words they are written with at most two decimals, the same in every language); the width stays a whole class
@@ -135,7 +135,7 @@ public sealed class Meter : IComponent
         var formB = PartForms.Of(Form, h.Forms.Meter) == PartForm.B;
 
         h.Open(Tag.BMeter); h.Class("meter-row"u8); h.Class("meter-inline"u8);
-        if (InlineSize == MeterSize.Narrow) h.Class("meter-narrow"u8); else if (InlineSize == MeterSize.Bar) h.Class("meter-upright"u8); else if (InlineSize == MeterSize.Words) h.Class("meter-words"u8);
+        if (InlineSize == MeterSize.Narrow) h.Class("meter-narrow"u8); else if (InlineSize == MeterSize.Bar) h.Class("meter-upright"u8); else if (InlineSize is MeterSize.Words or MeterSize.Short) { h.Class("meter-words"u8); if (InlineSize == MeterSize.Short) h.Class("meter-short"u8); }
         if (tone.Length > 0) h.Class(tone); if (Cat is { } cat) h.Class(PartWords.Category(cat)); if (formB) h.Class("f-b"u8);
         h.Set(Attr.Role, "meter");
         h.Set(Attr.AriaLabel, name is null ? words : name + ": " + words);

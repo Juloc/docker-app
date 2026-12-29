@@ -17,7 +17,7 @@
 .fm .fce[hidden] { display: none; }
 .fm .fce p { flex: 1 1 100%; margin: 0; }
 .fm .ff, .fm .fl-row { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 8px; border-radius: 10px; font-weight: 550; cursor: default; }
-.fm .ff:hover, .fm .fl-row:hover { background: var(--accent-soft); }
+.fm .ff:hover, .fm .fl-row:hover { background: var(--hover, var(--accent-soft)); }
 .fm .ff.on, .fm .fl-row.on { background: var(--key-fill); box-shadow: var(--raised); color: inherit; }
 .fm .ff small, .fm .fl-size, .fm .fx small { color: var(--text-2); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fm .xk { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in oklab, var(--cat-5) 20%, var(--surface)); color: color-mix(in oklab, var(--cat-5) 62%, var(--text)); }
@@ -25,7 +25,7 @@
 .fm .xk.im { background: color-mix(in oklab, var(--cat-2) 20%, var(--surface)); color: color-mix(in oklab, var(--cat-2) 58%, var(--text)); }
 .fm .xk .xi { width: 15px; height: 15px; }
 .fm .xib { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
-.fm .xib:hover { background: var(--accent-soft); }
+.fm .xib:hover { background: var(--hover, var(--accent-soft)); }
 .fm .xib .xi { width: 16px; height: 16px; }
 .rs-pc .fm .mv { display: none; }
 .rs-pc .fm :is(.ff, .fl-row):is(:hover, .on) .mv { display: grid; }

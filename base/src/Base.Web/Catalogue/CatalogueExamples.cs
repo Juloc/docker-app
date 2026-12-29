@@ -669,9 +669,9 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new StateTag("ok"), new StateTag("warn"), new StateTag("blocked"), new StateTag("hidden"), new StateTag("waiting"),
             new StateTag("ok") { Icon = Ic.Key, TextKey = "catalog.badge.done" },
-            // a badge has the icon of its kind by itself (decision 422), and Fixed gives a column of them one width
-            new Badge("catalog.badge.done", BadgeKind.Ok) { Fixed = true }, new Badge("catalog.badge.late", BadgeKind.Gone) { Fixed = true },
-            new Badge("catalog.badge.failed", BadgeKind.Danger) { Fixed = true }, new Badge("catalog.badge.open", BadgeKind.No) { Fixed = true }).Class("cluster");
+            // a badge has the icon of its kind by itself (decision 422)
+            new Badge("catalog.badge.done", BadgeKind.Ok), new Badge("catalog.badge.late", BadgeKind.Gone),
+            new Badge("catalog.badge.failed", BadgeKind.Danger), new Badge("catalog.badge.open", BadgeKind.No)).Class("cluster");
         // end
     }
 

@@ -27,7 +27,7 @@ public sealed class OverPanel(string id, string titleKey, params IComponent[] bo
         h.Set(Attr.Id, id); h.Set(Attr.Role, Held ? "group" : "dialog"); h.AttrT(Attr.AriaLabel, titleKey); Put(ref h, Data);
         h.Open(Tag.Div); h.Class("over-head"u8);
         h.Open(Tag.H2); h.T(titleKey); h.Close(Tag.H2);
-        h.Open(Tag.Button); h.Class("over-key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, id); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close");
+        h.Open(Tag.Button); h.Class("btn icon-only over-key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, id); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close");
         Icon.Write(ref h, Ic.X, "over-x"); Icon.Write(ref h, Ic.Left, "over-back");
         h.Close(Tag.Button);
         h.Close(Tag.Div);
@@ -216,6 +216,66 @@ public sealed class OverStep(string textKey, string value, string lessKey, strin
 
     private static void Key(ref Html h, string word, string icon, IReadOnlyList<(string Name, string Value)> data)
     {
-        h.Open(Tag.Button); h.Class("over-key"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, word); h.AttrT(Attr.Title, word); OverPanel.Put(ref h, data); Icon.Write(ref h, icon); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("btn icon-only over-key"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, word); h.AttrT(Attr.Title, word); OverPanel.Put(ref h, data); Icon.Write(ref h, icon); h.Close(Tag.Button);
+    }
+}
+
+/// <summary>How large an <see cref="OverKey"/> is: the usual 44 px, 56 px for the keys that matter while it plays, 72 px in the accent for the one main key, and that key in a bar, 48 px.</summary>
+public enum OverKeySize { Usual, Large, Main, MainInBar }
+
+/// <summary>
+/// A round key with a sign over a thing that has to stay in sight (a video, a book, a cover): play, back, the next one. It has no plate of its own, so that the thing stays free; the main one wears the accent.
+/// With two signs (<see cref="OtherIcon"/>) it shows the second one while the page's program has set <c>data-on</c> on it: play and pause, a heart and a filled one.
+/// </summary>
+/// <param name="textKey">Its name (a text key), for the hint and a screen reader.</param>
+/// <param name="iconName">Its sign.</param>
+public sealed class OverKey(string textKey, string iconName) : IComponent
+{
+    public string? OtherIcon { get; init; }
+    public OverKeySize Size { get; init; }
+
+    /// <summary>On or off, for a key that switches something; null for one that does not.</summary>
+    public bool? Pressed { get; init; }
+
+    /// <summary>The id of the panel it opens and closes.</summary>
+    public string? Opens { get; init; }
+    public IReadOnlyList<(string Name, string Value)> Data { get; init; } = [];
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("btn icon-only over-key"u8); if (Size == OverKeySize.Large) h.Class("large"u8); else if (Size == OverKeySize.Main) h.Class("go main"u8); else if (Size == OverKeySize.MainInBar) h.Class("go in-bar"u8); if (OtherIcon is not null) h.Class("two"u8);
+        h.Set(Attr.Type, "button"); if (Opens is not null) h.Set(Attr.PopoverTarget, Opens); if (Pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
+        h.AttrT(Attr.AriaLabel, textKey); h.AttrT(Attr.Title, textKey); OverPanel.Put(ref h, Data);
+        Icon.Write(ref h, iconName); if (OtherIcon is not null) Icon.Write(ref h, OtherIcon);
+        h.Close(Tag.Button);
+    }
+}
+
+/// <summary>
+/// A key with a sign and a word over or beside a thing that stays in sight: what one can choose. The word stands beside the sign; an element around the keys sets <c>--tool-way: column</c> where it is to stand under it (the row of keys of a phone).
+/// </summary>
+/// <param name="textKey">Its word (a text key).</param>
+/// <param name="iconName">Its sign.</param>
+public sealed class OverTool(string textKey, string iconName) : IComponent
+{
+    /// <summary>The word as text instead of the key (a speed that is chosen); <paramref name="textKey"/> names it then.</summary>
+    public string? Text { get; init; }
+
+    /// <summary><c>data-…</c> attributes of the word, so a program can keep it true.</summary>
+    public IReadOnlyList<(string Name, string Value)> TextData { get; init; } = [];
+    public bool? Pressed { get; init; }
+    public string? Opens { get; init; }
+    public string? Href { get; init; }
+    public IReadOnlyList<(string Name, string Value)> Data { get; init; } = [];
+
+    public void Write(ref Html h)
+    {
+        var tag = Href is null ? Tag.Button : Tag.A;
+        h.Open(tag); h.Class("btn over-tool"u8); if (Href is null) h.Set(Attr.Type, "button"); else h.Set(Attr.Href, Href);
+        if (Opens is not null) h.Set(Attr.PopoverTarget, Opens); if (Pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
+        if (Text is not null) h.AttrT(Attr.AriaLabel, textKey); OverPanel.Put(ref h, Data);
+        Icon.Write(ref h, iconName);
+        h.Open(Tag.Span); OverPanel.Put(ref h, TextData); if (Text is not null) h.Text(Text); else h.T(textKey); h.Close(Tag.Span);
+        h.Close(tag);
     }
 }

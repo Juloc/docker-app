@@ -39,7 +39,7 @@
   a.chip:hover, button.chip:hover, label.chip:hover { background: var(--over-plate); }
   .chip:is(a, button, label):is(.danger, .warn, .ok, .info, .cat-soft):hover { background: var(--over-tinted); }
   .chip:is(a, button):is(.on, [aria-pressed="true"]):hover { --own: var(--set-in-fill-deep); background: var(--over-plate); }
-  a.chip.add:hover, button.chip.add:hover, label.chip.add:hover { background: var(--over-soft); }
+  a.chip.add:hover, button.chip.add:hover, label.chip.add:hover { background: var(--hover, var(--over-soft)); }
   label.chip:has(input:checked):hover { --own: var(--accent-soft); --btn-ink: var(--on-accent-soft); background: var(--over-tinted); }
 }
 
@@ -110,14 +110,14 @@ a.chip:active, button.chip:active, label.chip:active { transform: translateY(1px
 @media (hover: hover) {
   .chips.wdays:not(.start-chips) > .chip:not(:has(input:checked)):hover { background: var(--over-plate); }
   .chips.wdays:not(.start-chips) > .chip:has(input:checked):hover { background: var(--over-filled); }
-  .chips.wdays.f-b:not(.start-chips) > .chip:not(:has(input:checked)):hover { background: var(--over-soft); }
+  .chips.wdays.f-b:not(.start-chips) > .chip:not(:has(input:checked)):hover { background: var(--hover, var(--over-soft)); }
 }
 
 /* ---- the look of the filter chips (FilterChips, class cl-1; owner, 19 Dec) ----
  * Like the side menu: no track, the others plain text, the chosen one a white raised pill (.nav-item[aria-current]). Only tokens and materials. */
 .chips.cl-1 > a.chip:not(.on, .add) { background: none; box-shadow: none; color: var(--text-2); font-weight: 500; }
 @media (hover: hover) {
-  .chips.cl-1 > a.chip:not(.on, .add):hover { background: var(--over-soft); color: var(--text); }
+  .chips.cl-1 > a.chip:not(.on, .add):hover { background: var(--hover, var(--over-soft)); color: var(--text); }
   .chips.cl-1 > a.chip.on:hover { background: var(--over-plate); }
 }
 .chips.cl-1 > a.chip.on { --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }

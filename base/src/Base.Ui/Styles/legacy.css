@@ -146,7 +146,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .marks-round :is(.avatar, .cat-mark, .tick) { border-radius: 50%; }
 .marks-square :is(.avatar, .cat-mark) { border-radius: 28%; }
 .person { display: flex; align-items: center; gap: var(--s3); min-height: var(--touch); width: 100%; padding: var(--s1) var(--s2); border: 0; background: none; border-radius: var(--r-full); text-align: left; -webkit-user-select: none; user-select: none; color: inherit; text-decoration: none; }
-.person:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.person:hover { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .person-name { flex: 1 1 auto; min-width: 0; font: 500 var(--text-s)/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ---------- decision 423: one way back, the person is a link to the settings, the bell in the head, the sign-out last (UI-RULES B3 to B7, D5) ---------- */
 
@@ -262,6 +262,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 
 /* choice tiles (0.4): two to four tiles with a title and a line; the chosen one is tinted with an ink border. Radio buttons inside, so the arrow keys work. */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--s2); }
+.choices.stacked { grid-template-columns: minmax(0, 1fr); }
 .choice { -webkit-user-select: none; user-select: none; position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border: 1px solid var(--line-2); border-radius: var(--r-l); background: var(--surface); cursor: pointer; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .choice-title { font: 700 var(--text-s)/1.3 var(--font); }
@@ -271,7 +272,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .choice:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-@media (scripting: none) { b-speak { display: none; } }     /* the server writes the button as it stays, so nothing moves after the first paint; without script it would do nothing */
+@media (scripting: none) { b-speak, b-print { display: none; } }     /* the server writes the button as it stays, so nothing moves after the first paint; without script it would do nothing */
 .speak-hint { font-size: var(--text-s); }
 
 /* ---------- form ---------- */
@@ -339,7 +340,7 @@ b-swap, .swap-part { display: contents; }
 .menu { position: fixed; z-index: 50; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); padding: calc(var(--hl-inset) - var(--hl-gap)) var(--hl-inset) var(--hl-inset); background: var(--surface); border: 0; border-radius: var(--r-xl); box-shadow: var(--shadow-float); animation: window-in var(--dur) var(--ease); }
 /* a highlight is a pill inset in the menu; the margin above each item is the gap (neighbouring margins merge, so two items are one gap apart) */
 .menu-item { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--control-h); margin-block: var(--hl-gap) 0; padding: 0 var(--s3); border: 0; background: none; border-radius: var(--hl-r); text-align: left; color: var(--text); text-decoration: none; font: 500 var(--text-s)/1.3 var(--font); letter-spacing: 0.1px; }
-.menu-item:hover, .menu-item:focus-visible { background: color-mix(in oklab, var(--text) 8%, transparent); outline: none; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); outline: none; }
 .menu-item .icon { color: var(--text-2); }
 .menu-item[aria-checked="true"], .menu-item[aria-current="page"] { color: var(--accent-ink); font-weight: 650; }
 .menu-item[aria-checked="true"] .icon, .menu-item[aria-current="page"] .icon { color: inherit; }
@@ -514,6 +515,9 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .swipe::-webkit-scrollbar { display: none; }
 .swipe.more-left { --fade-l: 28px; }
 .swipe.more-right { --fade-r: 28px; }
+/* the chosen one is in sight from the first paint (decision 1110), only in rows that do scroll: a row that wraps would move the page */
+:is(.tabbar.swipe:not(.wraps), .capsule.swipe, .season-tabs.swipe) :is([aria-current], [aria-selected="true"], .on) { scroll-initial-target: nearest; scroll-snap-align: center; }
+@media (max-width: 599px) { .chips.swipe :is([aria-current], [aria-selected="true"], .on) { scroll-initial-target: nearest; scroll-snap-align: center; } }
 .tabbar-item, .capsule-item { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: calc(var(--control-h) - 8px); padding: 0 var(--s4); border: 0; border-radius: var(--r-row); background: none; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); white-space: nowrap; text-decoration: none; cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); -webkit-user-select: none; user-select: none; }
 .tabbar-item .icon { width: 18px; height: 18px; }
 .tabbar-item:focus-visible, .capsule-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
@@ -555,7 +559,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .fold-toggle { display: flex; align-items: center; flex: 1 1 auto; gap: var(--s3); min-width: 0; min-height: 64px; padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .fold-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .fold-text b { font: 700 var(--text-m)/1.3 var(--font); }
-.fold-text span { font-size: var(--text-xs); color: var(--text-2); }
+.fold-text > span { font-size: var(--text-xs); color: var(--text-2); }
 .fold-toggle > .fold-chevron { flex: none; width: 20px; height: 20px; color: var(--text-2); transform: rotate(-90deg); transition: transform var(--dur) var(--ease); }
 .fold-toggle[aria-expanded="true"] > .fold-chevron { transform: none; }
 .fold-toggle:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; border-radius: calc(22px * var(--r-k)); }
@@ -619,7 +623,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .ch-head b { flex: 1 1 auto; font: 700 var(--text-m, 16px)/1.25 var(--font); }
 .ch-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s3); }
 .ch-key { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 8px; border: 0; border-radius: 999px; --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--text); font: 600 var(--text-xs)/1.4 var(--font); cursor: pointer; min-height: 32px; }
-.ch-key:hover { background: var(--surface-2); }
+.ch-key:hover { background: var(--hover, var(--surface-2)); }
 .ch-key[aria-pressed="false"] { opacity: 0.4; }
 .ch-key:focus-visible { outline: 2px solid var(--accent-ink); }
 .ch-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; --own: var(--ch-c); background: var(--own); box-shadow: var(--raised-small); }
@@ -648,7 +652,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich :is(th, td):first-child { padding-left: var(--s4); }
 .table.rich :is(th, td):last-child { padding-right: var(--s4); }
 .table.rich tr.t-row.clickable { cursor: pointer; }
-@media (hover: hover) { .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: color-mix(in oklab, var(--accent) 7%, transparent); } }
+@media (hover: hover) { .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: var(--hover, color-mix(in oklab, var(--accent) 7%, transparent)); } }
 .table.rich tr.t-row.opened > td { background: var(--surface-1); }
 .table.rich tr.t-row.selected > td { background: var(--accent-soft); }
 .table.rich tr.t-detail > td { background: var(--surface-1); height: auto; border-top: 0; padding: 4px var(--s4) 18px var(--s7); white-space: normal; }
@@ -712,7 +716,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich .c-act { width: 1%; text-align: right; }
 .t-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
 .t-acts > * { flex: none; }
-.t-gap { display: block; flex: none; width: 34px; height: 1px; }     /* the empty place of an action a row lacks (RowAction.Gap, UI-19): one small icon button wide and high */
+.t-gap { display: block; flex: none; width: 28px; height: 1px; }     /* the empty place of an action a row lacks (RowAction.Gap, UI-19): one small icon button wide and high */
 .table.rich td.c-act > b-menu > details > summary { display: none; }     /* TableMenu.Button = false */
 .t-acts-m { align-items: center; justify-content: flex-end; gap: 4px; display: none; }
 .table.rich .c-active { width: 1%; }
@@ -829,7 +833,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .day-item + .day-item::before { content: ""; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--hair); }
 .day-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 button.day-row { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { button.day-row:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); } }
+@media (hover: hover) { button.day-row:hover { background: var(--hover, color-mix(in oklab, var(--accent) 6%, transparent)); } }
 button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -3px; border-radius: var(--r-m); }
 .day-item.selected .day-row { background: var(--accent-soft); }
 .day-lead { flex: none; display: grid; place-items: center; min-width: 22px; }

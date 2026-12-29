@@ -7,7 +7,7 @@
 /* a day is its number in a band as high as the circle (--yd) and, below it, the band of the dot (decision 909): the circle of today (and of hover) is a layer of its own, --yd wide and high at every width, centred on the number, and the dot never touches it */
 .ym-d { --yd: 24px; position: relative; display: grid; place-items: center; align-self: start; height: calc(var(--yd) + 8px); padding-bottom: 8px; border-radius: var(--r-s); color: var(--text); text-decoration: none; font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; isolation: isolate; }
 a.ym-d::before { content: ""; position: absolute; z-index: -1; top: 0; left: calc(50% - var(--yd) / 2); width: var(--yd); height: var(--yd); border-radius: 50%; }
-a.ym-d:hover::before { background: var(--surface-2); }
+a.ym-d:hover::before { background: var(--hover, var(--surface-2)); }
 a.ym-d:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .ym-d.busy::after { content: ""; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 .ym-d > .day-dots { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }

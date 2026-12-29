@@ -23,16 +23,22 @@ public sealed record HintData(string Key, (string Name, int Value)[] Values, Hin
 {
     /// <summary>The name of the item for <c>{name}</c> in the text, already cut (<see cref="HintNames.Cut"/>); never read from the cookie.</summary>
     public string? Name { get; init; }
+
+    /// <summary>The hint says that something did not work (<see cref="PageResult.Problem"/>): a warning sign, not the check of a good result.</summary>
+    public bool Problem { get; init; }
 }
 
 /// <summary>
-/// How a hint travels from a redirect to the next page: one short value of the hint cookie, <c>key|name=3,name=5,@kind:guid|/path|link.key</c> (the <c>@kind:guid</c> is the one item the hint is about, decision 571). The cookie is the browser's, so what is read back is checked again, not trusted:
+/// How a hint travels from a redirect to the next page: one short value of the hint cookie, <c>key|name=3,name=5,@kind:guid|/path|link.key</c>, with a <c>!</c> in front when it is a problem (the <c>@kind:guid</c> is the one item the hint is about, decision 571). The cookie is the browser's, so what is read back is checked again, not trusted:
 /// the values are <b>whole numbers only</b> (up to 9 digits, a name of lower case letters, digits and <c>_</c>, at most 4), so nothing personal can enter an address or a page through a hint; a value that is not a number
 /// drops that value, never makes a word of it. The item reference is a kind (<see cref="IsName"/>) and a canonical lower case guid, never a word of the thing; a wrong one is dropped. The one link is a local path (<see cref="RequestChecks.IsLocalPath"/>) without a <c>|</c>; anything else drops the link and keeps the hint.
 /// </summary>
 public static class HintCookie
 {
     public const int MaxValues = 4;
+
+    // in front of the key: the hint is a problem (decision 1128); no text key starts with it
+    private const char ProblemMark = '!';
     private const int MaxLength = 400;
 
     public static bool IsName(string? name)
@@ -43,11 +49,13 @@ public static class HintCookie
     }
 
     /// <summary>The cookie's value for a hint (the code of the page that redirects; a wrong name or address is its mistake and throws).</summary>
-    public static string Encode(string key, ReadOnlySpan<(string Name, int Value)> values, HintAction? action, HintItem? item = null)
+    public static string Encode(string key, ReadOnlySpan<(string Name, int Value)> values, HintAction? action, HintItem? item = null, bool problem = false)
     {
+        if (key.StartsWith(ProblemMark)) throw new ArgumentException("A hint key does not start with '!'.", nameof(key));
         if (key.Contains('|') || key.Contains(',')) throw new ArgumentException("A hint key has no '|' or ','.", nameof(key));
         if (values.Length > MaxValues) throw new ArgumentException($"A hint takes at most {MaxValues} numbers.", nameof(values));
         if (item is { } thing && (!IsName(thing.Kind) || thing.Id == Guid.Empty)) throw new ArgumentException("The item of a hint has a kind of lower case letters, digits and '_' (a letter first, at most 16) and an id.", nameof(item));
+        if (problem) key = ProblemMark + key;
         if (values.Length == 0 && action is null && item is null) return key;
         var sb = new System.Text.StringBuilder(key).Append('|');
         for (var i = 0; i < values.Length; i++)
@@ -72,7 +80,8 @@ public static class HintCookie
     public static HintData? Decode(string? raw)
     {
         if (string.IsNullOrEmpty(raw) || raw.Length > MaxLength) return null;
-        var parts = raw.Split('|');
+        var problem = raw[0] == ProblemMark;
+        var parts = (problem ? raw[1..] : raw).Split('|');
         if (parts[0].Length == 0) return null;
         var values = new List<(string, int)>();
         HintItem? item = null;
@@ -91,7 +100,7 @@ public static class HintCookie
         }
         HintAction? action = null;
         if ((parts.Length == 4 || (parts.Length == 5 && parts[4] == "post")) && RequestChecks.IsLocalPath(parts[2]) && parts[3].Length > 0) action = new HintAction(parts[2], parts[3], parts.Length == 5 && parts[4] == "post");
-        return new HintData(parts[0], [.. values], action, item);
+        return new HintData(parts[0], [.. values], action, item) { Problem = problem };
     }
 
     /// <summary>One <c>@kind:guid</c>; null when the kind is not a name or the id is not a canonical (lower case, hyphenated) guid.</summary>

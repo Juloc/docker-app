@@ -17,7 +17,7 @@
 :is(.hero-pill > .btn.hero-pause, .hero-carousel.thin > .hero-controls > a.btn):not(.top-act):hover { --own: var(--accent); --btn-ink: var(--on-accent); background: var(--own); }
 @media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
 .media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
-@media (hover: hover) { .media-row-tools > .btn.media-arrow:not(.top-act):hover { background: var(--over-icon); } }
+@media (hover: hover) { .media-row-tools > .btn.media-arrow:not(.top-act):hover { background: var(--hover, var(--over-icon)); } }
 @media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
 .media-bar .media-bar-tools .btn:not(.top-act) { height: var(--bar-key); min-height: 0; padding-inline: var(--s2); border-radius: var(--r-btn); }
 @container (max-width: 599px) {     /* a narrow bar: round keys as high as the search field, with the icon alone (Media.css) */

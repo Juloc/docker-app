@@ -16,12 +16,9 @@ class BMarked extends HTMLElement {
     if (this.#field) return;
     const field = this.querySelector('.mf-input');
     const box = this.querySelector('.mf-box');
-    if (!field || !box) return;
+    if (!field || !box || !box.querySelector(':scope > .mf-mirror')) return;
     this.#field = field;
-    this.#mirror = document.createElement('div');
-    this.#mirror.className = 'mf-mirror';
-    this.#mirror.setAttribute('aria-hidden', 'true');
-    box.prepend(this.#mirror);
+    this.#mirror = box.querySelector(':scope > .mf-mirror');      // the server wrote it (MarkedField.cs)
     this.classList.add('mf-js');
     field.addEventListener('input', this.#on);
     field.addEventListener('scroll', this.#scroll);
@@ -35,7 +32,7 @@ class BMarked extends HTMLElement {
     field.removeEventListener('input', this.#on);
     field.removeEventListener('scroll', this.#scroll);
     field.form?.removeEventListener('reset', this.#reset);
-    this.#mirror.remove();
+    this.#mirror.replaceChildren();
     this.#field = this.#mirror = null;
     this.classList.remove('mf-js');
   }

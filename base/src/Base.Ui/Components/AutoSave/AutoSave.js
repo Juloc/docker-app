@@ -85,6 +85,8 @@ async function store(form, name) {
   if (ok) {
     s.old = sent;
     if (said) said.textContent = said.dataset.autosaveSaid;
+    // the desk hears that the person's look may have changed (decision 1138, Desk.js): the windows of its programs look again
+    if (form.getAttribute('action') === '/settings/appearance' && typeof BroadcastChannel !== 'undefined') { const channel = new BroadcastChannel('base.look'); channel.postMessage('look'); channel.close(); }
     const again = s.again;
     s.again = null;
     if (again) { await store(form, again); return; }

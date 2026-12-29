@@ -23,7 +23,7 @@
 .wrow.cur .wrow-ck { display: block; }
 .wrow.cur .wrow-t > em { display: none; }
 .wrow .rx:hover { background: var(--danger); color: var(--on-accent); }
-.wrow:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.wrow:hover { background: var(--hover, color-mix(in oklab, var(--text) 7%, transparent)); }
 .wrow-t:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .wrow.cur { background: var(--accent-soft); }
 .wrow.cur .wrow-t { color: var(--accent-ink); font-weight: 650; }
@@ -47,7 +47,7 @@ b-dragdemo.drag-box { display: block; position: relative; height: 96px; border-r
 
 /* one row of the list a click on a key opens: the picture (the app's icon, or the small screen of a session), the title in bold, under it small active, open or minimised, a tick for the active one */
 .wch { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 10px; border: 0; border-radius: 14px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
-.wch:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.wch:hover { background: var(--hover, color-mix(in oklab, var(--text) 7%, transparent)); }
 .wch:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .wch.cur { background: var(--accent-soft); color: var(--accent-ink); }
 .wch-i { flex: none; display: grid; place-items: center; }
@@ -63,7 +63,7 @@ b-dragdemo.drag-box { display: block; position: relative; height: 96px; border-r
 
 /* one line of the right-click menu of a key: an icon and a word */
 .d-ml { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 37px; padding: 0 11px; border: 0; border-radius: 11px; background: none; color: var(--text); text-align: left; font: 500 var(--text-s)/1.2 var(--font); cursor: pointer; }
-.d-ml:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.d-ml:hover { background: var(--hover, color-mix(in oklab, var(--text) 7%, transparent)); }
 .d-ml:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .d-ml-i { flex: none; display: grid; place-items: center; }
 .d-ml-i .icon { width: 17px; height: 17px; }

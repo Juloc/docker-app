@@ -17,12 +17,17 @@ public sealed class LanguageFlags(params LanguageFlag[] items) : IComponent
         ["de"] = "de", ["en"] = "gb", ["ja"] = "jp", ["ko"] = "kr", ["zh"] = "cn", ["fr"] = "fr", ["es"] = "es", ["it"] = "it", ["pt"] = "pt", ["ru"] = "ru", ["nl"] = "nl", ["pl"] = "pl", ["tr"] = "tr",
         ["sv"] = "se", ["da"] = "dk", ["no"] = "no", ["nb"] = "no", ["nn"] = "no", ["fi"] = "fi", ["cs"] = "cz", ["sk"] = "sk", ["hu"] = "hu", ["ro"] = "ro", ["bg"] = "bg", ["el"] = "gr", ["uk"] = "ua", ["he"] = "il",
         ["ar"] = "sa", ["hi"] = "in", ["th"] = "th", ["vi"] = "vn", ["id"] = "id", ["ms"] = "my", ["hr"] = "hr", ["sr"] = "rs", ["sl"] = "si", ["et"] = "ee", ["lv"] = "lv", ["lt"] = "lt", ["is"] = "is",
+        ["ta"] = "in", ["te"] = "in", ["bn"] = "bd", ["ur"] = "pk", ["fa"] = "ir", ["fil"] = "ph", ["tl"] = "ph", ["sq"] = "al", ["mk"] = "mk", ["bs"] = "ba", ["ka"] = "ge", ["hy"] = "am",
+        ["kn"] = "in", ["ml"] = "in", ["mr"] = "in", ["pa"] = "in", ["gu"] = "in",
     };
 
     private static readonly HashSet<string> English = new(StringComparer.Ordinal) { "us", "ca", "au", "nz", "ie", "in" };
 
     /// <summary>The person's region as an ISO 3166-1 alpha-2 code ("us", "br", "mx", "tw"); it decides the country of English, Portuguese, Spanish and Chinese. Null: the language's own country.</summary>
     public string? Region { get; init; }
+
+    /// <summary>The name of each language stands beside its flag, and the row wraps between two languages: for a page with room, where the languages are read and not only recognised.</summary>
+    public bool Names { get; init; }
 
     /// <summary>The width of a flag in pixels (default 16).</summary>
     public int Width { get; init; } = 16;
@@ -53,20 +58,26 @@ public sealed class LanguageFlags(params LanguageFlag[] items) : IComponent
     public void Write(ref Html h)
     {
         if (items.Length == 0) return;
-        h.Open(Tag.Span); h.Class("lang-flags"u8);
+        h.Open(Tag.Span); h.Class("lang-flags"u8); if (Names) h.Class("named"u8);
         foreach (var item in items)
         {
             var code = Primary(item.Language);
             if (code.Length == 0) continue;
             var key = "langname." + code;
             var name = h.Texts.Has(key) ? h.Plain(key) : code.ToUpperInvariant();
+            if (Names) { h.Open(Tag.Span); h.Class("lang-named"u8); }
             h.Open(Tag.Span); h.Class("lang-flag"u8); if (!item.Audio) h.Class("subtitles"u8);
             var how = "langflags.audio";
             if (!item.Audio) how = "langflags.subtitles";
-            h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, how, ("language", name));
+            // beside its name a flag of the sound says nothing more, so only the name is read; the mark of the subtitles is still said
+            if (Names && item.Audio) h.Set(Attr.AriaHidden, "true");
+            else { h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, how, ("language", name)); }
             if (CountryOf(code, Region) is { } country) new Flag(country) { Width = Width, Label = "" }.Write(ref h);
             else { h.Open(Tag.Span); h.Class("flag-code"u8); h.Text(code.ToUpperInvariant()); h.Close(Tag.Span); }
             if (!item.Audio) Icon.WriteSmall(ref h, Ic.Subtitles, "lang-cc");
+            h.Close(Tag.Span);
+            if (!Names) continue;
+            h.Open(Tag.Span); if (!item.Audio) h.Set(Attr.AriaHidden, "true"); h.Text(name); h.Close(Tag.Span);
             h.Close(Tag.Span);
         }
         h.Close(Tag.Span);

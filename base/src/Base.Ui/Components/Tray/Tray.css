@@ -27,7 +27,7 @@
 .tray.compact .d-clock { display: inline-flex; gap: var(--s2); align-items: baseline; }
 .tray-more { font: 600 var(--text-xs)/1 var(--font); color: var(--text-2); }
 button.tray-key { height: 44px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: inherit; cursor: pointer; }
-button.tray-key:hover, button.tray-key:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+button.tray-key:hover, button.tray-key:focus-visible { background: var(--hover, color-mix(in oklab, var(--text) 10%, transparent)); outline: none; }
 .tray-key .d-clock { white-space: nowrap; }
 /* the right end of the phone's status bar (decision 852): the connection and the battery, shown only when the device (or a fixed demo) says */
 .tray-sys { order: 3; display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
@@ -37,11 +37,12 @@ button.tray-key:hover, button.tray-key:focus-visible { background: color-mix(in 
 .tray-net.off { color: var(--text-3); }
 .tray-net.off::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1.6px; border-radius: 1px; background: currentColor; rotate: -45deg; }
 .tray-batt i { display: block; box-sizing: border-box; width: 22px; height: 11px; padding: 2px; border-radius: 3px; box-shadow: var(--ring-battery); }
-.tray-batt i::before { content: ""; display: block; height: 100%; width: var(--lvl, 100%); border-radius: 1px; background: currentColor; }
+.tray-batt i::before { content: ""; display: block; height: 100%; width: var(--lvl, calc((var(--pt, 10) * 10 + var(--po, 0)) * 1%)); border-radius: 1px; background: currentColor; }
 .tray-batt::after { content: ""; width: 1.6px; height: 4px; border-radius: 0 1px 1px 0; background: currentColor; }
 .tray-batt.low { color: var(--danger); }
 .tray-batt.charging { color: var(--ok); }
 .tray-div { flex: none; position: relative; width: 14px; height: 36px; margin: 0 0 0 var(--s1); padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .tray-div::before { content: ""; position: absolute; left: 6px; top: 4px; width: 2px; height: 28px; border-radius: 1px; background: color-mix(in oklab, var(--text) 12%, transparent); }
-.tray-div:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.tray-div:hover { background: var(--hover, color-mix(in oklab, var(--text) 8%, transparent)); }
 .tray.compact .tray-div { display: none; }
+@media (scripting: none) { .tray-sys.tray-sys { display: none; } }     /* what the device says is read by script */

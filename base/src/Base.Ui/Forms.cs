@@ -191,6 +191,7 @@ public sealed class PageResult
     internal (string Name, int Value)[] HintValues { get; private init; } = [];
     internal HintAction? HintAction { get; private init; }
     internal HintItem? HintItem { get; private init; }
+    internal bool HintProblem { get; private init; }
     internal Error? Error { get; }
 
     /// <summary>A next step (<see cref="Onward(string, string?)"/>): the post goes to <see cref="To"/>, not back to where the person came from.</summary>
@@ -324,6 +325,16 @@ public sealed class PageResult
         if (!RequestChecks.IsLocalPath(to)) throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
         HintCookie.Encode(hintKey, values ?? [], action, item);          // refuses a wrong name, number, link or item now, in the code that made it
         return new(Kind.Redirect, to, hintKey) { HintValues = values ?? [], HintAction = action, HintItem = item };
+    }
+
+    /// <summary>
+    /// As <see cref="Redirect(string, string, ValueTuple{string, int}[], HintAction?, HintItem?)"/>, for a post that did not work, or only in part, and that no field of a form can say (decision 1128): the next page shows the hint with a warning sign instead of
+    /// the check, as an alert, and it stays until the person closes it. For a wrong field show the form again (<see cref="Again(Error)"/>).
+    /// </summary>
+    public static PageResult Problem(string to, string hintKey, (string Name, int Value)[]? values = null, HintAction? action = null, HintItem? item = null)
+    {
+        var next = Redirect(to, hintKey, values, action, item);
+        return new(Kind.Redirect, to, hintKey) { HintValues = next.HintValues, HintAction = next.HintAction, HintItem = next.HintItem, HintProblem = true };
     }
 
     /// <summary>

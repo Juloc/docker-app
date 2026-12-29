@@ -1,0 +1,20 @@
+/* FoldCard.Middle: the chevron in the middle of the head, between two sides of the same width. The card's own width decides, not the window's. */
+.fold-card:has(> .fold-middle) { container: fold / inline-size; }
+.fold-card > summary.fold-middle { display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); padding-inline: var(--s4); }
+.fold-side { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
+.fold-side.end { justify-content: flex-end; }
+.fold-lead:empty { display: none; }
+.fold-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); }
+.fold-sub > .meter-row { flex: 0 1 11rem; }
+.fold-middle > .fold-chevron { box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border-radius: 50%; background: var(--surface-2); color: var(--accent-ink); }
+.fold-middle:hover > .fold-chevron { background: var(--hover, var(--accent-soft)); }
+@container fold (max-width: 839px) {     /* narrow: the first line holds the lead, the chevron and the actions; the name and the figures stand under it */
+  .fold-card > summary.fold-middle { padding-inline: var(--s3); column-gap: var(--s1); }
+  .fold-side { display: contents; }
+  .fold-lead { grid-area: 1 / 1; justify-self: start; }
+  .fold-lead:empty { display: block; }
+  .fold-middle > .fold-chevron { grid-area: 1 / 2; }
+  .fold-card > .fold-middle .fold-extra { grid-area: 1 / 3; justify-self: end; gap: var(--s1); margin: 0; }
+  .fold-middle .fold-text { grid-area: 2 / 1 / auto / span 3; }
+  .fold-middle .fold-values { grid-area: 2 / 3; align-self: start; justify-self: end; }
+}

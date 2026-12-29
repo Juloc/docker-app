@@ -152,7 +152,8 @@ public sealed class RowEnd(params IComponent[] children) : IComponent
 
 /// <summary>
 /// A list in a card without padding of its own: its rows (<see cref="ListRow"/>, <see cref="AddRow"/>) are lines. <see cref="Variant"/> names this list's own look (<see cref="ListVariant"/>, written as the class <c>v-dense</c> and
-/// so on, decision 387): <c>Dense</c> low rows with a status dot and every second row tinted, <c>Group</c> for a list of <see cref="RowGroup"/>, <c>Tiles</c> one tile per row; null leaves it to the app's default (<c>data-lists</c> on the page).
+/// so on, decision 387): <c>Dense</c> low rows with a status dot and every second row tinted, <c>Group</c> for a list of <see cref="RowGroup"/>, <c>Tiles</c> one tile per row,
+/// <c>Tray</c> raised rows in a set-in tray (decision 1126: outside a card; <see cref="Two"/> columns; a link has an arrow, a <see cref="RowEnd"/> with keys stands under the name on a narrow row); null leaves it to the app's default (<c>data-lists</c> on the page).
 /// </summary>
 public sealed class RowList : IComponent
 {
@@ -164,12 +165,18 @@ public sealed class RowList : IComponent
 
     public ListVariant? Variant { get; init; }
 
+    /// <summary>A <see cref="ListVariant.Tray"/> in two columns, filled from the left to the right, where each has room (26rem); one column on a narrower page.</summary>
+    public bool Two { get; init; }
+
     /// <summary>The id an endless pager finds the list by (<see cref="Pager.Endless"/>).</summary>
     internal string? Id { get; init; }
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); if (Id is not null) h.Set(Attr.Id, Id);
+        h.Open(Tag.Ul); h.Class("list"u8);
+        // the class of the plain rows as well: it keeps the default of the app (data-lists) off this list
+        if (Variant == ListVariant.Tray) { h.Use("c/RowTray.css"); h.Class("v-rows"u8); }
+        if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); if (Two && Variant == ListVariant.Tray) h.Class("two"u8); if (Id is not null) h.Set(Attr.Id, Id);
         foreach (var r in _rows) r.Write(ref h);
         h.Close(Tag.Ul);
     }

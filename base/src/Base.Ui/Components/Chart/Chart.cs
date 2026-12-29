@@ -530,7 +530,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
             return;
         }
 
-        // the legend: what each colour is (plain text; with script the keys become buttons that hide a layer, data-k ties a key to its layer)
+        // the legend: what each colour is (plain text; with script the keys work as buttons that hide a layer, data-k ties a key to its layer)
         // (a selector whose chips pick the series is the legend: the keys are then not written twice)
         // (one series alone needs no key either: the title, or in a ranking the row's name, says what it is)
         if (Select is not ChartSelect { PicksSeries: true } && !(series.Count == 1 && (TitleKey is not null && !MarkHighest || formB && horizontal)))

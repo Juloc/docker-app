@@ -1013,13 +1013,13 @@ internal static class ShellFrame
             return;
         }
         h.Use("c/Dock.js"); h.Use("c/Dock.css");
-        h.Open(Tag.Div); h.Class("pill"u8);
-        WriteFrameBar(ref h, frameBar);       // on a phone one plate with the places, on a wide screen a plate of its own (FrameBar.css)
         // every place is a slot and the row swipes sideways (decision 477 undone by 806: no "More"); the soft edge at a cut is the row's own (CSS, only where more follows); the dock script scrolls the current one into view
         var tabs = new List<int>();
         for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea && !info.Places[i].Foot) tabs.Add(i);   // the places of work; on a phone the administration and the settings stand in the profile's menu (decision 1028)
         var more = tabs.Exists(i => info.Places[i].PhoneBar);       // the app named its phone bar (Place.PhoneBar): those places and "More", which opens the whole menu
         if (more) tabs.RemoveAll(i => !info.Places[i].PhoneBar);
+        h.Open(Tag.Div); h.Class("pill"u8); if (tabs.Count == 0 && !more) h.Class("no-tabs"u8);      // an app without places: no empty plate at the foot of a phone (Dock.css)
+        WriteFrameBar(ref h, frameBar);       // on a phone one plate with the places, on a wide screen a plate of its own (FrameBar.css)
         h.Open(Tag.Nav); h.Class("shell-tabs"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         h.Open(Tag.Div); h.Class("tabs-scroll"u8);
         foreach (var i in tabs)

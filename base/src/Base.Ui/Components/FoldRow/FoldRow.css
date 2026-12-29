@@ -3,7 +3,7 @@
 .fr { min-width: 0; border-radius: var(--r-l); background: var(--surface-1); }
 .fr > summary { display: flex; align-items: center; gap: 12px; min-height: 54px; box-sizing: border-box; padding: 6px 14px; border-radius: var(--r-l); cursor: pointer; list-style: none; }
 .fr > summary::-webkit-details-marker { display: none; }
-.fr > summary:hover { background: var(--surface-2); }
+.fr > summary:hover { background: var(--hover, var(--surface-2)); }
 .fr > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fr-i { flex: none; display: grid; place-items: center; width: 24px; color: var(--accent); }
 .fr-i > .icon { width: 20px; height: 20px; }

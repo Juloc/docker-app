@@ -35,7 +35,7 @@ public sealed class CheckTree(string name, string labelKey, IReadOnlyList<PickRo
         var parents = ParentName is null ? own : State.Values(ParentName, Selected).ToHashSet(StringComparer.Ordinal);
         h.Open(Tag.BCheckTree); h.Class("ck"u8);
         if (Titled) { h.Open(Tag.H3); h.T(labelKey); h.Close(Tag.H3); }
-        if (error is not null) { h.Open(Tag.P); h.Class("field-error"u8); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.T("form.error." + error); h.Close(Tag.Span); h.Close(Tag.P); }
+        if (error is not null) { h.Open(Tag.P); h.Class("field-error"u8); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.T(FieldFrame.ErrorKey(in h, error)); h.Close(Tag.Span); h.Close(Tag.P); }
         if (Search && rows.Count(r => r.Choosable) >= FilterBar.SearchFrom) PickRows.Search(ref h, SearchKey);
         h.Open(Tag.Div); h.Class("ck-list"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         var (top, under) = PickRows.Tree(rows);

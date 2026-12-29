@@ -163,6 +163,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Season with a switch", "FoldCard.Middle for a list of cards opened one after another: a PostSwitch as the Lead, the chevron exactly in the middle, the keys at the right; under the name a Meter and MediaNotes (a state in the page's own words, with the sign and colour it has on a cover, no plate). A narrow card has the switch, the chevron and the keys as round keys in its first line. The key beside it is a PostSwitch with Key = true.", typeof(PostSwitch), typeof(MediaNote), typeof(FoldCard))]
+    private static IComponent SeasonCardExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted"))
+            {
+                Middle = true, Lead = new PostSwitch("/base/catalog", true, "table.active"),
+                Sub = [new Meter(17, 19) { Inline = true, InlineSize = MeterSize.Short, LabelKey = "catalog.p7a.fold.sub", Text = "17 / 19", Tone = "warn" }, new MediaNote(MediaAvailability.Missing, "2 missing"), new MediaNote(MediaAvailability.Upcoming, "4 to come")],
+                Values = new Text("19 GB"), Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Neutral) { IconName = Ic.Right, Mini = true, PhoneRound = true }],
+            },
+            new PostSwitch("/base/catalog", false, "table.active") { Key = true }).Class("stack");
+        // end
+    }
+
     [Example("Media", "Media list bar", "The bar of a media list page: ONE row on a wide bar (from 720 px): a wide search pill with its icon in the middle of its height, the list tabs as one segmented track (the kit's capsule; a tab may carry a small icon, here Trending and Top 100), the filter button (a funnel; its address opens a FilterSheet; FilterCount shows a number), the sort as ONE button (sort icon, the current field, a chevron) whose menu opens below it: \"Sort by\" and the fields as a list with a tick at the current one (SortFields), the direction as a quiet arrow key without a plate, and the view button (View): it opens a small panel under it with two large keys \"Tiles\" and \"List\" (links) and the size of the cards as ONE slider from 0 to 100: it acts live on every card and row of the page and is kept in a cookie of this device, so the server writes the next page with it (MediaView.SizeOf gives the number for the view, MediaRow.Size and MediaItemList.Size; the addresses size=1 to 7 of before are understood); with SaveTo = \"/address\" the size is also posted to the app, which may keep it with the account. Without script it is a field of the bar's form with the small \"Apply\" button. A narrow bar has two rows at most: the tabs (the track scrolls sideways), then the buttons, the search behind a round key at their start (a link to the field, which opens over the full width without script). A GET form, every control but the search is a link; a control without its property is not written.", typeof(MediaListBar), typeof(MediaSortField), typeof(MediaView), typeof(MediaViewMode))]
     private static IComponent MediaListBarExample()
     {

@@ -113,6 +113,10 @@ public sealed class Rating(string labelKey, string stars) : IComponent
 
 - `Texts/de.txt` and `Texts/en.txt`, lines `key = value`, lower-case keys, `#` comments, same keys in both (else the start fails); German is the default. Use `h.T("key")`.
 
+## What the hub sets for a person
+
+A person who came through the hub has language, light or dark, colour, density and time zone from there, until they set one in the app (decision 1138). The app does nothing for it: `Caller.Language`, `.Theme`, `.Accent`, `.Density`, `.Zone` and every read of the person's settings are already what counts (own value, else the hub's, else the installation's or the app's, else the device's). `Caller.Hub` says where the values come from. Code of an app that reads `user_settings` by its own SQL sees only the own values: read the view `person_settings`. An app that shows its own appearance card takes `AppearanceCard.For(caller, ...)`, not the constructor. A colour set in the app's own stylesheet stays unless the person chose one.
+
 ## Sending a notification
 
 ```csharp
@@ -599,6 +603,12 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 
 - `MarkChoice` (colour and symbol in a form; every symbol must be in the sprite), `ItemBar` (bar over the pages of one item), `JobPanel` / `JobKey` (a long job), `PickBoard`, `WorkRow`, `TriPane`, `RuleCards` (sorting many things).
 - `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `ClockPick` (a time on a clock face; `FormControl.Dial()`), `CalendarPick` (the date picker open in a card), `SwitchTable`, `WidgetBoard` (start page cards).
+- "This app" (`/base/catalog?group=this-app`, decision 1137) lists the app's own components with no work of the app. To have one drawn too, mark a static method without parameters that returns it; the group name is not read, the types say which parts it shows:
+
+  ```csharp
+  [Example("This app", "Day card", "A day with its sum.", typeof(DayCard))]   // using Base.Web.Catalogue;
+  internal static IComponent DayCardExample() => new DayCard(new DateOnly(2026, 1, 5), 12);
+  ```
 
 ## Sign-in through the hub without a page
 

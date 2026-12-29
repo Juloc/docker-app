@@ -310,6 +310,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool AllowWasm { get; init; }
 
     /// <summary>
+    /// Where the app runs WebAssembly, if only some of its pages do: the first segments of their paths (<c>/reader</c>), and those of the folder their workers' scripts come from, because a worker gets the policy of its own answer. Only these answers have
+    /// <c>'wasm-unsafe-eval'</c>, every other one keeps the policy of the base (SEC-02, decision 1117). Take it before <see cref="AllowWasm"/>, which opens the whole app. Written in code, never from a setting or a request.
+    /// </summary>
+    public IReadOnlyList<string> WasmUnder { get; init; } = [];
+
+    /// <summary>
     /// The app records with the microphone (a remote session, dictation): every answer then has <c>microphone=(self)</c> in its <c>Permissions-Policy</c>, so its own pages may ask; the browser still asks the person each time it has no answer. Camera, place,
     /// payment and USB stay forbidden. Inside a window of the hub the window must pass it on too. Off by default.
     /// </summary>

@@ -4,9 +4,12 @@ using Base.Ui;
 
 namespace Base.Web.Catalogue;
 
-/// <summary>One living example of the catalogue: <paramref name="Covers"/> are the public types of Base.Ui it shows (a type is covered when some example names it).</summary>
+/// <summary>
+/// One living example of the catalogue: <paramref name="covers"/> are the types it shows (of Base.Ui, a type is covered when some example names it). An app marks a static method without parameters that returns a
+/// component with it, and its part is drawn in the group "This app" (GUIDE, decision 1137); <paramref name="group"/> is then not read.
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
-internal sealed class ExampleAttribute(string group, string title, string note, params Type[] covers) : Attribute
+public sealed class ExampleAttribute(string group, string title, string note, params Type[] covers) : Attribute
 {
     public string Group => group;
     public string Title => title;
@@ -31,6 +34,9 @@ internal sealed class WithFiles(IComponent inner, params string[] files) : IComp
         foreach (var file in files) h.Use(file);
         inner.Write(ref h);
     }
+
+    /// <summary>The same files around another thing of the same example.</summary>
+    internal IComponent Around(IComponent other) => new WithFiles(other, files);
 }
 
 /// <summary>
@@ -93,6 +99,9 @@ internal static class Catalogue
     private static readonly Lazy<IReadOnlyList<Entry>> All = new(Build);
 
     public static IReadOnlyList<Entry> Entries => All.Value;
+
+    /// <summary>A part as the page names it (<c>Table&lt;&gt;</c>).</summary>
+    internal static string Name(Type t) => t.IsGenericTypeDefinition ? t.Name[..t.Name.IndexOf('`')] + "<>" : t.Name;
 
     /// <summary>The generic type a covered type stands for (<c>Table&lt;&gt;</c> for <c>Table&lt;Row&gt;</c>).</summary>
     public static Type Open(Type t) => t.IsGenericType ? t.GetGenericTypeDefinition() : t;
@@ -164,7 +173,7 @@ internal sealed class ExampleAlone(Catalogue.Entry entry, Func<string, string?>?
 }
 
 /// <summary>Writes the examples with their code, grouped; the page's one component.</summary>
-internal sealed class CatalogueView(string? only = null, string? group = null, Func<string, string?>? query = null) : IComponent
+internal sealed class CatalogueView(string baseVersion, string? only = null, string? group = null, Func<string, string?>? query = null, IComponent? app = null) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -181,13 +190,16 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
             h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Set(Attr.Href, Catalogue.Back(single.Id, null)); h.Text("The whole catalogue"); h.Close(Tag.A);
             h.Close(Tag.Nav);
             Entry(ref h, single, linked: false);
+            EveryForm(ref h, single);
             Preview(ref h, single.Id);
             return;
         }
         // one page per group (decision 816): the bar links to the group pages
-        var current = Catalogue.GroupFor(group);
+        var current = app is not null && group == Catalogue.GroupSlug(CatalogueApp.Group) ? CatalogueApp.Group : Catalogue.GroupFor(group);
+        var n = CatalogueForms.Count();
+        h.Open(Tag.P); h.Class("muted"u8); h.Text($"base {baseVersion}: parts with a choice {n.Parts}, forms {n.Forms}, shown {n.Shown}, on the list {n.Listed}"); h.Close(Tag.P);
         h.Open(Tag.Nav); h.Class("cat-index"u8); h.Set(Attr.AriaLabel, "Groups");
-        foreach (var g in Catalogue.Groups)
+        foreach (var g in app is null ? Catalogue.Groups : [.. Catalogue.Groups, CatalogueApp.Group])
         {
             h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8);
             h.Set(Attr.Href, Catalogue.Path + "?group=" + Catalogue.GroupSlug(g)); if (g == current) h.Set(Attr.AriaCurrent, "page");
@@ -196,7 +208,14 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
         h.Close(Tag.Nav);
         h.Open(Tag.Section); h.Class("cat-group"u8); h.Set(Attr.Id, GroupId(current));
         h.Open(Tag.H2); h.Class("cat-group-title"u8); h.Text(current); h.Close(Tag.H2);
-        foreach (var e in Catalogue.Entries.Where(e => e.Group == current)) Entry(ref h, e, linked: true);
+        if (current == CatalogueApp.Group) app!.Write(ref h);
+        var entries = Catalogue.Entries.Where(e => e.Group == current).ToList();
+        var inline = FormsInline.Contains(current);
+        foreach (var e in entries)
+        {
+            Entry(ref h, e, linked: true, linkForms: !inline);
+            if (inline) EveryForm(ref h, e);
+        }
         h.Close(Tag.Section);
     }
 
@@ -222,9 +241,34 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
         h.Close(Tag.Section);
     }
 
+    /// <summary>The groups whose page holds the forms itself. In every other group the page would pass its budget with them, so each example links to them on its own page; a new group does too.</summary>
+    private static readonly string[] FormsInline = ["Actions", "Messages", "Dialogs", "Icons and marks"];
+
+    /// <summary>"Every form" (decision 1134): each value of each choice of the parts this example stands for, drawn with its name.</summary>
+    private static void EveryForm(ref Html h, Catalogue.Entry e)
+    {
+        var sets = CatalogueForms.Of(e.Id);
+        if (sets.Count == 0) return;
+        h.Open(Tag.Section); h.Class("cat-item"u8); h.Set(Attr.Id, "f-" + e.Id); h.Set(Attr.AriaLabel, "Every form of " + e.Title);
+        h.Open(Tag.H3); h.Class("cat-preview-title"u8); h.Text("Every form"); h.Close(Tag.H3);
+        Catalogue.Writing(e.Id, true);
+        try
+        {
+            foreach (var set in sets)
+            {
+                h.Open(Tag.P); h.Class("cat-covers"u8); h.Open(Tag.Code); h.Text(Catalogue.Name(set.Choice.Part) + " " + set.Choice.Member); h.Close(Tag.Code); h.Close(Tag.P);
+                var cards = set.Forms.Select(f => (IComponent)new Card(null, new El(Tag.Div, new El(Tag.P, new Text(f.Name)).Class("muted"), f.Make()).Class("cat-demo")) { Variant = CardVariant.Flat, Flush = true }).ToArray();
+                // a part laid out by the width of its panel (a table) gets the whole width; on a phone everything stands one under another
+                (e.Wide ? (IComponent)new El(Tag.Div, cards).Class("stack") : new PanelGrid(cards)).Write(ref h);
+            }
+        }
+        finally { Catalogue.Writing(null, false); }
+        h.Close(Tag.Section);
+    }
+
     private static string GroupId(string group) => "g-" + Catalogue.GroupSlug(group);
 
-    private static void Entry(ref Html h, Catalogue.Entry e, bool linked)
+    private static void Entry(ref Html h, Catalogue.Entry e, bool linked, bool linkForms = false)
     {
         h.Open(Tag.Section); h.Class("cat-item"u8); if (e.Wide) h.Class("wide"u8); h.Set(Attr.Id, "c-" + e.Id);
         h.Open(Tag.H3); h.Class("cat-title"u8);
@@ -235,7 +279,12 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
         for (var i = 0; i < e.Covers.Length; i++)
         {
             if (i > 0) h.Text(" ");
-            h.Open(Tag.Code); h.Text(Name(e.Covers[i])); h.Close(Tag.Code);
+            h.Open(Tag.Code); h.Text(Catalogue.Name(e.Covers[i])); h.Close(Tag.Code);
+        }
+        if (linkForms && CatalogueForms.Of(e.Id).Count > 0)
+        {
+            // short: the longest group pages are close to their size (decision 816)
+            h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, Catalogue.Path + "?only=" + e.Id); h.Text("Every form"); h.Close(Tag.A);
         }
         h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("cat-pair"u8);
@@ -247,8 +296,6 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
         h.Close(Tag.Div);
         h.Close(Tag.Section);
     }
-
-    private static string Name(Type t) => t.IsGenericTypeDefinition ? t.Name[..t.Name.IndexOf('`')] + "<>" : t.Name;
 }
 
 /// <summary>
@@ -257,7 +304,7 @@ internal sealed class CatalogueView(string? only = null, string? group = null, F
 /// </summary>
 [Page("/base/catalog", Permissions.Session)]
 [Budget(Kb = 220)]   // (220 for the largest group page, 192 kB, one page per group, decision 816; the whole catalogue on one page had 610 once for the whole first wave of page patterns, decision 814: the list and item page, the head field, the settings layout, the form dialog; 590 with the list and item page examples, decision 812; 580 with the four state examples and their code, decision 810; 570 with the step card and the time zone pick of the first start, decision 802; 560 for the parts the apps wait for, decision 690, and the examples of post and swap, the bottom sheet and the add bar, decisions 731 and 732, and the options of decisions 590 to 596: six icons, three parts; 490 with the bar charts, decision 471; 470 with the explorer table, the action pill and the settings areas, decisions 421 and 422) a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
-internal sealed class CataloguePage : Page
+internal sealed class CataloguePage(AppInfo info, CatalogueApp app) : Page
 {
     private string? _only;
     private string? _scheme;
@@ -279,7 +326,12 @@ internal sealed class CataloguePage : Page
         _bare = c.Query("bare") == "1" && Catalogue.Entries.Any(e => e.Id == _only);
         _scheme = c.Query("scheme") is "light" or "dark" ? c.Query("scheme") : null;
         // a demo link of a part (a sort link) comes with from=<part>: it goes back to the part's anchor (decision 545)
-        if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path) c.Redirect(back);
+        if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path)
+        {
+            // the row a press opened (?panel=, since 1091 a press loads the page) stays open; only an id is ever put into the address
+            var cut = back.IndexOf('#', StringComparison.Ordinal);
+            c.Redirect(c.QueryGuid(TablePanel<object>.Query) is { } open ? back[..cut] + "&panel=" + open.ToString("D") + back[cut..] : back);
+        }
         // the made-up entry sheet as a dialog: from a row example (?sheet=1) and from a tap on an empty time (?slot=<date>&at=<time>); only a date and a time are echoed
         if (c.Query("sheet") == "1") _sheet = "Di, 22. Dezember, 18:00–19:00";
         else if (DateOnly.TryParseExact(c.Query("slot"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) && TimeOnly.TryParseExact(c.Query("at"), "HH:mm", out var at))
@@ -369,7 +421,7 @@ internal sealed class CataloguePage : Page
         Whole(page);
     }
 
-    private void Whole(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/timeline", MenuBadge.Dot).Add(new ActionBar(null, null, new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X })).Add(new CatalogueView(_only, _group, _query));     // the live example of the top bar's actions (decision of 2026-12-14)
+    private void Whole(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/timeline", MenuBadge.Dot).Add(new ActionBar(null, null, new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X })).Add(new CatalogueView(info.BaseVersion, _only, _group, _query, new CatalogueAppView(info, app)));     // the live example of the top bar's actions (decision of 2026-12-14)
 }
 
 /// <summary>

@@ -40,13 +40,18 @@ class BChart extends HTMLElement {
     if (this.#cursor) { this.#cursor.remove(); this.#tip.remove(); this.#cursor = this.#tip = null; }
   }
 
-  // a key of the legend becomes a button (same classes, same room); a pressed key shows its layer, an unpressed one hides it
+  // a key of the legend works as a button: the same element as the server wrote, so nothing goes or comes after the load (878); a pressed key shows its layer, an unpressed one hides it
   #legend() {
-    for (const key of (this.closest('figure') ?? this).querySelectorAll('.ch-legend span.ch-key[data-k]')) {      // the legend stands before the element, in the same figure
-      const button = h('button', { class: key.className, type: 'button', 'aria-pressed': 'true', 'data-k': key.dataset.k });
-      button.append(...key.childNodes);
-      button.addEventListener('click', () => this.#toggle(button));
-      key.replaceWith(button);
+    for (const key of (this.closest('figure') ?? this).querySelectorAll('.ch-legend .ch-key[data-k]:not([role])')) {      // the legend stands before the element, in the same figure
+      key.role = 'button';
+      key.tabIndex = 0;
+      key.setAttribute('aria-pressed', 'true');
+      key.addEventListener('click', () => this.#toggle(key));
+      key.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (!e.repeat) this.#toggle(key);
+      });
     }
   }
 

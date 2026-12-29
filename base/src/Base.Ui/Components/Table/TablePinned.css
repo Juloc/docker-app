@@ -15,7 +15,7 @@
   .t-explorer.t-pinned .table.rich :is(tr.t-row, thead tr) > :first-child::before { border-radius: var(--r-s) 0 0 var(--r-s); }
   .t-explorer.t-pinned .table.rich :is(tr.t-row, thead tr) > .c-act:last-child::before { border-radius: 0 var(--r-s) var(--r-s) 0; }
   .t-explorer.t-pinned .table.rich tr.t-row.t-child:nth-child(even) > :is(.c-sel, .c-title, .c-act)::before { background: var(--surface-1); }
-  @media (hover: hover) { .t-explorer.t-pinned .table.rich tr.t-row.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > :is(.c-sel, .c-title, .c-act)::before { background: var(--surface-2); } }
+  @media (hover: hover) { .t-explorer.t-pinned .table.rich tr.t-row.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > :is(.c-sel, .c-title, .c-act)::before { background: var(--hover, var(--surface-2)); } }
   .t-explorer.t-pinned .table.rich tr.t-row.t-child:is(.opened, .selected) > :is(.c-sel, .c-title, .c-act)::before { background: var(--accent-soft); }
   /* the edge: a hairline and a soft fade beside the pinned column */
   .t-explorer.t-pinned .table.rich tr > :is(.c-title, .c-act)::after { content: ""; display: block; position: absolute; z-index: 1; width: var(--s3); border-radius: 0; pointer-events: none; --t-edge: color-mix(in srgb, var(--text) 10%, transparent); --t-fade: color-mix(in srgb, var(--text) 6%, transparent); }

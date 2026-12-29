@@ -6,9 +6,10 @@
 .tg-ghost-t { position: absolute; left: 0; bottom: calc(100% + 4px); max-width: max(100%, 240px); padding: 4px 10px; border-radius: var(--r-s); background: var(--text); color: var(--bg); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tg-ghost.at-top > .tg-ghost-t { bottom: auto; top: calc(100% + 4px); }
 .tg-ghost.at-right > .tg-ghost-t { left: auto; right: 0; }
-@media (min-width: 900px) {
-  .tg-block.can-move { cursor: grab; position: relative; user-select: none; }
-  .tg-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.tg-grip { display: none; }
+@media (min-width: 900px) and (scripting: enabled) {
+  .tg-block[data-mv] { cursor: grab; position: relative; user-select: none; }
+  .tg-grip { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
   .tg-block.tg-s-1 > .tg-grip { height: 5px; }
   body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; user-select: none; }
   body.tg-dragging.tg-sizing, body.tg-dragging.tg-sizing * { cursor: ns-resize !important; }

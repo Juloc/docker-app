@@ -9,3 +9,6 @@
 .fold-card[open] > summary.fold-toggle > .fold-chevron { transform: none; }
 .fold-card .fold-text strong { font: 700 var(--text-m)/1.3 var(--font); }
 .fold-card > summary .fold-extra { margin-left: auto; }
+/* FoldCard.Flush: a table lies on the card itself, not as a card in the card */
+.fold-flush > .fold-body { padding: 0; }
+.fold-flush > .fold-body > .panel { border-radius: 0; background: none; box-shadow: none; }

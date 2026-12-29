@@ -16,3 +16,11 @@
 @media (min-width: 600px) and (prefers-reduced-motion: no-preference) {
   .d-desk > .d-dock { transition: left var(--dur) var(--ease), right var(--dur) var(--ease), bottom var(--dur) var(--ease), height var(--dur) var(--ease), border-radius var(--dur) var(--ease); }
 }
+
+/* a phone with a program in front (decision 1132): a pull down does not reload the desk under it, and what the page wrote into the window does not show before the program's frame stands there */
+@media (max-width: 599px) {
+  :root:has(.d-desk.sw-app) { overscroll-behavior-y: contain; }
+}
+@media (max-width: 599px) and (scripting: enabled) {
+  .d-desk.sw-app .d-win[data-frame]:not([data-own]) > .d-wbody > :not(iframe) { visibility: hidden; }
+}

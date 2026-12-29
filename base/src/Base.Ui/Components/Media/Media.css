@@ -497,7 +497,7 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-tag .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
 .media-sign { flex: none; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; --own: var(--text-3); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }     /* a state is a sign with an icon, never a bare dot (owner, 21 Dec) */
 .media-tag .media-sign .icon { width: 0.8em; height: 0.8em; color: inherit; stroke-width: 3; }
-.media-sign.ok { --own: var(--ok); } .media-sign.accent { --own: var(--accent); } .media-sign.warn { --own: var(--warn); } .media-sign.info { --own: var(--info); }
+.media-sign.ok { --own: var(--ok); } .media-sign.accent { --own: var(--accent); } .media-sign.warn { --own: var(--warn); } .media-sign.info { --own: var(--info); } .media-sign.danger { --own: var(--danger); }
 .media-hero-progress { display: grid; gap: var(--s1); max-width: 35rem; }
 .media-hero-progress > p { margin: 0; font-size: var(--text-s); }
 .media-hero-progress > p > b { font-weight: 650; }
@@ -525,6 +525,12 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-state { --tone: transparent; --sign: var(--text-2); display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; height: 24px; padding-inline: 4px 8px; border-radius: var(--r-full); --own: var(--tone); background: var(--own); color: var(--sign); box-shadow: var(--raised-small); font: 650 var(--text-xs)/1 var(--font); white-space: nowrap; }
 .media-state:is(.busy, .searching, .asked, .askable, .gone) { padding-inline-start: 0; box-shadow: none; }     /* only what is there is a plate of colour; what is on its way or not there is quiet words with its sign */
 .media-state:is(.askable, .gone) { color: var(--text-3); }
+.media-state.note { height: auto; padding-inline: 0; background: none; box-shadow: none; color: var(--note, var(--text-2)); --sign: var(--note, var(--text-2)); font: 550 var(--text-s)/20px var(--font); }     /* MediaNote: plain words of a management list */
+.media-state.note.have { --note: var(--ok); }
+.media-state.note.partial { --note: var(--warn); }
+.media-state.note.busy { --note: var(--accent-ink); }
+.media-state.note.searching { --note: var(--info); }
+.media-state.note.gone { --note: var(--danger); }
 .media-state-ic { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
 .media-state-ic > .icon { width: 13px; height: 13px; stroke-width: 3; }
 .media-state-ic > .media-ring + .icon { width: 9px; height: 9px; }

@@ -19,7 +19,8 @@ class BPhone extends HTMLElement {
     this.#marks();
   }
 
-  // the connection and the battery at the right of the status bar (decision 852): what the device says, else (the catalogue's demo) what the server wrote in data-battery and data-online; nothing else is shown
+  // the connection and the battery at the right of the status bar (decision 852): what the device says, else (the catalogue's demo) what the server wrote in data-battery and data-online; nothing else is shown.
+  // The server wrote the marks as they stand (decision 878): nothing appears here. A battery this page does not have yet goes into a cookie and is written from the next page on
   #marks() {
     const sys = this.querySelector('.tray-sys');
     if (!sys) return;
@@ -33,19 +34,16 @@ class BPhone extends HTMLElement {
       });
       const net = sys.querySelector('.tray-net'), batt = sys.querySelector('.tray-batt');
       if (net) {
-        net.hidden = marks.link === null;
         net.classList.toggle('off', marks.link === 'off');
         net.setAttribute('aria-label', (marks.link === 'off' ? sys.dataset.offlineLabel : sys.dataset.onlineLabel) ?? '');
       }
-      if (batt) {
-        batt.hidden = marks.battery === null;
-        if (marks.battery) {
-          batt.style.setProperty('--lvl', marks.battery.percent + '%');
-          batt.classList.toggle('low', marks.battery.low);
-          batt.classList.toggle('charging', marks.battery.charging);
-          batt.setAttribute('aria-label', (sys.dataset.batteryLabel ?? '').replace('{n}', String(marks.battery.percent)));
-        }
-      }
+      if (!batt || !marks.battery) return;
+      if (fixedB === undefined) document.cookie = `b_battery=${marks.battery.percent}${marks.battery.charging ? 'c' : ''}; Path=/; Max-Age=2592000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+      if (batt.hidden) return;
+      batt.style.setProperty('--lvl', marks.battery.percent + '%');
+      batt.classList.toggle('low', marks.battery.low);
+      batt.classList.toggle('charging', marks.battery.charging);
+      batt.setAttribute('aria-label', (sys.dataset.batteryLabel ?? '').replace('{n}', String(marks.battery.percent)));
     };
     this.#show = show;
     show();
