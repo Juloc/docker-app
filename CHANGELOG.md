@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version
 - Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
 - All lists look alike and are blue as the sign, updates and logs are new, a search for updates no longer holds the page
 - No empty band above the lists; the images list has room for what uses an image (its registry stands in its name and in the row's facts).
