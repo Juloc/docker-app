@@ -20,19 +20,23 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
 
     private static readonly string CallerSql = $"""
         select s.id, s.user_id, coalesce(u.roles[1], ''), u.name, s.form_token, s.hub_sid is not null,
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'scheme'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'accent'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'lang'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'scheme'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'accent'),
                s.hash = $1 and s.rotated_at < now() - interval '{SessionStore.RotateHours} hours',
                s.hash = $1 and s.last_seen < now() - interval '{SessionStore.TouchMinutes} minutes',
                s.confirmed_at,
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'density'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone_device'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'density'),
                (select count(*) from notifications n where n.user_id = u.id and n.read_at is null),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'ai.tools'),
                s.oidc_hint is not null, u.entitlements::text, u.quotas::text,
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'page_keys')
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'page_keys'),
+               case when u.hub_sub is not null and {UserStore.AtThisHubSql} and {UserStore.CurrentHubSql} is not null then json_build_object(
+                 'name', coalesce((select value #>> '{Root}' from instance_settings where key = 'hub.name'), substring({UserStore.CurrentHubSql} from '://([^/:]+)')),
+                 'sent', coalesce((select json_object_agg(h.key, h.value #>> '{Root}') from hub_settings h where h.user_id = u.id and h.sub = u.hub_sub and h.issuer = {UserStore.CurrentHubSql}), json_build_object()),
+                 'own', coalesce((select json_object_agg(o.key, o.value #>> '{Root}') from user_settings o where o.user_id = u.id and o.key in ('lang', 'scheme', 'accent', 'density', 'zone')), json_build_object()))::text end
         from sessions s join users u on u.id = s.user_id
         where (s.hash = $1 or (s.prev_hash = $1 and s.prev_until > now())) and {SessionStore.Valid}
         """;
@@ -45,9 +49,18 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
         """;
 
     private static (Caller Caller, bool Due, bool Stale) Read(NpgsqlDataReader r) =>
-        (new Caller(r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(6) ?? Caller.DefaultLanguage, r.TextOrNull(7) ?? Caller.DefaultTheme, r.TextOrNull(8),
-            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16), ViaOidc = r.GetBoolean(17), KeysOff = r.TextOrNull(20) == "false", Entitlements = OidcClaims.ReadList(r.TextOrNull(18)), Quotas = OidcClaims.ReadMap(r.TextOrNull(19)) },
+        (new Caller(r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(6) ?? Caller.DefaultLanguage, r.TextOrNull(7) ?? Caller.DefaultTheme, r.TextOrNull(8) is { } accent && accent != "app" ? accent : null,
+            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16), ViaOidc = r.GetBoolean(17), KeysOff = r.TextOrNull(20) == "false", Entitlements = OidcClaims.ReadList(r.TextOrNull(18)), Quotas = OidcClaims.ReadMap(r.TextOrNull(19)), Hub = ReadHub(r.TextOrNull(21)) },
          r.GetBoolean(9), r.GetBoolean(10));
+
+    private static HubChoices? ReadHub(string? json)
+    {
+        if (json is null) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        static Dictionary<string, string> Map(System.Text.Json.JsonElement e) => e.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
+        var root = doc.RootElement;
+        return new HubChoices(root.GetProperty("name").GetString() ?? "hub", Map(root.GetProperty("sent")), Map(root.GetProperty("own")));
+    }
 
     public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, bool renew, CancellationToken ct)
     {

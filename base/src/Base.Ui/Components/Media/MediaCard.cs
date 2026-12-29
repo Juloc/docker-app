@@ -35,8 +35,6 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>Smaller files of the same picture (250 and 500 px wide are the usual ones), so a small card loads a small file: <c>[new(250, "/cover/7?w=250"), new(500, "/cover/7?w=500")]</c>. Empty: only <see cref="Image"/>.</summary>
     public MediaSource[] Sources { get; init; } = [];
 
-    /// <summary>When the picture is loaded; null leaves it to the row (<see cref="MediaRow.EagerFirst"/>), else <see cref="MediaLoad.Lazy"/>.</summary>
-    public MediaLoad? Load { get; init; }
 
     /// <summary>The shape of the picture: <see cref="MediaShape.Poster"/> (2:3, as always) or <see cref="MediaShape.Notebook"/> (3:4, a notebook's cover); it adds the class <c>notebook</c> to the picture and changes nothing else; <see cref="MediaShape.Square"/> (1:1) adds <c>square</c> the same way.</summary>
     public MediaShape Shape { get; init; }
@@ -144,7 +142,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         if (Rank is { } rank) { h.Open(Tag.Span); h.Class("media-rank"u8); if (rank > 9) h.Class("two"u8); h.Set(Attr.AriaHidden, "true"); h.Text(rank.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
         // ONE plate (the kit's card): the cover on top to its edges, under it the lower part with the title and the kind line
         h.Open(Tag.Div); h.Class("media-body"u8); h.Class("media-plate"u8); h.Class("card"u8); if (Id is not null) h.Set(Attr.Id, Id);
-        WritePicture(ref h, Load ?? load, room);
+        WritePicture(ref h, load, room);
         if (Heart is { } heart) { h.Open(Tag.Div); h.Class("media-fav"u8); WriteHeartForm(ref h, heart, title); h.Close(Tag.Div); }       // beside the picture, not on it: the stylesheet lays it over the title part or the cover
         h.Open(Tag.Div); h.Class("media-pill"u8);
         h.Open(Tag.H3); h.Class("media-title"u8);

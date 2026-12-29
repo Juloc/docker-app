@@ -16,7 +16,7 @@ namespace Base.Web;
 /// <item><c>POST begin</c>: the form of the sign-in page. Its own origin; nobody needs to be signed in. It answers with a page that moves on to the hub (<see cref="GoOn"/>: a 303 from a form to another server is refused by <c>form-action 'self'</c>), or a 303 back to the sign-in page with the code of what went wrong.</item>
 /// <item><c>GET callback</c>: the hub sends the browser here. The state and the cookie of the flow bind it to the browser that began it; a failure signs nobody in.</item>
 /// <item><c>GET continue</c>: our own page's next step when a question comes first (<see cref="HubJoins"/>): the cookie of the pending row is the proof; it binds the row to the account a proof names, asks, or signs in.</item>
-/// <item><c>POST backchannel-logout</c>: the hub's server. A signed logout token is the proof; it can carry no origin and no form token.</item>
+/// <item><c>POST backchannel-logout</c>: the hub's server. A signed logout token (<c>logout_token</c>) or a signed settings event (<c>settings_token</c>, <see cref="HubSettingsEvent"/>) is the proof; it can carry no origin and no form token.</item>
 /// </list>
 /// Any other method on these paths is 405, and nothing else under <c>/api</c> is mapped but health and about (a test reads the endpoints of the host).
 /// </summary>
@@ -187,11 +187,13 @@ internal static class HubDoors
 
     // ---- back-channel logout ----
 
-    private static async Task<IResult> LogoutAsync(HttpContext ctx, HubSignIn hub)
+    private static async Task<IResult> LogoutAsync(HttpContext ctx, HubSignIn hub, HubSettingsEvent settingsEvent)
     {
         // as 0.x: no origin and no form token, the signed logout token is the proof (SEC-04)
         if (CutOff(ctx) is { } tooLarge) return tooLarge;
-        var done = await hub.LogoutAsync(ctx);
+        // the second event of the same channel (decision 1138): its own form field and its own token type, so one is never taken for the other
+        var done = ctx.Request.HasFormContentType && (await ctx.Request.ReadFormAsync(ctx.RequestAborted)).ContainsKey(HubSettingsEvent.Field)
+            ? await settingsEvent.HandleAsync(ctx) : await hub.LogoutAsync(ctx);
         return done.Ok ? Results.StatusCode(200) : done.Error!.ToHttp();
     }
 

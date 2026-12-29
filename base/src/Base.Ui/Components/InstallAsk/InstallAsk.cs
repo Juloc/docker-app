@@ -1,9 +1,9 @@
 namespace Base.Ui;
 
 /// <summary>
-/// Asks once whether the app shall be installed (decision 970): its own window without tabs and address bar, in which a browser also leaves keys like Ctrl+W to the page. Hidden until the browser offers it (<c>beforeinstallprompt</c>:
-/// Chrome and Edge, not installed yet), never in a frame, in the installed window or on a phone. "Not now" and an installation are remembered on this device, it is never asked again. Without script it is not seen. The desk shows it with
-/// <c>DeskFrame.AskInstall</c>.
+/// Asks once whether the app shall be installed (decision 970): its own window without tabs and address bar, in which a browser also leaves keys like Ctrl+W to the page. Only where the browser offers it (<c>beforeinstallprompt</c>:
+/// Chrome and Edge, not installed yet), never in a frame, in the installed window or on a phone. It never comes into a page that is shown (decision 878): the script notes the offer in the cookie <see cref="Cookie"/> and the server writes the card from the
+/// next page on. "Not now" and an installation are remembered on this device, it is never asked again. Without script it is not seen. The desk shows it with <c>DeskFrame.AskInstall</c>.
 /// </summary>
 public sealed class InstallAsk(string name) : IComponent
 {
@@ -13,12 +13,18 @@ public sealed class InstallAsk(string name) : IComponent
     /// <summary>The card in place, seen at once and without its script: for the catalogue.</summary>
     public bool Still { get; init; }
 
+    /// <summary>The cookie <c>InstallAsk.js</c> writes: <c>offered</c> once the browser offered the installation, <c>done</c> once the person answered.</summary>
+    internal const string Cookie = "b_install";
+
+    /// <summary>This browser offered the installation on an earlier page and the person has not answered: the card is written seen.</summary>
+    internal bool Offered { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/InstallAsk.css");
         if (Still) { Card(ref h); return; }
         h.Use("c/InstallAsk.js");
-        h.Open(Tag.BInstall); h.Flag(Attr.Hidden);
+        h.Open(Tag.BInstall); if (!Offered) h.Flag(Attr.Hidden);
         Card(ref h);
         h.Close(Tag.BInstall);
     }

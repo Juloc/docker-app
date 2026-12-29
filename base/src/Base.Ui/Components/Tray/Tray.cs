@@ -26,6 +26,9 @@ public sealed record TrayData
     /// <summary>Only for a fixed demo: whether the connection mark shows "on" (true) or "off" (false). None: the script reads <c>navigator.onLine</c>.</summary>
     public bool? Online { get; init; }
 
+    /// <summary>The charge this browser said on an earlier page (the cookie <see cref="Tray.BatteryCookie"/>): the server writes the mark with it from the first paint.</summary>
+    internal (int Percent, bool Charging)? SeenBattery { get; init; }
+
     public string? Zone { get; init; }
 
     public string? DeviceZone { get; init; }
@@ -110,8 +113,9 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
     }
 
     /// <summary>
-    /// The right end of the phone's status bar (decision 852): a connection mark and a battery, both hidden until <c>Phone.js</c> knows what the device says (<c>navigator.onLine</c>, <c>navigator.getBattery</c>; a device that tells nothing shows nothing).
-    /// A fixed demo gives <see cref="TrayData.Battery"/> and <see cref="TrayData.Online"/>: the script then shows those instead.
+    /// The right end of the phone's status bar (decision 852): a connection mark and a battery, both written as they stand at the first paint (decision 878). The page came from the server, so the connection is on until <c>Phone.js</c> hears otherwise. The
+    /// battery is something only the browser knows: <c>Phone.js</c> puts it into the cookie <see cref="BatteryCookie"/>, and the mark is there from the next page on, never later on the same one; a device that tells nothing shows nothing.
+    /// A fixed demo gives <see cref="TrayData.Battery"/> and <see cref="TrayData.Online"/>.
     /// </summary>
     private void WriteSystem(ref Html h)
     {
@@ -121,9 +125,24 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
         h.AttrT(Attr.Data("battery-label"), "tray.battery", ("n", "{n}"));
         h.AttrT(Attr.Data("online-label"), "tray.online");
         h.AttrT(Attr.Data("offline-label"), "tray.offline");
-        h.Open(Tag.Span); h.Class("tray-net"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); Icon.WriteSmall(ref h, Ic.Wifi); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("tray-batt"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); h.Open(Tag.I); h.Close(Tag.I); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("tray-net"u8); if (data.Online is false) h.Class("off"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, data.Online is false ? "tray.offline" : "tray.online"); Icon.WriteSmall(ref h, Ic.Wifi); h.Close(Tag.Span);
+        var seen = data.Battery is { } demo ? (Percent: demo, Charging: false) : data.SeenBattery;
+        h.Open(Tag.Span); h.Class("tray-batt"u8);
+        if (seen is { } charge) { if (charge.Charging) h.Class("charging"u8); else if (charge.Percent <= 15) h.Class("low"u8); h.AttrT(Attr.AriaLabel, "tray.battery", ("n", charge.Percent.ToString(CultureInfo.InvariantCulture))); }
+        else h.Set(Attr.Hidden, "");
+        h.Set(Attr.Role, "img"); h.Open(Tag.I); if (seen is { } level) PercentClass.Write(ref h, level.Percent); h.Close(Tag.I); h.Close(Tag.Span);
         h.Close(Tag.Span);
+    }
+
+    /// <summary>The cookie <c>Phone.js</c> writes: the charge in percent, with <c>c</c> while it charges.</summary>
+    internal const string BatteryCookie = "b_battery";
+
+    /// <summary>The charge the cookie says, or null: anything but 0 to 100 (with an optional <c>c</c>) is nothing.</summary>
+    internal static (int Percent, bool Charging)? ReadBattery(string? cookie)
+    {
+        if (cookie is not { Length: > 0 and <= 4 }) return null;
+        var charging = cookie[^1] == 'c';
+        return int.TryParse(charging ? cookie[..^1] : cookie, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) && percent <= 100 ? (percent, charging) : null;
     }
 
     /// <summary>The apps that have notices, as their small icons with the count (a phone's status bar).</summary>

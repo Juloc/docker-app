@@ -20,9 +20,10 @@ public enum CardVariant { Soft, Flat, Open, Fill }
 
 /// <summary>
 /// How a list looks (COLOR-01, decision 387): <c>Rows</c> rows with a round tile (today's), <c>Dense</c> low rows, a status dot for the tile and every second row tinted, <c>Group</c> rows in blocks with a small title,
-/// <c>Table</c> a table with every second row tinted (a <c>RowList</c> in this variant is dense), <c>Tiles</c> one tile per row in a grid. No variant has a line: rows are parted by a tint or by space.
+/// <c>Table</c> a table with every second row tinted (a <c>RowList</c> in this variant is dense), <c>Tiles</c> one tile per row in a grid, <c>Tray</c> every row a raised plate in a set-in tray, as the rows of the explorer table (a <c>RowList</c> only, named by the list itself: it is no default of an app, <see cref="Look.Lists"/>;
+/// decision 1126). No variant has a line: rows are parted by a tint or by space.
 /// </summary>
-public enum ListVariant { Rows, Dense, Group, Table, Tiles }
+public enum ListVariant { Rows, Dense, Group, Table, Tiles, Tray }
 
 /// <summary>The width of the side list on a wide screen: <c>Wide</c> (today's, 256 px) or <c>Narrow</c> (197 px, rows of 37 px, icons of 18 px, the content close to it: 22 px at its left and 32 px at its right). Opt-in: only an app that names <c>Narrow</c> gets the attribute <c>data-side="narrow"</c>; every other page is written as before.</summary>
 public enum Side { Wide, Narrow }

@@ -99,6 +99,7 @@ public sealed class HubSettingsStore(SettingsStore store, SecretBox box, HubSign
     public async Task ClearAsync(CancellationToken ct = default)
     {
         foreach (var key in new[] { UrlKey, ClientKey, SecretKey, EnabledKey, NameKey }) await store.DeleteInstanceAsync(key, ct);
+        await store.ClearHubLayerAsync(ct);
         ActiveOrigin = null;
         ActiveName = null;
         offer.On = false;

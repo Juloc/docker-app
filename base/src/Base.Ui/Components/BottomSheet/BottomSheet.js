@@ -68,6 +68,7 @@ class BSheet extends HTMLElement {
     this.#open = now;
     if (now) {
       this.setAttribute('aria-modal', 'true');
+      this.#lift();
       this.#hold();
       // the field to type in first, else the card itself; at popstate the browser has not shown :target yet (the card is still display: none and takes no focus), so it is asked again on the next frame
       const into = () => (this.querySelector('[autofocus]') ?? [...this.querySelectorAll(FOCUSABLE)].find((el) => !el.closest('.sheet-head')) ?? this.querySelector('.qa-card'))?.focus({ preventScroll: true });
@@ -82,6 +83,13 @@ class BSheet extends HTMLElement {
     }
   }
 
+  // a sheet of a window (the filters of a list in it): it lies over the whole window, not only over the part of it that scrolls
+  #lift() {
+    if (!this.closest('dialog')) return;
+    this.popover = 'manual';
+    this.showPopover();
+  }
+
   // the rest of the page cannot be reached while the sheet is open: every sibling along the way from the sheet up to the body is inert
   #hold() {
     for (let node = this; node.parentElement && node !== document.body; node = node.parentElement)
@@ -89,6 +97,7 @@ class BSheet extends HTMLElement {
   }
 
   #release() {
+    if (this.popover) { if (this.matches(':popover-open')) this.hidePopover(); this.popover = null; }
     for (const node of this.#inert) node.inert = false;
     this.#inert = [];
   }

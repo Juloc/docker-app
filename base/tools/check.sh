@@ -11,7 +11,8 @@
 # tests among them), the migration and the guards of the base; what the walkthrough measures (layout shifts, page times, budgets) and a page over its budget
 # are warnings, named under their step and counted in the last line. An app must HAVE a PageBudgetTests.
 # One more look at the kit layer (KIT-07, an app only): "ui guard" (tools/ui-guard.sh) names CSS beyond tokens and free classes beyond the layout helpers that are not on
-# scripts/ui-allow.txt yet; a warning, never red (decision 1078). "kit overrides" (tools/kit-override.py) is red: an app never changes a part of the kit from outside (decision 1120).
+# scripts/ui-allow.txt yet; a warning, never red (decision 1078). "kit overrides" (tools/kit-override.py) is red: an app never changes a part of the kit from outside (decision 1120),
+# and its own CSS only shrinks (scripts/own-css.txt, decision 1133).
 # --quick leaves the walkthrough out (for a change no page shows). A step that cannot run on this machine (no Docker, no Chromium) is
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
@@ -181,6 +182,7 @@ if [ -z "$shard" ] && [ ${#failed[@]} -eq 0 ]; then
     warn_lines "$logs/index-stale.txt"
     step "sync guard" scripts/test-sync-guard.sh
     step "lift apps" scripts/test-lift-apps.sh
+    step "check-gh script" scripts/test-check-gh.sh
     # --part guards: the workflow runs it in its own job (new-app)
     [ "$part" = guards ] || step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh

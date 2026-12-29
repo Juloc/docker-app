@@ -1,7 +1,7 @@
 // <b-jobkey>: a key that starts a job and shows it in itself (decision 995, PAGE-01, SEC-04). The server wrote a POST form that works without script. With script a press posts the form's own body with its token to this origin, the
 // answer is read as a page (as Swap.js does), and the key with this id and the named parts take over what the server wrote; only attributes, class names and texts of the nodes that are there are written. While the job is not over the key asks
 // its source when the stream names its region, and every second only while the stream is lost or there is none; one request per source address at a time, whatever the number of keys. A server that is away is asked again quietly.
-import { styled, inert } from './dom.js';
+import { styled, inert, methodOf } from './dom.js';
 import { subscribe } from './stream.js';
 import { swapIn, syncBadges, showToast } from './Swap.js';
 import { postable, swappable, partNames } from './SwapPlan.js';
@@ -199,7 +199,7 @@ class BJobKey extends HTMLElement {
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
     if (this.posting || !pressable(this.dataset.state)) { event.preventDefault(); return; }
-    if (typeof DOMParser !== 'function' || !postable({ method: form.method, action: form.getAttribute('action') || '', pageUrl: location.href, enctype: form.enctype, hasFile: false })) return;
+    if (typeof DOMParser !== 'function' || !postable({ method: methodOf(form), action: form.getAttribute('action') || '', pageUrl: location.href, enctype: form.enctype, hasFile: false })) return;
     event.preventDefault();
     this.#post(form, event.submitter);
   };

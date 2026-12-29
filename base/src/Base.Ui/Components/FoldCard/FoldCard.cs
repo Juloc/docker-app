@@ -23,6 +23,20 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     /// <summary>A few fields folded away quietly: no card, one small accent line with a chevron (the look of "more", <c>more-toggle</c>). The title is its words; lead, actions, values and the sub line are a card's and are left out. Open it when a field in it has a value or an error.</summary>
     public bool Quiet { get; init; }
 
+    /// <summary>The body reaches the edges of the card, as <see cref="Card.Flush"/>: for one <see cref="Table{TRow}"/>, which then lies on the card instead of being a card in a card.</summary>
+    public bool Flush { get; init; }
+
+    /// <summary>The chevron stands on a round plate exactly in the middle of the head, however long the words beside it are, for a list of cards that are opened one after another (the seasons of a title). On a phone it stands in the first line between the
+    /// <see cref="Lead"/> and the <see cref="Actions"/>, and the name has the line under it to itself.</summary>
+    public bool Middle { get; init; }
+
+    /// <summary>Parts under the name in place of the sub line (<see cref="SubKey"/>): how far the thing is, what is missing of it (a <see cref="Meter"/>, <see cref="MediaNote"/>s).</summary>
+    public IComponent[] Sub { get; init; } = [];
+
+    /// <summary>The body comes when the card is opened, for a page of many cards with much in each: <c>Part</c> is the address of a <see cref="Base.Ui.Part"/> that answers the body, <c>Page</c> the page with this card open and <c>TextKey</c> the words of the
+    /// link to it, which stands in the body until then (the way without script). Write such a card folded and without a body.</summary>
+    public (string Part, string Page, string TextKey)? Later { get; init; }
+
     /// <summary>The id of the card (<c>details</c>), written escaped.</summary>
     public string? Id { get; init; }
 
@@ -48,16 +62,19 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
             h.Close(Tag.Details);
             return;
         }
-        h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
+        h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Flush) h.Class("fold-flush"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
         if (Under is not null) h.Use("c/FoldUnder.css");
         h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Under is not null) h.Class("has-under"u8); if (Values is not null) h.Class("has-values"u8);
-        Icon.WriteSmall(ref h, Ic.Down, "fold-chevron");
+        if (Middle) { h.Use("c/FoldMiddle.css"); h.Class("fold-middle"u8); h.Open(Tag.Span); h.Class("fold-side"u8); h.Open(Tag.Span); h.Class("fold-lead"u8); } else Icon.WriteSmall(ref h, Ic.Down, "fold-chevron");
         Lead?.Write(ref h);
+        if (Middle) h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("fold-text"u8);
         h.Open(Tag.Strong); if (TitleText is not null) h.Text(TitleText); else h.T(titleKey); h.Close(Tag.Strong);
-        if (PartWords.Has(SubKey, SubText)) { h.Open(Tag.Span); PartWords.Put(ref h, SubKey, SubText); h.Close(Tag.Span); }
+        if (Sub.Length > 0) { h.Open(Tag.Span); h.Class("fold-sub"u8); foreach (var s in Sub) s.Write(ref h); h.Close(Tag.Span); }
+        else if (PartWords.Has(SubKey, SubText)) { h.Open(Tag.Span); PartWords.Put(ref h, SubKey, SubText); h.Close(Tag.Span); }
         else if (SubPlural is { } sp) { h.Open(Tag.Span); h.Plural(sp.Key, sp.N); h.Close(Tag.Span); }
         h.Close(Tag.Span);
+        if (Middle) { h.Close(Tag.Span); Icon.WriteSmall(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.Class("fold-side"u8); h.Class("end"u8); }
         if (Values is { } values) { h.Open(Tag.Span); h.Class("fold-values"u8); values.Write(ref h); h.Close(Tag.Span); }
         if (Actions.Length > 0)
         {
@@ -65,10 +82,18 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
             foreach (var a in Actions) a.Write(ref h);
             h.Close(Tag.Div);
         }
+        if (Middle) h.Close(Tag.Span);
         if (Under is { } under) { h.Open(Tag.Div); h.Class("fold-under"u8); under.Write(ref h); h.Close(Tag.Div); }
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("fold-body"u8);
         foreach (var c in body) c.Write(ref h);
+        if (Later is { } later)
+        {
+            h.Use("c/FoldLater.js");
+            h.Open(Tag.BFoldLater); h.Set(Attr.Data("from"), later.Part);
+            new MoreLink(later.Page, later.TextKey).Write(ref h);
+            h.Close(Tag.BFoldLater);
+        }
         h.Close(Tag.Div);
         h.Close(Tag.Details);
     }

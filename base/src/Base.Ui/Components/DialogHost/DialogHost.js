@@ -7,7 +7,7 @@
 // Back closes the dialog first (Step.js, decision 1067): it has one entry of the history while it is open, and a link that leaves from inside it takes that entry's place.
 import { dialogUrl, isDialogPage } from './DialogUrl.js';
 import pages from './dialog-pages.js';
-import { styled, onPage, inert } from './dom.js';
+import { styled, onPage, inert, methodOf } from './dom.js';
 import { placesFor, sent, before } from './Return.js';   // back means back (decision 1061)
 import { leaveOr, leaves } from './LeaveGuard.js';        // an edit in the dialog asks before it is closed unsaved
 import { opened } from './Step.js';
@@ -91,17 +91,46 @@ const focusIn = (d) => {
   (named || (calm ? d : d.querySelector(FIELDS) || d.querySelector('.sheet-foot .btn:last-child') || d)).focus?.({ preventScroll: !named });
 };
 
-const show = (card) => {
+// the row a link of the window was followed from, by the address the window showed then: whoever comes back to that address (the way back of a card, Cancel) stands at that row again
+const spots = new Map();
+let shown = null;
+
+// a press in a row of the window (add this one, switch that one) is answered with the same window: the row stays where it was under the eye. Null when there is nothing to keep: the press stood in no row
+const placeOf = (key) => {
+  const body = host?.querySelector('.sheet-body'), row = key?.closest('li, tr');
+  if (!body || !row || !body.contains(row)) return null;
+  return { title: host.querySelector('.sheet-title')?.textContent, at: [...body.querySelectorAll('li, tr')].indexOf(row), top: row.getBoundingClientRect().top, scroll: body.scrollTop };
+};
+// true when the new card is the same window (on the way back its first field does not take the cursor); a card that names a field or says that something is wrong is shown from there instead
+const keepPlace = (was, back) => {
+  const body = host.querySelector('.sheet-body');
+  if (!was || !body || host.querySelector('.sheet-title')?.textContent !== was.title || host.querySelector((back ? '' : '[autofocus], ') + '.sheet-body [role=alert]:not([hidden]), .field.invalid')) return false;
+  body.scrollTop = was.scroll;
+  // rows out of sight have only a guessed height (content-visibility), so the row is measured again once they are drawn
+  const settle = (times) => {
+    const row = body.isConnected ? body.querySelectorAll('li, tr')[was.at] : null;
+    if (!row) return;
+    body.scrollTop += row.getBoundingClientRect().top - was.top;
+    if (times > 0) requestAnimationFrame(() => settle(times - 1));
+  };
+  settle(2);
+  const row = body.querySelectorAll('li, tr')[was.at], to = row?.querySelector('button:not([disabled]), a[href]') ?? host;
+  if (to === host) host.tabIndex = -1;
+  to.focus({ preventScroll: true });
+  return true;
+};
+
+const show = (card, place = null, back = false) => {
   if (!host) {
     host = document.createElement('dialog');
     host.addEventListener('click', inside);
     host.addEventListener('submit', post);
     host.addEventListener('base:saving', (e) => { posted = true; saving = e.detail; });
-    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; forget(); opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
+    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; forget(); opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; spots.clear(); shown = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
     // the Back gesture of Android closes a modal dialog by this event, without a key: an unsaved form asks, as with Escape (a file field's own "cancel" bubbles here too)
-    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); const way = wayBack(host); if (way) open(null, way.href); else leaveOr(host, () => host.close()); });
-    // over a sheet or a side panel Escape belongs to this window alone: theirs would close too
-    host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('b-sheet[aria-modal], b-panel')) e.stopPropagation(); });
+    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); const sheet = host.querySelector('b-sheet[aria-modal]'); if (sheet) { sheet.close(); return; } const way = wayBack(host); if (way) open(null, way.href); else leaveOr(host, () => host.close()); });
+    // a sheet inside the window takes Escape first; over a sheet or a side panel Escape belongs to this window alone: theirs would close too
+    host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !host.querySelector('b-sheet[aria-modal]') && document.querySelector('b-sheet[aria-modal], b-panel')) e.stopPropagation(); });
     document.body.append(host);
   }
   fill(host, card);
@@ -110,7 +139,7 @@ const show = (card) => {
   if (!way) forget();
   step ??= opened({ el: host, close });      // a card that replaces a card keeps it
   if (way && !under) under = opened({ el: host, close: () => { under = null; const to = wayBack(host); if (to) open(null, to.href); } });
-  focusIn(host);
+  if (!keepPlace(place, back)) focusIn(host);
 };
 
 const close = () => { if (host && host.open) host.close(); };
@@ -125,15 +154,21 @@ const ordinary = (a, e) => {
 };
 
 // what came of it: 'card' (a card is shown), 'to' (the post was taken: the page loads again), '' (nothing: refused without a card, or no network)
-const open = async (from, href, init) => {
+const open = async (from, href, init, link = from) => {
   const url = dialogUrl(href, location.href);
   if (!url) { if (!init) location.assign(href); return ''; }
   if (!host) opener = from;
+  const spot = init ? null : placeOf(link);
   // a link nobody marked, over a page: what is no card there (a redirect too) is the ordinary way to that address
   const lone = !host && from instanceof HTMLAnchorElement && !from.hasAttribute('data-dialog');
   try {
     const got = await send(url, init);
-    if (got.card) { show(got.card); return 'card'; }
+    if (got.card) {
+      if (spot && shown) spots.set(shown, spot);
+      show(got.card, init ? null : spots.get(url), true);
+      if (!init) shown = url;
+      return 'card';
+    }
     if (got.say && host && host.open) { tell(host, got.say); return ''; }
     if (got.to && !lone) { await done(got.to); return 'to'; }
   } catch { /* the network failed: the plain way below */ }
@@ -194,7 +229,7 @@ const elsewhere = async () => {
 function inside(e) {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-  if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href); return; }
+  if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href, undefined, a); return; }
   // only the way back closes: the cross of the head and a link to the same address (Cancel); another link of the foot (Calendar's "More options") is followed (decision 568)
   const cross = a.closest('dialog')?.querySelector('.sheet-head a[href]');
   if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href) && (!cross || a === cross || a.href === cross.href)) { e.preventDefault(); leaveTo = a.href; close(); }
@@ -213,12 +248,38 @@ addEventListener('click', (e) => {
   location.replace(a.href);
 });
 
+// a form of the card over the page that only asks (a filter bar in a window): its answer is shown in the window, the page under it stays. The field somebody types in keeps the cursor, and only the last answer counts
+let asks = 0;
+const askInside = async (e, form) => {
+  const url = new URL(form.action, location.href);
+  url.search = new URLSearchParams([...new FormData(form, e.submitter)].filter(([, value]) => value !== ''));
+  const to = dialogUrl(url.href, location.href);
+  if (!to) return;
+  e.preventDefault();
+  form.closest('b-sheet')?.close?.();
+  const mine = ++asks;
+  let got = {};
+  try { got = await send(to); } catch { /* the plain way below */ }
+  if (mine !== asks || !host) return;
+  if (!got.card) { location.assign(to); return; }
+  const was = host.contains(document.activeElement) ? document.activeElement : null, typed = was?.value, at = was?.type === 'search' || was?.type === 'text' ? was.selectionStart : null;
+  show(got.card);
+  shown = to;
+  const now = was?.name ? host.querySelector(`[name="${CSS.escape(was.name)}"]`) : null;
+  if (!now) return;
+  if (at !== null) now.value = typed;      // what was typed while the answer was on its way
+  now.focus({ preventScroll: true });
+  if (at !== null) now.setSelectionRange(at, at);
+};
+
 async function post(e) {
   const form = e.target;
-  if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
+  if (form instanceof HTMLFormElement && e.currentTarget === host && methodOf(form) === 'get' && !e.defaultPrevented) { askInside(e, form); return; }
+  if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post') return;
   e.preventDefault();
   // one post at a time: a second tap or Enter while the first is on its way does nothing, so a bank login is never sent twice (Finanzen, 15 Dec)
   if (sending.has(form)) return;
+  const place = e.currentTarget === host ? placeOf(e.submitter) : null;
   const own = e.currentTarget;      // read before the await: after the dispatch it is null, and null is also what host is before a dialog was opened
   const data = new FormData(form, e.submitter);
   const multipart = (form.enctype || '').startsWith('multipart');
@@ -235,7 +296,7 @@ async function post(e) {
   try {
     // a button's formAction is the page's own address when it has no formaction attribute (HTML), so the form's action counts then (Calendar, 12 Dec)
     try { got = await send(dialogUrl(e.submitter && e.submitter.hasAttribute('formaction') ? e.submitter.formAction : form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
-    if (got.card) { if (own === host) { posted = true; show(got.card); } else fill(own, got.card); return; }
+    if (got.card) { if (own === host) { posted = true; show(got.card, place); } else fill(own, got.card); return; }
     if (got.say && own && own.open) { tell(own, got.say); return; }
     if (got.to) { if (own === host) await done(got.to); else { leaving = true; location.replace(dialogUrl(got.to, location.href) || '/'); } return; }
     leaving = true;

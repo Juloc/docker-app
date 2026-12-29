@@ -1,5 +1,7 @@
 // A row that swipes sideways (tabs, a capsule, chips, columns: .swipe) shows a soft edge where there is more (the classes more-left and more-right of the stylesheet) and opens with the chosen item in the middle,
-// so its neighbours show on both sides (Caddy 1, round 2b); a row of columns (.cols) opens at its start. A row that fits has neither class, so nothing fades. No script: the row still swipes, without the edge.
+// so its neighbours show on both sides (Caddy 1, round 2b); a row of columns (.cols) opens at its start. A row that fits has neither class, so nothing fades. The stylesheet opens the row there from the first paint
+// (scroll-initial-target, decision 1110), and where RowEnds stands beside it, it shows the keys and their edge; this script brings the chosen item into sight again when the width of the row changes, and at the load only
+// in a browser that does not know that property. No script: the row still swipes.
 // With RowEnds beside it (two round keys) a key goes on to the first item that was cut, and the wheel moves the row until its end is reached (then the page scrolls on), except over something that scrolls down for itself.
 // <b-swipe> stands as the last child of the row and works on its parent.
 const scrollsDown = (el, row) => {
@@ -66,7 +68,7 @@ class BSwipe extends HTMLElement {
     const row = this.parentElement;
     if (!row) return;
     this.#row = row;
-    this.#width = 0;
+    this.#width = CSS.supports('scroll-initial-target', 'nearest') ? row.clientWidth : 0;       // the stylesheet has opened it at the chosen item
     this.#sized();
     row.addEventListener('scroll', this.#mark, { passive: true });
     this.#watch = new ResizeObserver(this.#sized);      // a turned phone, a font that arrives, a row that was hidden

@@ -3145,15 +3145,15 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         {
             await OpenCatalogWith("#c-chart-with-legend");
             // the script makes the keys buttons after the page loaded: wait for it, a busy machine is slow (the AI app's check, 13 Dec)
-            expect(await Until("document.querySelectorAll('#c-chart-with-legend .ch-legend button.ch-key[aria-pressed=true]').length === 4", 8000), "the four legend keys are not buttons that are pressed");
+            expect(await Until("document.querySelectorAll('#c-chart-with-legend .ch-legend .ch-key[aria-pressed=true]').length === 4", 8000), "the four legend keys are not buttons that are pressed");
             var scale = await Eval("[...document.querySelectorAll('#c-chart-with-legend .ch-y span')].map((s) => s.textContent).join('|')");
             var cells = await Eval("document.querySelectorAll('#c-chart-with-legend table.ch-data td').length.toString()");
             var plot = await Eval("Math.round(document.querySelector('#c-chart-with-legend .ch-plot').getBoundingClientRect().height).toString()");
             // the keys are made buttons by the script after the load; on a busy runner a click that came before its listener was lost (one app a night, 20 Dec):
             // the click is given once more when the first changed nothing, and the key must then be unpressed
-            const string key1 = "document.querySelectorAll('#c-chart-with-legend .ch-legend button.ch-key')[1].getAttribute('aria-pressed') === 'false'";
-            await Click("#c-chart-with-legend .ch-legend button.ch-key", 1);
-            if (!await Until(key1, 1500)) await Click("#c-chart-with-legend .ch-legend button.ch-key", 1);
+            const string key1 = "document.querySelectorAll('#c-chart-with-legend .ch-legend .ch-key')[1].getAttribute('aria-pressed') === 'false'";
+            await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
+            if (!await Until(key1, 1500)) await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
             expect(await Until(key1, 2000), "the key is not unpressed after a click");
             expect(await Eval("getComputedStyle(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"1\"]')).display") == "none", "the layer is still drawn");
             expect(await Eval("document.querySelectorAll('#c-chart-with-legend .ch-layer').length - [...document.querySelectorAll('#c-chart-with-legend .ch-layer')].filter((l) => getComputedStyle(l).display === 'none').length") == "3", "more than one layer is hidden");
@@ -3169,12 +3169,21 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             var keep = await Eval("String(Math.round((100 - Number(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"] .ch-face').dataset.v.split(',')[0]) / Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top) * 100) * 100) / 100 == (" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"]')))");
             expect(keep == "true", "the layer under the hidden one moved");
             await Shot("chart-legend-off");
-            // a second click shows the layer again; a key is a real button, so Enter and Space work as they do on any button
-            await Click("#c-chart-with-legend .ch-legend button.ch-key", 1);
+            // a second click shows the layer again
+            await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
             expect(await Eval("getComputedStyle(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"1\"]')).display") != "none", "a second click did not show the layer again");
             var back = await Eval("String((" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"2\"]')))");
             expect(back != want, "showing the layer again did not stack the layers above it back");
-            expect(await Eval("document.querySelector('#c-chart-with-legend .ch-legend .ch-key').tagName") == "BUTTON", "a legend key is not a button");
+            // the same element the server wrote works as a button (878): it says so, the keyboard reaches it, Enter and Space press it
+            expect(await Eval("(() => { const k = document.querySelector('#c-chart-with-legend .ch-legend .ch-key'); return k.getAttribute('role') + ' ' + k.tabIndex; })()") == "button 0", "a legend key does not say that it is a button, or the keyboard does not reach it");
+            foreach (var key in new[] { "Enter", " " })
+            {
+                await Eval("void document.querySelectorAll('#c-chart-with-legend .ch-legend .ch-key')[1].focus()");
+                await Press(key);
+                expect(await Until(key1, 2000), $"the key '{key}' does not hide the layer");
+                await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
+                expect(!await Until(key1, 300), "the layer does not come back");
+            }
         });
 
         await Behave("day list: select lives in the action bar, the group without a date is last (wide)", async expect =>
@@ -3629,9 +3638,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         {
             await OpenCatalogWith("#c-category-picker");
             await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'bak'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
-            expect(await Eval("[...document.querySelectorAll('#c-category-picker b-picker:first-of-type .cp-row[data-id]')].filter((r) => !r.hidden).map((r) => r.dataset.id).join()") == "food,bakery", "typing 'bak' did not leave Food and Bakery");
+            expect(await Eval("[...document.querySelectorAll('#c-category-picker b-choose:first-of-type .pf-row[data-id]')].filter((r) => r.checkVisibility()).map((r) => r.dataset.id).join()") == "food,bakery", "typing 'bak' did not leave Food and Bakery");
             await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'zzz'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
-            expect(await Eval("document.querySelector('#c-category-picker .cp-nothing').hidden") == "false", "no match did not show its line");
+            expect(await Eval("document.querySelector('#c-category-picker .pf-nothing').hidden") == "false", "no match did not show its line");
         });
 
         await Behave("a fetched part never brings what stands there for a browser without script: no refresh of a job panel runs in the page", async expect =>

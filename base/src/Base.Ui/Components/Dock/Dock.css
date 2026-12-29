@@ -12,7 +12,7 @@
 }
 /* a phone: the keyboard is open (a text field has the focus), the settings are open, a sheet is a page of its own: the bar steps aside */
 @media (max-width: 899px) {
-  body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])):focus) .pill { display: none; }
+  body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])):focus) .pill:not(:has(:focus)) { display: none; }     /* not while the field is in a panel of the app's bar: hiding the dock takes the field away. No :focus-within here, it ends at a popover */
   .settings-mode .shell-tabs { display: none; }
   .settings-mode .pill { display: none; }
   .pill:has(.shell-tabs):not(.inline) { width: min(calc(100vw - 16px), 440px); max-width: calc(100vw - 16px); padding-inline: 12px; }
@@ -67,3 +67,5 @@ html body .pillbox > nav.pill { display: flex !important; }
   .pill { border: 1px solid CanvasText; }
   .tab[aria-current="page"] .tab-pill { outline: 2px solid Highlight; }
 }
+
+@media (max-width: 899px) { .pill.no-tabs:not(:has(> .frame-bar)) { display: none; } }     /* no places, no bar */

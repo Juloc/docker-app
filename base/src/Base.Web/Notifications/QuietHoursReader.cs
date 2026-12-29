@@ -13,7 +13,7 @@ public sealed record QuietPerson(QuietSettings Settings, TimeZoneInfo? Zone, str
 /// </summary>
 public class QuietHoursReader(DataSources data, Zones zones)
 {
-    internal const string Sql = "select key, value::text from user_settings where user_id = $1 and key = any($2)";
+    internal const string Sql = "select key, value::text from person_settings where user_id = $1 and key = any($2)";
     internal static readonly string[] Keys = [QuietHours.OnKey, QuietHours.FromKey, QuietHours.ToKey, QuietHours.DaysKey, Zones.Key, Zones.DeviceKey, "lang"];
 
     public virtual async Task<QuietPerson> ForAsync(Guid person, CancellationToken ct)

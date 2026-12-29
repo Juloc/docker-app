@@ -1,3 +1,4 @@
+using System.Globalization;
 using Base.Ui;
 
 namespace Base.Web.Catalogue;
@@ -76,6 +77,41 @@ internal static partial class CatalogueExamples
             new ListRow(new AppLead("Zeta"), new Text("Zeta"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new")),
             new ListRow(new AppLead("Photos") { Image = "/icon-192.png" }, new Text("Photos"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done"))
         ) { Variant = ListVariant.Tiles };
+        // end
+    }
+
+    [Example("Lists", "Raised rows in a tray", "Every row is a raised plate in a set-in tray, as in the explorer table: RowList { Variant = ListVariant.Tray }, on the page itself and not in a card. A row that leads on has an arrow; a menu or an amount stands at the edge. Slot holds a bar: beside the text on a wide row, under it on a narrow one. Keys with a word (RowEnd) go under the name on a narrow row, over its whole width.", typeof(ListVariant), Wide = true)]
+    private static IComponent TrayListExample()
+    {
+        // show
+        const string Here = "/base/catalog";
+        IComponent Menu(string name) => new Menu("table.actions", MenuItem.Link("common.edit", Here, Ic.Edit), MenuItem.Separator(), MenuItem.Link("common.delete", Here, Ic.Trash, danger: true)) { RowName = name };
+        return new RowList([
+            new ListRow(new Avatar("Alex"), new Text("Alex asks for the calendar of the whole house"), new Text("today 09:12"),
+                new RowEnd(new LinkButton(Here, "common.save", ButtonKind.Tonal) { IconName = Ic.Check }, new LinkButton(Here, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X })),
+            new ListRow(new Lead(Ic.Folder, "cat-6 cat-soft"), new Text("Food"), new Text("7 subcategories"), new RowAmount(new Text("52 left"), new Text("5.20 a day")))
+                { Href = Here, Slot = new Meter(298, 350) { LabelText = "Spent", Text = "298 of 350", Cat = 6 } },
+            new ListRow(new Lead(Ic.Globe, "cat-5 cat-soft"), new Text("Travel, holidays and every trip that has a very long category name"), new Text("25 bookings"), new RowAmount(new Text("1,204.50")))
+                { Fold = [new El(Tag.P, new Text("Train: 958.00")), new El(Tag.P, new Text("Bus: 246.50"))] },
+            new ListRow(new Lead(Ic.Calendar, "cat-3 cat-soft"), new Text("Leisure"), new Text("7 months"), new RowAmount(new Text("1,029.00 left")))
+                { Href = Here, Slot = new Meter(91, 120) { LabelText = "Spent", Text = "91 of 120", Cat = 3 } },
+            new ListRow(new Lead(Ic.Info, "cat-1 cat-soft"), new Text("Other"), new Text("no budget"), new RowAmount(new Text("48"))),
+            new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), Badge.Danger("catalog.badge.failed"), Menu("backups")) { Danger = true },
+            .. Enumerable.Range(1, 2).Select(i => new ListRow(new Lead(Ic.Inbox), new Text("statement-of-the-account-" + i + ".example.csv"), new Text("12 new, " + i + " completed"), Menu("statement " + i)))
+        ]) { Variant = ListVariant.Tray };
+        // end
+    }
+
+    [Example("Lists", "Raised rows in two columns", "RowList { Variant = ListVariant.Tray, Two = true }: a second column where each has 26rem, never a third, filled from the left to the right; one column on a phone. The rows of one line are equally high, also where only one has a bar (ListRow.Extra keeps the bar under the text at every width). AddRow is a row like the others.", typeof(ListVariant), typeof(AddRow), Wide = true)]
+    private static IComponent TrayColumnsExample()
+    {
+        // show
+        const string Here = "/base/catalog";
+        return new RowList([
+            .. Enumerable.Range(2026, 3).Select(y => new ListRow(null, new Text(y.ToString(CultureInfo.InvariantCulture)), new Text("Interest 2,716 · paid back 3,043"), new RowAmount(new Text((80 - 3 * (y - 2025)) + ",009")))
+                { Extra = y == 2028 ? null : [new Meter(50 + (y - 2026) * 4, 100) { LabelText = "Paid back", Bare = true, Tone = "ok" }] }),
+            new AddRow(Here, "table.add")
+        ]) { Variant = ListVariant.Tray, Two = true };
         // end
     }
 

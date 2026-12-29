@@ -18,6 +18,7 @@ internal static class HubModule
         services.AddSingleton<AiUse>();
         services.AddSingleton<HubAiChoice>();                // the hub's door about a person's AI switches (decision 1064)
         services.AddSingleton<HubSignIn>();
+        services.AddSingleton<HubSettingsEvent>();
         services.AddSingleton<HubJoinCookies>();             // the browser's side of a sign-in that waits for one press: join, or start new
         services.AddSingleton<HubProof>();                   // what the host names of an older session (IHubJoinProof)
         services.AddSingleton<SilentHubStart>();             // the silent sign-in through the hub (decision 758)

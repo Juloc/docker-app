@@ -63,6 +63,25 @@ export function startPlace(n, workH) {
   return { x: 0.06 + k * 0.03, y: top + k * 0.03, w: 0.6, h: Math.max(h, 0.3) };
 }
 
+/** The states of a window that are a place of the work area; a window that comes back is one of them or floats (normal), never minimised. */
+const PLACES = ['max', 'left', 'right', 'tl', 'tr', 'bl', 'br', 'third1', 'third2', 'third3', 'l23', 'r23'];
+const KEPT_MAX = 60;
+const share = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
+
+/** The place an app's window had when it was closed ({x, y, w, h, state}), out of what this browser kept; null when nothing usable is kept. A window that would lie out of reach is not usable. */
+export function keptPlace(kept, app) {
+  const p = kept && typeof kept === 'object' && Object.hasOwn(kept, app) ? kept[app] : null;
+  if (!p || !share(p.x, -0.9, 0.95) || !share(p.y, 0, 0.95) || !share(p.w, 0.05, 1) || !share(p.h, 0.05, 1) || p.x + p.w < 0.05) return null;
+  return { x: p.x, y: p.y, w: p.w, h: p.h, state: PLACES.includes(p.state) ? p.state : 'normal' };
+}
+
+/** What is kept after a window of <app> closed: its place and what it was (full, a half, floating; a minimised one: what it was before). The apps closed longest ago go when there are too many. */
+export function keepPlace(kept, app, place, state, was) {
+  const rest = Object.entries(kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {}).filter(([id]) => id !== app);
+  const real = state === 'min' ? was : state;
+  return Object.fromEntries([...rest, [app, { x: place.x, y: place.y, w: place.w, h: place.h, state: PLACES.includes(real) ? real : 'normal' }]].slice(-KEPT_MAX));
+}
+
 // ---- the keys of the taskbar: states, menus, order (the owner's reference of 22 Dec) ----
 
 /** what a key says about its windows: idle (none, a program that can be started), min (one, minimised), active (one or more with the front window), open (in the background); `count` is the number of windows */

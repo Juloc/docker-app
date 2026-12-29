@@ -52,7 +52,7 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
 
     private static DateOnly? Parse(string value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
-    private static string Day(TextSet set, DateOnly d) => Numeric(set) ? Two(d.Day) + "." + Two(d.Month) + "." + Number(d.Year) : Number(d.Day) + " " + set.Format.Months[d.Month - 1] + " " + Number(d.Year);
+    internal static string Day(TextSet set, DateOnly d) => Numeric(set) ? Two(d.Day) + "." + Two(d.Month) + "." + Number(d.Year) : Number(d.Day) + " " + set.Format.Months[d.Month - 1] + " " + Number(d.Year);
 
     /// <summary>A day in few words ("Do, 24. Dez", "Thu, 24 Dec"; the year only when it is not <paramref name="year"/>), as DatePicker.js writes it for <c>data-day</c> (WhenRow).</summary>
     internal static string ShortDay(TextSet set, DateOnly d, int year) =>

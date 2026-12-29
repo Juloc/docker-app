@@ -29,6 +29,7 @@ const addMonths = (date, n) => {              // the same day of another month, 
   return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(date.getUTCDate(), last)));
 };
 const today = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())); };
+const WEEK = [0, 1, 2, 3, 4, 5, 6];
 
 const language = () => (document.documentElement.lang || 'en').trim() || 'en';
 const formatter = (options) => {
@@ -124,6 +125,9 @@ class BDate extends HTMLElement {
   }
 
   get #seen() { return this.#chip ?? this.#texts[0]; }
+  // today as the server wrote it (CalendarPick, in the person's zone), else the browser's
+  get #today() { return parse(this.dataset.today) ?? today(); }
+  get #weekStart() { return +(this.dataset.week ?? 1); }          // the day the week starts on, 0 Sunday ... 6 Saturday
   get #months() { return this.dataset.months?.split(','); }
   get #range() { return this.#native.length > 1; }
   #limits(i = 0) { const input = this.#native[i]; return { min: input.getAttribute('min') || '', max: input.getAttribute('max') || '' }; }
@@ -330,10 +334,10 @@ class BDate extends HTMLElement {
   }
 
   #renderDays(label) {
-    const view = this.#view, chosen = this.#range ? null : this.#ui.mark ?? this.#native[0].value, now = toIso(today()), focus = toIso(this.#focus), full = dayFormat(this.#months);
-    const weekday = formatter({ weekday: 'short' }), { min, max } = this.#limits();                  // the week starts on Monday, as the base's month grid does
-    const head = h('tr', {}, [0, 1, 2, 3, 4, 5, 6].map((i) => h('th', { scope: 'col', text: weekday.format(addDays(new Date(Date.UTC(2024, 0, 1)), i)) })));
-    const cells = sixWeeks(view.getUTCFullYear(), view.getUTCMonth() + 1).map((iso) => {
+    const view = this.#view, chosen = this.#range ? null : this.#ui.mark ?? this.#native[0].value, now = toIso(this.#today), focus = toIso(this.#focus), full = dayFormat(this.#months);
+    const weekday = formatter({ weekday: 'short' }), { min, max } = this.#limits(), start = this.#weekStart;          // the week starts on Monday, as the base's month grid does, unless the page says another day
+    const head = h('tr', {}, WEEK.map((i) => h('th', { scope: 'col', text: weekday.format(addDays(new Date(Date.UTC(2023, 11, 31)), start + i)) })));
+    const cells = sixWeeks(view.getUTCFullYear(), view.getUTCMonth() + 1, start).map((iso) => {
       const day = parse(iso), isChosen = chosen === iso, isToday = now === iso;
       const button = h('button', {
         class: 'mg-day', type: 'button', 'data-iso': iso, tabindex: iso === focus ? '0' : '-1', 'aria-label': full.format(day),
@@ -348,7 +352,7 @@ class BDate extends HTMLElement {
 
   // the twelve months of a year (three across) or 24 years (four across); a month or a year wholly outside min and max cannot be chosen
   #renderMore(mode, label, year, first) {
-    const { min, max } = this.#limits(), months = mode === 'months', now = toIso(today()), picked = this.#bounds()?.[0] ?? this.#native[0].value;
+    const { min, max } = this.#limits(), months = mode === 'months', now = toIso(this.#today), picked = this.#bounds()?.[0] ?? this.#native[0].value;
     const name = formatter({ month: 'short' }), long = formatter({ month: 'long' });
     const cells = Array.from({ length: months ? 12 : YEARS }, (_, i) => {
       const at = months ? `${String(year).padStart(4, '0')}-${pad(i + 1)}` : String(first + i).padStart(4, '0'), date = new Date(Date.UTC(2024, i, 1));
@@ -441,7 +445,7 @@ class BDate extends HTMLElement {
     const part = e.target.closest('.bd-part');
     if (part) { this.#onPartKey(e); return; }
     if (!e.target.closest('.mg-day')) return;
-    const keys = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }, weekday = (this.#focus.getUTCDay() + 6) % 7;
+    const keys = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }, weekday = (this.#focus.getUTCDay() - this.#weekStart + 7) % 7;
     const to = e.key in keys ? addDays(this.#focus, keys[e.key]) : e.key === 'PageDown' ? addMonths(this.#focus, e.shiftKey ? 12 : 1) : e.key === 'PageUp' ? addMonths(this.#focus, e.shiftKey ? -12 : -1)
       : e.key === 'Home' ? addDays(this.#focus, -weekday) : e.key === 'End' ? addDays(this.#focus, 6 - weekday) : null;
     if (to) { e.preventDefault(); this.#moveFocus(to); }
@@ -480,30 +484,48 @@ class BDate extends HTMLElement {
     return texts;
   }
 
-  #show(inline = false) {
-    if (this.#ui || this.#seen?.disabled) return;
-    const phone = !inline && !isWide(), inside = !inline && (!!this.#chip || touchPhone());
-    if (this.#texts.includes(document.activeElement) && !inside) this.#commit(this.#typed());
-    const start = this.#within(parse(this.#native[0].value) || (this.#range ? parse(this.#native[1].value) : null) || today());
-    this.#anchor = null; this.#hover = null; this.#mode = 'days';
-    this.#view = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
-    this.#focus = start;
-    const label = inline ? this.#native[0].getAttribute('aria-label') || '' : document.querySelector(`label[for="${CSS.escape(this.#seen.id)}"]`)?.textContent || '';
-    const key = (name, on) => { const b = h('button', { class: 'btn icon-only', type: 'button' }, icon(this, name)); b.addEventListener('click', on); return b; };
-    const prev = key('left', () => this.#turn(-1)), next = key('right', () => this.#turn(1));
+  // the calendar of a field, drawn when it opens
+  #draw(phone, inside) {
+    const label = document.querySelector(`label[for="${CSS.escape(this.#seen.id)}"]`)?.textContent || '';
+    const key = (name) => h('button', { class: 'btn icon-only', type: 'button' }, icon(this, name));
+    const prev = key('left'), next = key('right');
     const title = h('button', { class: 'btn ghost bd-title', type: 'button' }, h('span'), icon(this, 'down'));
     const now = h('p', { class: 'sr-only', 'aria-live': 'polite' });
     const days = h('div', { class: 'bd-days' }), more = h('div', { class: 'bd-more', role: 'group', hidden: true }), body = h('div', { class: 'bd-body' }, days, more);
     const clear = h('button', { class: 'btn ghost', type: 'button', text: word(this, 'clear') });
+    clear.addEventListener('click', () => { this.#store(this.#native.map(() => '')); this.#close(true); });
     const texts = this.#typeRow(), note = h('p', { class: 'bd-say field-error', id: nextId('bd-e'), role: 'alert' });
     const row = h('div', { class: 'bd-type', hidden: !inside }, ...texts);
     const pop = h('div', { class: 'dd-list bd-pop', role: 'dialog', 'aria-label': label },
       phone ? h('div', { class: 'dd-title', text: label }) : null, row,
       h('div', { class: 'bd-head' }, prev, title, next), now, body, h('div', { class: 'bd-foot' }, clear, note));
-    if (inline) { pop.className = 'bd-pop bd-inline'; pop.removeAttribute('role'); pop.querySelector('.bd-foot').hidden = true; }
+    return { pop, prev, title, next, now, body, days, more, row, texts, note };
+  }
+
+  // the calendar that stands open in its card: the server wrote it (CalendarPick); it has no texts and no foot
+  #written() {
+    const pop = this.querySelector(':scope > .bd-inline');
+    if (!pop) return null;
+    const [prev, title, next] = pop.querySelectorAll('.bd-head > button');
+    const [now, body, days, more] = ['.sr-only', '.bd-body', '.bd-days', '.bd-more'].map((part) => pop.querySelector(part));
+    return { pop, prev, title, next, now, body, days, more, row: null, texts: [], note: null };
+  }
+
+  #show(inline = false) {
+    if (this.#ui || this.#seen?.disabled) return;
+    const phone = !inline && !isWide(), inside = !inline && (!!this.#chip || touchPhone());
+    if (this.#texts.includes(document.activeElement) && !inside) this.#commit(this.#typed());
+    const start = this.#within(parse(this.#native[0].value) || (this.#range ? parse(this.#native[1].value) : null) || this.#today);
+    this.#anchor = null; this.#hover = null; this.#mode = 'days';
+    this.#view = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    this.#focus = start;
+    const parts = inline ? this.#written() : this.#draw(phone, inside);
+    if (!parts) return;
+    const { pop, prev, title, next, now, body, days, more, row, texts, note } = parts;
     const scrim = phone ? h('div', { class: 'dd-scrim' }) : null;
+    prev.addEventListener('click', () => this.#turn(-1));
+    next.addEventListener('click', () => this.#turn(1));
     title.addEventListener('click', () => { if (this.#mode !== 'years') this.#open(this.#mode === 'days' ? 'months' : 'years'); });
-    clear.addEventListener('click', () => { this.#store(this.#native.map(() => '')); this.#close(true); });
     more.addEventListener('click', (e) => { const part = e.target.closest('.bd-part'); if (part) this.#choosePart(part.dataset.part); });
     days.addEventListener('click', (e) => {
       const day = e.target.closest('.mg-day');
@@ -523,8 +545,8 @@ class BDate extends HTMLElement {
     this.#swipe(body);
     if (inline) {
       this.#ui = { pop, inline: true, title, prev, next, now, body, days, more, row, texts, typed: false, mark: null, say: () => {}, off: () => {} };
-      this.append(pop);
-      this.#render();
+      // a form the browser restored can name another day than the one the server wrote
+      if (this.#native[0].value !== this.#native[0].defaultValue) this.#render();
       return;
     }
     // the ground behind the sheet takes the whole press, so the click does not fall on what lies under it (as in Dropdown.js)

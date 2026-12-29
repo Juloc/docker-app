@@ -31,9 +31,11 @@ class BClockPick extends HTMLElement {
     const changed = this.#input.value !== this.#input.defaultValue;
     this.#input.type = 'hidden';
     if (open) {
-      this.#time = parse(this.#input.value) ?? startOf(new Date());
+      const clock = this.querySelector(':scope > .ck-clock');       // the server wrote the face (ClockPick.cs)
+      if (!clock) return;
+      this.#wire(clock);
+      this.#time = parse(this.#input.value) ?? { hour: +this.#ui.hour.value, minute: +this.#ui.minute.value };
       this.#input.value = format(this.#time.hour, this.#time.minute);       // "done" sends what is seen
-      this.append(this.#build());
       this.#paint();
       return;
     }
@@ -66,25 +68,29 @@ class BClockPick extends HTMLElement {
 
   // ---- the face ----
 
+  // the face of the sheet (a field opens it): the same as the server writes for the open one
   #build() {
-    const plate = (field) => {
-      const el = h('input', { class: 'ck-plate', type: 'text', inputmode: 'numeric', readonly: true, role: 'spinbutton', autocomplete: 'off', 'aria-label': this.#words[field], 'aria-valuemin': '0', 'aria-valuemax': field === 'hour' ? '23' : '59', enterkeyhint: 'done' });
+    const plate = (field) => h('input', { class: 'ck-plate', type: 'text', inputmode: 'numeric', readonly: true, role: 'spinbutton', autocomplete: 'off', 'aria-label': this.#words[field], 'aria-valuemin': '0', 'aria-valuemax': field === 'hour' ? '23' : '59', enterkeyhint: 'done' });
+    const face = svg('svg', { class: 'ck-face', viewBox: `0 0 ${SIZE} ${SIZE}`, role: 'img', 'aria-label': this.#words.face, focusable: 'false' });
+    face.append(svg('circle', { class: 'ck-pin', cx: MIDDLE, cy: MIDDLE, r: 4 }), svg('line', { class: 'ck-hand', x1: MIDDLE, y1: MIDDLE }), svg('circle', { class: 'ck-knob', r: PLATE }), svg('g'),
+      svg('text', { class: 'ck-chosen', 'text-anchor': 'middle', 'dominant-baseline': 'central' }));
+    const clock = h('div', { class: 'ck-clock' }, h('div', { class: 'ck-head' }, plate('hour'), h('span', { class: 'ck-colon', 'aria-hidden': 'true', text: ':' }), plate('minute')), h('div', { class: 'ck-dial' }, face));
+    this.#wire(clock);
+    return clock;
+  }
+
+  #wire(clock) {
+    const [hour, minute] = clock.querySelectorAll('.ck-plate');
+    for (const [field, el] of [['hour', hour], ['minute', minute]]) {
       el.addEventListener('click', () => this.#tap(field, el));
       el.addEventListener('focus', () => { if (this.#mode !== field) { this.#mode = field; this.#buffer = ''; this.#paint(); } });
       el.addEventListener('keydown', (e) => this.#onKey(field, e));
       el.addEventListener('beforeinput', (e) => this.#type(field, e));
       el.addEventListener('blur', () => { if (!el.readOnly) { el.readOnly = true; this.#buffer = ''; this.#paint(); } });
-      return el;
-    };
-    const hour = plate('hour'), minute = plate('minute');
-    const hand = svg('line', { class: 'ck-hand', x1: MIDDLE, y1: MIDDLE });
-    const knob = svg('circle', { class: 'ck-knob', r: PLATE });
-    const numbers = svg('g'), chosen = svg('text', { class: 'ck-chosen', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-    const face = svg('svg', { class: 'ck-face', viewBox: `0 0 ${SIZE} ${SIZE}`, role: 'img', 'aria-label': this.#words.face, focusable: 'false' });
-    face.append(svg('circle', { class: 'ck-pin', cx: MIDDLE, cy: MIDDLE, r: 4 }), hand, knob, numbers, chosen);
+    }
+    const [face, hand, knob, numbers, chosen] = ['.ck-face', '.ck-hand', '.ck-knob', 'g', '.ck-chosen'].map((part) => clock.querySelector(part));
     this.#drag(face);
     this.#ui = { hour, minute, hand, knob, numbers, chosen, face };
-    return h('div', { class: 'ck-clock' }, h('div', { class: 'ck-head' }, hour, h('span', { class: 'ck-colon', 'aria-hidden': 'true', text: ':' }), minute), h('div', { class: 'ck-dial' }, face));
   }
 
   #paint() {

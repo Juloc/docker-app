@@ -136,22 +136,16 @@ public sealed class Badge : IComponent
     /// <summary>An icon of the one icon file instead of the one of the kind (decision 422); the empty text takes the icon away (the word and the tone stay).</summary>
     public string? IconName { get; init; }
 
-    /// <summary>Every badge of this kind has the same width, so a column of badges is even (decision 422).</summary>
-    public bool Fixed { get; init; }
-
-    /// <summary>A tag in a table column or another narrow place: one line that ends in dots inside the whole tag when the room is too small (never cut by the cell), and in full when there is room. A row writer that writes the tag itself gives it the class <c>fit</c> and links <see cref="FitCss"/>.</summary>
-    public bool Fit { get; init; }
-
-    /// <summary>The part file of <see cref="Fit"/>; a writer of its own that writes the class links it: <c>h.Use(Badge.FitCss)</c>.</summary>
-    public const string FitCss = "c/BadgeFit.css";
+    /// <summary>The same width as every badge of its kind (decision 422), for the base's own suggestion card; no app used it (decision 1139).</summary>
+    internal bool Fixed { get; init; }
 
     private IComponent? Content { get; init; }
 
     public void Write(ref Html h)
     {
-        if (Content is null) { Write(ref h, _textKey, _text, _kind, IconName, Fixed, soft: _soft, fit: Fit); return; }
+        if (Content is null) { Write(ref h, _textKey, _text, _kind, IconName, Fixed, soft: _soft); return; }
         h.Gap();
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(_kind)); if (Fixed) h.Class("fixed"u8); if (Fit) { h.Class("fit"u8); h.Use(FitCss); }
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(_kind)); if (Fixed) h.Class("fixed"u8);
         if ((IconName ?? IconOf(_kind)) is { Length: > 0 } name) Icon.WriteSmall(ref h, name);
         Content.Write(ref h);
         h.Close(Tag.Span);
@@ -176,10 +170,10 @@ public sealed class Badge : IComponent
     };
 
     /// <summary>Straight into the writer, for a cell of a row.</summary>
-    public static void Write(ref Html h, string textKey, BadgeKind kind, string? icon = null, bool fixedWidth = false) => Write(ref h, textKey, Name(kind), icon, fixedWidth);
+    public static void Write(ref Html h, string textKey, BadgeKind kind, string? icon = null) => Write(ref h, textKey, Name(kind), icon);
 
     /// <summary>Straight into the writer, for a cell of a row; the kind as text (the names of 0.x too). Stays: a cell often picks its kind from a value.</summary>
-    public static void Write(ref Html h, string textKey, string kind, string? icon = null, bool fixedWidth = false) => Write(ref h, textKey, null, kind, icon, fixedWidth);
+    public static void Write(ref Html h, string textKey, string kind, string? icon = null) => Write(ref h, textKey, null, kind, icon, false);
 
     /// <summary>Straight into the writer, for a cell of a row: a badge with a ready text (data of the page, encoded when written) instead of a text key.</summary>
     public static void Text(ref Html h, string text, string kind, string? icon = null) => Write(ref h, null, text ?? throw new ArgumentNullException(nameof(text)), kind, icon, false);
@@ -212,10 +206,10 @@ public sealed class Badge : IComponent
         h.Gap();
     }
 
-    private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false, bool fit = false)
+    private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false)
     {
         h.Gap();
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (soft) h.Class("cat-soft"u8); if (fixedWidth) h.Class("fixed"u8); if (guess) h.Class("guess"u8); if (fit) { h.Class("fit"u8); h.Use(FitCss); }
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (soft) h.Class("cat-soft"u8); if (fixedWidth) h.Class("fixed"u8); if (guess) h.Class("guess"u8);
         var name = icon ?? IconOf(kind);
         if (!string.IsNullOrEmpty(name)) Icon.WriteSmall(ref h, name);
         PartWords.Put(ref h, textKey, text);
@@ -713,7 +707,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
         if (InDesk) DeskLink.Mark(ref h);
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.A); return; }
-        ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        ButtonLook.Content(ref h, labelKey, IconName, iconOnly, Words);
         if (tip && !iconOnly) h.AttrT(Attr.Title, labelKey);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot, ButtonLook.Large(iconOnly, Mini ? ButtonSize.Small : Size, extra));
         h.Close(Tag.A);
@@ -884,7 +878,7 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
 /// <summary>
 /// A dialog written as a page of its own (DIALOG-01): the markup of <c>openDialog()</c>, as a centred card inside the shell. Its actions stand where 0.x puts them: the ones of
 /// <paramref name="start"/> (delete) bottom left, <paramref name="end"/> (cancel, then the main action) bottom right, and on a phone the foot is fixed at the bottom. "Cancel" and the cross in the head
-/// are links back (<paramref name="closeHref"/>). A button that sends the form names it (<see cref="Button.FormId"/>), because the foot stands outside it. Step 5 opens the same address over the page with script.
+/// are links back (<paramref name="closeHref"/>). The size is s, m, l or w: a list to choose from, as wide as a page and always as high as the window, so nothing moves while its rows come in. A button that sends the form names it (<see cref="Button.FormId"/>), because the foot stands outside it. Step 5 opens the same address over the page with script.
 /// </summary>
 public sealed class DialogCard(string titleKey, string closeHref, IComponent[] body, IComponent[] start, IComponent[] end, char size = 'm') : IComponent
 {
@@ -916,7 +910,7 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         h.Use("kit.js"); h.Use("c/DialogHost.js");        // Escape follows the cross of the head (DIALOG-01)
         if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
         h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
-        if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8);
+        if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8); else if (size == 'w') h.Class("size-w"u8);
         if (AsSheet) h.Class("like-sheet"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);
@@ -1017,7 +1011,10 @@ public static class AccentPresets
 /// </summary>
 public sealed class ColorChoice(string labelKey, string hintKey, FormState state, string current) : IComponent
 {
-    public const string Name = "accent", Custom = "accent_custom", CustomWas = "accent_custom_was", FreeStart = "#888888";
+    public const string Name = "accent", Custom = "accent_custom", CustomWas = "accent_custom_was", FreeStart = "#888888", Hub = "hub";
+
+    /// <summary>The words of "as at the hub" (decision 1138): one more choice under the swatches, posted as <see cref="Hub"/>. Null (the default): not offered.</summary>
+    public string? HubText { get; init; }
 
     private static bool IsHex(string v) => v.Length == 7 && v[0] == '#' && v.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
 
@@ -1027,7 +1024,7 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
     private static string? Decide(string custom, string customWas, string chosen)
     {
         if (custom != customWas) return IsHex(custom) ? custom.ToLowerInvariant() : null;     // the free colour was changed: it is the choice
-        return chosen.Length == 0 ? "" : IsHex(chosen) ? chosen.ToLowerInvariant() : null;
+        return chosen.Length == 0 || chosen == Hub ? chosen : IsHex(chosen) ? chosen.ToLowerInvariant() : null;
     }
 
     public void Write(ref Html h)
@@ -1035,7 +1032,7 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
         h.Use(AccentPresets.SwatchFile); h.Use("c/Color.js"); h.Use("c/Swatch.css");
         // after a failed post: what was entered; else the colour the person has now
         var shown = state.Owns(h.FormId) ? (Decide(state.ValueIn(h.FormId, Custom), state.ValueIn(h.FormId, CustomWas), state.ValueIn(h.FormId, Name)) ?? "") : current;
-        var preset = shown.Length == 0 || Array.IndexOf(AccentPresets.All, shown) >= 0;
+        var preset = shown.Length == 0 || shown == Hub || Array.IndexOf(AccentPresets.All, shown) >= 0;
         // <b-color> is the field itself: with script a choice shows at once on the page (Color.js); without it the choice shows after saving
         h.Open(Tag.BColor); h.Class("field"u8);
         h.Open(Tag.Span); h.Class("field-label"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span);
@@ -1050,6 +1047,14 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
         h.Close(Tag.Label);
         h.Close(Tag.Div);
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, CustomWas); h.Set(Attr.Value, preset ? FreeStart : shown);
+        if (HubText is not null)
+        {
+            h.Use("c/MaybeChoice.css");
+            h.Open(Tag.Label); h.Class("maybe-none"u8);
+            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Hub); if (shown == Hub) h.Flag(Attr.Checked);
+            h.Open(Tag.Span); h.Text(HubText); h.Close(Tag.Span);
+            h.Close(Tag.Label);
+        }
         h.Open(Tag.Span); h.Class("field-hint"u8); h.T(hintKey); h.Close(Tag.Span);
         h.Close(Tag.BColor);
     }

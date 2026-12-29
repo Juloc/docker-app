@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The full check on GitHub before a merge into dev (TEST-03, decision 730): pushes the branch, starts the workflow "tests" (base) or "build" (app) for it
-# with `gh workflow run --ref <branch>` (or takes the run its push started), waits for that run and says green or red. While working, run the build and the tests of what you change locally.
+# with `gh workflow run --ref <branch>` (or takes the run its push started, whatever the workflow's file is called), waits for that run and says green or red. While working, run the build and the tests of what you change locally.
 # For a public repository only (its runners are free and run in parallel); a private one uses the local queue (devq) with tools/check.sh.
 #
 #   tools/check-gh.sh                  in the base repository
@@ -32,26 +32,43 @@ start=$SECONDS
 git push -u origin HEAD >"$logs/gh-push.log" 2>&1 || { tail -n 5 "$logs/gh-push.log" >&2; die "git push failed"; }
 sha="$(git rev-parse HEAD)"
 
-# start the workflow for this branch: tests in the base, build in an app
+# The workflow to start when nothing runs yet: tests in the base, build in an app.
 workflow=build; [ -f .github/workflows/tests.yml ] && workflow=tests
-# A push to a work branch starts nothing (decision 730). An app whose workflow still has the older `push:` without `branches:` gets a run from the push above;
-# a second one would cancel it (both are in one concurrency group, decision 983), so that run is awaited instead.
-event=workflow_dispatch
-if [ "$(awk '/^  push:/ { getline; print; exit }' ".github/workflows/$workflow.yml" 2>/dev/null | grep -c 'branches')" = 0 ] && grep -q '^  push:' ".github/workflows/$workflow.yml" 2>/dev/null \
-   && ! grep -q 'Everything up-to-date' "$logs/gh-push.log"; then
-  event=push
-else
-  gh workflow run "$workflow" --ref "$branch" >"$logs/gh-start.log" 2>&1 || { tail -n 5 "$logs/gh-start.log" >&2; die "gh workflow run $workflow failed"; }
-fi
-
-# the run just started for this commit: GitHub needs a few seconds to list it
+# A push to a work branch starts nothing in the base (decision 730). An app may start its check with the push, from a file of any name (server.yml with "name: build"):
+# that run is the one to wait for (decision 1136), found by the commit and the workflow's own name in this branch's file, and a second one would cancel it (one concurrency group, decision 983).
+# the run of <event> for this commit, asked every few seconds for at most <seconds>
+# GitHub names a run after the workflow on the DEFAULT branch, so a push run is judged by the file as this branch has it (decision 1140): its "name:" is build or tests
+push_run() {
+  local run flow path
+  while read -r run flow; do
+    [ -n "$flow" ] || continue
+    path="$(gh api "repos/{owner}/{repo}/actions/workflows/$flow" --jq .path 2>/dev/null)"
+    if git show "HEAD:$path" 2>/dev/null | grep -qE "^name:[[:space:]]*[\"']?(build|tests)[\"']?[[:space:]]*(#.*)?\r?$"; then echo "$run"; return 0; fi
+  done < <(gh run list --branch "$branch" --commit "$sha" --event push --json databaseId,workflowDatabaseId --jq '.[] | "\(.databaseId) \(.workflowDatabaseId)"' 2>/dev/null)
+}
+find_run() { # find_run <event> <seconds>
+  local until=$((SECONDS + $2))
+  while :; do
+    if [ "$1" = push ]; then id="$(push_run)"; else
+      id="$(gh run list --branch "$branch" --commit "$sha" --event "$1" --json databaseId,workflowName --jq '[.[] | select(.workflowName == "tests" or .workflowName == "build")][0].databaseId // empty' 2>/dev/null)"
+    fi
+    [ -z "$id" ] || return 0
+    [ "$SECONDS" -lt "$until" ] || return 1
+    sleep "${CHECK_GH_FIND_EVERY_S:-5}"
+  done
+}
 id=""
-for _ in $(seq 1 18); do
-  id="$(gh run list --workflow "$workflow" --branch "$branch" --event "$event" --json databaseId,headSha --jq "[.[] | select(.headSha == \"$sha\")][0].databaseId // empty" 2>/dev/null)"
-  [ -z "$id" ] || break
-  sleep 10
-done
-[ -n "$id" ] || die "no run of the workflow $workflow for $sha within 3 minutes"
+if ! grep -q 'Everything up-to-date' "$logs/gh-push.log" && grep -qsE '^  push:|^on:.*push' .github/workflows/*.yml .github/workflows/*.yaml; then
+  find_run push "${CHECK_GH_PUSH_S:-30}" || true
+fi
+if [ -z "$id" ]; then
+  if gh workflow run "$workflow" --ref "$branch" >"$logs/gh-start.log" 2>&1; then
+    find_run workflow_dispatch "${CHECK_GH_START_S:-180}" || die "no run of the workflow $workflow for $sha within 3 minutes"
+  else
+    # nothing to start by hand: the run an earlier push started for this commit, or one that GitHub lists late
+    find_run push "${CHECK_GH_PUSH_S:-30}" || { tail -n 5 "$logs/gh-start.log" >&2; die "gh workflow run $workflow failed and no push started a run for $sha"; }
+  fi
+fi
 
 log="$logs/gh-$id.log"
 url="$(gh run view "$id" --json url --jq .url)"

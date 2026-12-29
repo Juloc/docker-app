@@ -69,7 +69,7 @@ export const yearPage = (year) => Math.floor(year / YEARS) * YEARS;
 export const outside = (part, min, max) => !!((min && part < min.slice(0, part.length)) || (max && part > max.slice(0, part.length)));
 
 /** The six weeks a month is always drawn with: 42 ISO days from the Monday on or before its first. */
-export function sixWeeks(year, month) {
-  const first = new Date(Date.UTC(year, month - 1, 1)), lead = (first.getUTCDay() + 6) % 7;
+export function sixWeeks(year, month, weekStart = 1) {
+  const first = new Date(Date.UTC(year, month - 1, 1)), lead = (first.getUTCDay() - weekStart + 7) % 7;
   return Array.from({ length: 42 }, (_, i) => { const d = new Date(first.getTime() + (i - lead) * 86400000); return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); });
 }

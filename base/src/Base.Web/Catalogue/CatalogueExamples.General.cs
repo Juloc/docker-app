@@ -213,3 +213,16 @@ internal sealed class CatalogueMorePart : Part
 
     public override IComponent Define() => new El(Tag.Ul, Enumerable.Range(3, 3).Select(CatalogueExamples.MoreRow).Append(new Pager(null)).ToArray()).Class("list");
 }
+
+/// <summary>The body of the catalogue's folding card that comes when it is opened.</summary>
+[Part(Path, Base.Service.Permissions.Session)]
+internal sealed class CatalogueFoldPart : Part
+{
+    public const string Path = "/base/catalog/fold";
+
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override string? TitleKey => "catalog.title";
+
+    public override IComponent Define() => new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted");
+}

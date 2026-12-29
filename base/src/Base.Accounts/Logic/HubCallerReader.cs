@@ -25,10 +25,10 @@ public static class HubCallerReader
 
     private static readonly string CallerSql = $"""
         select u.id, coalesce(u.roles[1], ''), u.name,
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'lang'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone_device'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'ai.tools')
         from users u
         where u.hub_sub = $1 and {AccessTokenStore.PersonUsable} and {UserStore.AtThisHubSql}
         """;

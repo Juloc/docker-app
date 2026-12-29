@@ -6,9 +6,12 @@ element with a class of the app's own is not a hit (the ui guard names it, as a 
 scripts/kit-overrides.txt holds the hits that were there when the guard came, "file<TAB>selector", sorted. A hit that is not on the list fails: use the part as it is, or make the part better in base (CODE-07). The
 list only shrinks: a line that is no longer found is named, `--write` takes it out and never adds one, unless the list does not exist yet.
 
-  base/tools/kit-override.py [--write] [--root <app folder>]        exit 0 green, 1 new hits, 2 usage
+The app's own CSS only shrinks too (decision 1133): scripts/own-css.txt holds how many declarations ("color: red") all its *.css have together; one more is red. What a page needs that the kit has not is made in base first
+(CODE-07), then used here. Declarations are counted, not lines, so neither a comment nor a shorter layout of the file changes the number. `--write` lowers the number and never raises it, unless the file does not exist yet.
+
+  base/tools/kit-override.py [--write] [--root <app folder>]        exit 0 green, 1 new hits or more own CSS, 2 usage
 """
-import re, sys
+import re, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -62,9 +65,16 @@ def changes_kit(selector, kit):
     return False
 
 
+def written(folder):
+    """what git ignores (the output of a build) is nobody's rule; None outside of a repository"""
+    try: names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.css"], cwd=folder, capture_output=True, check=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError): return None
+    return {folder / n for n in names.split("\0") if n}
+
+
 def styles(folder, inside=False):
-    skip = {"bin", "obj", "node_modules"} | (set() if inside else {"base"})
-    return sorted(p for p in folder.rglob("*.css") if not skip & set(p.relative_to(folder).parts))
+    skip, ours = {"bin", "obj", "node_modules"} | (set() if inside else {"base"}), None if inside else written(folder)
+    return sorted(p for p in folder.rglob("*.css") if not skip & set(p.relative_to(folder).parts) and (ours is None or p in ours))
 
 
 def hits(root, kit):
@@ -75,6 +85,18 @@ def hits(root, kit):
             if changes_kit(selector, kit): found.add(f"{name}\t{selector}")
             if "!important" in body: found.add(f"{name}\t{selector} !important")
     return found
+
+
+def own_css(root):
+    """how many declarations the app's own style sheets have, those in @keyframes and @font-face too"""
+    count = 0
+    for file in styles(root / "src"):
+        css = clean(file.read_text(encoding="utf-8", errors="replace"))
+        for block in re.findall(r"[{}]([^{}]*)", css):      # the text after each brace, up to the next one
+            count += sum(1 for d in split(block, ";") if re.match(r"-{0,2}[A-Za-z][\w-]*\s*:", d))
+        # in "a:hover {" and "&:hover {" the text before a brace is a selector, not a declaration
+        count -= sum(1 for head in re.findall(r"[{};]([^{};]*)\{", css) if re.match(r"-{0,2}[A-Za-z][\w-]*\s*:", head.strip()))
+    return count
 
 
 def main(args):
@@ -90,15 +112,22 @@ def main(args):
         for selector, _ in rules(clean(file.read_text(encoding="utf-8", errors="replace"))): kit |= classes(selector)
     now, list_file = hits(root, kit), root / "scripts" / "kit-overrides.txt"
     known = {x for x in list_file.read_text(encoding="utf-8").splitlines() if x} if list_file.exists() else None
+    own, own_file = own_css(root), root / "scripts" / "own-css.txt"
+    most = int(own_file.read_text(encoding="utf-8").strip() or 0) if own_file.exists() else None
     if write:
         keep = sorted(now if known is None else now & known)
         list_file.parent.mkdir(exist_ok=True); list_file.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
-        print(f"kit overrides: {len(keep)} on the list"); return 0
+        print(f"kit overrides: {len(keep)} on the list")
+        least = own if most is None else min(own, most)
+        own_file.write_text(f"{least}\n", encoding="utf-8"); print(f"own CSS: {least} declarations"); return 0
     new, gone = sorted(now - (known or set())), sorted((known or set()) - now)
     for x in new: print("  NEW  " + x.replace("\t", "  "))
     if new: print(f"kit overrides: {len(new)} new. An app never changes a part of the kit: use the part as it is, or make it better in base.")
     else: print(f"kit overrides: none new, {len(now)} old ones left" + (f", {len(gone)} gone: run base/tools/kit-override.py --write" if gone else ""))
-    return 1 if new else 0
+    more = own - (most or 0)
+    if more > 0: print(f"own CSS: {own} declarations, {more} more than allowed ({most or 0}). An app's own CSS only shrinks: make the part in base, then use it here.")
+    else: print(f"own CSS: {own} declarations" + (f", {-more} fewer: run base/tools/kit-override.py --write" if more else ""))
+    return 1 if new or more > 0 else 0
 
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

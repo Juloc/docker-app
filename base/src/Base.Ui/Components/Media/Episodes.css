@@ -222,5 +222,9 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > b { opacity: 0; }
   .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > .icon { opacity: 1; }
 }
+/* the row that plays (a song, a chapter): the app's program sets "playing", and the number gives way to three bars; under the pointer they are the sign of a pause */
+.episode-row.playing > .episode-no::after { grid-area: 1 / 1; width: 13px; height: 14px; background: linear-gradient(currentColor 0 0) 0 100% / 3px 60%, linear-gradient(currentColor 0 0) 50% 100% / 3px 100%, linear-gradient(currentColor 0 0) 100% 100% / 3px 80%; background-repeat: no-repeat; content: ""; }
+.episode-row.current.playing:not(.missing) > .episode-no > :is(b, .icon) { opacity: 0; }
+@media (hover: hover) { .episode-row.playing:hover > .episode-no::after { background: linear-gradient(currentColor 0 0) 2px 0 / 3px 100%, linear-gradient(currentColor 0 0) 8px 0 / 3px 100%; background-repeat: no-repeat; } }
 @container (min-width: 860px) { .episode-grid.slim { columns: 2; column-gap: var(--s4); } }
 @container (max-width: 559.9px) { .episode-row { gap: var(--s2); } }

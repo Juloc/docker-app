@@ -127,7 +127,7 @@
 @media (max-width: 899px) {
   .shell-head.shell-head { gap: 0; padding-inline: var(--s1); }     /* every px of the bar goes to the name and the keys */
   .shell-head > .head-brand { margin-left: var(--s2); }
-  .shell-head > .top-slot:empty { display: none; }
+  .shell-head:not(.calm-phone) > .top-slot:empty { display: none; }     /* the calm bar has no keys: its empty slot is what holds the person at the edge */
   .shell-head > .top-slot > * { margin-left: var(--s1); }
   .shell-head > .top-acts { gap: 0; margin-left: 0; }
   .shell-head > .mb-av.mb-av { margin-left: var(--s1); }     /* 40 px and its gap: one place; the person does not touch the main key */

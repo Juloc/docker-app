@@ -1,9 +1,16 @@
 /* CoverThumb: a small 3:4 picture with a notebook's spine corners, up to three as an overlapping stack (the last one on top); a row with one keeps it at the end of the line, the text column shrinks */
 .cover-thumb { display: inline-flex; flex: none; }
-.cover-img { display: block; flex: none; width: 36px; height: 48px; object-fit: cover; border-radius: calc(3px * var(--r-k)) calc(7px * var(--r-k)) calc(7px * var(--r-k)) calc(3px * var(--r-k)); background: var(--set-in-fill); box-shadow: var(--raised-line); }
-.cover-img + .cover-img { margin-inline-start: -24px; }
-.cover-lg > .cover-img { width: 48px; height: 64px; }
-.cover-lg > .cover-img + .cover-img { margin-inline-start: -32px; }
+.cover-img { display: block; flex: none; width: var(--cover-w, 36px); height: var(--cover-h, 48px); object-fit: cover; border-radius: calc(3px * var(--r-k)) calc(7px * var(--r-k)) calc(7px * var(--r-k)) calc(3px * var(--r-k)); background: var(--set-in-fill); box-shadow: var(--raised-line); }
+.cover-img ~ .cover-img { margin-inline-start: -24px; }
+.cover-lg { --cover-w: 48px; --cover-h: 64px; }
+.cover-lg > .cover-img ~ .cover-img { margin-inline-start: -32px; }
 .row.wrap:has(> .cover-thumb) { flex-wrap: nowrap; }
 .row.wrap:has(> .cover-thumb) > .g { flex: 1 1 0; min-width: 0; }
 .row > .g ~ .cover-thumb { margin-inline-start: auto; }
+.cover-sq { --cover-w: 44px; --cover-h: 44px; }
+.cover-lg.cover-sq { --cover-w: 56px; --cover-h: 56px; }
+.cover-sq > .cover-img { border-radius: var(--r-s); }
+/* the tile with a sign lies under the picture: seen when there is none, or it cannot be loaded (MediaPicture.js takes that one away) */
+.cover-sign { display: inline-grid; place-items: center; width: var(--cover-w, 36px); height: var(--cover-h, 48px); border-radius: var(--r-s); background: var(--set-in-fill); box-shadow: var(--raised-line); color: var(--text-2); }
+.cover-sign > * { grid-area: 1 / 1; }
+.cover-sign > .cover-img:not([src]) { display: none; }

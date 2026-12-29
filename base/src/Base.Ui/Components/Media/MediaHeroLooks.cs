@@ -91,7 +91,7 @@ public sealed partial class MediaHero
     {
         h.Use("c/TitleHead.css");
         var bare = Image is null;      // no picture of its own: its ground is the cover, large and soft
-        h.Open(Tag.Section); h.Class("title-head"u8); h.Class("wide"u8); if (bare) h.Class("from-cover"u8); if (Poster is null) h.Class("no-poster"u8);
+        h.Open(Tag.Section); h.Class("title-head"u8); h.Class("wide"u8); if (bare) h.Class("from-cover"u8); if (Poster is null && PosterSign is null) h.Class("no-poster"u8);
         var soft = PosterSources.Length > 0 ? PosterSources[0].Src : Poster;      // the smallest file is enough for what is drawn very soft
         h.Open(Tag.Div); h.Class("title-head-pic"u8); h.Set(Attr.AriaHidden, "true");
         if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, "100vw", null);
@@ -106,10 +106,11 @@ public sealed partial class MediaHero
         }
         if (Heart is { } heart) { h.Open(Tag.Div); h.Class("title-head-heart"u8); MediaCard.WriteHeartForm(ref h, heart, title); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("title-head-body"u8);
-        if (Poster is not null)
+        if (Poster is not null || PosterSign is not null)
         {
             h.Open(Tag.Div); h.Class("title-head-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
-            MediaPicture.Write(ref h, Poster, load == MediaLoad.High ? MediaLoad.Eager : load, PosterSources, "(max-width: 899px) 148px, 272px", null);
+            if (Poster is not null) MediaPicture.Write(ref h, Poster, load == MediaLoad.High ? MediaLoad.Eager : load, PosterSources, "(max-width: 899px) 148px, 272px", PosterSign);
+            else MediaPicture.Sign(ref h, PosterSign!);
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("title-head-name"u8);

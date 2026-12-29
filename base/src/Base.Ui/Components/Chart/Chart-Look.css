@@ -2,7 +2,7 @@
 
 /* ---------- the chart card (the owner, 19 Dec): a raised card (.panel) with a set-in plot, soft dotted guides, clear labels and legend chips ---------- */
 .ch-plot::before { content: ""; position: absolute; inset: 0; border-radius: calc(12px * var(--r-k)); background: var(--set-in-fill); box-shadow: var(--set-in); pointer-events: none; }
-.ch-legend button.ch-key[aria-pressed="false"] { background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text-2); opacity: 1; }
+.ch-legend .ch-key[aria-pressed="false"] { background: var(--set-in-fill-deep); box-shadow: var(--set-in); color: var(--text-2); opacity: 1; }
 .ch-lines .ch-dot.ch-off { display: none; }
 
 /* ---------- the data selector under a chart (ChartSelect): a set-in track, a white raised key on the chosen part ---------- */
@@ -12,7 +12,7 @@
 @media (hover: hover) { .ch-opt-k:hover { color: var(--text); } }
 .ch-opt-k.on { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--text); }
 @media (hover: hover) {
-  .ch-legend button.ch-key[aria-pressed="false"]:hover { --own: var(--set-in-fill-deep); background: var(--over-plate); }
+  .ch-legend .ch-key[aria-pressed="false"]:hover { --own: var(--set-in-fill-deep); background: var(--over-plate); }
 }
 .ch-opt-k:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .ch-sel.busy { opacity: 0.6; }

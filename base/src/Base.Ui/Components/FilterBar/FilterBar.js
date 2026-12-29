@@ -1,10 +1,9 @@
 // The filter bar's instant apply (FilterBar.cs; PAGE-01: the bar is a plain GET form that works alone, this script only sends it sooner). With script every change of a filter submits the form at once: a choice,
-// each date (picked or cleared), the yes-or-no box, a box of the "several choices" list when its list closes; the search submits when typing pauses (400 ms) and on Enter, and the caret comes back to the search
-// after the page has loaded again. The stylesheet shows Apply only without script. The phone's sheet holds the same controls in a form of its own and applies the same way (the
+// each date (picked or cleared), the yes-or-no box, a box of the "several choices" list when its list closes; the search submits on Enter only (the magnifier key of a phone), at every width and never while typing, and on a wide
+// window the caret comes back to the search after the page has loaded again. The stylesheet shows Apply only without script. The phone's sheet holds the same controls in a form of its own and applies the same way (the
 // page loads again, so the sheet is closed afterwards).
 import { onPage } from './dom.js';
 
-const PAUSE = 400;
 const KEY = 'fb-search-focus';
 
 const send = (form) => { if (form.isConnected) form.requestSubmit(); };
@@ -14,11 +13,11 @@ const BAR = '.fb-form, .fb-stack';
 const states = new WeakMap();
 const stateOf = (form) => {
   let state = states.get(form);
-  if (!state) states.set(form, state = { timer: 0, pending: new Set() });
+  if (!state) states.set(form, state = { pending: new Set() });
   return state;
 };
 const searchBar = (t) => (t.matches?.('.list-bar-search input') ? t.closest(BAR) : null);
-// a narrow window: the search is a field of its own that the top bar's magnifier opens; typing there asks nothing until Enter
+// a narrow window: the search is a field of its own that the top bar's magnifier opens
 const narrow = () => matchMedia('(max-width: 899px)').matches;
 const sendSearch = (form) => { if (!narrow()) sessionStorage.setItem(KEY, '1'); send(form); };
 
@@ -49,19 +48,10 @@ addEventListener('popstate', () => {
   if (narrow() && location.hash !== '#list-bar-search' && at?.matches?.('.fb-form .list-bar-search input') && !at.defaultValue) { at.value = ''; at.blur(); asked = false; }
 });
 
-document.addEventListener('input', (e) => {
-  const form = searchBar(e.target);
-  if (!form || narrow()) return;
-  const state = stateOf(form);
-  clearTimeout(state.timer);
-  state.timer = setTimeout(() => sendSearch(form), PAUSE);
-});
-
 document.addEventListener('keydown', (e) => {
   const form = e.key === 'Enter' ? searchBar(e.target) : null;
   if (!form) return;
   e.preventDefault();
-  clearTimeout(stateOf(form).timer);
   sendSearch(form);
 });
 

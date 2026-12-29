@@ -241,3 +241,17 @@ export function acceptBack(event, frameWindow, appOrigin) {
   if (!plain(data) || data.t !== 'base.desk.back' || typeof data.can !== 'boolean' || Object.keys(data).length !== 2) return null;
   return { kind: 'back', can: data.can };
 }
+
+/**
+ * The page in a window says where it stands (decision 1132): {kind: 'at', url}, or null (drop it). The same rule of window and origin as {@link acceptOpen}; every program may say it, like back (decision 1069): the desk only opens
+ * this window there again after a reload. The message is exactly {t: "base.desk.at", url}, an address of that origin of at most 2000 characters.
+ */
+export function acceptAt(event, frameWindow, appOrigin) {
+  if (!event || !frameWindow || event.source !== frameWindow) return null;
+  if (typeof appOrigin !== 'string' || appOrigin === '' || appOrigin === 'null' || event.origin !== appOrigin) return null;
+  const data = event.data;
+  if (!plain(data) || data.t !== 'base.desk.at' || typeof data.url !== 'string' || data.url.length > MAX_URL || Object.keys(data).length !== 2) return null;
+  let url;
+  try { url = new URL(data.url); } catch { return null; }
+  return url.origin === appOrigin && !url.username && !url.password ? { kind: 'at', url: url.href } : null;
+}

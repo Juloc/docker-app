@@ -16,7 +16,7 @@ Components/Dropdown/Dropdown.css on b-dropdown .dd-option .dd-box
 Components/FilterBar/FilterBar.css on .fbar .fb-* .fbk-* .view-switch .dd-prefix .dd-n .dd-v .bd-prefix .bd-v .in-label
 Components/FileDrop/FileDrop.css on b-drop .drop-*
 Components/FilePick/FilePick.css on b-pick .pick-* [data-pane]
-Components/FoldCard/FoldCard.css on .fold-card
+Components/FoldCard/FoldCard.css on .fold-card .fold-flush
 Components/Sheet/Sheet.css on .sheet .sheet-* .qa-card .quick-sheet .qa-scrim .filter-foot .filter-main
 Components/LiveFeed/LiveFeed.css on b-log b-feed .livelog .log-* .feed-*
 Components/LiveTerminal/LiveTerminal.css on b-terminal

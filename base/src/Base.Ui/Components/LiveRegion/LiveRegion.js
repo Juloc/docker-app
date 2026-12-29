@@ -113,7 +113,10 @@ class BRegion extends HTMLElement {
     this.addEventListener('dragstart', this.#drag);
     this.addEventListener('dragend', this.#drag);
     if ('readings' in this.dataset) document.addEventListener('visibilitychange', this.#seen);
-    this.#off = subscribe(this.dataset.stream, 'region', (data) => { if (String(data).trim() === name) this.refresh(); });
+    const region = subscribe(this.dataset.stream, 'region', (data) => { if (String(data).trim() === name) this.refresh(); });
+    // a piece still being worked on asks once when the stream is open: what happened between the page and the stream was told to nobody
+    const opened = 'waiting' in this.dataset ? subscribe(this.dataset.stream, 'open', () => this.refresh()) : null;
+    this.#off = () => { region(); opened?.(); };
   }
 
   disconnectedCallback() {

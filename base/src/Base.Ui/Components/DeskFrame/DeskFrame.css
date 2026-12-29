@@ -113,25 +113,25 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-win { position: relative; display: flex; flex-direction: column; min-height: 200px; border-radius: var(--win-r); --own: var(--surface); background: var(--own); box-shadow: var(--plate-float); }
 .d-win.focus { box-shadow: var(--lift-3), var(--g-edge); }
 .d-work > .d-win.focus { z-index: 8; }
-.d-work > .d-win.st-max, .d-snap.max { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
-.d-work > .d-win.st-left, .d-snap.left { left: 0; top: 0; width: 50%; height: 100%; }
-.d-work > .d-win.st-right, .d-snap.right { left: 50%; top: 0; width: 50%; height: 100%; }
-.d-work > .d-win.st-tl, .d-snap.tl { left: 0; top: 0; width: 50%; height: 50%; }
-.d-work > .d-win.st-tr, .d-snap.tr { left: 50%; top: 0; width: 50%; height: 50%; }
-.d-work > .d-win.st-bl, .d-snap.bl { left: 0; top: 50%; width: 50%; height: 50%; }
-.d-work > .d-win.st-br, .d-snap.br { left: 50%; top: 50%; width: 50%; height: 50%; }
-.d-work > .d-win.st-third1, .d-snap.third1 { left: 0; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-third2, .d-snap.third2 { left: 33.333%; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-third3, .d-snap.third3 { left: 66.666%; top: 0; width: 33.334%; height: 100%; }
-.d-work > .d-win.st-l23, .d-snap.l23 { left: 0; top: 0; width: 66.667%; height: 100%; }
-.d-work > .d-win.st-r23, .d-snap.r23 { left: 33.333%; top: 0; width: 66.667%; height: 100%; }
+.d-work > .d-win.st-max, .d-work > .d-win.st-min:where([data-was="max"]), .d-snap.max { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+.d-work > .d-win.st-left, .d-work > .d-win.st-min:where([data-was="left"]), .d-snap.left { left: 0; top: 0; width: 50%; height: 100%; }
+.d-work > .d-win.st-right, .d-work > .d-win.st-min:where([data-was="right"]), .d-snap.right { left: 50%; top: 0; width: 50%; height: 100%; }
+.d-work > .d-win.st-tl, .d-work > .d-win.st-min:where([data-was="tl"]), .d-snap.tl { left: 0; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-tr, .d-work > .d-win.st-min:where([data-was="tr"]), .d-snap.tr { left: 50%; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-bl, .d-work > .d-win.st-min:where([data-was="bl"]), .d-snap.bl { left: 0; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-br, .d-work > .d-win.st-min:where([data-was="br"]), .d-snap.br { left: 50%; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-third1, .d-work > .d-win.st-min:where([data-was="third1"]), .d-snap.third1 { left: 0; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third2, .d-work > .d-win.st-min:where([data-was="third2"]), .d-snap.third2 { left: 33.333%; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third3, .d-work > .d-win.st-min:where([data-was="third3"]), .d-snap.third3 { left: 66.666%; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-l23, .d-work > .d-win.st-min:where([data-was="l23"]), .d-snap.l23 { left: 0; top: 0; width: 66.667%; height: 100%; }
+.d-work > .d-win.st-r23, .d-work > .d-win.st-min:where([data-was="r23"]), .d-snap.r23 { left: 33.333%; top: 0; width: 66.667%; height: 100%; }
 /* true full screen (Desk.js): the window covers the whole screen, the taskbar too; the browser's own full screen is asked for as well */
 .d-work > .d-win.fs { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 40; border-radius: 0; }
 .d-desk.has-fs .d-dock { visibility: hidden; }
 .d-win.st-min { display: none; }
 /* motion (Desk.js): a window glides into a snap place, to full size and back, and fades and shrinks to the taskbar and back; while it is dragged it moves by translate and is not eased. None under reduced motion. */
 .d-work > .d-win { position: absolute; left: var(--wx, 5%); top: var(--wy, 5%); width: var(--ww, 40%); height: var(--wh, 50%); z-index: 5; transition: left 0.22s var(--ease-soft, ease), top 0.22s var(--ease-soft, ease), width 0.22s var(--ease-soft, ease), height 0.22s var(--ease-soft, ease), border-radius 0.22s var(--ease-soft, ease), opacity 0.18s ease, scale 0.18s ease, display 0.18s allow-discrete; }
-.d-work > .d-win.st-min { opacity: 0; scale: 0.9; }
+.d-work > .d-win.st-min { opacity: 0; scale: 0.9; }      /* it keeps the place and size it had (data-was, above): its page would else be squeezed to the small form on the way out and grow on the way back */
 @keyframes win-in { from { opacity: 0; scale: 0.92; } }
 .d-work > .d-win.d-in { animation: win-in 0.18s var(--ease-soft, ease); }      /* a window that opens or comes back from the taskbar (Desk.js); never on the first paint of a saved layout */
 .d-desk.dragging .d-work > .d-win { transition: none; }
@@ -178,6 +178,7 @@ b-desk:defined .d-wbar { cursor: grab; touch-action: none; }      /* a finger dr
 b-desk.dragging, b-desk.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 b-desk.dragging iframe { pointer-events: none; }
 .d-rs { position: absolute; z-index: 2; touch-action: none; }
+@media (scripting: none) { .d-rs.d-rs { display: none; } }
 .d-rs[data-edge="n"] { top: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="s"] { bottom: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="e"] { right: -4px; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }

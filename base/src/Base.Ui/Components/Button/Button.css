@@ -16,7 +16,7 @@
   font-family: inherit; font-size: inherit; font-style: inherit; font-variant: inherit; font-stretch: inherit; font-weight: 600; letter-spacing: 0.02em; text-decoration: none;
   cursor: pointer;}
 .btn .icon { width: 16px; height: 16px; }
-.btn > span:empty { display: none; }
+.btn > span:empty:not(.sw) { display: none; }
 
 /* ---------- kinds ---------- */
 .btn.go { --own: var(--accent); --btn-ink: var(--on-accent); overflow: hidden; }
@@ -54,6 +54,15 @@
 .btn.sm.icon-only .icon { width: 18px; height: 18px; }
 .btn.lg { height: 46px; min-height: 46px; padding: 0 var(--s4); }                                   /* the dock, the pill, the sign-in */
 .btn.lg.icon-only { padding: 0;}
+/* over a thing that stays in sight (OverPanel): a round key, the two larger ones beside a player's main key, and a key whose word may stand under its sign */
+.btn.icon-only.over-key { height: 44px; border-radius: 50%; }
+.btn.icon-only.over-key.large { height: 56px; }
+.btn.icon-only.over-key.large .icon { width: 24px; height: 24px; }
+.btn.icon-only.over-key.main { height: 72px; }
+.btn.icon-only.over-key.in-bar { height: 48px; }
+.btn.icon-only.over-key.main .icon { width: 30px; height: 30px; }
+.btn:is(.over-key, .over-tool)[aria-pressed="true"] { --btn-ink: var(--accent-ink); box-shadow: var(--raised-current); }
+.btn.over-tool { gap: var(--tool-gap, 8px); min-height: 44px; padding: 6px var(--tool-pad, 14px); font-size: var(--tool-text, var(--text-m)); }
 .btn.field-h { height: var(--input-h); min-height: var(--input-h); }                                     /* beside a field: as high as it */
 .btn.field-h.icon-only { padding: 0;}
 .btn.bar-h { height: var(--bar-h); min-height: var(--bar-h); }                                          /* as high as the bar it stands in (the table's bar sets --bar-h) */

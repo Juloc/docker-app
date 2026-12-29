@@ -56,10 +56,7 @@ function listen(host, grid, signal) {
   // ---- moving and stretching, with a mouse or a pen on a wide screen ----
   if (!forms.length) return;
   const wide = matchMedia('(min-width: 900px)');
-  for (const block of tg.querySelectorAll('.tg-block[data-mv]')) {
-    block.classList.add('can-move');
-    block.append(h('i', { class: 'tg-grip', 'aria-hidden': 'true' }));
-  }
+  for (const block of tg.querySelectorAll('.tg-block[data-mv]')) block.classList.add('can-move');     // the server wrote its grip
   let drag = null, pending = null;
 
   const clear = () => {

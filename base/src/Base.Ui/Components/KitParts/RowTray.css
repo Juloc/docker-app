@@ -1,0 +1,30 @@
+/* ListVariant.Tray (decision 1126): a set-in tray with one raised plate for each row, the look of the explorer table. The plate is the list item, so a row that folds open stays one plate and a tint (danger, now, hover) lies on it.
+   Only a page with such a list links it. */
+.list.v-tray { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s2); border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); }
+.list.v-tray > li { display: grid; min-width: 0; border-radius: var(--r-s); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); }
+.list.v-tray > li > details { min-width: 0; border-radius: inherit; }
+.list.v-tray > li > :is(.row, .addrow), .list.v-tray > li > details > .row { width: auto; margin: 0; padding: var(--s2) var(--s3); border-radius: inherit; }
+/* a row that leads on says so with an arrow, at the place where a folding row has its own; an amount that has neither stands under the others */
+.list.v-tray > li > a.row::after { content: ""; flex: none; width: 8px; height: 8px; margin-inline: 2px 6px; border-right: 1.8px solid var(--text-3); border-top: 1.8px solid var(--text-3); transform: rotate(45deg); }
+.list.v-tray:has(> li > a.row, > li.has-fold) > li > div.row > .row-amount:last-child { margin-inline-end: 28px; }
+/* the bars of a wide tray (ListRow.Slot) stand under one another and are long enough to compare: every amount takes the same room */
+@container row-slot (min-width: 520px) {
+  .list.v-tray > li .row > .row-slot { flex: 0 1 45%; }
+  .list.v-tray > li .row:has(> .row-slot) > .row-amount { min-width: 6.5rem; }
+  .list.v-tray > li .row:has(> .row-slot) > .g { min-width: 12rem; }     /* the bar gives way before the name breaks into pieces */
+}
+/* a row with an amount and no bar is one line at every width: the name takes the lines it needs, the amount and the arrow stay at the edge */
+.list.v-tray > li .row:has(> .row-amount):not(:has(> .row-slot)) { flex-wrap: nowrap; }
+.list.v-tray > li .row:has(> .row-amount):not(:has(> .row-slot)) > .g { flex: 1 1 0; min-width: 0; }
+/* RowList.Two: a second column where each has 26rem; never a third. The rows of one line are equally high, unless one of them is open */
+.list.v-tray.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(26rem, (100% - var(--s2)) / 2)), 1fr)); }
+.list.v-tray.two:has(> li > details[open]) { align-items: start; }
+/* keys with a word (RowEnd) stand under the name where the row is narrow, side by side over its whole width */
+.list.v-tray > li:has(> .row > .row-end .btn:not(.icon-only)) { container: row-tray row-slot row-mid row-tag / inline-size; }
+@container row-tray (max-width: 519px) {
+  .list.v-tray > li > .row:has(> .row-end .btn:not(.icon-only)) { flex-wrap: wrap; row-gap: var(--s2); }
+  .list.v-tray > li > .row:has(> .row-end .btn:not(.icon-only)) > .g { flex: 1 1 0; min-width: 0; }
+  .list.v-tray > li > .row > .row-end:has(.btn:not(.icon-only)) { order: 10; flex: 1 0 100%; }
+  .list.v-tray > li > .row > .row-end:has(.btn:not(.icon-only)) > * { flex: 1 1 auto; }
+  .list.v-tray > li > .row > .row-end > form > .btn:not(.icon-only) { width: 100%; }
+}

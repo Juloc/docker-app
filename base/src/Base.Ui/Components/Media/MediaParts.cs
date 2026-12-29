@@ -21,7 +21,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     /// a phone has its own range (from four covers in a row to one). Null: the cards take the row's own columns until the slider moves.</summary>
     public int? Size { get; init; }
 
-    /// <summary>How many of the first cards load their pictures at once (<see cref="MediaLoad.Eager"/>), for a row that is seen when the page opens; the others are lazy. A card with its own <c>Load</c> keeps it.</summary>
+    /// <summary>How many of the first cards load their pictures at once (<see cref="MediaLoad.Eager"/>), for a row that is seen when the page opens; the others are lazy.</summary>
     public int EagerFirst { get; init; }
 
     /// <summary>The id of the inner list (1 to 80 characters of a-z, 0-9, dash, like <see cref="MediaCard.Id"/>), so a page can add rows with a <see cref="Pager"/> whose <see cref="Pager.Into"/> names it (which takes at most 40); null for none.</summary>
@@ -111,7 +111,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
 }
 
 /// <summary>The state sign of a <see cref="MediaTag"/>: a small round sign in the state's colour with an icon (Ok a tick, Warn a minus for partly, Info a plus, Accent an arrow down, Quiet an x).</summary>
-public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet }
+public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet, Danger }
 
 /// <summary>
 /// One fact in the line of a details banner (<see cref="MediaHero.Tags"/>), plain words with a middle dot between them: <paramref name="Text"/>, optionally behind <paramref name="Lead"/> and an icon ("AniList" star "7,9"), optionally with a state sign (<paramref name="Dot"/>) in front,
@@ -215,6 +215,9 @@ public sealed partial class MediaHero(string title, string text) : IComponent
 
     /// <summary>The poster is a square (the cover of an album) instead of upright.</summary>
     public bool SquarePoster { get; init; }
+
+    /// <summary>Wide look: the sign (an icon's name) in the poster's place when there is no poster or it cannot be loaded; null: no poster, no place.</summary>
+    public string? PosterSign { get; init; }
 
     /// <summary>What is not one of the few keys: ONE key "More" (icon and word) after them opens these lines (from the start, trailer, all seen, search, manage). A head has at most three keys and this one. Empty: no key.</summary>
     public MenuItem[] MenuItems { get; init; } = [];
@@ -365,7 +368,7 @@ public sealed partial class MediaHero(string title, string text) : IComponent
             h.Open(link ? Tag.A : Tag.Span); h.Class("media-tag"u8); if (link) h.Set(Attr.Href, t.Href!);
             if (t.Dot != MediaDot.None)     // the state as a small round sign with an icon, never a bare dot (the owner, 21 Dec: no dots as a sign for a state)
             {
-                h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
+                h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", MediaDot.Danger => "danger", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
                 Icon.WriteSmall(ref h, t.Dot switch { MediaDot.Ok => Ic.Check, MediaDot.Accent => Ic.Down, MediaDot.Warn => Ic.Minus, MediaDot.Info => Ic.Plus, _ => Ic.X });
                 h.Close(Tag.Span);
             }

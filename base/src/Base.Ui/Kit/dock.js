@@ -20,6 +20,7 @@
 //
 // Both post to window.parent ONLY, with the target origin of the desk, never a wildcard: the browser then delivers the message to nobody else. The desk origin is the one meta element the SERVER wrote from the hub the app
 // is connected to (the same origin it allows in frame-ancestors); document.referrer is empty here (the desk frames with no-referrer) and location.ancestorOrigins does not exist in every browser, so neither is used. Nothing is
+// In the phone shell's frame the page also says where it stands ({t: "base.desk.at", url}, also without the dock; decision 1132), so that a reload of the desk brings it back.
 // sent when the page is not framed or has no desk origin. The desk takes the message only from this window's own frame and at this app's exact origin (DeskOpenFilter.js), and only an address of this app's origin; the same limits
 // are applied here (a title of 120 characters at most), so a message the desk would drop is not sent.
 //
@@ -76,6 +77,7 @@ export function fromDesk(data) {
   }
   if (data.t === 'base.desk.back' || data.t === 'base.desk.backbar') return Object.keys(data).length === 1 ? { type: data.t.slice('base.desk.'.length) } : null;
   if (data.t === 'base.desk.blur') return { type: 'blur' };
+  if (data.t === 'base.desk.look') return Object.keys(data).length === 1 ? { type: 'look' } : null;
   if (data.t === 'base.desk.nozoom') return { type: 'nozoom' };
   if (data.t === 'base.desk.sizing') return typeof data.on === 'boolean' ? { type: 'sizing', on: data.on } : null;
   if (data.t === 'base.desk.keys') return typeof data.locked === 'boolean' ? { type: 'keys', locked: data.locked } : null;
@@ -107,11 +109,25 @@ if (framed) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.origin !== desk) return;      // only the desk that frames this page, at the origin the server named
     const m = fromDesk(e.data);
+    // the person changed something at the desk's server that this page may take from it (decision 1138, LookSync.js): every program looks, with the dock or without
+    if (m?.type === 'look') { import(new URL('./c/LookSync.js', import.meta.url).href).then((look) => look.lookAgain()).catch(() => {}); return; }
     if (!m || (backOnly && !BACK_TYPES.includes(m.type))) return;
     if (m.type === 'nozoom') { noZoom(); return; }
     for (const fn of listeners[m.type]) { try { fn(m); } catch { /* one listener does not stop the others */ } }
   });
   addEventListener('load', () => { if (allKeys) baseDesk.keys(true); });          // the desk forgets the wish of a window whose page loads, so one said before that is said again
+}
+
+// The phone shell's frame (decision 1132, the name is PhoneBack.js's): the desk hears where this page stands, so that its reload brings this page back, and a pull down reloads this page alone (FramePull.js)
+if (framed && window.name === 'b-phone-shell') {
+  const at = () => { if (location.href.length <= MAX_URL) send({ t: 'base.desk.at', url: location.href }); };
+  at();
+  addEventListener('pageshow', at);
+  window.navigation?.addEventListener('currententrychange', at);
+  const script = document.createElement('script');
+  script.type = 'module';
+  script.src = new URL('./c/FramePull.js', import.meta.url).href;
+  document.head.append(script);
 }
 
 Object.assign(baseDesk, {

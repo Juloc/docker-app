@@ -21,6 +21,7 @@
   .meter-inline > .meter-pct { display: block; }
 }
 .meter-row.meter-inline.meter-words { min-width: 8.25rem; container-type: normal; }     /* never asks for its own width, so the words stay */
+.meter-short > .meter-text { width: 3.75rem; }
 .meter-row.meter-inline.meter-upright { flex: none; justify-content: center; width: 10px; min-width: 10px; height: 20px; container-type: normal; }
 .meter-inline.meter-upright > :is(.meter-text, .meter-pct) { display: none; }
 .meter-inline.meter-upright > .meter { flex: none; width: 20px; min-width: 20px; height: 10px; rotate: -90deg; }     /* turned, so either form of the bar fills from below */

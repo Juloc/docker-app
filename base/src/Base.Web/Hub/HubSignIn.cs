@@ -4,6 +4,7 @@ using System.Web;
 using Base.Accounts;
 using Base.Core;
 using Base.Web.Auth;
+using Base.Web.Settings;
 
 namespace Base.Web;
 
@@ -16,7 +17,7 @@ namespace Base.Web;
 /// Failures go back to the page as a fixed code (<c>?hub_error=</c>) and are explained in the log, never to the person.
 /// </summary>
 public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory, HubTokens tokens, HubFlowStore flows, HubAccounts accounts, HubJoinStore joins, SessionCookie cookie,
-    AppInfo app, HealthState health, RateLimit limit, ILogger<HubSignIn> log)
+    AppInfo app, HealthState health, RateLimit limit, SettingRules rules, ILogger<HubSignIn> log)
 {
     public const string Scope = "openid profile";
     private const string Off = "hub.off";
@@ -129,7 +130,7 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
         var id = await tokens.ValidateIdTokenAsync(exchanged.Value, meta.Value, cfg.ClientId!, flow.Nonce, ctx.RequestAborted);
         if (!id.Ok) return Fail("hub.failed", id.Error!.Message, ip, flow);
 
-        var who = new HubIdentity(id.Value.Sub, id.Value.Sid, id.Value.Name, id.Value.Role, exchanged.Value, id.Value.AuthTime);
+        var who = new HubIdentity(id.Value.Sub, id.Value.Sid, id.Value.Name, id.Value.Role, exchanged.Value, id.Value.AuthTime, HubValues.Clean(rules, id.Value.Look));
         var arrived = await accounts.ArriveAsync(who, flow.JoinUser, ip, ctx.Request.Headers.UserAgent, ctx.RequestAborted);
         if (!arrived.Ok) return Fail(arrived.Error!.Code, arrived.Error.Message, ip, flow);
         if (arrived.Value is { } signedIn)

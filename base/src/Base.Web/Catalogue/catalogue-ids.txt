@@ -164,6 +164,7 @@ job-panel
 job-with-steps
 keyboard-shortcuts
 keys-in-one-pill
+keys-over-a-picture
 language-flags
 large-amount
 learning-card
@@ -258,6 +259,8 @@ push-switch
 qr-code-and-steps
 quiet-link
 raised-number-tiles-with-icon--tag-and-graph
+raised-rows-in-a-tray
+raised-rows-in-two-columns
 range-with-two-ends
 releases--a-day
 releases--a-month
@@ -273,6 +276,8 @@ rows-with-a-small-middle
 rows-with-meters--links-and-tags
 save-in-files-dialog
 search-results-and-sources
+search-that-runs
+season-with-a-switch
 secret-shown-once
 server-marks
 session-bar

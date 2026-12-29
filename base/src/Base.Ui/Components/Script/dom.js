@@ -150,4 +150,7 @@ export const localPath = (p) => {
 };
 
 // the header of a get that asks for one part, never of a post
+/** How a form is sent, from its attribute: a field named "method" would hide form.method (a form gives its fields as properties). */
+export const methodOf = (form) => ((form.getAttribute('method') || 'get').toLowerCase() === 'post' ? 'post' : 'get');
+
 export const PART_ASK = { 'X-Base-Part': '1' };

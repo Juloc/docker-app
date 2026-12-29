@@ -51,6 +51,9 @@ b-table { display: block; }
 /* the switch of a row or a group head is a button that posts the opposite state; it is drawn as the switch of a form */
 .t-switch-btn { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; position: relative; }
 .table.rich td.c-active > form { display: flex; justify-content: flex-end; }
+/* TableActive.Leads: the switch before the name */
+.table.rich td.c-active.c-lead > form { justify-content: flex-start; }
+@container t-table (max-width: 639px) { .table.rich td.c-active.c-lead { grid-area: ck; margin: 0 var(--s3) 0 0; } }
 
 
 /* ---------- Explorer table (decision 421; the owner's mockups of 8 December 2026) ---------- */
@@ -119,6 +122,10 @@ b-table { display: block; }
 /* a search or filter that finds nothing: the bar and the header stay, the body is ONE calm cell with "No matches" and the way back (NoMatches); never a row card, never a phone card */
 .t-explorer .table.rich tbody.t-none > tr > td { height: auto; padding: 0; background: none; box-shadow: none; }
 .t-explorer .table.rich tbody.t-none .empty.compact { padding: var(--s6) var(--s4); }
+/* a row that is on its way (Table.Waiting): as high as a row of two lines, two grey lines where its words will be */
+.table.rich tr.t-wait > td { display: grid; align-content: center; gap: var(--s2); min-height: var(--row-h); padding: var(--s2) var(--s4); }
+.t-wait > td > .skeleton { width: min(38rem, 80%); height: 12px; }
+.t-wait > td > .skeleton.short { width: min(16rem, 45%); }
 .t-explorer { --t-step: 16px; --t-h: max(40px, calc(var(--row-h) * 0.75)); }     /* a comfortable row: three quarters of the density's list row (airy 48, normal and compact 40) */
 .table-bar-head, .t-explorer .table-bar > .table-bar { display: contents; }     /* the page's own wrapper of search and chips adds no box of its own (an older page that wrote the bar itself nests one: the same) */
 /* the bar: one row on a wide card; the search, the chips (they swipe, with a soft edge where there is more) and, at the right end, the status */
@@ -161,8 +168,6 @@ b-table { display: block; }
   /* on its own line the status text takes what the action leaves: the room is held by the line, so TextCh never makes the page wider than a phone (MOBILE-02, found by Caddy) */
   .table-status-text[class*="tsw-"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 }
-.table.rich .switch input:checked + .sw::after, .table.rich .switch[aria-checked="true"] > .sw::after, .table.rich .switch:active input:checked + .sw::after, .table.rich .switch[aria-checked="true"]:active > .sw::after { width: 16px; transform: translateX(16px); }
-.table.rich .switch input:checked + .sw, .table.rich .switch[aria-checked="true"] > .sw { animation: none; }
 .table.rich .switch .switch-text { display: none; }
 .t-ghead > form { display: flex; align-items: center; }
 .t-explorer .t-more .icon { width: 18px; height: 18px; }
@@ -206,7 +211,10 @@ b-table { display: block; }
   .t-explorer .table.rich:has(.t-acts .btn-text) :is(th, td).c-act { width: 180px; }
   .t-explorer .table.rich:has(.t-acts > :nth-child(4)):has(.t-acts .btn-text) :is(th, td).c-act { width: 212px; }
   .t-explorer .table.rich:has(.t-acts > :nth-child(5)):has(.t-acts .btn-text) :is(th, td).c-act { width: 244px; }
+  .t-explorer .table.rich:has(.c-act.c-act-2) :is(th, td).c-act { width: 248px; }     /* Table.TwoWordActions: two keys with words */
 }
+/* a second line of a cell (a line break and quiet words): smaller than the first, like the second line of a phone row */
+.t-explorer .t-text > br + .muted { font-size: var(--text-xs); line-height: 1.3; }
 /* phone: the head is hidden, so a flat table's first and last row need air */
 @container t-table (max-width: 639px) { .table-panel:not(.t-explorer) > .table-wrap { padding-block: var(--s2); } }
 /* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
@@ -369,7 +377,7 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
   .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
   .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
   /* ShowActionsOnPhone, or a row link that opens something else: the row's quiet buttons stay on a phone */
-  .t-showq .table.rich .t-acts .btn.quiet { display: inline-flex; }
+  .t-showq .table.rich .t-acts .btn.quiet:not(.wide-only) { display: inline-flex; }
   .t-explorer.t-showq .table.rich tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
   .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
   .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }

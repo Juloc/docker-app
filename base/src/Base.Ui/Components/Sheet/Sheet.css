@@ -22,19 +22,21 @@
 .sheet.like-sheet:focus { outline: none; }
 html:has(.sheet.blocking[open]) { overflow: hidden; }
 @media (max-width: 599px) {
-  .sheet:not(.as-page) { inset: auto 0 0 0; width: 100%; max-height: 94dvh; margin: 0; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; animation: sheet-in var(--dur-l) var(--ease-out); }
+  .sheet.size-w { --sheet-h: 94dvh; }
+  .sheet:not(.as-page) { inset: auto 0 0 0; width: 100%; height: var(--sheet-h, auto); max-height: 94dvh; margin: 0; border-radius: calc(30px * var(--r-k)) calc(30px * var(--r-k)) 0 0; animation: sheet-in var(--dur-l) var(--ease-out); }
   .sheet:not(.as-page)::before { content: ""; flex: none; width: 32px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--hair-2); }
 }
 @media (min-width: 600px) {
-  /* the width by size: s 480 (a question), else 720 (decision 829), one like a bottom sheet 560 (1031), l 940 (1075); never higher than the window less 48 px, and as low as its content */
+  /* the width by size: s 480 (a question), else 720 (decision 829), one like a bottom sheet 560 (1031), l 940 (1075), w 1280 (a list to choose from) and as high as the window; never higher than the window less 48 px, and as low as its content */
   .sheet { --sheet-w: 720px; border-radius: calc(28px * var(--r-k)); }
   .sheet.like-sheet { --sheet-w: 560px; }
   .sheet.size-s:not(.size-f) { --sheet-w: 480px; }
   .sheet.size-l { --sheet-w: 940px; }
+  .sheet.size-w { --sheet-w: 1280px; --sheet-h: calc(100dvh - 48px); }
   .sheet:not(.as-page) { width: min(var(--sheet-w), calc(100vw - 48px)); max-height: calc(100dvh - 48px); animation: window-in var(--dur-l) var(--ease-out); }
   .sheet:not(.as-page, .blocking) { inset: 50% auto auto 50%; margin: 0; translate: -50% -50%; }
   .sheet:not(.as-page, .blocking).moved { translate: none; }
-  .sheet.blocking:not(.moved) { inset: 0; margin: auto; height: fit-content; }
+  .sheet.blocking:not(.moved) { inset: 0; margin: auto; height: var(--sheet-h, fit-content); }
   .sheet.blocking.moved { inset: auto; margin: 0; }
 }
 .rs2.rs-phone.ph-land .sheet:not(.as-page) { inset: auto 44px 0 0; }     /* a remote desktop held sideways: there the row of keys is no band under the sheet */
@@ -148,7 +150,7 @@ body:has(.sheet.as-page) .pill:not(.inline) { display: none; }
   .sheet.as-page:not(.cat-demo *) > .sheet-head > .sheet-title { position: absolute; width: 0; height: 0; clip-path: inset(50%); white-space: nowrap; }
   .sheet.as-page:not(.cat-demo *) > .sheet-head > a { display: none; }
   /* as tall as the room under the head, the foot at its bottom; a small dialog is a sheet at the bottom as high as its content */
-  .sheet.as-page:not(.size-s, .size-l, .cat-demo *) { min-height: calc(100dvh - var(--head-h) - var(--s2) - env(safe-area-inset-top)); }
+  .sheet.as-page:not(.size-s, .size-l, .size-w, .cat-demo *) { min-height: calc(100dvh - var(--head-h) - var(--s2) - env(safe-area-inset-top)); }
   body:has(.sheet.as-page:not(.size-s)) .shell-main { padding-bottom: 0; }
   .shell-main:has(.sheet.as-page.size-s) { display: flex; flex-direction: column; }
   body:has(.sheet.as-page.size-s) .shell-main { padding-bottom: 0; }
@@ -172,7 +174,7 @@ body:has(.sheet.as-page) .pill:not(.inline) { display: none; }
 
 /* ---------- the bottom sheet (decision 732): a link to #id shows it by :target, so it works without script; the scrim is a link back to # ---------- */
 .quick-sheet { display: none; }
-.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
+.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; }
 html:has(.quick-sheet:target) { overflow: hidden; }
 .qa-scrim { position: absolute; inset: 0; background: var(--scrim-block); animation: fade-in var(--dur-m) linear; }
 .qa-card { display: flex; flex-direction: column; overflow: hidden; outline: none; background: var(--lifted); color: var(--text); box-shadow: var(--shadow-float); }

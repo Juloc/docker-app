@@ -48,7 +48,7 @@ public sealed class PickField(string name, string labelKey, FormState state, IRe
         h.Close(Tag.Span);
         Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Button);
-        if (error is not null) { h.Open(Tag.P); h.Class("field-error"u8); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.T("form.error." + error); h.Close(Tag.Span); h.Close(Tag.P); }
+        if (error is not null) { h.Open(Tag.P); h.Class("field-error"u8); Icon.WriteSmall(ref h, Ic.Alert); h.Open(Tag.Span); h.T(FieldFrame.ErrorKey(in h, error)); h.Close(Tag.Span); h.Close(Tag.P); }
         else if (HintKey is not null) { h.Open(Tag.P); h.Class("field-hint"u8); h.T(HintKey); h.Close(Tag.P); }
 
         h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("blocking"u8); h.Class("size-l"u8); h.Class("pf-win"u8); h.Set(Attr.AriaLabelledBy, label + "-title");

@@ -8,11 +8,11 @@ b-chart { display: flex; flex-direction: column; flex: 1 0 auto; }     /* the pl
 .ch-plot:has(.ch-target) { flex-grow: 0; }     /* the names of target lines are placed in px of the Height */
 .ch-legend .ch-key { cursor: default; }
 .ch-legend .ch-key:hover { background: none; }
-/* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
-.ch-legend button.ch-key { cursor: pointer; }
-@media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--over-plate); } }
-.ch-legend button.ch-key:active { transform: translateY(1px); box-shadow: var(--raised-down); }
-.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; --own: var(--ch-c); box-shadow: var(--ring-own); }
+/* with script a key works as a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
+.ch-legend .ch-key[aria-pressed] { cursor: pointer; }
+@media (hover: hover) { .ch-legend .ch-key[aria-pressed]:hover { background: var(--over-plate); } }
+.ch-legend .ch-key[aria-pressed]:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+.ch-legend .ch-key[aria-pressed="false"] .ch-swatch { background: transparent; --own: var(--ch-c); box-shadow: var(--ring-own); }
 .ch-layer.ch-off { display: none; }
 .ch-swatch { --ch-c: var(--accent); background: var(--ch-c); }
 .ch-sok { --ch-c: var(--ok); } .ch-swarn { --ch-c: var(--warn); } .ch-sdanger { --ch-c: var(--danger); }

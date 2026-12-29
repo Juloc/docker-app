@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
 /// <summary>
-/// A button that opens the browser's print (decision 951): on paper or as a PDF, with the look of print.css. Only a script can print, so the button is written hidden and <c>PrintButton.js</c> shows it: without script it is not drawn.
+/// A button that opens the browser's print (decision 951): on paper or as a PDF, with the look of print.css. Only a script can print: without script the stylesheet hides it from the first paint, and nothing appears later (decision 878).
 /// </summary>
 public sealed class PrintButton(string labelKey = "print.label") : IComponent
 {
@@ -14,7 +14,7 @@ public sealed class PrintButton(string labelKey = "print.label") : IComponent
     public void Write(ref Html h)
     {
         h.Use("c/PrintButton.js");
-        h.Open(Tag.BPrint); h.Flag(Attr.Hidden);
+        h.Open(Tag.BPrint);
         h.Open(Tag.Button); ButtonLook.Classes(ref h, Kind, iconOnly: false, wide: false); h.Set(Attr.Type, "button"); if (Id is not null) h.Set(Attr.Id, Id);
         ButtonLook.Content(ref h, labelKey, IconName, false);
         ButtonLook.Inside(ref h, labelKey, IconName, false);
@@ -26,7 +26,7 @@ public sealed class PrintButton(string labelKey = "print.label") : IComponent
     internal void WriteAsMenuItem(ref Html h)
     {
         h.Use("c/PrintButton.js");
-        h.Open(Tag.BPrint); h.Flag(Attr.Hidden);
+        h.Open(Tag.BPrint);
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Role, "menuitem"); if (Id is not null) h.Set(Attr.Id, Id);
         Icon.WriteSmall(ref h, IconName);
         h.T(labelKey);

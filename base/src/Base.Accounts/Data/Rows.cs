@@ -55,7 +55,8 @@ public static class Roles
 
 /// <summary>What the central sign-in vouched for: who (<c>sub</c>, stable), for which of its sessions (<c>sid</c>), the name and the role in this app.
 /// <c>AuthTime</c> is when the person last signed in at the hub (its <c>auth_time</c>), the time their session was made.</summary>
-public sealed record HubIdentity(string Sub, string Sid, string? Name, string? Role, string? Hint = null, DateTimeOffset? AuthTime = null);
+public sealed record HubIdentity(string Sub, string Sid, string? Name, string? Role, string? Hint = null, DateTimeOffset? AuthTime = null,
+    IReadOnlyDictionary<string, string>? Look = null);
 
 /// <summary>
 /// What an outside OpenID Connect provider vouched for (AUTH-19): who (<c>iss</c> and <c>sub</c>, stable), its session (<c>sid</c>, may be absent), the ID token (kept on the session only, for the end-session), a label, the values of its role claim as the provider wrote them (empty when it sent none),

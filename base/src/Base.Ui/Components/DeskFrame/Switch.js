@@ -40,6 +40,7 @@ class BSwitch extends HTMLElement {
     this.#strip = this.querySelector('.d-altab');
     if (!this.#desk || !this.#work || !this.#strip) return;
     this.#mq = matchMedia(PHONE);
+    if (!this.#mq.matches) this.#desk.classList.remove('sw-app');      // the server wrote it for a phone that is wide now (a turned phone, decision 1132)
     this.#mq.addEventListener('change', this.#resized);
     this.#desk.addEventListener('click', this.#click);
     this.#desk.addEventListener('pointerdown', this.#down);
@@ -99,7 +100,7 @@ class BSwitch extends HTMLElement {
   };
 
   // what Back does (decision 851, the order is PhoneBack.js): the panel that is open, the editing of the home screen, the open apps, then the program in front steps back a page and, with none left, the home screen shows; the program stays
-  // in the overview (it is hidden, not closed); nothing at the home screen. `page`: the button asks the history for a page of the program first; the browser's own Back has done that already.
+  // in the overview (it is hidden, not closed); nothing at the home screen. `page`: the button asks the program for one level up first; the browser's own Back has done that already.
   #back(page = false) {
     const panels = [...document.querySelectorAll(':popover-open')];
     const home = document.querySelector('b-home');
@@ -107,7 +108,7 @@ class BSwitch extends HTMLElement {
     if (step === 'panel') panels.at(-1).hidePopover();
     else if (step === 'edit') home.edit(false);
     else if (step === 'cards' || step === 'home') this.#leave();
-    else if (step === 'page') history.back();
+    else if (step === 'page' && !this.#desk.stepBack(this.#front())) this.#leave();      // decision 1135
   }
 
   // Home: whatever is open closes, the home screen shows at its top

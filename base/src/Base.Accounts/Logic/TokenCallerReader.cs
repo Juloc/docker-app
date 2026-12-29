@@ -43,11 +43,11 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
 
     private static readonly string CallerSql = $"""
         select t.id, u.id, coalesce(u.roles[1], ''), u.name, t.name, t.read_only,
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'lang'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone'),
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'zone_device'),
                t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes',
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
+               (select value #>> '{Root}' from person_settings where user_id = u.id and key = 'ai.tools')
         from access_tokens t join users u on u.id = t.user_id
         where t.hash = $1 and t.scope = $2 and t.revoked_at is null and t.expires_at > now() and {AccessTokenStore.PersonUsable}
         """;

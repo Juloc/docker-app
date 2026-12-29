@@ -1,7 +1,7 @@
 /* ClockPick (ClockPick.cs, ClockPick.js): the time chooser of Android in the family's look: two plates for hour and minute, the active one in the accent; a round set-in tray with the numbers, the chosen one a raised accent plate, the hand a thin accent line. Tokens only */
 b-clockpick { display: block; min-width: 0; }
 @media (scripting: enabled) { b-clockpick > input.input { display: none; } }
-@media (scripting: none) { b-clockpick > .ck-button { display: none; } }
+@media (scripting: none) { b-clockpick > :is(.ck-button, .ck-clock) { display: none; } }
 .ck-button { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); width: 100%; }
 .ck-button > .icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
 .ck-button > .bd-value { font-variant-numeric: tabular-nums; }

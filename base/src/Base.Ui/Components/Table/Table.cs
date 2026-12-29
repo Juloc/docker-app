@@ -108,6 +108,12 @@ public readonly record struct TablePanel<TRow>(string Start, string End, Func<TR
 /// </summary>
 public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Items)
 {
+    /// <summary>The short text key of a row (<see cref="Html.IsRowKey"/>: a number, a rule's name) when the row has no id; set by <see cref="ByKey"/>, <c>{id}</c> is then the key. A key that is not one throws when the row is written.</summary>
+    public Func<TRow, string>? Key { get; init; }
+
+    /// <summary>The menu of rows that are named or numbered instead of having an id.</summary>
+    public static TableMenu<TRow> ByKey(Func<TRow, string> key, params MenuItem[] items) => new(static _ => Guid.Empty, items) { Key = key };
+
     /// <summary>Where the id of the row stands in an address of an entry.</summary>
     public const string IdMark = "{id}";
 
@@ -301,13 +307,16 @@ public sealed class TableGroup<TRow>(string title, IReadOnlyList<TRow> rows)
 public readonly record struct TableGroups<TRow>(IReadOnlyList<TableGroup<TRow>> Items);
 
 /// <summary>
-/// The switch column of a table (<c>active</c> of 0.x), always the last: one small form per row (<paramref name="Start"/>, the id, <paramref name="End"/>) that posts <c>active</c> and <c>next</c>, drawn as a switch; a row that is off is greyed,
+/// The switch column of a table (<c>active</c> of 0.x), the last one (or the first, <see cref="Leads"/>): one small form per row (<paramref name="Start"/>, the id, <paramref name="End"/>) that posts <c>active</c> and <c>next</c>, drawn as a switch; a row that is off is greyed,
 /// and so are its children. <paramref name="IsOn"/> and <paramref name="Id"/> should be <c>static</c> lambdas.
 /// </summary>
 public sealed record TableActive<TRow>(string LabelKey, Func<TRow, bool> IsOn, Func<TRow, Guid> Id, string Start, string End, string Next)
 {
     /// <summary>Which rows have a switch (a static lambda); null: every row. A row without one has an empty cell that keeps its room, and is never greyed by it (<c>IsOn</c> is not asked for it).</summary>
     public Func<TRow, bool>? Has { get; init; }
+
+    /// <summary>The switch stands before the name, for a list whose first question is what is watched (the episodes of a season). Not with groups or a selection, whose own marks stand there.</summary>
+    public bool Leads { get; init; }
 
     /// <summary>The short text key of a row (<see cref="Html.IsRowKey"/>: letters, digits, dashes; a rule's name) when the row has no id; set by <see cref="ByKey"/>. A key that is not one throws when the row is written.</summary>
     public Func<TRow, string>? Key { get; init; }
@@ -435,6 +444,12 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     /// <summary>On a phone the row's quiet buttons stay in the row (they are hidden there otherwise: the row's own page has them). A table with no "⋯" menu whose row link opens something else (a column with <see cref="Column{TRow}.NewTab"/>) has this on by itself (Remote, round 2b), because then no page of the row offers its actions.</summary>
     public bool ShowActionsOnPhone { get; init; }
 
+    /// <summary>A row has two keys with their words ("Queue" and "Start now"): the column of the keys is wide enough for both from the first drawing on, also while the rows are only on their way. From 640 px on; below, the keys are round.</summary>
+    public bool TwoWordActions { get; init; }
+
+    /// <summary>So many rows are still on their way (a search whose sources have not all answered): skeleton rows after the last one (decision 810), in the columns of the table. Not in a table with groups.</summary>
+    public int Waiting { get; init; }
+
     private static bool HasNewTabLink(Column<TRow>[] columns) { for (var c = 0; c < columns.Length; c++) if (columns[c].NewTab) return true; return false; }
 
     private static ReadOnlySpan<byte> PriorityClass(ColumnPriority p) => p switch { ColumnPriority.Medium => "t-p-m"u8, ColumnPriority.Low => "t-p-l"u8, _ => default };
@@ -443,7 +458,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
 
     public void Write(ref Html h)
     {
-        var none = _groups is null ? _rows.Count == 0 : _groups.Count == 0;
+        var none = Waiting == 0 && (_groups is null ? _rows.Count == 0 : _groups.Count == 0);
         // a search or filter that finds nothing keeps the bar and the header and says so in the body; a table that is empty without one shows only the empty state
         var noMatches = none && Explorer && Head is not null && (KeepHeadWhenEmpty || Head is IFilterHead { Filtered: true });
         if (none && !noMatches)
@@ -457,10 +472,11 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         _under = Panel?.Under;
         if (_under is not null && Detail is not null) throw new ArgumentException("A table folds its rows open with Detail or with Panel.Under, not both.", nameof(Panel));
         _underStart = _under is null ? "" : _under.Page + (_under.Page.Contains('?') ? "&" : "?") + TablePanel<TRow>.Query + "=";
-        _acts = Actions is not null || RowMenu is not null; _switch = Active is not null;
+        _acts = Actions is not null || RowMenu is not null; _switchLeads = Active is { Leads: true }; _switch = Active is not null && !_switchLeads;
+        if (_switchLeads && (_groups is not null || Selection is not null)) throw new ArgumentException("A switch leads only in a table without groups and without a selection.", nameof(Active));
         if (_groups is not null) foreach (var g in _groups) { _acts |= g.Actions is not null; _switch |= g.Active is not null; }
         var hasActs = _acts;
-        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (_switch ? 1 : 0) + (_under is null ? 0 : 1);
+        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (_switch || _switchLeads ? 1 : 0) + (_under is null ? 0 : 1);
         _underCells = cells;
         for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden) _underCells--;
         if (Key is not null && !Html.IsRowKey(Key)) throw new ArgumentException("The key of a table is 1 to 60 letters, digits and dashes.", nameof(Key));
@@ -533,6 +549,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             if (Explorer) h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
+        if (_switchLeads) WriteSwitchHead(ref h);
         for (var c = 0; c < columns.Length; c++)
         {
             var col = columns[c];
@@ -563,13 +580,13 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         }
         if (hasActs)
         {
-            h.Open(Tag.Th); h.Class("c-act"u8); h.Set(Attr.Scope, "col");
+            h.Open(Tag.Th); h.Class("c-act"u8); if (TwoWordActions) h.Class("c-act-2"u8); h.Set(Attr.Scope, "col");
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.actions"); h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
         if (_switch)
         {
-            h.Open(Tag.Th); h.Class("c-active"u8); h.Set(Attr.Scope, "col"); h.T(Active?.LabelKey ?? "table.active"); h.Close(Tag.Th);
+            WriteSwitchHead(ref h);
         }
         if (_under is not null)
         {
@@ -591,6 +608,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         {
             h.Open(Tag.Tbody);
             WriteRows(ref h, _rows, 0, false, false, ref previous, 0, cells);
+            for (var i = 0; i < Waiting; i++) WriteWaiting(ref h, cells);
             h.Close(Tag.Tbody);
         }
         else
@@ -665,6 +683,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     /// The head of a group: the fold button (a check box inside a label, so it needs no id and no script), the title, the count, what the page puts at the right, and the switch. A group that is off greys its title.
     /// </summary>
     private bool _acts, _switch;      // the end columns of this write: set by Write, read by the heads and the rows
+    private bool _switchLeads;        // the switch is the first column (TableActive.Leads)
     private TableUnder<TRow>? _under;     // set by Write, as the end columns are
     private string _underStart = "";
     private int _underCells;     // the columns the person has not hidden: what the details under a row span
@@ -720,7 +739,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             {
                 Form.Begin(ref h, sw.Action, "");
                 h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
-                SwitchButton(ref h, sw.On, sw.LabelKey);
+                PostSwitch.Button(ref h, sw.On, sw.LabelKey);
                 h.Close(Tag.Form);
             }
             h.Close(Tag.Td);
@@ -738,15 +757,6 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (open) h.Flag(Attr.Checked);
         Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Label);
-    }
-
-    /// <summary>A switch that is a submit button (<c>role="switch"</c>): pressing it posts the opposite state.</summary>
-    private static void SwitchButton(ref Html h, bool on, string labelKey)
-    {
-        h.Open(Tag.Button); h.Class("switch"u8); h.Class("t-switch"u8); h.Class("t-switch-btn"u8);
-        h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, "active"); h.Set(Attr.Value, on ? "0" : "1"); h.Set(Attr.Role, "switch"); h.Set(Attr.AriaChecked, on ? "true" : "false"); h.AttrT(Attr.AriaLabel, labelKey);
-        h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
-        h.Close(Tag.Button);
     }
 
     /// <summary>
@@ -804,6 +814,29 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         h.Close(Tag.A);
     }
 
+    /// <summary>The head and the cell of the switch column, at the end of a row or, with <see cref="TableActive{TRow}.Leads"/>, before its name.</summary>
+    private void WriteSwitchHead(ref Html h)
+    {
+        h.Open(Tag.Th); h.Class("c-active"u8); if (_switchLeads) h.Class("c-lead"u8); h.Set(Attr.Scope, "col");
+        if (_switchLeads) { h.Open(Tag.Span); h.Class("sr-only"u8); }
+        h.T(Active?.LabelKey ?? "table.active");
+        if (_switchLeads) h.Close(Tag.Span);
+        h.Close(Tag.Th);
+    }
+
+    private void WriteSwitchCell(ref Html h, TRow row)
+    {
+        h.Open(Tag.Td); h.Class("c-active"u8); if (_switchLeads) h.Class("c-lead"u8);
+        if (Active is { } sw && (sw.Has is not { } has || has(row)))
+        {
+            if (sw.Key is { } key) Form.Begin(ref h, "", sw.Start, key(row), sw.End); else Form.Begin(ref h, "", sw.Start, sw.Id(row), sw.End);
+            h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
+            PostSwitch.Button(ref h, sw.IsOn(row), sw.LabelKey);
+            h.Close(Tag.Form);
+        }
+        h.Close(Tag.Td);
+    }
+
     private void WriteRow(ref Html h, TRow row, int level, bool grouped, bool off, bool hasKids, int before, int after)
     {
         h.Open(Tag.Tr); h.Class("t-row"u8);
@@ -821,6 +854,12 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             h.Set(DataLevel, Levels[Math.Min(level, Levels.Length - 1)]);
         }
         if (panelOf is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
+        else if (RowMenu is { Key: { } keyOf })
+        {
+            var key = keyOf(row);
+            if (!Html.IsRowKey(key)) throw new ArgumentException("The key of a row is 1 to 60 letters, digits and dashes.", nameof(RowMenu));
+            h.Set(DataId, key);
+        }
         else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
         else if (Live is { } liveOf) h.Set(DataId, liveOf.Id(row));
         if (RowMenu?.Flags is { } flags && flags(row) is { Length: > 0 } words) h.Set(DataF, words);
@@ -833,6 +872,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             }
             h.Close(Tag.Td);
         }
+        if (_switchLeads) WriteSwitchCell(ref h, row);
         for (var c = 0; c < columns.Length; c++)
         {
             var col = columns[c];
@@ -874,15 +914,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         }
         if (_switch)
         {
-            h.Open(Tag.Td); h.Class("c-active"u8);
-            if (Active is { } sw && (sw.Has is not { } has || has(row)))
-            {
-                if (sw.Key is { } key) Form.Begin(ref h, "", sw.Start, key(row), sw.End); else Form.Begin(ref h, "", sw.Start, sw.Id(row), sw.End);
-                h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
-                SwitchButton(ref h, sw.IsOn(row), sw.LabelKey);
-                h.Close(Tag.Form);
-            }
-            h.Close(Tag.Td);
+            WriteSwitchCell(ref h, row);
         }
         if (_under is not null)
         {
@@ -891,6 +923,16 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             h.Close(Tag.Td);
         }
         h.Close(Tag.Tr);
+    }
+
+    /// <summary>A row that is on its way: as high as a row, a skeleton over its whole width; said once, by the page's own words, so it is hidden from a screen reader.</summary>
+    private static void WriteWaiting(ref Html h, int cells)
+    {
+        h.Open(Tag.Tr); h.Class("t-wait"u8); h.Set(Attr.AriaHidden, "true");
+        h.Open(Tag.Td); h.Set(Attr.Colspan, cells.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        h.Open(Tag.Span); h.Class("skeleton"u8); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("skeleton"u8); h.Class("short"u8); h.Close(Tag.Span);
+        h.Close(Tag.Td); h.Close(Tag.Tr);
     }
 
     private static void WriteCell(ref Html h, Column<TRow> col, TRow row, bool withLink)
@@ -953,8 +995,9 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
 /// <summary>
 /// The kind of a row button: the next step as a tonal text button, or a quiet icon button (danger tints it). <c>Done</c> is the button of a row that is done (it takes the step back): on a phone it
 /// is the filled tick box, where <c>Main</c> is the empty one; on a wide screen it is a quiet icon button. Added in the B2 draft; the other three keep their numbers.
+/// <c>Wide</c> and <c>WideDanger</c> are quiet icon buttons that stand only in a wide table, also with <see cref="Table{TRow}.ShowActionsOnPhone"/>: give the row's menu the same action, on a phone it is there.
 /// </summary>
-public enum RowKind { Main, Quiet, Danger, Done }
+public enum RowKind { Main, Quiet, Danger, Done, Wide, WideDanger }
 
 /// <summary>
 /// The small buttons of a row (<c>btn sm</c>), written straight into the action cell: a link to another page, or a small form that posts. The address is made of a fixed start, the id of the row and a
@@ -970,7 +1013,8 @@ public static class RowAction
         if (IsTick(kind, icon)) { h.Use("c/RowTick.css"); h.Class("row-tick"u8); if (kind == RowKind.Done) h.Class("done"u8); return; }
         h.Class("btn"u8); h.Class("tbl"u8);
         if (kind != RowKind.Main) { h.Class("quiet"u8); h.Class("icon-only"u8); }
-        if (kind == RowKind.Danger) h.Class("danger-ink"u8);
+        if (kind is RowKind.Danger or RowKind.WideDanger) h.Class("danger-ink"u8);
+        if (kind is RowKind.Wide or RowKind.WideDanger) h.Class("wide-only"u8);
     }
 
     private static void Inside(ref Html h, RowKind kind, string labelKey, string icon)
