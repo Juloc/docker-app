@@ -33,4 +33,4 @@ Look up when needed: [DECISIONS](docs/DECISIONS.md) (why), [DESIGN](docs/DESIGN.
 - Run: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - Test what you changed: `devq nice -n 10 dotnet test --project tests/DockerApp.Tests/DockerApp.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. All checks run on GitHub on every push; the tests that need a real Docker run only there.
 - Keep `scripts/walkthrough-seed.sql` and `scripts/walkthrough-pages.txt` in step, so every list is walked with rows in it.
-- Deploy gate: the deploy script takes only commits a green night tested; a fault fix beyond it has a `Fix: ` subject and its own test.
+- Rolling out: what touches data, sign-in, rights or the deploy and backup code goes live only after its tests are green on GitHub; looks and words at once.
