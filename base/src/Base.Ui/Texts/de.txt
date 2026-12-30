@@ -1404,3 +1404,4 @@ chatpart.failed=Die Antwort hat nicht geklappt.
 picklist.clear = Alle abwählen
 picklist.apply = Übernehmen
 picklist.gone = Nicht mehr wählbar
+accounts.switch = Konto wechseln

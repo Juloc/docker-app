@@ -225,7 +225,7 @@ export function placeAllowed(pathname, deskPath) {
   if (p.includes('//') || p.includes('\\') || /[\u0000-\u001f\u007f]/.test(p)) return false;
   p = p.toLowerCase();
   if (p.replace(/\/+$/, '') === String(deskPath).toLowerCase().replace(/\/+$/, '')) return false;
-  return !/^\/(api|sign-in|sign-out|connect|oidc|\.well-known)(\/|$)/.test(p);
+  return !/^\/(api|sign-in|sign-out|account-switch|connect|oidc|\.well-known)(\/|$)/.test(p);
 }
 
 // What a program in a window may ask the browser for beside what the sandbox lets through: its own full screen and writing the clipboard after a press, as in its own tab. The microphone and reading the clipboard

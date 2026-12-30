@@ -9,7 +9,11 @@ public sealed record HealthCheck(string Name, string Status, string Message);
 public sealed record About(int Contract, string Id, string Name, Base.Core.Localized Description, string Version, string Base, string Icon, int AccentHue, string Start, Base.Accounts.AppRole[] Roles, EmbedInfo Embed, Base.Web.Desk.WidgetAbout[]? Widgets = null, ConnectInfo? Connect = null, Base.Core.Localized? Names = null);
 
 /// <summary>Whether a hub may show the app in a window of its own (contract: <c>about.embed.hub</c>).</summary>
-public sealed record EmbedInfo(bool Hub);
+public sealed record EmbedInfo(bool Hub)
+{
+    /// <summary>The app's door takes <c>desk_as</c> (decision 1156): a desk with several accounts may open it.</summary>
+    public bool DeskAs { get; init; } = true;
+}
 
 /// <summary>How the app wants to be connected to a hub (contract: <c>about.connect</c>): the path of its return address (<c>Back</c>, joined with the app's own origin), the roles it sends as <c>signin_roles</c> and the rights it may ask the hub for. Exactly what the app's own connect page sends and shows, nothing more.</summary>
 public sealed record ConnectInfo(string Back, string[] Roles, string[] Scopes);

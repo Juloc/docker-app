@@ -228,6 +228,7 @@ internal static class Profile
         foreach (var (href, icon, key, badge) in bar ?? []) Entry(ref h, href, icon, key, cls: "phone-only", badge: badge, alarm: key == "shell.admin" ? "admin" : "settings");
         Theme(ref h, theme, next);
         h.Open(Tag.Div); h.Class("menu-sep"u8); h.Close(Tag.Div);
+        AccountKey.Write(ref h, "menu-item"u8, "grow"u8);
         Form.Begin(ref h, "/sign-out", "");
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Class("danger"u8); h.Set(Attr.Type, "submit");
         Icon.WriteSmall(ref h, Ic.Logout);

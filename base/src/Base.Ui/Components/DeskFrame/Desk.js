@@ -6,6 +6,7 @@
 // policy allows (SEC-02). At most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes of this element and
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
+import { deskAs } from './DeskAs.js';
 import './NewVersion.js';      // the desk stays open for days: like every page notices a new version of the server (decision 1146)
 import { PHONE } from './PhoneShell.js';
 import { acceptOpen, acceptAsk, acceptAt, acceptBack, allowOf, appFor, placeAllowed } from './DeskOpenFilter.js';
@@ -341,7 +342,7 @@ class BDesk extends HTMLElement {
     const href = win.dataset.href ?? '';
     if (!body || !win.hasAttribute('data-frame') || win.hasAttribute('data-own') || body.querySelector('iframe') || !web(href)) return;
     const frame = document.createElement('iframe');
-    frame.src = win.dataset.at ?? href;      // a phone that came back: the page it showed (decision 1132, the server checked its origin)
+    frame.src = deskAs(win.dataset.at ?? href);      // a phone that came back: the page it showed (decision 1132, the server checked its origin)
     frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): no second window there
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
@@ -612,7 +613,7 @@ class BDesk extends HTMLElement {
     try { url = new URL(m.path, new URL(tile.getAttribute('href') ?? '', location.href).origin).href; } catch { return; }
     const have = this.#all.find((w) => w.dataset.app === m.app && absolute(w.dataset.href ?? '') === url);
     if (have) this.#focus(have);
-    else if (!tile.hasAttribute('data-frame') || !this.#make(m.app, nameOf(tile), url, tile.querySelector('.ico'))) window.open(url, '_blank', 'noopener');
+    else if (!tile.hasAttribute('data-frame') || !this.#make(m.app, nameOf(tile), url, tile.querySelector('.ico'))) window.open(deskAs(url), '_blank', 'noopener');
   }
 
   // a press on the Remote key while every window of the app shows a session: a new window of it (false: the link does what it does)
@@ -920,7 +921,7 @@ class BDesk extends HTMLElement {
     if (act.startsWith('g-')) { this.#groups.act(act, btn.dataset, pf.item); return; }
     if (act === 'launch') { this.#launch(btn.dataset.sid ?? '', btn.dataset.app ?? ''); return; }
     if (act === 'pin') { const item = pf.item; const on = item.hasAttribute('data-extra'); this.#closePop(); this.#pin(item, on); return; }
-    if (act === 'open') { const item = pf.item; this.#closePop(); if (!(item.dataset.app === this.dataset.remoteApp && this.#openRemote(item)) && !this.#open(item)) window.open(item.href, '_blank', 'noopener'); return; }
+    if (act === 'open') { const item = pf.item; this.#closePop(); if (!(item.dataset.app === this.dataset.remoteApp && this.#openRemote(item)) && !this.#open(item)) window.open(deskAs(item.href), '_blank', 'noopener'); return; }
     const entries = this.#entries();
     const ref = { session: sid, id: wid };
     const target = act === 'close' ? closeTarget(entries, ref) : resolve(entries, ref);
@@ -1343,7 +1344,7 @@ class BDesk extends HTMLElement {
     win.dataset.href = url;
     delete win.dataset.at;
     const frame = this.#frameOf(win);
-    if (frame) frame.src = url;
+    if (frame) frame.src = deskAs(url);
     this.#apartAt(win, url);
   }
 
@@ -1527,7 +1528,7 @@ class BDesk extends HTMLElement {
   // the "Open" line of the server's menu of a key (a page without script shows it; with script the key has no menu of the server's)
   #keyAct(what, item) {
     if (!item || what !== '#open') return;
-    if (!this.#open(item)) window.open(item.href, '_blank', 'noopener');
+    if (!this.#open(item)) window.open(deskAs(item.href), '_blank', 'noopener');
   }
 
   // true full screen (decision 819): the window covers the whole screen, taskbar and all, and the browser's own full screen is asked for; Escape or the browser's way out ends it. Never saved (a snapped or maximised window keeps its place).

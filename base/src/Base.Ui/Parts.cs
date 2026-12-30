@@ -666,6 +666,9 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The link opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>): for a page of another place the person comes back from (a help page, a document). The address is checked as every address is.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>The link loads the whole page, also from a window of the desk (<c>target="_top"</c>): for a page that must never stand in a frame (the switch of the account, decision 1156).</summary>
+    public bool WholePage { get; init; }
+
     /// <summary>
     /// The link opens a window of this app that may talk to the page it came from (<c>target="_blank"</c> with <c>rel="opener"</c>): a sign-in or a connect window that ends by handing its answer back and closing itself. Only for an address of
     /// this server (<c>/path</c>): another place never gets a handle on the page, it opens with <see cref="NewTab"/>. The answer of that address must keep its opener (<c>SecurityHeaders.KeepOpener</c>). Not together with <see cref="NewTab"/>.
@@ -710,7 +713,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
             return;
         }
         h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id);
-        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } } Under(ref h); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } } Under(ref h); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab(); else if (WholePage) { h.Set(Attr.Target, "_top"); h.Use("c/Accounts.js"); }
         if (OwnWindow)
         {
             if (NewTab || !href.StartsWith('/') || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith("/\\", StringComparison.Ordinal)) throw new ArgumentException("A window that keeps its opener is an address of this server (/path), and not a NewTab.", nameof(OwnWindow));

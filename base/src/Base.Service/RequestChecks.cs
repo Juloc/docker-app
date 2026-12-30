@@ -26,6 +26,18 @@ public static class Cookies
     /// <summary>The cookie of a session that was made by a hand-over for an app in a cross-site frame of a desk (decision 759, AUTH-02): the one session cookie that is not <c>SameSite=Strict</c>.</summary>
     public static string FramedName(AppId app, bool https) => Name(app, "fsid", https);
 
+    /// <summary>The cookie of the accounts kept aside on this browser (decision 1156): the raw tokens of their sessions, joined by a dot. Written and read only by an app with several accounts, with the rules of <see cref="Options"/>.</summary>
+    public static string KeptName(AppId app, bool https) => Name(app, "kept", https);
+
+    /// <summary>The tokens of the kept cookie: at most five, each of the shape of a token. Anything else is no token.</summary>
+    public static string[] ReadKept(AppId app, HttpRequest request) =>
+        request.Cookies.TryGetValue(KeptName(app, request.IsHttps), out var raw) && raw is { Length: > 0 and <= 600 }
+            ? [.. raw.Split('.').Where(t => t.Length is > 0 and <= 100 && t.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')).Take(5)]
+            : [];
+
+    public static void WriteKept(HttpResponse response, HttpRequest request, AppId app, IReadOnlyList<string> tokens) =>
+        response.Cookies.Append(KeptName(app, request.IsHttps), string.Join('.', tokens), Options(request, tokens.Count == 0 ? TimeSpan.Zero : TimeSpan.FromDays(SessionDays)));
+
     /// <summary>The loop guard of the silent sign-in through the hub (decision 758): set when a silent try starts, so a second one does not start inside <see cref="SilentMinutes"/> minutes.</summary>
     public static string SilentName(AppId app, bool https) => Name(app, "hubsilent", https);
 

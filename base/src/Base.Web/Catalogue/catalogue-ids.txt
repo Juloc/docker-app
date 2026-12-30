@@ -86,6 +86,7 @@ day--from-and-to
 day-balance
 day-lead
 day-list
+day-list-under-what-stays
 day-list-without-a-date
 day-marks
 day-marks--small

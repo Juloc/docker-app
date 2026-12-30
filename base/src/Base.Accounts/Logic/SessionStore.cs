@@ -32,8 +32,11 @@ public sealed class SessionStore(NpgsqlDataSource db)
     /// <summary><c>last_seen</c> is written at most this often.</summary>
     public const int TouchMinutes = 10;
 
-    /// <summary>The one condition of a valid session (aliases <c>s</c> for the session and <c>u</c> for the person); the page pipeline's statements reuse this text.</summary>
-    internal static readonly string Valid = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.outside or u.hub_linked)";
+    /// <summary>A session that has not run out, of a person who may sign in (aliases <c>s</c> and <c>u</c>): the list of devices and the sessions kept aside (decision 1156) use it; everything that answers a request uses <see cref="Valid"/>.</summary>
+    internal static readonly string Alive = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.outside or u.hub_linked)";
+
+    /// <summary>The one condition of a valid session (aliases <c>s</c> for the session and <c>u</c> for the person); the page pipeline's statements reuse this text. A session kept aside on a browser (<c>parked</c>) is not valid.</summary>
+    internal static readonly string Valid = Alive + " and s.parked is null";
 
     /// <param name="confirmedAt">when the person last proved who they are (AUTH-15): the time of a sign-in with password and code, or the hub's <c>auth_time</c></param>
     /// <param name="strength">how the session began: <see cref="PasskeyRules.Password"/> (also the hub, a recovery code, the setup) or <see cref="PasskeyRules.Passkey"/> (AUTH-17)</param>
@@ -134,7 +137,7 @@ public sealed class SessionStore(NpgsqlDataSource db)
         await db.QueryAsync(ListSql, r => ReadItem(r, currentId), ct, userId);
 
     /// <summary>The statement of <see cref="ListAsync"/>, for the 1.0 service that reads the devices on the request's read connection.</summary>
-    internal static readonly string ListSql = $"select s.id, s.created_at, s.last_seen, s.user_agent, s.ip, s.framed from sessions s join users u on u.id = s.user_id where s.user_id = $1 and {Valid} order by s.last_seen desc";
+    internal static readonly string ListSql = $"select s.id, s.created_at, s.last_seen, s.user_agent, s.ip, s.framed from sessions s join users u on u.id = s.user_id where s.user_id = $1 and {Alive} order by s.last_seen desc";
 
     internal static SessionListItem ReadItem(NpgsqlDataReader r, Guid currentId) =>
         new(r.GetGuid(0), r.GetGuid(0) == currentId, r.Time(1), r.Time(2), r.TextOrNull(3), r.TextOrNull(4), r.GetBoolean(5));

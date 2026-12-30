@@ -5,7 +5,24 @@
 /* The day list drawn by the server (DayList.cs, DayList.js): the look is the 0.x look (base.css .day-*). This file adds what real markup needs: a row that is a link, the plain check boxes of choosing,
  * the "Earlier" and "Later" links and where the band sticks. What exists only with script shows through (scripting: enabled) from the first paint and holds its room (SHELL-02). */
 b-days { display: block; }
-@media (min-width: 900px) { .day-list { --day-top: 0px; } }
+/* what stays on a page with a day list, so that a day's head (--day-top) is right under it with nothing showing between or above. The top bar (--stay-top, TopBar.css), and the list bar with its search and its
+ * filter chips where the search stays: on a computer wherever the bar has a search, on a phone with PageBody.SearchInPage. The chips stand in one line that goes on sideways, so the bar's height is known without script:
+ * --stay-row the search, --stay-chips the line under it. A computer keeps a double step above the search (the back arrow of the frame stands there), taken back by the margin while the page is at its top. */
+.page:has(.day-list) { --stay-row: max(var(--input-h), var(--control-h)); --stay-chips: 0px; }
+.page:has(.day-list):has(> .list-bar > .list-bar-chips) { --stay-chips: calc(var(--s2) + var(--touch)); }
+.page:has(.day-list) > .list-bar:has(.list-bar-search) > .list-bar-row { height: var(--stay-row); }
+.page:has(.day-list) > .list-bar:has(.list-bar-search) > .list-bar-chips { flex-wrap: nowrap; height: var(--touch); overflow: auto hidden; scrollbar-width: none; position: relative; }
+.page:has(.day-list) > .list-bar:has(.list-bar-search) > .list-bar-chips > * { flex: none; }
+@media (min-width: 900px) {
+  .page:has(.day-list) > .list-bar:has(.list-bar-search) { position: sticky; top: var(--stay-top, 0px); z-index: 15; margin: calc(-1 * var(--s3)) 0 0; padding: calc(2 * var(--s3)) 0 var(--s3); border-radius: 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--stay-sides); animation: none; }
+  .page:has(> .list-bar .list-bar-search) .day-list { --day-top: calc(var(--stay-top, 0px) + var(--stay-row) + var(--stay-chips) + 3 * var(--s3)); }
+}
+@media (max-width: 899px) {
+  .page.search-stays:has(.day-list) > .list-bar:has(.list-bar-search) { position: sticky; top: var(--stay-top, 0px); z-index: 15; margin: 0; padding: var(--s2) 0; border-radius: 0; background: var(--bg); box-shadow: var(--stay-sides); animation: none; }
+  .page.search-stays:has(> .list-bar .list-bar-search) .day-list { --day-top: calc(var(--stay-top, 0px) + var(--stay-row) + var(--stay-chips) + 2 * var(--s2)); }
+  /* the top bar of a phone floats a step under the window's edge: what passes above and around it is covered */
+  .shell:has(.day-list)::before { content: ""; position: fixed; z-index: 19; top: 0; left: 0; right: 0; height: var(--stay-top, 0px); background: var(--bg); }
+}
 .day-fragment { display: contents; }
 
 /* a row that is a link looks like the row that was a button in 0.x */

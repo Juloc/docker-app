@@ -277,6 +277,7 @@ async function post(e) {
   if (form instanceof HTMLFormElement && e.currentTarget === host && methodOf(form) === 'get' && !e.defaultPrevented) { askInside(e, form); return; }
   // someone in the window took it already (a <b-swap> posts and changes its own parts, a passkey asks first): sent here too it would go out twice
   if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post' || e.defaultPrevented) return;
+  if (form.hasAttribute('data-native')) return;      // the browser sends this one itself: a whole page load (decision 1156)
   e.preventDefault();
   // one post at a time: a second tap or Enter while the first is on its way does nothing, so a bank login is never sent twice (Finanzen, 15 Dec)
   if (sending.has(form)) return;

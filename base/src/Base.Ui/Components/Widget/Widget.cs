@@ -92,5 +92,8 @@ public sealed record WidgetEntry(string AppId, string AppName, string Id, string
     internal string Fit(string size) => Sizes.Contains(size) ? size : Sizes.Count > 0 ? Sizes[0] : WidgetSize.Small;
 
     /// <summary>Written by the desk for a path of this server: the frame needs the own origin in the policy.</summary>
+    /// <summary>What the desk adds behind the size in the address of the frame (the person it opens the app for, decision 1156); empty as a rule.</summary>
+    internal string Also { get; init; } = "";
+
     internal bool IsOwn => Content is null && Src.StartsWith('/') && !Src.StartsWith("//", StringComparison.Ordinal);
 }

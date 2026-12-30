@@ -116,7 +116,11 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
             page.Add(new HeadedCard("remembered.title", new LinkButton("/account/remembered/forget-all", "remembered.forget_all", ButtonKind.Quiet), new RowList([.. _remembered.Select(d => (IComponent)new RememberedRow(d))])));
 
         // a phone has no person menu: the account page ends with a way out of this device (decision 477)
-        page.Add(new HeadedCard("account.sign_out_card", null, new RowList(new ListRow(new Lead(Ic.Logout), new T("account.sign_out_here"), null, new PostButton("/sign-out", "shell.sign_out") { Kind = ButtonKind.Outline }))));
+        // several accounts (decision 1156): the same way for a phone, whose desk shows this page in a window: the switch is a whole page of its own
+        var leave = new List<IComponent>();
+        if (options.SeveralAccounts) leave.Add(new ListRow(new Lead(Ic.Users), new T("accounts.switch"), null, new LinkButton("/account-switch", "accounts.use", ButtonKind.Outline) { IconName = Ic.Right, WholePage = true }));
+        leave.Add(new ListRow(new Lead(Ic.Logout), new T("account.sign_out_here"), null, new PostButton("/sign-out", "shell.sign_out") { Kind = ButtonKind.Outline }));
+        page.Add(new HeadedCard("account.sign_out_card", null, new RowList([.. leave])));
         page.Add(new HeadedCard("history.title", null, new Table<AuditEntry>(_history, HistoryColumns, "history.empty") { LabelKey = "history.title" }));
     }
 }

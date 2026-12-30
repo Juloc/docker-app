@@ -218,6 +218,9 @@ public sealed class PageResult
     /// <summary>Clear the session cookie with a redirect (a sign-out).</summary>
     internal bool EndSession { get; private init; }
 
+    /// <summary>With <see cref="EndSession"/>: the browser keeps its storage, so the service worker and the push subscription of the device stay.</summary>
+    internal bool KeepsDevice { get; private init; }
+
     private PageResult(Kind which, string? to = null, string? hint = null, Error? error = null)
     {
         Which = which;
@@ -268,6 +271,12 @@ public sealed class PageResult
     /// <summary>The session ended: 303 to a page of this server and the session cookie is cleared.</summary>
     public static PageResult SignedOut(string to) =>
         RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to) { EndSession = true } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+
+    /// <summary>
+    /// As <see cref="SignedOut"/>, for an account that only leaves the active place of this browser (several accounts, decision 1156): the session cookie is cleared, but the device keeps its service worker and push subscription (<c>Clear-Site-Data</c> names only the cache).
+    /// </summary>
+    public static PageResult LeftAccount(string to) =>
+        RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to) { EndSession = true, KeepsDevice = true } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
 
     /// <summary>
     /// The session ended and the person goes on to another server: the session cookie is cleared and the answer is a page that moves on by itself to the absolute address (<see cref="GoOn"/>; a 303 from a form to another server is refused by the content policy's <c>form-action</c>). Only for an address the server made from its own settings (the sign-out of the hub, which then ends its own session

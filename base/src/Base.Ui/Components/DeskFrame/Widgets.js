@@ -6,6 +6,7 @@
 // beside the widgets ends the editing. Made with createElement only (SEC-05).
 import { dragGesture } from './Drag.js';
 import { place, clamp, sizeQuery } from './DeskGrid.js';
+import { deskAs } from './DeskAs.js';
 import { gridEls, wallArea, arrange, show, keep, saveGrid, showBox, moveOnGrid } from './GridMove.js';
 
 const HOLD = 360;             // ms a finger holds a widget before it lifts (as an icon, Home.js)
@@ -123,7 +124,7 @@ class BWidgets extends HTMLElement {
     const now = list.find((i) => i.el === tile);
     const m = this.#meta(tile);
     const frame = tile.querySelector('.wg-frame');
-    if (frame && m.src && now && (now.w !== was.w || now.h !== was.h)) frame.src = m.src + sizeQuery(now.w, now.h);
+    if (frame && m.src && now && (now.w !== was.w || now.h !== was.h)) frame.src = deskAs(m.src + sizeQuery(now.w, now.h));
     this.#save(list);
   }
 

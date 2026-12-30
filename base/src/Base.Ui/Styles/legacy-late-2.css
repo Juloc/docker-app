@@ -2,8 +2,8 @@
 
 /* ---- card: a soft shadow, no edge; the title is a small label ---- */
 .panel, .empty, .timeline-card, .day { border: 0; box-shadow: var(--sh); }
-/* ---------- card ---------- */
-.card { backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 0; box-shadow: var(--sh); border-radius: var(--r-card); background: var(--glass); padding: var(--pad-card, 8px 18px var(--s2)); margin: 0; transition: transform 0.35s var(--spring), box-shadow 0.35s; }
+/* ---------- card: solid in both schemes, so it blurs nothing; a blur would also hold a floating bar (position: fixed) inside the card (decision 1160) ---------- */
+.card { border: 0; box-shadow: var(--sh); border-radius: var(--r-card); background: var(--glass); padding: var(--pad-card, 8px 18px var(--s2)); margin: 0; transition: transform 0.35s var(--spring), box-shadow 0.35s; }
 :root[data-density="normal"] .card.pad { padding: 11px 16px 13px; }     /* the card with more room follows the density too (--pad-card is the plain card) */
 :root[data-density="compact"] .card.pad { padding: 9px 14px 11px; }
 .tile { -webkit-user-select: none; user-select: none; border: 0; background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }
@@ -279,10 +279,10 @@ b-table .c-sel .t-check:checked::before { background: var(--accent); border-colo
 
 /* ---- dark, as the reference redoes it: a plain button is a faint white surface on a black shadow, a card is solid (no blur), the field is a faint white, the pill a deep tone of the colour, a tag a little richer ---- */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) :is(.card, .delrow, .resbox, .block, .side) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root:not([data-scheme="light"]) :is(.delrow, .resbox, .block, .side) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
-:root[data-scheme="dark"] :is(.card, .delrow, .resbox, .block, .side) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-scheme="dark"] :is(.delrow, .resbox, .block, .side) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .textarea { width: 100%; color: var(--text); resize: none; overflow: hidden; field-sizing: content; min-height: 44px; padding: 0 var(--s4); border: 0; box-shadow: var(--shadow-field); font-size: inherit; font-weight: 400; transition: box-shadow 0.25s, background 0.25s; padding-block: 12px; border-radius: var(--r-xl); line-height: 1.45; background: var(--field); }
 .textarea:focus-visible { border-color: transparent; outline: none; box-shadow: var(--field-focus); background: var(--field); }
 

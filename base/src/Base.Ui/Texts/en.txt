@@ -1404,3 +1404,4 @@ chatpart.failed=The answer could not be made.
 picklist.clear = Clear all
 picklist.apply = Apply
 picklist.gone = No longer available
+accounts.switch = Switch account

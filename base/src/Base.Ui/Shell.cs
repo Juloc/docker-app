@@ -143,6 +143,9 @@ public sealed class ShellInfo
     /// <summary>What the app is doing now (<see cref="ActivityList"/>, decision 775): while it is not empty for the person the person button carries a ring and the person menu lists it. Null: no ring ever.</summary>
     public ActivityList? Activity { get; init; }
 
+    /// <summary>The app keeps several accounts signed in on a browser (<c>BaseAppOptions.SeveralAccounts</c>, decision 1156): the person's menu has "Switch account".</summary>
+    public bool SeveralAccounts { get; init; }
+
     /// <summary>The app opted in to show sub-items in the dock of the hub's desk (<c>BaseAppOptions.Dock</c>, decision 475): its pages, when the hub may frame them, name the desk's origin in a meta element and load <c>dock.js</c>.</summary>
     public bool Dock { get; init; }
 
@@ -1189,6 +1192,7 @@ internal static class ShellFrame
         Separator(ref h);
         foreach (var language in h.Texts.Offered) Choice(ref h, next, "lang", language, "lang." + language, Ic.Globe, h.Texts.Language == language);
         Separator(ref h);
+        AccountKey.Write(ref h, "menu-item"u8, "grow"u8);
         Form.Begin(ref h, "/sign-out", "");
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Role, "menuitem");
         Icon.WriteSmall(ref h, Ic.Logout);

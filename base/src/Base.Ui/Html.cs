@@ -67,6 +67,9 @@ public ref struct Html
     /// <summary>The app's default forms of charts and small measures (<see cref="Look.Forms"/>, decision 953); the pipeline sets it, a part of a test has <see cref="PartForms.Default"/>.</summary>
     internal PartForms Forms { readonly get; set; }
 
+    /// <summary>The mark of the signed-in person in an app with several accounts (decision 1156): the person's menu has "Switch account" then. Null otherwise; the pipeline sets it.</summary>
+    internal string? AccountMark { readonly get; set; }
+
     /// <summary>The id of the form being written (<see cref="Form.Id"/>), so a control knows whether the post that is answered was its own form's; null outside a form or in one without an id.</summary>
     internal string? FormId;
 

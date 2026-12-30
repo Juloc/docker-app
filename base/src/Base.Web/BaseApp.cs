@@ -198,7 +198,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { LocalName = options.LocalName is null ? null : options.NameFor, Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { LocalName = options.LocalName is null ? null : options.NameFor, Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, SeveralAccounts = options.SeveralAccounts, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         return info;
     }
 
@@ -274,6 +274,7 @@ public static class BaseApp
         if (route == FilePaths.List || route.StartsWith("/files/", StringComparison.Ordinal)) return options.Files is not null && (options.Files.Share || !route.Contains("/share") && !route.Contains("/links/"));       // the pages of the file part exist only for an app that sets Files; the pages of the links only with Share (decision 407)
         if (route == FilePick.DialogPath || route.StartsWith(FilePick.DialogPath + "/", StringComparison.Ordinal)) return options.FilePick is not null;       // the pages of the file pick exist only for an app that sets FilePick (decision 886)
         if (route == SetupFrame.Address) return options.Setup is not null;           // the guided setup of the app exists only for an app that declares steps (decision 792)
+        if (route == AccountSwitchPage.Path) return options.SeveralAccounts;          // several accounts on one browser, only for an app that opted in (decision 1156)
         if (route == "/register") return options.Registration is not null;           // a stranger's registration, only for an app that takes people in by itself (decision 401)
         if (options.Registration is null && (route == "/people/invite" || IsApprovalRoute(route))) return false;      // the member's invitation and the approval are part of it (decision 401)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
@@ -406,6 +407,7 @@ public static class BaseApp
             return next(ctx);
         });
         app.UseMiddleware<DoorGuard>();        // an own door under /api (SEC-07) answers by its own check, before anything else looks at the request
+        app.UseMiddleware<DeskAsDoor>();       // a desk with several accounts names the person it opens the app for (decision 1156)
         app.UseResponseCompression();
         // the app's own files in its wwwroot (its icon, its worker): the base maps no endpoint for a name the app brings itself (Pwa.MapPwa), so these serve it; the browser asks every time (ETag)
         if (services.GetRequiredService<IWebHostEnvironment>().WebRootPath is { } webRoot && Directory.Exists(webRoot))

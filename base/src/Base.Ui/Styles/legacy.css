@@ -819,11 +819,11 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 }
 
 /* ---------- dayList (0.4.5, decision 95): a white card per day, its band sticks flush under the top bar (--day-top) and gets a hairline while it rides along ---------- */
-.day-list { display: flex; flex-direction: column; overflow-anchor: none; --day-top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); }     /* the list keeps the place itself when rows come in above (Safari has no scroll anchoring) */
+.day-list { display: flex; flex-direction: column; overflow-anchor: none; --day-top: var(--stay-top, 0px); }     /* the list keeps the place itself when rows come in above (Safari has no scroll anchoring) */
 .day-days { display: flex; flex-direction: column; gap: var(--s3); }
 .day { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow: clip; }
 .day-head { position: sticky; top: var(--day-top, 0px); z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; margin: 0; padding: 8px 16px; background: var(--surface); font: 700 var(--text-s)/1.3 var(--font); transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-.day-head.stuck { background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); box-shadow: var(--bar-stuck); }
+.day-head.stuck { background: var(--surface); box-shadow: var(--bar-stuck); }     /* opaque: no row shows through the band */
 .day-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-label.today { flex: none; padding: 3px var(--s2); border-radius: var(--r-btn); background: var(--text); color: var(--bg); }
 .day.future .day-label:not(.today) { color: var(--text-2); }

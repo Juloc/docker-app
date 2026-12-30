@@ -16,7 +16,7 @@ public static class DeskPlaces
     public const string Open = "open";
 
     // places that are never shown as a window: the doors and the API (they answer files and data, or are the sign-in itself)
-    private static readonly string[] Never = ["/api", "/sign-in", "/sign-out", "/connect", "/oidc", "/.well-known"];
+    private static readonly string[] Never = ["/api", "/sign-in", "/sign-out", "/account-switch", "/connect", "/oidc", "/.well-known"];
 
     /// <summary>
     /// Whether a navigation of the person's browser itself, to a page, asks for the document: <c>GET</c> and <c>Sec-Fetch-Dest: document</c>. A page in a window (<c>iframe</c>), a fetch, an image and a request without the header (a tool, an old browser) all get the page.

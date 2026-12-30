@@ -16,9 +16,10 @@ namespace Base.Web.Door;
 /// (<c>?oidc_error=&lt;code&gt;</c>) and a sign-out here, when the page is shown. The own form works whether the hub is there or not; a flow that failed comes back with <c>?hub_error=&lt;code&gt;</c>, and only a code that has a text is shown.
 /// </summary>
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
-[Budget(Calls = 3, Trips = 6)]
+// with accounts kept on the browser one more read, at most five sessions (decision 1156)
+[Budget(Calls = 4, Trips = 12)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody, SignedOutOnly = true)]
-internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock, SilentHubStart silent, OidcSignIn oidc, OidcAutoStart oidcStart, HubJoinCookies joinCookies) : Page
+internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock, SilentHubStart silent, OidcSignIn oidc, OidcAutoStart oidcStart, HubJoinCookies joinCookies, ReadKeptAccounts readKept, AppId app) : Page
 {
     private string? _next;
     private string _hub = "";
@@ -29,6 +30,7 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
     private bool _hubOnly;
     private bool _crossSiteFrame;
     private SetupStart? _setup;
+    private IReadOnlyList<KeptAccount> _kept = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -41,6 +43,8 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
         _next = RequestChecks.LocalOrNull(c.Query("next"));
         // a hub whose page a popup of an app's cross-site frame passes (decision 759): the sign-in on the way to its authorize path keeps the opener
         if (openerPaths.Matches(_next)) SecurityHeaders.KeepOpener(c.Request.HttpContext);
+        // accounts kept on this browser (decision 1156): a way back without a password
+        if (options.SeveralAccounts && !_crossSiteFrame && Cookies.ReadKept(app, c.Request) is { Length: > 0 } tokens && await c.Run(readKept, tokens) is { Ok: true } found) _kept = found.Value.Accounts;
         _goOn = HostName.OrNull(options.SignInHost?.Invoke(c.Request));
         _hubError = c.Query("hub_error") is { } code && HubSignIn.IsShown(code) ? code : null;
         // the name of the hub for the button; a hub that cannot be read is no button, and the own form is all there is
@@ -122,6 +126,14 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
         if (_oidc.Length > 0) body.Add(OidcForm(next));
         if (_hub.Length > 0 || _oidc.Length > 0) body.Add(new El(Tag.Div, new T("auth.or")).Class("auth-or").Set(Attr.Role, "separator"));
         body.Add(new Form("/sign-in", [.. fields]) { Layout = "auth-form" });
+        // the way back to the account left last; the others are one press further
+        if (_kept.Count > 0)
+        {
+            var last = _kept[^1];
+            body.Add(new Form(AccountSwitchPage.Path, new HiddenField("do", "switch"), new HiddenField("id", last.SessionId.ToString("D")),
+                new Button("accounts.back", ButtonKind.Neutral) { Wide = true, IconName = Ic.Left, Words = [("name", Short(last.Name))] }) { Layout = "auth-form", Native = true });
+            if (_kept.Count > 1) body.Add(new El(Tag.Div, new QuietLink(AccountSwitchPage.Path, "accounts.others") { IconName = Ic.Users }).Class("auth-aside"));
+        }
         if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register") { IconName = Ic.Plus }).Class("auth-aside"));
         // a person with a passkey alone who lost it (AUTH-07, AUTH-17): the link leads to the form with the name and a recovery code; it is there for everyone, so it tells nothing about any person
         if (passkeys.Available) body.Add(new El(Tag.Div, new QuietLink(PasskeyLostPage.Path, "auth.lost_link") { IconName = Ic.Help }).Class("auth-aside"));
@@ -135,6 +147,9 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
 
     private Form HubForm(string? next) =>
         new(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" };
+
+    // a button does not break its words: a long name is cut, so the card stays as wide as the phone
+    private static string Short(string name) => name.Length > 18 ? name[..17] + "…" : name;
 
     private Form OidcForm(string? next) =>
         new(OidcPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.oidc", ButtonKind.Neutral) { Wide = true, IconName = Ic.Key, Words = [("name", _oidc)] }]) { Layout = "auth-form" };

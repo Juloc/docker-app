@@ -35,6 +35,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Day list under what stays", "The head of a day sticks right under whatever stays on top, with nothing showing between or above, and the server says it all in the stylesheet (--day-top): no script measures. Three ways: a day list without a search bar (under the top bar of a phone, at the very top on a computer); with a list bar whose search does not stay on a phone (it is behind the key in the top bar; on a computer the search stays); and with PageBody.SearchInPage (search and filter chips stay on every width, the chips in one line).", typeof(DayList<>), typeof(Toolbar))]
+    private static IComponent DayListStaysExample()
+    {
+        // show
+        // page.SearchInPage();                                       // the search and its chips stay on a phone too
+        // page.Add(new Toolbar("key", path) { Search = true, Chips = chips });      // a part of the page itself, before the list
+        // page.Add(new DayList<Row>(rows, day, "key", title) { Today = today, HeadAbove = true });
+        return new El(Tag.Div,
+            new LinkButton("/base/catalog/days-under", "catalog.nav.open", ButtonKind.Tonal),
+            new LinkButton("/base/catalog/days-under?bar=plain", "catalog.nav.open", ButtonKind.Tonal),
+            new LinkButton("/base/catalog/days-under?bar=stays", "catalog.nav.open", ButtonKind.Tonal));
+        // end
+    }
+
     [Example("Parts with script", "Long list in an area", "A list in an area that scrolls by itself (an element with the class list-area, 400 px high; at its end the page scrolls on, and on a phone the list is in the page). The pager loads against the area, not the window: rows come about 600 px ahead of the end, one load at a time, a row-high line says when they are on their way or could not be loaded, and with script no link is seen.", typeof(Pager))]
     private static IComponent LongAreaExample()
     {
@@ -226,5 +240,28 @@ internal sealed class CatalogueLongDaysPage : Page
             Link = static (ref Html h, int n) => h.Set(Attr.Href, "/base/catalog/long-entry?n=" + n.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             Earlier = shown < Total ? new DayMore("/base/catalog/long-days?after=" + shown) : null,
         });
+    }
+}
+
+/// <summary>A sample page for the day list under what stays on top, the three ways: no list bar, <c>?bar=plain</c> (a search that does not stay on a phone) and <c>?bar=stays</c> (<see cref="PageBody.SearchInPage"/>), with a filter chip.</summary>
+[Page("/base/catalog/days-under", Base.Service.Permissions.Session)]
+internal sealed class CatalogueDaysUnderPage : Page
+{
+    private static readonly DateOnly First = new(2026, 12, 20);
+    private string? _bar;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _bar = c.Query("bar") is "plain" or "stays" ? c.Query("bar") : null;
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("catalog.title");
+        if (_bar == "stays") page.SearchInPage();
+        if (_bar is not null)
+            page.Add(new Toolbar("catalog.split.list", "/base/catalog/days-under") { Search = true, Keep = [("bar", _bar)], Chips = [new ToolbarChip("Groceries", "/base/catalog/days-under?bar=" + _bar)] });
+        page.Add(new DayList<int>([.. Enumerable.Range(1, 60)], static n => First.AddDays(-((n - 1) / 4)), "catalog.live.days.label", static (ref Html h, int n) => h.Text("Row " + n)) { Today = First, HeadAbove = true });
     }
 }

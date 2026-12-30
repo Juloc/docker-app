@@ -113,6 +113,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool SecondFactorOptional => SecondFactor == SecondFactorMode.Optional;
 
     /// <summary>
+    /// Several accounts signed in on one browser, with a quick switch between them (decision 1156): "Switch account" in the person's menu, the page <c>/account-switch</c> and the cookie <c>&lt;app&gt;_kept</c>. Each account signed in once with its own password or passkey; at most four are kept
+    /// besides the active one. A kept session answers no request. An app that gave something to others per session registers an <see cref="Base.Accounts.IAccountSwitch"/>. False (default): neither cookie nor page nor key.
+    /// </summary>
+    public bool SeveralAccounts { get; init; }
+
+    /// <summary>
     /// Own doors: path prefixes under /api that the app protects itself, for a device or another app with a key instead of a person with a session (SEC-07).
     /// Empty for most apps.
     /// </summary>

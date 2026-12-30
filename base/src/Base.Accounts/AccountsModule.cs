@@ -30,6 +30,8 @@ public static class AccountsModule
         services.AddSingleton<RowSecret>();                 // a secret of an app's own row, bound to its table and row (decision 582)
         services.AddSingleton<HubPeople>();                 // person to hub sub, the public read of the link (decision 579)
         services.AddSingleton<SessionStore>();
+        services.TryAddSingleton<IAccountSwitch, NoAccountSwitch>();          // an app with several accounts registers its own (decision 1156)
+        services.AddSingleton<KeptSessions>();
         services.AddSingleton<FrameHandoverStore>();    // the one-time codes of the hand-over to an app in a cross-site frame (decision 759)
         services.AddSingleton<FrameHandovers>();
         services.AddSingleton<SignInStepStore>();       // the pending second step of a sign-in (AUTH-06, decision 417)

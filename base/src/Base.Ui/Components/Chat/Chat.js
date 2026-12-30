@@ -18,6 +18,7 @@ class BChat extends HTMLElement {
   #lastY = 0;
   #timer = 0;
   #watch = null;
+  #bars = null;
   #wake = null;
 
   connectedCallback() {
@@ -62,6 +63,9 @@ class BChat extends HTMLElement {
     this.#watch = new ResizeObserver(() => { this.#bottom(); this.#paintLatest(); this.#fades(); });
     this.#watch.observe(this.#thread);
     this.#watch.observe(this.#dock);
+    // a bar that shows itself later (the app's own, a pill) or grows: the field was measured without it and would stay behind it
+    this.#bars = new ResizeObserver(() => this.#fit());
+    for (const each of document.querySelectorAll('.pill, .actions-dock, .frame-bar')) this.#bars.observe(each);
     this.#fit();
     this.#grow();
     if (!location.hash) {
@@ -75,6 +79,7 @@ class BChat extends HTMLElement {
   disconnectedCallback() {
     this.#off?.abort();
     this.#watch?.disconnect();
+    this.#bars?.disconnect();
     clearInterval(this.#timer);
     if (this.#run) { this.#run.halted = true; this.#run.ctrl?.abort(); this.#run = null; this.#wake?.(); }
   }

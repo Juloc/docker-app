@@ -46,7 +46,7 @@ internal static class WidgetTiles
             if (entry.Content is { } own) { w.Open(Tag.Div); w.Class("wg-inline"u8); own.Write(ref w); w.Close(Tag.Div); }
             else if (entry.IsOwn || DeskFrames.Framable(entry.Src, origins))
             {
-                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + asks); w.Set(Attr.Title, entry.Name);
+                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + asks + entry.Also); w.Set(Attr.Title, entry.Name);
                 w.Set(Sandboxed, Sandbox); w.Set(Referrer, "no-referrer"); w.Set(Loading, "lazy");
                 w.Close(Tag.Iframe);
             }

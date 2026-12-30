@@ -264,6 +264,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         : InDeskWindow(ctx) ? Base.Service.SecurityHeaders.FrameOrigin(ctx.Request.Scheme + "://" + ctx.Request.Host.Value)
         : shell.Dock || InFrame(ctx) ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null;
 
+    // the mark of the person for this app's browser storage (decision 1156): the same person gives the same mark, and it names nobody
+    private string? PersonMark(Caller? caller) =>
+        caller is null ? null : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("base.person:" + app.Value + ":" + caller.UserId.ToString("N"))))[..32];
+
     private static bool InFrame(HttpContext ctx) => ctx.Request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe";
 
     // whether the page's dock.js offers only back (decision 1069): no opt-in, and no window of the own desk
@@ -659,7 +663,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                     // a sign-out here (not the hub's, which ends the hub's session too) holds: no silent start again until a sign-in on purpose (decision 758)
                     if (RequestChecks.IsLocalPath(result.To!)) ctx.Response.Cookies.Append(Cookies.SignedOutName(app, request.IsHttps), "1", Cookies.SignedOutOptions(request));
                     // nothing of the signed-out person stays in this browser (decision 615): storage (local and session storage, IndexedDB, service workers, Cache Storage) and the HTTP cache of this origin; the cookies stay (the device and language cookies belong to the device)
-                    ctx.Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+                    // an account that only leaves the active place (several accounts) keeps the worker and its push subscription: the storage is cleared by script, by the mark of the person
+                    ctx.Response.Headers["Clear-Site-Data"] = result.KeepsDevice ? "\"cache\"" : "\"cache\", \"storage\"";
                     // the sign-in that follows speaks the language this device used (decision 553): a plain cookie of one of the app's languages, nothing else
                     if (Cookies.LanguageValue(SetFor(ctx, caller).Language, texts.Languages) is { } used) ctx.Response.Cookies.Append(Cookies.LanguageName(app, request.IsHttps), used, Cookies.LanguageOptions(request));
                 }
@@ -770,7 +775,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
-        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default };
+        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default, AccountMark = shell?.SeveralAccounts == true ? caller?.UserId.ToString("N") : null };
         b.Open(Tag.Body);
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
         uses.Here = here;
@@ -884,7 +889,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         assets.Parts.Add(whole.WrittenSpan, uses);
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.NameFor(set.Language), set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            DeskOrigin(ctx, shell, caller), shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false, BackOnly(ctx, shell));
+            DeskOrigin(ctx, shell, caller), shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false, BackOnly(ctx, shell), PersonMark(caller));
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + whole.WrittenCount;
