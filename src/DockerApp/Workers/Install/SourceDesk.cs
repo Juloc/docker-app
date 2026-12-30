@@ -135,7 +135,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
             state = "needs_grant"; note = "needs the owner's grant: " + string.Join(", ", refusals.Take(4).Select(r => r.Code));
         }
         // an entry that loses "the first of its id" is not listed, so nothing is asked for its images (ids of earlier sources, and of earlier files of this one, are in <paramref name="taken"/>)
-        var pictures = taken.Add(e.Id) ? ImagesAsync(file.Path, e, images, ct) : null;
+        var pictures = taken.Add(e.Id) ? ImagesAsync(file.Path, e, images, log, ct) : null;
         return (new NewEntry(file.Path, e.Id, e.Name, e.Tagline, e.Description, e.Category, e.IconUrl, e.Homepage, file.Text!, e.FieldsJson, state, note, []), pictures);
     }
 
@@ -143,7 +143,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
     /// The icon and up to six screenshots of an entry (decision 197), read now and never when the store asks. An image is kept only when it is at most 256 KB and its first bytes say PNG, WebP or JPEG; one that is refused (or cannot be read) is named in the note of the entry
     /// by a fixed word, and the entry stays listed. The screenshots that are kept are numbered from 0 in their order.
     /// </summary>
-    private static async Task<(IReadOnlyList<NewAsset> Assets, string? Note)> ImagesAsync(string file, ParsedEntry e, SourceFetcher.ImageReader? images, CancellationToken ct)
+    private static async Task<(IReadOnlyList<NewAsset> Assets, string? Note)> ImagesAsync(string file, ParsedEntry e, SourceFetcher.ImageReader? images, ILogger log, CancellationToken ct)
     {
         if (images is null) return ([], null);
         var shots = new List<(string Src, string? Caption)>();
@@ -154,7 +154,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
                     if (item is System.Text.Json.Nodes.JsonObject m && m["src"] is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue<string>(out var src))
                         shots.Add((src, m["caption"] is System.Text.Json.Nodes.JsonValue cv && cv.TryGetValue<string>(out var cap) ? cap : null));
         }
-        catch (System.Text.Json.JsonException) { }
+        catch (System.Text.Json.JsonException x) { log.LogWarning("The screenshots of the entry {App} of a source cannot be read: {Reason}", e.Id, x.GetType().Name); }
         // all are asked for at once (the reader reads four at a time) and taken in their order
         var icon = e.IconUrl is { } from ? images.ReadAsync(file, from, ct) : null;
         var reads = shots.Take(SourceImages.MaxShots).Select(x => (x.Caption, Read: images.ReadAsync(file, x.Src, ct))).ToList();

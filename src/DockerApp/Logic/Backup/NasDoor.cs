@@ -353,7 +353,9 @@ public sealed class NasSession : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         _stop.Cancel();
-        try { await _loop; } catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { }
+        try { await _loop; }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { _door.Log.LogWarning("The holding of the NAS lease ended with a fault: {Kind}", e.GetType().Name); }
         for (var attempt = 1; ; attempt++)
         {
             try { await _door.ReleaseAsync(LeaseId, CancellationToken.None); break; }
