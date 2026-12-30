@@ -9,9 +9,9 @@ using Npgsql;
 
 namespace DockerApp.Deploy;
 
-// The deploy tools (docs/DEPLOY-TOOLS.md 4, as changed by decision 66). Every one is a tool for a model (TOOL-01) and none has a step-up (TOOL-04): they are Routine or read, so the owner can free the writes for the chief's key (TOOL-03), and the guards
+// The deploy tools (decision 66). Every one is a tool for a model (TOOL-01) and none has a step-up (TOOL-04): they are Routine or read, so the owner can free the writes for the chief's key (TOOL-03), and the guards
 // are in the Compose check, in the limits of DeployDesk and in the access layer to Docker. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02). The stacks and their versions are rows the machine owns
-// (docs/V1-BUILD.md "Tables"): the permission of the service is the owner check, and no tool ever sees the settings of a version.
+//: the permission of the service is the owner check, and no tool ever sees the settings of a version.
 
 /// <summary>Every Compose project of the machine merged with the stacks the app keeps, and how far the app reaches each (decision 101).</summary>
 [Tool(Main = true)]

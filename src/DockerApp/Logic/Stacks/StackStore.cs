@@ -8,7 +8,7 @@ namespace DockerApp.Stacks;
 
 /// <summary>
 /// The stacks and their versions (DECISIONS 55, 66): plain SQL, every method takes the transaction or the read scope of the caller and never opens one (SVC-01). The rows are the machine's, not a person's: the app is a single-owner tool and the
-/// permission of the service (<c>docker.read</c>, <c>docker.write</c>) is the owner check (DATA-03, docs/V1-BUILD.md "Tables"). The settings of a version (the .env text) are sealed with the base's <see cref="SecretBox"/>, bound to the id of the
+/// permission of the service (<c>docker.read</c>, <c>docker.write</c>) is the owner check (DATA-03). The settings of a version (the .env text) are sealed with the base's <see cref="SecretBox"/>, bound to the id of the
 /// version's row, and opened only here; they never leave the server unmasked.
 /// </summary>
 public sealed class StackStore(SecretBox secrets)

@@ -2,7 +2,7 @@ using DockerApp.Install;
 
 namespace DockerApp.Tests;
 
-/// <summary>Round 1 of the user test (docs/USER-TEST-2026-12-12.md): the pure parts of the fixes.</summary>
+/// <summary>Round 1 of the user test: the pure parts of the fixes.</summary>
 public class UserTestFixTests
 {
     [Theory]

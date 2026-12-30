@@ -59,7 +59,7 @@ public static class Core
 }
 
 /// <summary>
-/// What a Compose file may do (the lint of the deployer, DEPLOY-TOOLS 3.4, and the refusals of the filter, moved to C#; decision 66). Pure: it reads the file as Compose renders it
+/// What a Compose file may do (the lint of the deployer and the refusals of the filter, moved to C#; decision 66). Pure: it reads the file as Compose renders it
 /// (<c>docker compose config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen) and says <c>service:rule</c> for each rule it breaks. An ALLOW list: a service may use the keys named
 /// here, with the values checked here, and nothing else. **No exception can allow:** <c>build</c>, <c>volumes_from</c>, <c>env_file</c>, joining another container's network, pid or ipc, a name of a reserved stack, an external network or volume that is
 /// not listed, the networks host, none, bridge and default by name, a name that is not the stack's own, an alias or address on an external or another stack's network, a label of Compose or of the app, the Docker socket in any stack but the docker app's own unless the owner granted it. **Exceptions (decision 71):** a refusal of a folder of the host, a capability, a device, a security option, a published port, the host's network or the

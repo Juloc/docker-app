@@ -3,7 +3,7 @@ using Base.Core;
 
 namespace DockerApp.Copies;
 
-/// <summary>A copy as the table holds it (docs/V1-BUILD.md "Tables", decisions 62 and 69): a volume in a tar.gz of the backup folder, its size and fingerprint, and until when it is kept.</summary>
+/// <summary>A copy as the table holds it (decisions 62 and 69): a volume in a tar.gz of the backup folder, its size and fingerprint, and until when it is kept.</summary>
 public sealed record CopyRow(Guid Id, string Kind, string Target, string Path, long SizeBytes, string? Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt, string? StackProject = null, string? StackVolume = null, bool Partial = false)
 {
     /// <summary>Whether the copy can still be used at <paramref name="now"/>: its file is not removed and its time is not over (decision 69).</summary>

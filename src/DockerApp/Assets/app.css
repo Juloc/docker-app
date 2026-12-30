@@ -7,7 +7,7 @@
 :root[data-scheme="light"] { --accent-color: #3b75c7; }
 
 /* ============================================================================================
- * STOPGAPS for the base (CODE-07): a dense admin layer (the agreed look of the UI Designer's third round, docs/V1-BUILD.md).
+ * STOPGAPS for the base (CODE-07): a dense admin layer (the agreed look of the UI Designer's third round).
  * A wide screen (1024 px and more) is dense like an admin app; a phone and a tablet keep the kit's own look. No dividing line anywhere: rows are told apart by a tint on every second row, panels by their own surface.
  * ============================================================================================ */
 

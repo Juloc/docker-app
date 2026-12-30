@@ -7,7 +7,7 @@ using Npgsql;
 namespace DockerApp.History;
 
 /// <summary>
-/// The history lines of the jobs (V1-BUILD "Tables"): a line says "running" before the work starts and its result when it has ended, each in a short transaction of its own (the job runs far longer than any transaction should). A line that cannot be
+/// The history lines of the jobs: a line says "running" before the work starts and its result when it has ended, each in a short transaction of its own (the job runs far longer than any transaction should). A line that cannot be
 /// written is logged and the job goes on: the security history (<c>AuditStore</c>) is what stops an action that cannot be noted, this is the page "History".
 /// </summary>
 public sealed class JobHistory(NpgsqlDataSource db, HistoryLog history, OwnWork own, ILogger<JobHistory> log)

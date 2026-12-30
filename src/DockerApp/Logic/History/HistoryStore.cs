@@ -5,7 +5,7 @@ using Npgsql;
 namespace DockerApp.History;
 
 /// <summary>
-/// The reading side of the history (decision 69): a page of lines, the newest first, by cursor (LIST-01, never an offset). One statement on the request's read connection. The rows are the machine's (docs/V1-BUILD.md "Tables"); the permission of the
+/// The reading side of the history (decision 69): a page of lines, the newest first, by cursor (LIST-01, never an offset). One statement on the request's read connection. The rows are the machine's; the permission of the
 /// service is the owner check (DATA-03).
 /// </summary>
 public sealed class HistoryStore

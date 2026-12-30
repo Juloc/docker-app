@@ -4,7 +4,7 @@ using Npgsql;
 namespace DockerApp.Copies;
 
 /// <summary>
-/// The copies (docs/V1-BUILD.md "Tables", decision 69): plain SQL, every method takes the read scope or the transaction of the caller and never opens one (SVC-01). The rows are the machine's, not a person's: the permission of the service
+/// The copies (decision 69): plain SQL, every method takes the read scope or the transaction of the caller and never opens one (SVC-01). The rows are the machine's, not a person's: the permission of the service
 /// (<c>docker.read</c> or <c>docker.write</c>) is the owner check (DATA-03).
 /// </summary>
 public sealed class CopyStore

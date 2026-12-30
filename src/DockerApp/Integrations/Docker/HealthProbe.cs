@@ -5,7 +5,7 @@ using System.Text;
 namespace DockerApp.Docker;
 
 /// <summary>
-/// The check through the proxy, the way a person comes in (DEPLOY-TOOLS 5): connect to the proxy's address (<c>DOCKER_HEALTH_CONNECT</c>, default 127.0.0.1) on the row's port, ask for the host name (with TLS, checked normally, when the row says so) and read the status line. No redirect is
+/// The check through the proxy, the way a person comes in: connect to the proxy's address (<c>DOCKER_HEALTH_CONNECT</c>, default 127.0.0.1) on the row's port, ask for the host name (with TLS, checked normally, when the row says so) and read the status line. No redirect is
 /// followed, no body kept, fifteen seconds for the whole check, the handshake included. False for anything but the status the row names. Virtual so a test can say what the proxy answers.
 /// </summary>
 public class HealthProbe(IConfiguration configuration)

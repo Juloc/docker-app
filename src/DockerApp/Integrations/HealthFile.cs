@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace DockerApp;
 
-/// <summary>The health check of one stack (DEPLOY-TOOLS 5): the host and path the guard asks through the proxy, the status that counts, TLS or not, the port.</summary>
+/// <summary>The health check of one stack: the host and path the guard asks through the proxy, the status that counts, TLS or not, the port.</summary>
 public sealed record DeployHealth(string Host, string Path, int Status, bool Tls, int Port);
 
 /// <summary>

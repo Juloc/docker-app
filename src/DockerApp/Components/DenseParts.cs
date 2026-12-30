@@ -6,7 +6,7 @@ using DockerApp.Machine;
 namespace DockerApp;
 
 // STOPGAPS for the base (CODE-07): the parts of a dense admin page that the catalogue does not have yet: the state tag, the row actions, the status strip, the day's load panel and the
-// "needs a look" list. Each writes classes of the kit and of Assets/app.css only (no style, no script, COLOR-01); the base chief has been told (docs/V1-BUILD.md). When the base has them, these go and the base's parts take their place.
+// "needs a look" list. Each writes classes of the kit and of Assets/app.css only (no style, no script, COLOR-01); the base chief has been told. When the base has them, these go and the base's parts take their place.
 
 /// <summary>Numbers and sizes in the person's language: "9,4 GB", "180 MB", "3,1 MB/s", "18 %".</summary>
 public static class Fmt

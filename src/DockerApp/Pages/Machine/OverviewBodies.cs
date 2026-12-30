@@ -4,7 +4,7 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The bodies of the first page, the list of the stacks and the page of one stack, each ONE component made from the same data twice: by the page at load and by the part that its live region asks for again (DECISIONS 36). The look is the
-/// agreed one: dense on a wide screen, the kit's two-line rows on a phone (docs/V1-BUILD.md). Words from the texts, values encoded, classes of the kit and of <c>Assets/app.css</c> only.
+/// agreed one: dense on a wide screen, the kit's two-line rows on a phone. Words from the texts, values encoded, classes of the kit and of <c>Assets/app.css</c> only.
 /// </summary>
 public static class OverviewBodies
 {

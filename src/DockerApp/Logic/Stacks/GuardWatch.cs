@@ -2,7 +2,7 @@ using DockerApp.Machine;
 
 namespace DockerApp.Stacks;
 
-/// <summary>The times of a deploy (the deployer's limits, DEPLOY-TOOLS 5): how long a new version has to become good and stay good, how often it is looked at, how many good looks in a row count, how long the way back may take. A test makes them small.</summary>
+/// <summary>The times of a deploy (the deployer's limits): how long a new version has to become good and stay good, how often it is looked at, how many good looks in a row count, how long the way back may take. A test makes them small.</summary>
 public sealed record GuardTiming(TimeSpan FirstGood, TimeSpan Every, int Need, TimeSpan BackWait, TimeSpan RollbackFirstGood, TimeSpan PlainWait, TimeSpan PlainEvery, long MinFreeBytes)
 {
     public static readonly GuardTiming Default = new(TimeSpan.FromSeconds(420), TimeSpan.FromSeconds(10), 6, TimeSpan.FromSeconds(300), TimeSpan.FromSeconds(300), TimeSpan.FromSeconds(180), TimeSpan.FromSeconds(3), 2L << 30);

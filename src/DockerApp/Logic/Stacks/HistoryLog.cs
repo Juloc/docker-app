@@ -2,7 +2,7 @@ using Base.Data;
 
 namespace DockerApp.Stacks;
 
-/// <summary>The history of what was done (V1-BUILD "Tables"): a line is written inside the transaction of the caller, so it commits or goes back with the change it tells of (SVC-01: a method takes a transaction, never opens one). A line holds names and codes, never a setting, a file or a log line.</summary>
+/// <summary>The history of what was done: a line is written inside the transaction of the caller, so it commits or goes back with the change it tells of (SVC-01: a method takes a transaction, never opens one). A line holds names and codes, never a setting, a file or a log line.</summary>
 public sealed class HistoryLog(TimeProvider time)
 {
     public async ValueTask<long> AddAsync(SqlTx tx, HistoryEntry e, CancellationToken ct) =>

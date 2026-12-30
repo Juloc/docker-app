@@ -15,7 +15,7 @@ public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub
     private volatile LoadView _current = LoadView.NotRead;
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly Dictionary<string, List<(DateTimeOffset At, double Cpu)>> _history = [];
-    private readonly LoadHistory _day = new();               // the last 24 hours, one value per minute; in memory only: a restart of the app empties it (docs/V1-BUILD.md)
+    private readonly LoadHistory _day = new();               // the last 24 hours, one value per minute; in memory only: a restart of the app empties it
     private RawLook? _before;
     private long _touched;                                  // ticks of the last page that asked (0: never)
 

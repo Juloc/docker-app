@@ -1,13 +1,12 @@
 # The docker app: design
 
-> **Replaced in part (slice 0a, 2026-12-07):** the app no longer talks to a filter in front of the Docker socket. By DECISIONS 51 and 65 it speaks the Engine API itself (`Integrations/Docker/`), and what the filter ruled (what is shown, what is protected, the log limits, the pinned API version) is C# with tests. Section 4 below describes the filter that was; where it says "the filter" for V1 (4.10), read `DockerAccess` and `DockerEngine`. Plan: [V1-BUILD.md](V1-BUILD.md).
+> **Replaced in part (slice 0a, 2026-12-07):** the app no longer talks to a filter in front of the Docker socket. By DECISIONS 51 and 65 it speaks the Engine API itself (`Integrations/Docker/`), and what the filter ruled (what is shown, what is protected, the log limits, the pinned API version) is C# with tests. Section 4 below describes the filter that was; where it says "the filter" for V1 (4.10), read `DockerAccess` and `DockerEngine`.
 
-Status: **the design of step D0, reviewed; the owner's answers of 2026-12-02 are in.** Step D1 is built (see `SCOPE.md`), and so is **V1** (section 4.10: the load, the logs, start and stop, and the pages of the UI Designer); the rest is not. Written on 2026-12-02 by the Jularr coordinator chat for the JulOS chief; the paper review it answers is `SECURITY-REVIEW-D0.md`, the scope beside it is `SCOPE.md`. Where a section says "the first draft" or "the JulOS chief settles", the chief's decisions of 2026-12-02 are in `DECISIONS.md`.
+Status: **the design of step D0, reviewed; the owner's answers of 2026-12-02 are in.** Step D1 is built, and so is **V1** (section 4.10: the load, the logs, start and stop, and the pages of the UI Designer); the rest is not. Written on 2026-12-02 by the Jularr coordinator chat for the JulOS chief; the paper review it answers is `SECURITY-REVIEW-D0.md`, the scope beside it is `SCOPE.md`. Where a section says "the first draft" or "the JulOS chief settles", the chief's decisions of 2026-12-02 are in `DECISIONS.md`.
 
 It answers three things:
 
 - the owner's six answers of 2026-12-02 (JulOS `docs/DECISIONS.md`, commit `646c91d5`);
-- the paper security review of 2026-12-02 (two reviewers, 16 findings): **section 9 answers every finding**, and **section 10 lists the risks that stay, each with its reason**;
 - what was open in the first draft.
 
 Looked up for this page: JulOS `dev` at `af477f4f`, the base's `dev` at `4c286d4` (newest tag `v1.0.3`), the Docker API description of version 1.57 (fetched from docs.docker.com on 2026-12-02), PostgreSQL 18's documentation, and probes on a real Docker 29.10.1 (section 8). Words as in the system plan: *fingerprint* is the exact digest of an image, *bundle* is one app's backup, *helper* is the root program of the host agent.
@@ -51,7 +50,6 @@ With a signature, a machine could tell the owner's release from a forged one. Wi
 
 **For the catalog's own repository** (the JulOS chief settles it, section 11): no app's workflow may write it. Its own workflow reads each app's public release and asks the registry, and writes an entry only when both name the same fingerprint (the digest rule of JulOS's SELF-UPDATE.md). Then a hole in one app's repository can forge that app's entries and nobody else's.
 
-**What this does not do.** Whoever controls the owner's GitHub account (the catalog's repository and the registry together) for longer than the waiting days, without being noticed, controls the machines. Nothing here prevents that. It is slower, louder and narrower than before. This is accepted risk A1.
 
 **One question follows for the owner** (section 11, question A): four of his own images hold great power: JulOS (the sign-in for everything), the docker app and its filter (the Docker socket), and the proxy (it sees every connection). Decision 3 says they update by themselves. Without a signature the reviewers advise that these four wait for one tap. The design supports both: step K1 is "a person asks", step K2 is "by itself", and which images K2 covers is one line of a root-owned file. PostgreSQL is not in question: its image is not the owner's, so a stolen login of his cannot forge it.
 
@@ -476,85 +474,6 @@ Docker 29.10.1 (API 1.57, lowest 1.40), a daemon without root rights on the deve
 | P13 | an alias on the default network | refused there: aliases exist on user-made networks only |
 
 Not run: anything that needs a started container (how names resolve on a network, health, limits), PostgreSQL, Compose, and the helper.
-
-## 9. The review's findings, one by one
-
-**Review 1: the filter**
-
-| # | Finding | Answer | Where |
-|---|---|---|---|
-| 1.1 | The filter checks one reading of the JSON and Docker acts on another; HTTP tricks; path tricks | **Resolved.** No byte of a caller is passed on. One strict line of JSON in; every request and body is built new. No HTTP on the front. Paths hold no caller text. Proven that Docker does read as the review says (P1 to P6) | 4.2, 4.8 |
-| 1.2 | The "create container" list was a list of refusals, not a schema | **Resolved.** Every one of the 168 fields is listed with what is sent; a test made from the API description holds it | 4.9, appendix A |
-| 1.3 | Names and aliases can take a core name; creating networks had no list | **Resolved.** Names are made by the filter with a fixed prefix; one alias, made by the filter; networks by full id; the filter creates no network at all | 4.4 |
-| 1.4 | Fetching images: other parameters, any registry, and a fingerprint from the caller | **Resolved** as far as it can be without a signature. One parameter only; the place is fixed on the machine; the fingerprint comes from the machine's own catalog copy with its own clock; task images are the machine's own pin. What stays: A1 | 2, 3, 4.6 |
-| 1.5 | One label for all; the volume create trap; nameless volumes; a hand-made thing with the label | **Resolved.** A seal per app and generation; name, one look, id, check, act; the labels of the answer are checked; nameless volumes are refused before and after | 4.4 |
-| 1.6 | Limits were asked for but had no top | **Resolved** for memory, processes, counts, restart and free disk. What stays: a volume has no size limit (A6) | 4.7 |
-| 1.7 | The reads showed the core and passed streams through | **Resolved.** Only sealed things are listed; no events, info or disk call is passed on; logs are bounded; `watch` is the filter's own thin stream | 4.3 |
-| 1.8 | The filter's own door was open on a network | **Resolved.** A unix socket, the kernel names the caller, no network, an ordinary user, the standard library, fuzzing before the first write. What stays: it is still the one program with the socket (A10) | 4.1, 4.9 |
-
-**Review 2: the core way back and the databases**
-
-| # | Finding | Answer | Where |
-|---|---|---|---|
-| 2.1 | Without a signature a forged catalog is root; the timing checks were the asker's duty; "newer" could be forged | **Partly resolved, the rest is accepted or the owner's.** The core program counts the waiting days itself, by its own clock; the history only grows; the owner is told and can veto. Whether JulOS, the docker app, the filter and the proxy still update by themselves is question A. What stays: A1 | 2, 3, 7.4 |
-| 2.2 | Changing the stack file as text; values not matched; the stack's name | **Resolved.** A pin file with a fixed grammar; the stack file is never changed; temp file, sync, rename; names by equality; a fixed project, folder and configuration; root-owned folders are checked | 7.2, 7.4 |
-| 2.3 | The helper lets a caller stop the watch, move a protected folder, and read secret files | **Resolved in design; it is work in JulOS's helper.** The `files-root` point is stated plainly and is the chief's to settle | 7.7 |
-| 2.4 | The way back can leave the machine without JulOS; the backup was the asker's duty | **Resolved.** The core program makes the dump itself and refuses without it; a second stage restores it beside; a test with a breaking migration | 7.4, 7.6 |
-| 2.5 | The watch: two callers at once, a killed update, a restart, wrong blame, no health check, comparing fingerprints | **Resolved,** each point | 7.4, 7.5 |
-| 2.6 | The flat database network: names, aliases, who can reach the sign-in; the installer's real rights | **Resolved** for names, aliases and sign-in. The installer's rights are now said exactly. What stays: apps can reach each other's ports (A2), and the installer can read every app's database (A3) | 4.4, 5.1, 5.2 |
-| 2.7 | Tasks: a free command, no deadline, leftover containers with passwords, many connections; a bundle that does not fit together; a weak weekly test | **Resolved.** Fixed commands; a deadline and a reaper; no password in the environment after install; one connection; the app is stopped; the weekly test starts the app on the copy | 6.2, 6.3, 6.5 |
-| 2.8 | The answers on the backup tool and the second copy: plain bundles, no dead-disk cover, our own code for removing | **Resolved** for who can read the store and for the floor under removing. **Accepted** for the rest, by the owner's answer 3, with a gate (A5) | 6.1, 6.4, 6.6 |
-
-## 10. The risks that stay
-
-| # | Risk | Why it is accepted | What limits it |
-|---|---|---|---|
-| A1 | Whoever controls the owner's GitHub account (catalog and registry) unnoticed for longer than the waiting days controls the machines | the owner's answer 2: no signature | section 2: the guards choose, the wait, the message and the veto, the growing history, the fixed place; question A |
-| A2 | Apps on the same network can reach each other's ports | a Docker network cannot filter between two containers | every such port asks for a sign-in; one network per app is possible later |
-| A3 | The installer, and so a hole in the docker app, can read every app's database | PostgreSQL needs it to make a database for another user | it cannot reach JulOS's database or the first user; it keeps no password |
-| A4 | A hole in the docker app can restore, roll back or remove any app | that is this app's job | the old generation is kept a week; the floor under bundles; later the filter can ask for a person's signed word for swap and remove |
-| A5 | Bundles are plain and only on the machine: no cover against a dead disk or theft | the owner's answer 3 | no bundle leaves the machine; no app with data that matters is moved before the second copy runs |
-| A6 | An app can fill the disk; the statement limit is only a default; the connection limit is approximate | PostgreSQL and Docker's volumes have no hard limit here | free disk is checked before every fetch, create and update; JulOS already sends "disk full" |
-| A7 | A new database password passes through one task's environment for seconds, once per app | a secret cannot reach a volume without a container | only at install; the task is always removed; later tasks read a file |
-| A8 | On a machine with the word `files-root`, a hole in JulOS is root there | that word is root by design | the first line says so; the core's guards still stop a forged catalog |
-| A9 | A version that says healthy and is wrong | no health check can see it | the waiting days; the owner's eyes |
-| A10 | The filter is the one program with the Docker socket; a mistake in it is root | something must hold the socket (decision 1) | one small file, the standard library, no network, a generated test, fuzzing, a review |
-| A11 | The core way back restores a core app's database, not its `data` folder | a folder changes rarely | such a release must be marked "cannot go back", and then it waits for the owner |
-| A12 | The messages "seen, runs on" pass through the docker app and JulOS; a hole there can hide them | nothing watches the watcher yet (decision 9) | the wait still holds; later the phone's own program |
-| A13 | Each app is stopped for some seconds every night for its bundle | the base has no "prepare for a backup" yet | inside the night window; it ends when the base gives F9 |
-| A14 | In step D1 the filter shows the names, states, health and image references of every stack that carries a Compose project label, not only of the family's own | the page "what runs on this machine" has to show the core's stacks, which carry no seal (decision 10 of `DECISIONS.md`, confirmed by the chief on 2026-12-02) | reads only; fixed fields, never environment, mounts, ports or command lines; the filter has no network; writes in D3 touch sealed things only; a root-owned list of what may be read comes with D6 |
-
-## 11. Open
-
-**For the owner**
-
-**Question A (header: Core updates).** *You decided that everything updates by itself, the core too, and that releases carry no signature. Four of your own images hold great power: JulOS, the docker app, its filter and the proxy. A forged update of one of them would own the machine. Should these four still update by themselves?*
-
-- **They wait for one tap from you (recommended).** You get "JulOS 0.36 is ready" on the phone and tap once. PostgreSQL and all apps still update by themselves. A forged update can then never install itself while you are away.
-- **By themselves, after five days.** You are told when the update is seen and can stop it with one tap. If you miss the message, it runs.
-
-**For the JulOS chief**
-
-1. **The reading of decision 330** (unchanged from the scope): apps through the docker app, the core on the machine. If that needs a changed line in the rule text, it is the owner's yes.
-2. **The filter's front and language.** Proposed: its own commands in the helper's line form, in Python with the standard library. It is closer to "fixed commands" than the word "proxy" suggests; the place is what the owner chose: a container in front of the socket, only for the docker app. A Docker-shaped front stays possible, at a higher cost in parsing inside the one program that holds the socket.
-3. **The catalog's repository:** built by its own workflow from each app's release and the registry; no app's workflow can write it.
-4. **A machine with the word `core`:** the agent has no Docker socket there, and `files-root` is either named as "trusts JulOS as root" (proposed) or refused together with `core`.
-5. **SELF-UPDATE.md:** the automatic second stage of the core way back.
-6. **JulOS's database user on an install that exists** (5.4).
-7. **The nightly stop for the bundle** (A13). People can see it, so it may be the owner's question.
-8. **The cuts of the first release:** only apps of one container on the shared server. `ai` with its Codex bridge, and an app with its own database server (decision 2), come with step D8.
-9. **The message "seen, runs on" and the veto tap** in JulOS.
-
-## 12. Not checked
-
-- Nothing was built. The probes of section 8 only created containers and volumes.
-- **PostgreSQL:** nothing was run. The rights are quoted from the documentation of version 18. That a server's first user cannot lose its rights is from memory.
-- **The helper and the agent:** read, not run. The three points of 7.7 are the reviewers', checked against the helper's code for the protected paths and the `service` verb.
-- **Compose** on the machine, with a pin file as its only variables, was not tried.
-- **The base:** whether its apps run with a read-only file system, and the exact form of `BASE_DB`, were not looked up.
-- **The daemon on the development machine has no root rights and enforces no limits,** so nothing about limits or privileged containers was seen at work.
-- **Peer credentials on a unix socket shared through a volume** between two containers were not tried.
-- The numbers (days, minutes, caps) are first proposals.
 
 ## Appendix A. Every field of "create container" (Docker API 1.57) and what the filter sends
 

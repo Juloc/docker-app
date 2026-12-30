@@ -27,7 +27,7 @@ A file the app cannot read (an unknown keyword, a URL form, the old `DOCKER_SHAR
 2. `comment on role` with the app's id comes first of all (so a leftover can always be named), then `grant app_<id> to installer with inherit false, set true`: PostgreSQL 16 and later give the maker of a role no way to act as it, and a database can be owned by another user only by a user that can SET ROLE to it.
 3. `create database app_<id>_g1 owner app_<id>`.
 4. As the app's user: `revoke all on database ... from public`, so nobody else may connect.
-5. `alter role ... in database ... set statement_timeout / idle_in_transaction_session_timeout / lock_timeout`: defaults (the user could lift them itself, DESIGN A6).
+5. `alter role ... in database ... set statement_timeout / idle_in_transaction_session_timeout / lock_timeout`: defaults.
 
 Every name goes through the server's `format()` with `%I`, every value with `%L`; an id must match `[a-z][a-z0-9-]{0,31}` and not be a reserved word first. The password is made with the system's random generator, shown once on the page and kept nowhere. The role's comment holds the app's id (`app:<id>`; set right after the user is made, so even a leftover can be named; a user without it is named back by turning its underscores into dashes), so the page can name it and remove it by that id.
 
