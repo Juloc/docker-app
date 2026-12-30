@@ -224,10 +224,10 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         return (null, "", new AdoptSource("rebuilt", Reason: reason ?? read?.Code ?? "missing"), notes);
     }
 
-    /// <summary>The check of a real file: its words as written, then the file as Compose renders it.</summary>
+    /// <summary>The check of a real file: its words as written, then, when none of them refuses it, the file as Compose renders it.</summary>
     private async Task<(CheckResult? Check, string? Blocker)> CheckFileAsync(string name, string text, string env, ComposeContext context, MachineUseLook looked, CancellationToken ct)
     {
-        var words = ComposeCheck.Source(text);
+        if (ComposeCheck.Source(text) is { Count: > 0 } words) return (new CheckResult(words, []), null);
         var folder = files.FolderOf(name);
         var existed = Directory.Exists(folder);
         try
@@ -240,7 +240,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             if (config.Output.Contains(Path.GetDirectoryName(scratch.Paths.Compose)!, StringComparison.Ordinal)) return (null, "relative_path");
             if (await looked.ReadAsync(name, ComposeCheck.Named(config.Output, name), [], ct) is not { } use) return (null, "docker_unavailable");
             var check = ComposeCheck.Run(config.Output, context with { Machine = use });
-            return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), null);
+            return (check, null);
         }
         catch (System.Text.Json.JsonException) { return (null, "compose_unreadable"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

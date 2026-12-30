@@ -288,7 +288,7 @@ public sealed partial class DeployDesk
         finally { if (!handed) Leave(stack); }
     }
 
-    /// <summary>Looks at the files of a project where they are: their words as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. Refusals end it with their codes (<c>unsafe_compose</c>).</summary>
+    /// <summary>Looks at the files of a project where they are: their words as written, then, when none of them refuses them, the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. Refusals end it with their codes (<c>unsafe_compose</c>).</summary>
     private async Task<(IReadOnlyDictionary<string, string>? Images, Error? Error)> RenderInPlaceAsync(string stack, ComposeCli.InPlace where, CancellationToken ct)
     {
         var words = new List<Finding>();
@@ -298,6 +298,7 @@ public sealed partial class DeployDesk
             if (!read.Ok) return (null, Unreachable);
             words.AddRange(ComposeCheck.Source(read.Text!));
         }
+        if (words.Count > 0) return (null, Unsafe(words));
         var config = await compose.ConfigAsync(stack, where, ct);
         if (config.Code is "unavailable" or "timeout") return (null, ComposeFailure(config));
         if (!config.Ok) return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
@@ -306,8 +307,7 @@ public sealed partial class DeployDesk
         try
         {
             if (await CheckOnMachineAsync(stack, config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null), ct) is not { } check) return (null, DockerSilent);
-            var refusals = new List<Finding>([.. words, .. check.Refusals]);
-            if (refusals.Count > 0) return (null, Unsafe(refusals));
+            if (!check.Ok) return (null, Unsafe(check.Refusals));
             // (decision 246) the same wall where the files are the project's own
             return SideFiles.Missing(SideFiles.Needed(config.Output, where.Directory), where.Directory) is [var need, ..] ? (null, SideMissing(need.Name)) : (ComposeCheck.Images(config.Output), null);
         }

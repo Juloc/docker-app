@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using DockerApp.Backup;
+using DockerApp.Stacks;
 
 namespace DockerApp.Docker;
 
@@ -30,7 +31,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     /// <summary>The rendered file: <c>config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>.</summary>
     public Task<ComposeResult> ConfigAsync(string project, string file, CancellationToken ct) =>
-        RunAsync(project, file, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+        Forbidden([file]) ? Task.FromResult(ComposeResult.Failed("failed")) : RunAsync(project, file, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
 
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct));
@@ -280,7 +281,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     /// <summary>The rendered file of a project in place (<c>config --format json --no-env-resolution</c>).</summary>
     public Task<ComposeResult> ConfigAsync(string project, InPlace where, CancellationToken ct) =>
-        RunAsync(project, where.Files, where.Directory, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+        Forbidden(where.Files) ? Task.FromResult(ComposeResult.Failed("failed")) : RunAsync(project, where.Files, where.Directory, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
 
     public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct));
@@ -297,6 +298,13 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     public Task<ComposeResult> DownAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, where.Files, where.Directory, null, ["down"], DownLimit, line, ct);
+
+    /// <summary>A file with a word of <see cref="ComposeCheck.Source"/> is never rendered: rendering would already read what it names. A file that cannot be read is left to Compose.</summary>
+    private static bool Forbidden(IReadOnlyList<string> files) => files.Any(file =>
+    {
+        try { return File.Exists(file) && ComposeCheck.Source(File.ReadAllText(file)).Count > 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    });
 
     private Task<ComposeResult> RunAsync(string project, string file, string? envFile, string[] command, TimeSpan limit, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, [file], null, envFile, command, limit, line, ct);

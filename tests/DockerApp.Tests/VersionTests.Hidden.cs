@@ -91,4 +91,27 @@ public partial class VersionTests
         Assert.True(plan.Error is null, plan.Error?.Code);
         Assert.Equal("x:***", plan.Value!.Changes.Single().New);
     }
+
+    [Theory]
+    [InlineData("include:\n  - oci://registry.example.com/demo/more:1\nservices:\n  web:\n    image: x:1\n")]
+    [InlineData("services:\n  web:\n    extends:\n      file: ../other.yml\n      service: web\n")]
+    [InlineData("services:\n  web:\n    image: x:1\n    env_file: /proc/self/environ\n")]
+    public async Task A_text_with_a_forbidden_word_is_refused_and_compose_is_never_called_for_it(string text)
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(Web1));
+        foreach (var via in new[] { Via.Browser, Via.Token })
+        {
+            var said = await rig.RunAsync(rig.Service<PreviewStackText>(), new StackTextInput("demo", text), via);
+            Assert.True(said.Error is null, said.Error?.Code);
+            Assert.Contains(said.Value!.Refusals, f => f.Rule.StartsWith("source:", StringComparison.Ordinal));
+        }
+        var foreign = await rig.RunAsync(rig.Service<DockerApp.Install.PreviewStartForeign>(), new DockerApp.Install.ForeignInput("newone", text, ""), Via.Token);
+        Assert.Contains(foreign.Value!.Refusals, f => f.Rule.StartsWith("source:", StringComparison.Ordinal));
+        Assert.Empty(rig.Compose.Calls());
+        // a save is refused too; what it may render is the stored file, never this one
+        Assert.Equal("unsafe_compose", (await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("demo", text, null, 2), Via.Token)).Error!.Code);
+        for (var n = 1; n <= rig.Compose.Calls().Count; n++) Assert.DoesNotContain(text, rig.Compose.SeenCompose(n) ?? "");
+    }
 }
