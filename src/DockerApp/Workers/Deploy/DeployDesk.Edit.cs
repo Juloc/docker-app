@@ -51,7 +51,8 @@ public sealed partial class DeployDesk
         }
         if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
         var env = newEnv ?? basis.Env;
-        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct);
+        // for anyone but a person on the page the text is rendered with placeholders, so no value of the settings can come out of it in any form
+        var (check, images, error) = await CheckFileAsync(stack, composeText, byClick ? env : EnvFile.Placeholders(env), ct);
         if (error is not null) return error;
         var running = await RunningAsync(stack, ct);
         var changes = running.Error is null ? Differences(images!, running.Images!) : [];

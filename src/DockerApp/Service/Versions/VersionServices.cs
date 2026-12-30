@@ -143,13 +143,16 @@ public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStor
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c)
     {
-        var preview = await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true));
-        if (!preview.Ok || c.Caller.Via == Via.Browser) return preview;
+        var byClick = c.Caller.Via == Via.Browser;
+        var preview = await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, byClick, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true));
+        if (byClick) return preview;
+        if (!preview.Ok) return await desk.HiddenAsync(byClick, c.In.Stack, preview, c.Ct);
         // an AI sees the text and the difference with the stack's secrets hidden (decision 179); the person's page shows them as they are
         var mask = await MaskSources.ForStackAsync(stacks, db, c.In.Stack, c.In.Compose, c.Ct);
         var text = mask.Apply(preview.Value!.Compose);
         var lines = preview.Value.Diff.Select(d => mask.Apply(d.Text)).ToList();
-        return preview.Value with { Compose = text.Text, Diff = [.. preview.Value.Diff.Select((d, i) => d with { Text = lines[i].Text })], Masked = text.Count + lines.Sum(l => l.Count) };
+        var shown = preview.Value with { Compose = text.Text, Diff = [.. preview.Value.Diff.Select((d, i) => d with { Text = lines[i].Text })], Masked = text.Count + lines.Sum(l => l.Count) };
+        return await desk.HiddenAsync<EditPreview>(byClick, c.In.Stack, shown, c.Ct);
     }
 }
 
@@ -162,7 +165,10 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
     // the notes the app writes itself ("rollback:N", "env:...") are shown in words: a free note may not look like one
     protected override Error? Validate(StackSaveInput input) =>
         Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion) ?? (DeployDesk.IsOwnNote((input.Note ?? "").Trim()) ? Error.Invalid("invalid", "A note may not start with rollback: or env:.") : null);
-    protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c)
+    protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await SaveAsync(c), c.Ct);
+
+    private async ValueTask<Result<SaveResult>> SaveAsync(Call<StackSaveInput> c)
     {
         var (basis, refused) = await VersionBuild.KeptForSaveAsync(desk, adopt, stacks, exceptions, db, c, c.In.Stack, c.In.Compose, c.In.Note, c.In.BaseVersion);
         if (refused is not null) return refused;
@@ -179,7 +185,10 @@ public sealed class RestoreStackVersion(DeployDesk desk, StackStore stacks, Chan
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Undo = typeof(UndoStackChange) };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c)
+    protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await RestoreAsync(c), c.Ct);
+
+    private async ValueTask<Result<SaveResult>> RestoreAsync(Call<RestoreInput> c)
     {
         if (c.In.WithData && c.Caller.Via != Via.Browser) return Error.Invalid("invalid", "withData is not accepted here: putting the data back loses what was written since. A person does it on the stack's page.");
         var before = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);

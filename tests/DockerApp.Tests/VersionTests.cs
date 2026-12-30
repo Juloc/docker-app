@@ -113,7 +113,7 @@ public partial class VersionTests
         }
     }
 
-    private static async Task<Rig> StartAsync(string health = "{}", string? protectedNames = "julos,caddy")
+    private static async Task<Rig> StartAsync(string health = "{}", string? protectedNames = "julos,caddy", string? cli = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -122,7 +122,7 @@ public partial class VersionTests
         File.WriteAllText(healthFile, health);
         var kit = await AppKit.StartAsync(background: false, more: b =>
         {
-            b.Configuration["DOCKER_CLI"] = compose.Cli;
+            b.Configuration["DOCKER_CLI"] = cli ?? compose.Cli;
             b.Configuration["DOCKER_SOCKET"] = engine.Path;
             b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
             b.Configuration["DOCKER_HEALTH"] = healthFile;

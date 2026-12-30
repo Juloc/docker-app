@@ -28,7 +28,10 @@ public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Servic
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
 
-    protected override async ValueTask<Result<StackPlan>> Run(Call<UpdateInput> c)
+    protected override async ValueTask<Result<StackPlan>> Run(Call<UpdateInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await PlanAsync(c), c.Ct);
+
+    private async ValueTask<Result<StackPlan>> PlanAsync(Call<UpdateInput> c)
     {
         if (desk.Refuse(c.In.Stack) is { } refused) return refused;
         if (await stacks.FindAsync(c.Sql, c.In.Stack, c.Ct) is not { } row) return Error.NotFound();
@@ -43,7 +46,8 @@ public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeploySt
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct), c.Ct);
 }
 
 /// <summary>The guarded update: the app watches the new version and takes it back by itself.</summary>
@@ -52,7 +56,8 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct), c.Ct);
 }
 
 /// <summary>
@@ -64,7 +69,10 @@ public sealed class RollbackStack(DeployDesk desk, StackStore stacks, ChangeStor
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, ForeignText = true, Undo = typeof(UndoStackChange) };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c)
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await RollbackAsync(c), c.Ct);
+
+    private async ValueTask<Result<DeployStarted>> RollbackAsync(Call<StackInput> c)
     {
         var before = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
         var started = await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, false);
@@ -79,7 +87,8 @@ public sealed class RollbackStackWithData(DeployDesk desk) : Service<StackInput,
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, true);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, true), c.Ct);
 }
 
 /// <summary>
@@ -90,7 +99,8 @@ public sealed class StepBackCoreStack(DeployDesk desk) : Service<RestoreInput, D
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, ForeignText = true, Danger = Danger.Dangerous };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<RestoreInput> c) => await desk.StepBackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<RestoreInput> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, c.In.Stack, await desk.StepBackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Ct), c.Ct);
 }
 
 /// <summary>How a guarded update stands.</summary>
@@ -99,7 +109,11 @@ public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployStat
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { GoesOut = false, ForeignText = true };
     protected override Error? Validate(JobInput input) => input.Job is null || input.Job.Length == 32 && input.Job.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.Invalid("invalid", "That is not a job id.");
-    protected override ValueTask<Result<DeployState>> Run(Call<JobInput> c) => ValueTask.FromResult(desk.Status(c.In.Job));
+    protected override async ValueTask<Result<DeployState>> Run(Call<JobInput> c)
+    {
+        var status = desk.Status(c.In.Job);
+        return await desk.HiddenAsync(c.Caller.Via == Via.Browser, status.Ok ? status.Value!.Stack : null, status, c.Ct);
+    }
 }
 
 /// <summary>Starts one container.</summary>
@@ -265,7 +279,8 @@ public sealed class ContinueWithoutBackup(DeployDesk desk) : Service<ActionId, D
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { GoesOut = true, Danger = Danger.Dangerous };
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) => await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) =>
+        await desk.HiddenAsync(c.Caller.Via == Via.Browser, desk.StackOfJob(c.In.Id), await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct), c.Ct);
 }
 
 /// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). A person's click on the stack's page; a model has forget_stack.</summary>

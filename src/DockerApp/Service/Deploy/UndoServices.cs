@@ -56,14 +56,14 @@ public sealed class UndoStackChange(DeployDesk desk, MachineSnapshot machine, St
             case "version":
                 if (change.FromVersion is not { } back || running != change.ToVersion) return Changed;
                 var saved = await desk.RestoreAsync(actor, c.Client.Address, change.Stack, back, byPerson, c.Ct);
-                return saved.Ok ? new UndoDone(change.Stack, "version", saved.Value!.Version, saved.Value.Deploy?.Job) : saved.Error!;
+                return await desk.HiddenAsync<UndoDone>(byPerson, change.Stack, saved.Ok ? new UndoDone(change.Stack, "version", saved.Value!.Version, saved.Value.Deploy?.Job) : saved.Error!, c.Ct);
             case "down":
                 if (running is null) return Changed;
                 // started in between (by a person or another tool): nothing is taken back
                 await machine.RefreshAsync(c.Ct);
                 if (machine.Current.Stacks.Any(x => x.Name == change.Stack && x.Containers.Count > 0)) return Changed;
                 var up = await desk.UpdateAsync(actor, c.Client.Address, change.Stack, null, byPerson, c.Ct, noPoint: true);
-                return up.Ok ? new UndoDone(change.Stack, "down", up.Value!.Version, up.Value.Job) : up.Error!;
+                return await desk.HiddenAsync<UndoDone>(byPerson, change.Stack, up.Ok ? new UndoDone(change.Stack, "down", up.Value!.Version, up.Value.Job) : up.Error!, c.Ct);
             default:
                 return Error.NotFound();
         }

@@ -104,6 +104,9 @@ public sealed partial class DeployDesk(
         return FailureReason.Of(r.Tail) is { } reason ? Error.Conflict(reason, "There is no free address range for a new network.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
     }
 
+    /// <summary>Longer than any setting: an image reference is not cut through a value, so a tool's answer hides it whole (<see cref="HiddenAsync"/>).</summary>
+    private const int ImageCut = EnvFile.MaxValue + 500;
+
     private static string Safe(string? text, int max = 120) => Unsafe().Replace(text ?? "", "") is var s && s.Length > max ? s[..max] : s;
 
     private static string Detail(string stack, string? job, int? version, IReadOnlyList<ImageChange>? changes, string? result) =>
@@ -274,7 +277,7 @@ public sealed partial class DeployDesk(
     {
         var list = refusals.ToList();
         // an exception belongs to the image it was given for (decision 180): a service that runs another image than that one needs it granted again, and only a person on the page does that
-        if (!byClick && list.Where(f => f.OtherImage && f.Needs?.Image is not null).Select(f => Safe(f.Where, 63) + " (" + Safe(f.Needs!.Image, 120) + ")").Distinct().Take(10).ToList() is { Count: > 0 } other)
+        if (!byClick && list.Where(f => f.OtherImage && f.Needs?.Image is not null).Select(f => Safe(f.Where, 63) + " (" + Safe(f.Needs!.Image, ImageCut) + ")").Distinct().Take(10).ToList() is { Count: > 0 } other)
             return Error.Forbidden("exceptions_need_person", "These services run another image than the one their exceptions were given for: " + string.Join(", ", other) + ". Only a person grants them again for the new image, on the stack's page.");
         return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", list.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
     }
@@ -373,7 +376,7 @@ public sealed partial class DeployDesk(
     }
 
     private static IReadOnlyList<ImageChange> Differences(IReadOnlyDictionary<string, string> wanted, IReadOnlyDictionary<string, string> running) =>
-        [.. wanted.OrderBy(w => w.Key, StringComparer.Ordinal).Where(w => running.GetValueOrDefault(w.Key) != w.Value).Select(w => new ImageChange(Safe(w.Key, 63), Safe(running.GetValueOrDefault(w.Key)), Safe(w.Value)))];
+        [.. wanted.OrderBy(w => w.Key, StringComparer.Ordinal).Where(w => running.GetValueOrDefault(w.Key) != w.Value).Select(w => new ImageChange(Safe(w.Key, 63), Safe(running.GetValueOrDefault(w.Key), ImageCut), Safe(w.Value, ImageCut)))];
 
     /// <summary>The containers of a stack as Docker shows them now.</summary>
     private async Task<(IReadOnlyList<ContainerFacts> Rows, IReadOnlyDictionary<string, string>? Images, Error? Error)> RunningAsync(string stack, CancellationToken ct)

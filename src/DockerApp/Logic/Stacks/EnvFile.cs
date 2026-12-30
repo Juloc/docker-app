@@ -85,6 +85,46 @@ public static partial class EnvFile
         return new EnvParsed(vars, null);
     }
 
+    [GeneratedRegex(@"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]{0,127})\s*[=:](.*)$")] private static partial Regex AnyAssignment();
+
+    /// <summary>
+    /// Every name and value the file may give Compose, read generously (for hiding them, never for writing): <c>NAME=value</c> and <c>NAME: value</c>, and a value in quotes that runs over lines, whole and line by line. <see cref="Parse"/> stops at such a
+    /// quote; this goes on.
+    /// </summary>
+    public static IReadOnlyList<EnvVar> Everything(string text)
+    {
+        var vars = new List<EnvVar>();
+        var lines = LinesOf(text);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].TrimStart().StartsWith('#') || AnyAssignment().Match(lines[i]) is not { Success: true } m) continue;
+            var (name, raw, at) = (m.Groups[1].Value, m.Groups[2].Value, i);
+            if (Decode(raw) is { } value) { vars.Add(new EnvVar(name, value, at)); continue; }
+            var quote = raw.TrimStart()[0];
+            var parts = new List<string> { raw.TrimStart()[1..] };
+            while (++i < lines.Length)
+            {
+                var end = lines[i].IndexOf(quote);
+                parts.Add(end < 0 ? lines[i] : lines[i][..end]);
+                if (end >= 0) break;
+            }
+            vars.Add(new EnvVar(name, string.Join('\n', parts), at));
+            vars.AddRange(parts.Select(part => new EnvVar(name, part.Trim(), at)));
+        }
+        return vars;
+    }
+
+    /// <summary>
+    /// The file with the same names and a placeholder for every value, so a text can be rendered without the settings: empty stays empty, digits become a number, <c>true</c> and <c>false</c> stay, a path stays a path, else <c>env-name</c>.
+    /// </summary>
+    public static string Placeholders(string text) => string.Concat(Everything(text).DistinctBy(v => v.Name, StringComparer.Ordinal).Select(v => v.Name + "=" + Placeholder(v) + "\n"));
+
+    private static string Placeholder(EnvVar v) =>
+        v.Value.Length == 0 ? ""
+        : v.Value.All(char.IsAsciiDigit) ? "10000"
+        : v.Value is "true" or "false" ? v.Value
+        : (v.Value.StartsWith('/') ? "/env-" : "env-") + v.Name.ToLowerInvariant();
+
     /// <summary>The line a value is written as.</summary>
     public static string Encode(string name, string value)
     {
