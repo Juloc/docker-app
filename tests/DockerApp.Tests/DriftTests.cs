@@ -184,6 +184,18 @@ public partial class DriftTests
     }
 
     [Fact]
+    public async Task A_running_stack_whose_file_has_a_word_that_refuses_a_new_text_is_judged_as_before()
+    {
+        await using var rig = await StartAsync();
+        var box = rig.Engine.AddProject("dr", "web", "running", image: Old);
+        rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
+        await rig.SeedAsync("dr", compose: "# we include the proxy and build nothing\n" + ComposeText);
+        rig.Compose.Config(Rendered());
+        Assert.Equal("none", (await rig.Drift.CheckAsync(Rig.Person, "dr", default)).Code);
+        Assert.Contains("config", rig.Compose.ComposeCommands());
+    }
+
+    [Fact]
     public async Task A_stack_that_does_not_run_has_no_drift()
     {
         await using var rig = await StartAsync();

@@ -35,9 +35,10 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     private string Program => configuration["DOCKER_CLI"] is { Length: > 0 } p ? p : "docker";
     private string Data => configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data";
 
-    /// <summary>The rendered file with every profile: <c>--profile * config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>, what <c>up</c> starts in <see cref="ComposeResult.Active"/>.</summary>
-    public Task<ComposeResult> ConfigAsync(string project, string file, CancellationToken ct) =>
-        RenderAsync(project, [file], null, ct);
+    /// <summary>The rendered file with every profile: <c>--profile * config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>, what <c>up</c> starts in <see cref="ComposeResult.Active"/>.
+    /// A file with a word of <see cref="ComposeCheck.Source"/> is not rendered (<c>failed</c>), unless it is <paramref name="kept"/>: the text of a version the app holds already, which the drift check and the way back judge as they did before.</summary>
+    public Task<ComposeResult> ConfigAsync(string project, string file, CancellationToken ct, bool kept = false) =>
+        RenderAsync(project, [file], null, kept, ct);
 
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct));
@@ -287,7 +288,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     /// <summary>The same for a project in place.</summary>
     public Task<ComposeResult> ConfigAsync(string project, InPlace where, CancellationToken ct) =>
-        RenderAsync(project, where.Files, where.Directory, ct);
+        RenderAsync(project, where.Files, where.Directory, false, ct);
 
     public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct));
@@ -306,9 +307,9 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         RunAsync(project, where.Files, where.Directory, null, ["down"], DownLimit, line, ct);
 
     /// <summary>The render with every profile first; only a file that has a service behind one is rendered a second time, as <c>up</c> sees it.</summary>
-    private async Task<ComposeResult> RenderAsync(string project, IReadOnlyList<string> files, string? directory, CancellationToken ct)
+    private async Task<ComposeResult> RenderAsync(string project, IReadOnlyList<string> files, string? directory, bool kept, CancellationToken ct)
     {
-        if (Forbidden(files)) return ComposeResult.Failed("failed");
+        if (!kept && Forbidden(files)) return ComposeResult.Failed("failed");
         string[] config = ["config", "--format", "json", "--no-env-resolution"];
         var every = await RunAsync(project, files, directory, null, ["--profile", "*", .. config], ConfigLimit, null, ct);
         if (!every.Ok || !HasProfiles(every.Output)) return every;
@@ -327,7 +328,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         catch (JsonException) { return false; }
     }
 
-    /// <summary>A file with a word of <see cref="ComposeCheck.Source"/> is never rendered: rendering would already read what it names. A file that cannot be read is left to Compose.</summary>
+    /// <summary>A file with a word of <see cref="ComposeCheck.Source"/> is not rendered when it is offered: rendering would already read what it names. A file that cannot be read is left to Compose.</summary>
     private static bool Forbidden(IReadOnlyList<string> files) => files.Any(file =>
     {
         try { return File.Exists(file) && ComposeCheck.Source(File.ReadAllText(file)).Count > 0; }

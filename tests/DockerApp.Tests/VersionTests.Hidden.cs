@@ -74,11 +74,11 @@ public partial class VersionTests
     public async Task A_plan_and_the_words_of_a_refusal_hide_the_values_of_the_settings_from_a_tool_with_real_compose()
     {
         await using var rig = await StartRealAsync();
-        await SeedSettingsAsync(rig, Settings, "services:\n  web:\n    image: \"${DB_PASSWORD}\"\n    ports: [\"127.0.0.1:8080:80\"]\n");
+        await SeedSettingsAsync(rig, Settings, "services:\n  web:\n    image: \"${DB_PASSWORD}\"\n    ports: [\"127.0.0.1:443:80\"]\n");
         // an exception given for another image: the refusal names the image this service runs
         await using (var tx = await SqlTx.BeginAsync(rig.Db, TestContext.Current.CancellationToken))
         {
-            await rig.Service<ExceptionStore>().AddAsync(tx, Guid.NewGuid(), "demo", new StackException("port", "8080", Image: "registry.example.com/demo/other"), "Test Owner", DateTimeOffset.UtcNow, "", default);
+            await rig.Service<ExceptionStore>().AddAsync(tx, Guid.NewGuid(), "demo", new StackException("port", "443", Image: "registry.example.com/demo/other"), "Test Owner", DateTimeOffset.UtcNow, "", default);
             await tx.CommitAsync(default);
         }
         var refused = await rig.RunAsync(rig.Service<PlanStackUpdate>(), new UpdateInput("demo"), Via.Token);

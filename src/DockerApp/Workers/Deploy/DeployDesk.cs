@@ -282,12 +282,13 @@ public sealed partial class DeployDesk(
         return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", list.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
     }
 
-    /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then, when none of them refuses it, the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result (with no images when nothing was rendered).</summary>
-    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true, bool wayBack = false, IReadOnlyList<StackException>? more = null)
+    /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then, when none of them refuses it, the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result (with no images when nothing was rendered). A <paramref name="kept"/> text (a version the app holds) is rendered all the same.</summary>
+    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true, bool wayBack = false, IReadOnlyList<StackException>? more = null, bool kept = false)
     {
-        if (ComposeCheck.Source(composeText) is { Count: > 0 } words) return (new CheckResult(words, []), new Dictionary<string, string>(), null);
+        var words = ComposeCheck.Source(composeText);
+        if (words.Count > 0 && !kept) return (new CheckResult(words, []), new Dictionary<string, string>(), null);
         using var scratch = files.Scratch(stack, composeText, env);
-        var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+        var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct, kept);
         if (config.Code is "unavailable" or "timeout") return (null, null, ComposeFailure(config));
         if (!config.Ok) return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
         IReadOnlyList<StackException> grants; IReadOnlyList<string> own; var netShared = false;
@@ -297,9 +298,10 @@ public sealed partial class DeployDesk(
             var context = ComposeContext.For(stack, Protected, more is null ? grants : [.. grants, .. more], own, netShared ? dbNetwork.Name : null) with { WayBack = wayBack };
             var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
             if (check is null) return (null, null, DockerSilent);
+            var result = new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed);
             // (decision 246) the one wall: a text that needs a file beside it that is not there is refused before anything is pulled, copied, stopped or recreated
-            if (check.Ok && await side.MissingAsync(stack, config.Active, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) is { } need) return (null, null, SideMissing(need.Name));
-            return (check, ComposeCheck.Images(config.Active), null);
+            if (result.Ok && await side.MissingAsync(stack, config.Active, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) is { } need) return (null, null, SideMissing(need.Name));
+            return (result, ComposeCheck.Images(config.Active), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }
@@ -357,7 +359,7 @@ public sealed partial class DeployDesk(
             if (!check.Refusals.Any(ComposeCheck.MayBeAlreadyDeclared)) break;
             if (!read.Add((version.Compose, version.Env))) continue;
             using var scratch = files.Scratch(stack, version.Compose, version.Env);
-            var rendered = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+            var rendered = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct, kept: true);
             if (!rendered.Ok) continue;
             ComposeCheck.Declare(rendered.Active, stack, use.Before);
             check = ComposeCheck.Run(configJson, context);
@@ -646,7 +648,7 @@ public sealed partial class DeployDesk(
         // Compose starts a service that is named, behind a profile or not: a version that no longer passes the rules (saved before they saw every profile) names only what a plain `up` would start anyway
         if (services.Count > 0 && back.Compose.Contains("profiles", StringComparison.Ordinal))
         {
-            var (check, images, error) = await CheckFileAsync(stack, back.Compose, back.Env, ct, wayBack: true);
+            var (check, images, error) = await CheckFileAsync(stack, back.Compose, back.Env, ct, wayBack: true, kept: true);
             if (error is not null || !check!.Ok) services = [.. services.Where(s => images?.ContainsKey(s) == true)];
         }
         return await compose.UpAsync(stack, paths.Compose, paths.Env, services, null, ct);

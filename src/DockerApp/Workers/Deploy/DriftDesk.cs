@@ -150,12 +150,12 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         return new Rendered(facts, doc.RootElement.GetProperty("services").EnumerateObject().ToDictionary(s => s.Name, s => s.Value.Clone(), StringComparer.Ordinal), output, folder, every.Replace("$$", "$", StringComparison.Ordinal));
     }
 
-    private async Task<Rendered?> RenderAsync(string stack, string text, string env, CancellationToken ct)
+    private async Task<Rendered?> RenderAsync(string stack, string text, string env, CancellationToken ct, bool kept = false)
     {
         try
         {
             using var scratch = files.Scratch(stack, text, env);
-            var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+            var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct, kept);
             return config.Ok ? Read(config.Active, config.Output, stack, Path.GetDirectoryName(scratch.Paths.Compose)!) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.LogWarning("A file for the drift check could not be written: {Reason}", e.GetType().Name); return null; }
@@ -486,7 +486,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         var stack = row.Name;
         var (running, error, blind) = await LookRunningAsync(mine, ct);
         if (running is null && !error) return DriftResult.None;
-        var stored = await RenderAsync(stack, current.Compose, current.Env, ct);
+        var stored = await RenderAsync(stack, current.Compose, current.Env, ct, kept: true);
         // a state that cannot be read still says which images run: an edit must not start an older one unnoticed (decision 214)
         async Task<DriftResult> UnreadableAsync(IReadOnlyList<string> missing, IReadOnlyCollection<string>? unlike = null, IReadOnlyList<StackException>? needs = null) =>
             new("unreadable", Gaps: await GapsAsync(stack, stored?.Facts, current.Compose, ct)) { Missing = missing, Unlike = [.. unlike ?? []], Blind = blind, Needs = needs ?? [] };
