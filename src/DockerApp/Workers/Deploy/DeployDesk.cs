@@ -532,7 +532,7 @@ public sealed partial class DeployDesk(
                     var nowKept = await points.DatabaseFoldersAsync(stop);               // asked before the containers are gone
                     var down = await compose.DownAsync(stack, paths.Compose, paths.Env, null, stop);
                     var old = down.Ok ? await points.GetAsync(backTo, stop) : null;
-                    var put = old is null ? "point_gone" : await points.PutBackAsync(old, stack, paths, state.Add, stop, nowKept);
+                    var put = old is null ? "point_gone" : await points.PutBackAsync(old, stack, paths, MayNameAsync, state.Add, stop, nowKept);
                     if (put != "ok")
                     {
                         state.Add("{\"data\": \"not_back\", \"stack\": \"stopped\"}");
@@ -645,14 +645,23 @@ public sealed partial class DeployDesk(
     private async Task<ComposeResult> WayBackUpAsync(string stack, StackPaths paths, StackVersion running, StackVersion back, CancellationToken ct)
     {
         if (ComposeDiff.ToRecreate(running.Compose, running.Env, back.Compose, back.Env) is not { } services) return await compose.UpAsync(stack, paths.Compose, paths.Env, true, null, ct);
-        // Compose starts a service that is named, behind a profile or not: a version that no longer passes the rules (saved before they saw every profile) names only what a plain `up` would start anyway
-        if (services.Count > 0 && back.Compose.Contains("profiles", StringComparison.Ordinal))
-        {
-            var (check, images, error) = await CheckFileAsync(stack, back.Compose, back.Env, ct, wayBack: true, kept: true);
-            if (error is not null || !check!.Ok) services = [.. services.Where(s => images?.ContainsKey(s) == true)];
-        }
-        return await compose.UpAsync(stack, paths.Compose, paths.Env, services, null, ct);
+        return await compose.UpAsync(stack, paths.Compose, paths.Env, await NameableAsync(stack, back.Compose, back.Env, services, ct), null, ct);
     }
+
+    /// <summary>
+    /// The services of <paramref name="services"/> that may be started by name. Compose starts a service that is named, behind a profile or not: a version that no longer passes the rules (saved before they saw every profile) names only what a
+    /// plain `up` would start anyway.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> NameableAsync(string stack, string composeText, string env, IReadOnlyList<string> services, CancellationToken ct)
+    {
+        if (services.Count == 0 || !composeText.Contains("profiles", StringComparison.Ordinal)) return services;
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct, wayBack: true, kept: true);
+        return error is null && check!.Ok ? services : [.. services.Where(s => images?.ContainsKey(s) == true)];
+    }
+
+    /// <summary>Whether the service of the version written to <paramref name="files"/> may be started by name (<see cref="NameableAsync"/>).</summary>
+    public async Task<bool> MayNameAsync(string stack, StackPaths files, string service, CancellationToken ct) =>
+        (await NameableAsync(stack, await File.ReadAllTextAsync(files.Compose, ct), await File.ReadAllTextAsync(files.Env, ct), [service], ct)).Count == 1;
 
     private bool HasNoRoom()
     {
@@ -696,7 +705,7 @@ public sealed partial class DeployDesk(
         var nowKept = await points.DatabaseFoldersAsync(stop);
         var down = await compose.DownAsync(stack, paths.Compose, paths.Env, null, stop);
         var point = down.Ok ? await points.GetAsync(before.Id, stop) : null;
-        var put = point is null ? "point_gone" : await points.PutBackAsync(point, stack, paths, state.Add, stop, nowKept);
+        var put = point is null ? "point_gone" : await points.PutBackAsync(point, stack, paths, MayNameAsync, state.Add, stop, nowKept);
         if (put is "volume_failed" or "db_failed") return "data_failed";
         if (put == "ok") state.BackAt = point!.Row.CreatedAt;
         var up = await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, stop);
@@ -782,7 +791,7 @@ public sealed partial class DeployDesk(
                     var down = await compose.DownAsync(w.Stack, newFiles.Compose, newFiles.Env, null, stop);
                     back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
                     var point = down.Ok ? await points.GetAsync(made.Id, stop) : null;
-                    var put = point is null ? "point_gone" : await points.PutBackAsync(point, w.Stack, back, w.State.Add, stop, nowKept);
+                    var put = point is null ? "point_gone" : await points.PutBackAsync(point, w.Stack, back, MayNameAsync, w.State.Add, stop, nowKept);
                     if (put != "ok")
                     {
                         dataBack = false;

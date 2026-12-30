@@ -26,6 +26,9 @@ public sealed record PointPlan(IReadOnlyList<OwnDb> Databases, string? SharedDat
     public bool Any => Databases.Count > 0 || SharedDatabase is not null || Volumes.Count > 0;
 }
 
+/// <summary>Whether a service of the version written to the files may be started by name (the deploy's rule for profiles).</summary>
+public delegate Task<bool> ServiceGate(string stack, StackPaths files, string service, CancellationToken ct);
+
 /// <summary>
 /// The backup before every update and the way back with the data (decision 187). A point is made as a step of the job: a dump of each database made INSIDE its container (<c>pg_dump -Fc</c>, <c>mariadb-dump --single-transaction</c>, by <c>docker exec</c>,
 /// streamed to a 0600 file in the backup folder; the shared server's one by <c>pg_dump</c> of only that database) and the existing copy of each named volume that holds more than a database's data (decision 69), without the database's own folders when it shares the volume (decision 207). The way back stops nothing itself: the caller has stopped the new version;
@@ -395,7 +398,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// (<c>point_gone</c>). Then the volumes (a volume that exists is removed and made again from its copy), the shared database (dropped and made again, only the one of this stack, owned by its user, then restored) and each own database (only its service of the old
     /// version is started, asked until ready, and the dump restored). The result is <c>ok</c> or a fixed code (<c>volume_failed</c>, <c>db_failed</c>); on a code the stack must stay stopped.
     /// </summary>
-    public async Task<string> PutBackAsync(Point point, string stack, StackPaths old, Action<string> note, CancellationToken ct, IReadOnlyDictionary<string, IReadOnlyList<string>>? nowKept = null)
+    public async Task<string> PutBackAsync(Point point, string stack, StackPaths old, ServiceGate mayStart, Action<string> note, CancellationToken ct, IReadOnlyDictionary<string, IReadOnlyList<string>>? nowKept = null)
     {
         var now = time.GetUtcNow();
         if (!point.Row.Usable(now)) return "point_gone";
@@ -427,7 +430,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile && await PutSharedAsync(stack, sharedFile.Name, sharedFile.Path!, note, ct) != "ok") return "db_failed";
         foreach (var f in point.Files.Where(f => f.Kind == "db_own"))
-            if (await PutOwnAsync(stack, f.Name, f.Engine ?? "postgres", f.Path!, old, note, ct) != "ok") return "db_failed";
+            if (await PutOwnAsync(stack, f.Name, f.Engine ?? "postgres", f.Path!, old, mayStart, note, ct) != "ok") return "db_failed";
         note("{\"data\": \"back\", \"from\": \"" + point.Row.CreatedAt.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture) + "\"}");
         return "ok";
     }
@@ -480,8 +483,10 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// <summary>
     /// Puts a database in a container of the stack's own back from a dump file: only its service of <paramref name="files"/> (the version that runs afterwards) is started, asked until ready, and the dump restored into a fresh database. <c>ok</c> or <c>db_failed</c>.
     /// </summary>
-    public async Task<string> PutOwnAsync(string stack, string service, string engine, string path, StackPaths files, Action<string> note, CancellationToken ct)
+    public async Task<string> PutOwnAsync(string stack, string service, string engine, string path, StackPaths files, ServiceGate mayStart, Action<string> note, CancellationToken ct)
     {
+        // a service that hides behind a profile in a version the rules refuse is not started by name; its dump is kept and the stack stays stopped
+        if (!await mayStart(stack, files, service, ct)) { note("{\"data\": \"failed\", \"step\": \"db_start\"}"); return "db_failed"; }
         var up = await compose.UpServicesAsync(stack, files.Compose, files.Env, [service], ct);
         if (!up.Ok) { note("{\"data\": \"failed\", \"step\": \"db_start\"}"); return "db_failed"; }
         var container = await ContainerOfServiceAsync(stack, service, ct);
