@@ -251,6 +251,25 @@ public sealed class TerminalHub(DockerAccess docker, TerminalStore store, Npgsql
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The old terminal recordings could not be removed"); }
     }
 
+    /// <summary>
+    /// The person's access ended (C-32): every open terminal of theirs, and of an AI that acts as them, is cut at once. An open that is under way is waited for, so it is cut too. The end of the recording is written by the session's own loop,
+    /// which is not waited for: the caller holds a transaction.
+    /// </summary>
+    public async Task EndOfAsync(string person, CancellationToken ct)
+    {
+        await _opening.WaitAsync(ct);
+        try
+        {
+            foreach (var s in _sessions.Values.Where(s => !s.IsEnded && s.Owner.Id == person).ToArray())
+            {
+                if (!s.TryFinish("closed")) continue;
+                await s.Stop.CancelAsync();
+                await s.Stream.DisposeAsync();
+            }
+        }
+        finally { _opening.Release(); }
+    }
+
     /// <summary>The app stops: every open session ends with the word <c>shutdown</c> and its recording is written. A session that a crash left open is marked <c>lost</c> at the next start (<see cref="TerminalStore.CloseLeftOpenAsync"/>).</summary>
     public async Task CloseAllAsync()
     {

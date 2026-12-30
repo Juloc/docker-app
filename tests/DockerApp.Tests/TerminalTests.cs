@@ -21,7 +21,7 @@ namespace DockerApp.Tests;
 /// Slice 9 (decision 77): the terminal of a container. The pure rules (text of a screen, the bounded buffer, the settings) need no database; the rest runs the app against the stand-in engine, whose exec starts a shell that echoes what it gets (it
 /// answers a line with "got: ...", "exit" ends it, "big" writes much, "colors" writes escape sequences). Waits poll with generous limits: nothing here sleeps for a fixed time to see something happen. Needs the test database (BASE_TEST_DB).
 /// </summary>
-public class TerminalTests
+public partial class TerminalTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Who loses access loses it at once: open terminals are cut and a waiting question of an install gets no yes; the way back starts a database behind a profile only in a version that passes the rules
 - No answer to an AI holds a value of a stack's settings, every service is checked, the backup answer is short; several accounts on one computer
 - A page no longer fails now and then right after somebody clicked on; the newest shared parts
 - A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version

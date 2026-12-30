@@ -58,6 +58,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         public readonly List<string> Kept = [], Warnings = [];
         public InstallQuestion? Question;
         public TaskCompletionSource<bool>? Answer;
+        public bool Unanswerable;                // the access of who started it ended: every question ends as nobody had answered
         public AddressProposal? Proposal;
         public Task<bool>? AddressAnswer;
         public string? CurrentStep;
@@ -356,11 +357,27 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         return null;
     }
 
+    /// <summary>The person's access ended (C-32): what waits for a yes in a job they started gets none, now or later.</summary>
+    public void DropQuestionsOf(string person)
+    {
+        foreach (var job in _jobs.Values.Where(j => j.Actor.Id == person))
+        {
+            TaskCompletionSource<bool>? waiting;
+            lock (job.Gate) { job.Unanswerable = true; waiting = job.Answer; job.Question = null; }
+            waiting?.TrySetResult(false);
+            if (waiting is not null) Tell(job);
+        }
+    }
+
     /// <summary>Puts a question on the job's page; the answer completes the task. The job goes on and waits for it where it needs it (<see cref="WaitAsync"/>).</summary>
     private Task<bool> Open(Job job, InstallQuestion q)
     {
         var waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (job.Gate) { job.Question = q; job.Answer = waiting; }
+        lock (job.Gate)
+        {
+            if (job.Unanswerable) waiting.TrySetResult(false);
+            else { job.Question = q; job.Answer = waiting; }
+        }
         Tell(job);
         return waiting.Task;
     }

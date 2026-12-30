@@ -130,6 +130,7 @@ public static class DockerAppHost
         configure?.Invoke(builder);
         DemoMachine.Apply(builder.Configuration, File.Exists);          // the invented machine of a demonstration, off in every normal install
         builder.Services.AddDockerApp();
+        builder.Services.AddSingleton<IAccessEnding, AccessEnds>();     // a person whose access ends loses what is open here (C-32)
         if (DemoMachine.On(builder.Configuration)) builder.Services.AddHostedService<DemoSeed>();
         // the place of the databases is in the menu only where there is a shared database server (the string may be put there without a restart); its page stays at its address
         var shared = new SharedDb(builder.Configuration);
