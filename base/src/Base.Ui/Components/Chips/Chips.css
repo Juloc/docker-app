@@ -169,6 +169,7 @@ a.chip:active, button.chip:active, label.chip:active { transform: translateY(1px
 .filter-group .chip-not:has(input:checked) { background: var(--danger-soft); color: var(--on-danger-soft); }
 
 /* ---- the pair of the filter dialog (FilterSheet.Sections): with, without, off; "without" is red ---- */
+@media (scripting: enabled) { b-filter .chip-pair > .chip-not { display: none; } }     /* with script the pair is ONE chip: with, without, off */
 .chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); color: var(--on-danger-soft); }
 
 /* ---- Chip.Cat: a category colour (decision 956): the icon wears it, the chosen chip is tinted with it and ringed; the words and the ring say it too ---- */

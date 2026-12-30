@@ -229,7 +229,7 @@ internal sealed class ToolCatalog
             var info = service.Info;
             ToolMarks.CheckNoUndo(type, info);          // a write that cannot be undone is always dangerous (decision 556)
             ToolMarks.CheckOutsideAndForeign(type, info);          // a read never goes out (decision 904)
-            var outside = info.GoesOut == true;
+            var outside = !info.IsRead && info.GoesOut != false;          // a write that does not say whether it goes out is taken as going out: it asks
             // a refusal carries the preview's answer, so its text of strangers reaches the caller through this tool too (decision 905)
             var foreign = info.ForeignText || info.Preview is { } shownFirst && all.FirstOrDefault(s => s.GetType() == shownFirst)?.Info.ForeignText == true;
             var entry = new JsonObject

@@ -147,7 +147,7 @@ public static class FileStore
             update file_links l set downloads = l.downloads + 1
             from files f, users u
             where l.token_hash = $1 and l.revoked_at is null and l.expires_at > $2 and (l.max_downloads is null or l.downloads < l.max_downloads)
-              and f.id = l.file_id and f.user_id = l.user_id and f.deleted_at is null and u.id = f.user_id and u.state = 'active'
+              and f.id = l.file_id and f.user_id = l.user_id and f.deleted_at is null and u.id = f.user_id and u.state = 'active' and u.hub_ended_at is null
             returning {Columns}
             """, ReadRow, ct, hash, now);
         return rows.Count == 1 ? rows[0] : null;

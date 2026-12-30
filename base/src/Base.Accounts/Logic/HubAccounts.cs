@@ -9,7 +9,7 @@ namespace Base.Accounts;
 /// The accounts side of "Sign in through the hub" (AUTH-13): the person of the centre becomes a person here, by <c>sub</c> only (never by name or mail),
 /// the role comes from the centre at every sign-in, and then the app makes its OWN session, exactly as after a password. Of the centre's token only the ID token stays, as the hint for its sign-out (AUTH-14).
 /// </summary>
-public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditStore audit, AppRoles roles, NpgsqlDataSource db, AccountOptions options, ILogger<HubAccounts> log, IRegistrationHook? hook = null, IEnumerable<IPersonChanged>? changed = null)
+public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditStore audit, AppRoles roles, NpgsqlDataSource db, AccountOptions options, ILogger<HubAccounts> log, AccessEnding ending, IRegistrationHook? hook = null, IEnumerable<IPersonChanged>? changed = null)
 {
     private static readonly Error NoAccess = Error.Forbidden("hub.no_access", "The central sign-in gave no role this app knows.");
     private static readonly Error NoWayIn = Error.Conflict("hub.way_in", "Nothing else would sign this account in.");
@@ -197,6 +197,43 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
         if (ended > 0 && sub is not null && await users.FindByHubSubAsync(sub, ct) is { } user) await AuditAsync(user.Name, "hub.logout", null, ended.ToString());
         log.LogInformation("Back-channel logout: {Count} session(s) ended", ended);
         return ended;
+    }
+
+    /// <summary>
+    /// Back-channel logout of a person whose access ended at the hub (<c>access_ended</c>): in ONE transaction, everything <see cref="AccessEnding"/> ends for the account joined by this <paramref name="sub"/>, and the account is marked, so that no key,
+    /// session or password counts until a new sign-in through the hub. The last active administrator is not marked: they keep their own way in (nobody locks the app); their sessions and keys end too.
+    /// <paramref name="remember"/> notes the token in the same transaction, so a failure lets the hub send it again; false (nothing changed) when it was seen before.
+    /// </summary>
+    public async Task<bool> EndAccessAsync(string? sid, string sub, Func<NpgsqlConnection, NpgsqlTransaction, Task<bool>> remember, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        if (!await remember(conn, tx)) return false;
+        // as at every logout of the hub: the sign-ins that wait for a press first (a join pressed at this moment holds its row), then the sessions
+        await conn.ExecAsync(tx, "delete from hub_joins where sid = $1::text or sub = $2::text", ct, sid, sub);
+        Guid? person = null; var name = "";
+        await using (var find = conn.Cmd(tx, $"select u.id, u.name from users u where u.hub_sub = $1 and {UserStore.AtThisHubSql}", sub))
+        await using (var r = await find.ExecuteReaderAsync(ct))
+            if (await r.ReadAsync(ct)) (person, name) = (r.GetGuid(0), r.GetString(1));
+        if (person is not { } id)
+        {
+            await conn.ExecAsync(tx, SessionStore.DeleteByHubSql, ct, sid, sub);
+            await tx.CommitAsync(ct);
+            return true;
+        }
+        // the codes before the rows of the people (the order of the locks of AccessEnding); then the administrators, so two endings at once cannot both count on the other
+        await conn.ExecAsync(tx, "delete from connect_codes where user_id = $1", ct, id);
+        await conn.ExecAsync(tx, "select id from users where 'admin' = any(roles) order by id for update", ct);
+        bool lastAdmin;
+        await using (var cmd = conn.Cmd(tx, $"select exists (select 1 from users where id = $1 and {UserStore.SigningAdmin}) and not exists (select 1 from users where id <> $1 and {UserStore.SigningAdmin})", id))
+            lastAdmin = await cmd.ExecuteScalarAsync(ct) is true;
+        var ended = await ending.EndAsync(SqlTx.Over(conn, tx), id, ct);
+        if (!lastAdmin) await conn.ExecAsync(tx, "update users set hub_ended_at = coalesce(hub_ended_at, now()) where id = $1", ct, id);
+        var detail = $"sessions {ended.Sessions}, keys {ended.Keys}" + (ended.Apps.Count > 0 ? ", connections " + string.Join(", ", ended.Apps) : "") + (lastAdmin ? ", last administrator keeps the own sign-in" : "");
+        await audit.AddAsync(conn, tx, name, "hub.access_ended", null, detail, ct);
+        await tx.CommitAsync(ct);
+        log.LogWarning("Back-channel logout: the access of {User} ended at the hub ({Detail})", name, detail);
+        return true;
     }
 
     private static string Truncate(string? s) => s is null ? "" : s.Length <= 30 ? s : s[..30];

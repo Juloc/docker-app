@@ -105,7 +105,7 @@ public readonly record struct ServiceInfo
 
     /// <summary>
     /// Whether the service gives something to the outside or starts what comes from elsewhere (decision 904): it opens an address given by the caller, publishes, shares, sends, invites, makes something reachable from the internet, adds a source,
-    /// or starts an image or program from elsewhere. Null (the default): nobody said; true: it does; false: somebody looked and it stays inside. Independent of <see cref="Danger"/>: a routine tool that goes out is still one. Through the tool door a tool that says
+    /// or starts an image or program from elsewhere. Null (the default): nobody said, and the tool door takes a write that says nothing as going out (it asks); true: it does; false: somebody looked and it stays inside. Independent of <see cref="Danger"/>: a routine tool that goes out is still one. Through the tool door a tool that says
     /// true runs only when the person approved exactly these values (TOOL-03): never by a freed tool, never by a chat's yes, never by a card. The start stops when a read says true (an address chosen by the caller can carry data out), so it must be a write that asks.
     /// When in doubt, true: no words around a text make a model immune, the wall is the gate and the person's button.
     /// </summary>

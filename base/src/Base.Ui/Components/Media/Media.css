@@ -62,6 +62,11 @@
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > * + :not(:where(dialog, [popover], .quick-sheet, .side-panel, .sheet-scrim, .dd-scrim, .full-window, .dv-full, .toasts, .status-lines)) { margin-top: var(--s3); }     /* not what lies over the page (fixed): a margin moved an open sheet down and left a light strip above its veil */
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > :is(.hero-carousel, .media-row) + .media-row { margin-top: calc(var(--s4) + 2px); }
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .media-row + .media-row { margin-top: calc(var(--s5) - 2px); }
+/* a part that draws no box of its own (display: contents: a SwapPart, a Menu) hands its distance on to what stands in it, and a row in one keeps the distance of a row (decision 1162) */
+:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > * + :is(.swap-part, b-swap, b-menu) > :first-child { margin-top: inherit; }
+:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > :is(.hero-carousel, .media-row) + .swap-part:has(> .media-row:first-child) { margin-top: calc(var(--s4) + 2px); }
+:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .media-row + .swap-part:has(> .media-row:first-child), :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .swap-part:has(> .media-row) + .media-row, :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .media-row + .swap-part:empty + .media-row { margin-top: calc(var(--s5) - 2px); }
+:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .hero-carousel + .swap-part:empty + .media-row { margin-top: calc(var(--s4) + 2px); }
 
 /* a row of cards: one row that scrolls sideways at every width; padding keeps the plates' shadows inside the scroller */
 .media-list, .media-rank-list { margin: 0; padding: 0; list-style: none; }

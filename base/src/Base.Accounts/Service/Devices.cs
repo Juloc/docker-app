@@ -50,3 +50,13 @@ public sealed class EndOtherDevices(AccountService accounts) : Service<None, int
     protected override async ValueTask<Result<int>> Run(Call<None> c) =>
         await accounts.LogoutOthersAsync(CallerIdentity.Of(c), c.Client.Address, c.Ct);
 }
+
+/// <summary><see cref="EndOtherDevices"/>, and every key of the person ends with those devices, the tool door's too (the box "Also end all keys"). A service of its own, so that what runs the other one (a platform action) keeps its input.</summary>
+[NoTool("a service of the accounts is never a tool (TOOL-04)")]
+public sealed class EndOtherDevicesAndKeys(AccountService accounts) : Service<None, int>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Danger = Danger.Dangerous };
+
+    protected override async ValueTask<Result<int>> Run(Call<None> c) =>
+        await accounts.LogoutOthersAsync(CallerIdentity.Of(c), c.Client.Address, c.Ct, endAllKeys: true);
+}

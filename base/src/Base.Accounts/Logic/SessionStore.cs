@@ -33,7 +33,7 @@ public sealed class SessionStore(NpgsqlDataSource db)
     public const int TouchMinutes = 10;
 
     /// <summary>A session that has not run out, of a person who may sign in (aliases <c>s</c> and <c>u</c>): the list of devices and the sessions kept aside (decision 1156) use it; everything that answers a request uses <see cref="Valid"/>.</summary>
-    internal static readonly string Alive = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.outside or u.hub_linked)";
+    internal static readonly string Alive = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and u.hub_ended_at is null and (u.totp_confirmed or u.outside or u.hub_linked)";
 
     /// <summary>The one condition of a valid session (aliases <c>s</c> for the session and <c>u</c> for the person); the page pipeline's statements reuse this text. A session kept aside on a browser (<c>parked</c>) is not valid.</summary>
     internal static readonly string Valid = Alive + " and s.parked is null";
@@ -52,10 +52,12 @@ public sealed class SessionStore(NpgsqlDataSource db)
     /// <summary>
     /// The session of a sign-in through the hub, made only while the person still is that person of the hub: active, still with this <c>sub</c>, and, for a joined account, at the hub it was joined at (<see cref="UserStore.AtThisHubSql"/>). The row of the person is
     /// locked for it, so a disconnect or a block at the same moment either comes first (then there is no session: null) or afterwards (then it ends this one).
+    /// The hub lets the person in again, so a mark that their access had ended (<c>hub_ended_at</c>) goes with this; the keys that ended then stay ended.
     /// </summary>
     public Task<string?> CreateViaHubAsync(Guid userId, string hubSub, string? ip, string? userAgent, string hubSid, string? hubHint, DateTimeOffset? confirmedAt, CancellationToken ct = default) =>
         db.InTransactionAsync<string?>(async (conn, tx) =>
         {
+            await conn.ExecAsync(tx, $"update users u set hub_ended_at = null where u.id = $1 and u.hub_sub = $2 and u.state = 'active' and u.hub_ended_at is not null and {UserStore.AtThisHubSql}", ct, userId, hubSub);
             await using (var held = conn.Cmd(tx, $"select 1 from users u where u.id = $1 and u.hub_sub = $2 and u.state = 'active' and {UserStore.AtThisHubSql} for share of u", userId, hubSub))
                 if (await held.ExecuteScalarAsync(ct) is null) return null;
             return await CreateAsync(conn, tx, userId, ip, userAgent, hubSid, hubHint, confirmedAt, ct);
@@ -121,11 +123,11 @@ public sealed class SessionStore(NpgsqlDataSource db)
     public async Task<bool> DeleteByIdAsync(Guid userId, Guid sessionId, CancellationToken ct = default) =>
         await db.ExecAsync("delete from sessions where user_id = $1 and id = $2", ct, userId, sessionId) == 1;
 
-    public Task<int> DeleteOthersAsync(Guid userId, Guid keepId, CancellationToken ct = default) =>
+    public Task<int> DeleteOthersAsync(Guid userId, Guid keepId, CancellationToken ct = default, bool endAllKeys = false) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
             var ended = await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and id <> $2", ct, userId, keepId);
-            await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, userId);          // the keys of the app's own doors end with them (decision 1088)
+            await conn.ExecAsync(tx, endAllKeys ? AccessTokenStore.EndAllSql : AccessTokenStore.EndScopedSql, ct, userId);          // the keys of the app's own doors end with them (decision 1088), or every key
             return ended;
         }, ct);
 
@@ -149,8 +151,9 @@ public sealed class SessionStore(NpgsqlDataSource db)
     /// The back-channel logout of the central sign-in: ends the sessions that the hub made (never one of a password or a passkey of a joined account) for this central session (<paramref name="sid"/>) of this person
     /// (<paramref name="sub"/>). With only one of the two, that one decides; a sid that belongs to another person ends nothing.
     /// </summary>
-    public Task<int> DeleteByHubAsync(string? sid, string? sub, CancellationToken ct = default) =>
-        db.ExecAsync("delete from sessions s using users u where u.id = s.user_id and s.hub_sid is not null and u.hub_sub is not null and ($1::text is null or s.hub_sid = $1) and ($2::text is null or u.hub_sub = $2) and ($1::text is not null or $2::text is not null)", ct, sid, sub);
+    public Task<int> DeleteByHubAsync(string? sid, string? sub, CancellationToken ct = default) => db.ExecAsync(DeleteByHubSql, ct, sid, sub);
+
+    internal const string DeleteByHubSql = "delete from sessions s using users u where u.id = s.user_id and s.hub_sid is not null and u.hub_sub is not null and ($1::text is null or s.hub_sid = $1) and ($2::text is null or u.hub_sub = $2) and ($1::text is not null or $2::text is not null)";
 
     /// <summary>
     /// The back-channel logout of the outside provider (AUTH-19): ends the sessions made for that provider's session (<paramref name="sid"/>) and/or person (<paramref name="sub"/>) of this <paramref name="issuer"/>. With only one of the two, that one decides.

@@ -85,6 +85,24 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         return app;
     }
 
+    /// <summary>
+    /// Takes back the key of every app this person had allowed (their access ends): under the lock of each origin, then <see cref="ConnectOptions.OnChanged"/> in the same transaction, as an unlink. Returns the names of the apps.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> RevokeGrantedByAsync(SqlTx tx, ConnectOptions options, Guid person, CancellationToken ct)
+    {
+        var names = new List<string>();
+        var origins = await tx.QueryAsync("select origin from connected_apps where granted_by = $1 and key_hash is not null and revoked_at is null order by lower(origin)", static r => r.GetString(0), ct, person);
+        foreach (var origin in origins)
+        {
+            await tx.ExecAsync(LockSql, ct, origin);
+            var app = (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = now() where lower(origin) = lower($1) and granted_by = $2 and key_hash is not null and revoked_at is null returning {Columns}", Read, ct, origin, person)).FirstOrDefault();
+            if (app is null) continue;
+            names.Add(app.Name);
+            if (options.OnChanged is { } hook) await hook(tx, app, app.Scopes, [], ct);
+        }
+        return names;
+    }
+
     // ---- the exchange: a transaction of its own ----
 
     /// <summary>
@@ -144,7 +162,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
             return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "proof"));
         // the person who allowed it must still be there, active, and allowed to connect apps (the code lives only a minute, but a blocked or demoted administrator's grant is not honoured)
         string? state = null, role = null;
-        await using (var who1 = conn.Cmd(tx, "select state, coalesce(roles[1], '') from users where id = $1", userId))
+        // for share: an ending of this person's access at the same moment comes first (then the grantor is refused) or waits and takes the key back
+        await using (var who1 = conn.Cmd(tx, "select state, coalesce(roles[1], '') from users where id = $1 and hub_ended_at is null for share", userId))
         await using (var wr = await who1.ExecuteReaderAsync(ct))
             if (await wr.ReadAsync(ct)) { state = wr.GetString(0); role = wr.GetString(1); }
         if (state != "active" || role is null || !permissions.Has(role, BasePermissions.Settings))
@@ -202,9 +221,10 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
     {
         // the rights the origin held before (none when its key was taken back); one lock per origin, so the "before" is the state this exchange really changes
         string[] before = [];
-        await using (var bc = conn.Cmd(tx, "select scopes from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", m.Origin))
+        Guid? grantedByBefore = null;
+        await using (var bc = conn.Cmd(tx, "select scopes, granted_by from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", m.Origin))
         await using (var br = await bc.ExecuteReaderAsync(ct))
-            if (await br.ReadAsync(ct)) before = br.GetFieldValue<string[]>(0);
+            if (await br.ReadAsync(ct)) (before, grantedByBefore) = (br.GetFieldValue<string[]>(0), br.IsDBNull(1) ? null : br.GetGuid(1));
         var key = ConnectRules.NewKey();
         var keyHashNew = ConnectRules.Hash(key);
         var heldHash = m.HeldKey is null ? null : ConnectRules.Hash(m.HeldKey);
@@ -228,7 +248,7 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         var over = SqlTx.Over(conn, tx);
         if (options.OnChanged is not null && !before.OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(app.Scopes.OrderBy(s => s, StringComparer.Ordinal), StringComparer.Ordinal))
             await NotifyChangedAsync(over, app, before, app.Scopes, ct);
-        var extra = options.OnGranted is { } granted ? await granted(over, new ConnectGrant(app, made, m.Via, m.GrantedBy, m.Extras), ct) : null;
+        var extra = options.OnGranted is { } granted ? await granted(over, new ConnectGrant(app, made, m.Via, m.GrantedBy, m.Extras) { ScopesBefore = before, GrantedByBefore = grantedByBefore }, ct) : null;
         return new Made(app, made ? key : null, extra);
     }
 

@@ -189,8 +189,7 @@ public static class LiveChannel
 {
     /// <summary>
     /// Maps a server-sent event stream (<c>GET path</c>) guarded as a page is: a session, the permission, the same-origin fetch; the answer is <c>text/event-stream</c>, never kept (<c>no-store</c>), with a heartbeat. The request's read connection
-    /// is given back BEFORE the stream waits (a stream must not hold it, design 1.0 risk 10), a person has at most <see cref="LiveOptions.PerPerson"/> streams (429 beyond), and a stream ends after <see cref="LiveOptions.MaxAge"/> so the session is
-    /// checked again when the browser reconnects. <paramref name="topic"/> names the topic of a caller (<c>"items:" + caller.UserId</c>); what it publishes to is the app's own (<see cref="LiveHub.Publish"/>, a <see cref="WriteNotifier"/> handler).
+    /// is given back BEFORE the stream waits (a stream must not hold it, design 1.0 risk 10), a person has at most <see cref="LiveOptions.PerPerson"/> streams (429 beyond), a stream looks at its session once a heartbeat and ends when the session ended, and it ends after <see cref="LiveOptions.MaxAge"/> anyway. <paramref name="topic"/> names the topic of a caller (<c>"items:" + caller.UserId</c>); what it publishes to is the app's own (<see cref="LiveHub.Publish"/>, a <see cref="WriteNotifier"/> handler).
     /// The path is on the one list a test compares (<see cref="LiveStreams.Mapped"/>); keep it under <c>/api/live/</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapLiveStream(this IEndpointRouteBuilder endpoints, string path, string permission, Func<Caller, string> topic) =>
@@ -261,6 +260,14 @@ public static class LiveChannel
                 await WriteAsync(response, ": ready\n\n", ct);
                 using var age = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 age.CancelAfter(options.MaxAge);
+                // the session is looked at again once a heartbeat, also while events keep coming (as a stream of a service does): a person whose session ended is not told anything more
+                var looked = System.Diagnostics.Stopwatch.GetTimestamp();
+                async ValueTask<bool> HoldsAsync()
+                {
+                    if (System.Diagnostics.Stopwatch.GetElapsedTime(looked) < options.Heartbeat) return true;
+                    looked = System.Diagnostics.Stopwatch.GetTimestamp();
+                    return await scope.CallerStillHoldsAsync(age.Token);
+                }
                 try
                 {
                     while (!age.IsCancellationRequested)
@@ -269,10 +276,14 @@ public static class LiveChannel
                         beat.CancelAfter(options.Heartbeat);
                         try
                         {
-                            if (!await sub.Reader.WaitToReadAsync(beat.Token)) break;
+                            if (!await sub.Reader.WaitToReadAsync(beat.Token) || !await HoldsAsync()) break;
                             while (sub.Reader.TryRead(out var e)) await WriteAsync(response, Frame(e), ct);
                         }
-                        catch (OperationCanceledException) when (beat.IsCancellationRequested && !age.IsCancellationRequested) { await WriteAsync(response, ": ping\n\n", ct); }
+                        catch (OperationCanceledException) when (beat.IsCancellationRequested && !age.IsCancellationRequested)
+                        {
+                            if (!await HoldsAsync()) break;
+                            await WriteAsync(response, ": ping\n\n", ct);
+                        }
                     }
                 }
                 catch (OperationCanceledException) { /* the person left, or the stream is old: the browser reconnects */ }

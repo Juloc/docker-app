@@ -17,7 +17,7 @@ internal sealed class PaperlessScheduler(PaperlessStore store, PaperlessOptions 
         var due = await store.Data.QueryAsync("""
             select s.user_id, s.kind from paperless_searches s
               join paperless_connections c on c.user_id = s.user_id
-              join users u on u.id = s.user_id and u.state = 'active'
+              join users u on u.id = s.user_id and u.state = 'active' and u.hub_ended_at is null
             where s.enabled and (s.last_run_at is null or s.last_run_at <= $1)
             """, static r => (Person: r.GetGuid(0), Kind: r.GetString(1)), ct, time.GetUtcNow() - TimeSpan.FromMinutes(setup.Interval));
         foreach (var (person, kind) in due.Where(d => options.Find(d.Kind) is not null))

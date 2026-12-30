@@ -46,11 +46,14 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
     /// <summary>Ends every key of an app's own scope a person has, never a tool token: what a new password, a new authenticator and "sign out all others" do, in their own transaction.</summary>
     internal const string EndScopedSql = "update access_tokens set revoked_at = now() where user_id = $1 and scope <> 'tools' and revoked_at is null";
 
+    /// <summary>Ends every key a person has, tool tokens too: the box "Also end all keys" of a new password and of "sign out all others".</summary>
+    internal const string EndAllSql = "update access_tokens set revoked_at = now() where user_id = $1 and revoked_at is null";
+
     /// <summary>Whether a string could be a token of ours at all (no database is asked for one that cannot).</summary>
     public static bool LooksLikeToken(string? token) => token is { Length: > 8 and <= MaxLength } && token.StartsWith(Prefix, StringComparison.Ordinal);
 
-    /// <summary>The one condition on the person that makes a token usable: the same as a session's (<see cref="SessionStore.Valid"/>), alias <c>u</c>: active, and set up or of the hub.</summary>
-    internal const string PersonUsable = "u.state = 'active' and (u.totp_confirmed or u.outside or u.hub_linked)";
+    /// <summary>The one condition on the person that makes a token usable: the same as a session's (<see cref="SessionStore.Valid"/>), alias <c>u</c>: active, not ended at the hub, and set up or of the hub.</summary>
+    internal const string PersonUsable = "u.state = 'active' and u.hub_ended_at is null and (u.totp_confirmed or u.outside or u.hub_linked)";
 
     // the first parameter says whether the caller sees everybody's (an administrator); the second is the caller
     internal const string ListSql = """
@@ -62,12 +65,8 @@ public sealed class AccessTokenStore(NpgsqlDataSource db)
         limit 200
         """;
 
-    internal const string PeopleSql = $"select u.id, u.name from users u where ($1 or u.id = $2) and {PersonUsable} order by lower(u.name) limit 200";
-
     internal static AccessTokenRow ReadRow(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.Time(5), r.TextOrNull(6), r.Time(7), r.IsDBNull(8) ? null : r.Time(8), r.IsDBNull(9) ? null : r.Time(9), r.GetString(10), r.GetString(11));
-
-    internal static TokenPerson ReadPerson(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1));
 
     /// <summary>
     /// Makes a token for a person inside the caller's transaction and returns it (the only time it exists in clear). The person is read with a share lock, so one who is blocked or deleted at the same moment cannot be given a token; null when there is

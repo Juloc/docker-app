@@ -61,7 +61,7 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack) { flex-direction: column; gap: var(--sheet-gap); min-width: 0; }
 .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack):not([hidden], [data-if], [data-unless]) { display: flex; }     /* a ShownWhen decides itself whether it is seen (it is a .stack, so a column when it is) */
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack, .filter-form)) > form:is(.stack, .form):not([hidden]) { display: contents; }
-:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > * { flex-shrink: 0; margin-block: 0; }
+:is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > :not(:where(b-filter)) { flex-shrink: 0; margin-block: 0; }     /* the filter window's column scrolls inside itself, so it takes the height that is there (decision 1164) */
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > form:is(.stack, .form) > * { flex-shrink: 0; margin-block: 0; }
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack), .sheet-body :is(.card, .fold-body, .fr-b, .sheet-col, .stack) > form) > :is(.btn:not(.wide), .btn-split, .badge) { align-self: flex-start; }
 /* a card's title stands inside its card, on the edge of its words (outside a dialog it floats above the card, CardTitle.css) */

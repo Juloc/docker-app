@@ -437,18 +437,18 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         finally { limiter.End(busy); }
     }
 
-    /// <summary>Sets a new password. Every other device is signed out, this one stays.</summary>
-    public async Task<Result> ChangePasswordAsync(SessionIdentity who, string? current, string? next, string ip, CancellationToken ct = default)
+    /// <summary>Sets a new password. Every other device is signed out, this one stays. <paramref name="endAllKeys"/>: every key of the person ends with it, the tool door's too.</summary>
+    public async Task<Result> ChangePasswordAsync(SessionIdentity who, string? current, string? next, string ip, CancellationToken ct = default, bool endAllKeys = false)
     {
         var verified = await VerifyCurrentAsync(who, current, ip, ct);
         if (!verified.Ok) return verified.Error!;
         var user = verified.Value;
         if (PasswordPolicy.Problem(next, user.Name) is { } problem) return Field("next", problem, "The password is not strong enough.");
         if (next == current) return Field("next", "password.same", "The new password must differ from the current one.");
-        await users.SetPasswordAsync(user.Id, await hasher.HashAsync(next!), endSessions: true, ct, keepSession: who.Id);
+        await users.SetPasswordAsync(user.Id, await hasher.HashAsync(next!), endSessions: true, ct, keepSession: who.Id, endAllKeys: endAllKeys);
         limiter.Succeed("acct:" + user.Id);
         log.LogWarning("Account: password changed for {User} from {Ip}, other devices signed out", user.Name, ip);
-        await AuditAsync(user.Name, "password.changed", ip);
+        await AuditAsync(user.Name, "password.changed", ip, endAllKeys ? "every key ended" : null);
         await PersonChangedHooks.NotifyAsync(changed, new PersonChange(user.Id, PersonChangeKind.PasswordChanged), log, ct);       // after the commit (IPersonChanged)
         return Result.Success;
     }
@@ -561,12 +561,12 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         await AuditAsync(userName, "logout", ip);
     }
 
-    public async Task<int> LogoutOthersAsync(SessionIdentity who, string ip, CancellationToken ct = default)
+    public async Task<int> LogoutOthersAsync(SessionIdentity who, string ip, CancellationToken ct = default, bool endAllKeys = false)
     {
-        var ended = await sessions.DeleteOthersAsync(who.UserId, who.Id, ct);
+        var ended = await sessions.DeleteOthersAsync(who.UserId, who.Id, ct, endAllKeys);
         // "end all other devices" also forgets every remembered device: a device that was signed out must not come back by its cookie (AUTH-18)
         var forgotten = await devices.ForgetAllAsync(who.UserId, ct);
-        if (ended > 0) await AuditAsync(who.UserName, "sessions.ended", ip, ended.ToString());
+        if (ended > 0 || endAllKeys) await AuditAsync(who.UserName, "sessions.ended", ip, ended + (endAllKeys ? ", every key ended" : ""));
         if (forgotten > 0) await AuditAsync(who.UserName, "devices.forgotten", ip, forgotten.ToString());
         await PersonChangedHooks.NotifyAsync(changed, new PersonChange(who.UserId, PersonChangeKind.SignedOutEverywhere), log, ct);       // after the commit (IPersonChanged)
         return ended;

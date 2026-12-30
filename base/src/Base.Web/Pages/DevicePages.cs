@@ -42,16 +42,21 @@ internal sealed class DeviceEndPage(ReadDevices read, EndDevice end, DropHubJoin
 
 /// <summary>The question before every device except this one is signed out; the answer is a hint with how many there were.</summary>
 [Page("/account/devices/end-others", Permissions.Session, MaxBody = 4096)]
-internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers, TokenScopes scopes) : Page
+internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers, EndOtherDevicesAndKeys endWithKeys, ReadHasPassword readHas, TokenScopes scopes) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private bool _toolKeys;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        if (await c.Run(readHas, default) is { Ok: true } has) _toolKeys = has.Value.HasToolKeys;
+    }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(endOthers, default);
+        var result = form.Get(EndAllKeys.Name) == "1" ? await c.Run(endWithKeys, default) : await c.Run(endOthers, default);
         return result.Ok ? PageResult.Redirect("/account", "devices.ended_others") : PageResult.Fail(result.Error!);
     }
 
     public override void Define(PageBody page) =>
-        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text"), .. scopes.Any ? [new Muted("account.keys_end")] : Array.Empty<IComponent>()], "devices.end_others", "/account/devices/end-others", "/account"));
+        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text"), .. scopes.Any ? [new Muted("account.keys_end")] : Array.Empty<IComponent>()], "devices.end_others", "/account/devices/end-others", "/account") { Fields = EndAllKeys.Box(_toolKeys, Form) });
 }

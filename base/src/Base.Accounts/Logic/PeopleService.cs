@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// One role per person, from the list of the app. Somebody must always be able to administer the app, so the last active admin can neither lose the
 /// role nor be blocked or deleted (AUTH-12). Every change is written to the history of that person, with the name of the admin (AUTH-10).
 /// </summary>
-public sealed class PeopleService(UserStore users, SessionStore sessions, RememberedDeviceStore devices, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
+public sealed class PeopleService(UserStore users, SessionStore sessions, AccessEnding ending, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
     AppRoles roles, AccountOptions options, TimeProvider clock, IEnumerable<IPersonDeleting> deleting, ILogger<PeopleService> log, IRegistrationHook? hook = null, IEnumerable<IPersonChanged>? changed = null)
 {
     // Changes that could leave the app without an admin run one at a time. An app is one container (OPS-01), so a lock in the process is enough.
@@ -89,9 +89,11 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
             if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountOtherActiveAdminsAsync(person.Id, ct) == 0) return LastAdmin;
             var already = blocked ? person.State == PersonState.Blocked : person.State == PersonState.Active;       // nothing to change: no hook
             did = !already;
-            await users.SetStateAsync(person.Id, blocked ? PersonState.Blocked : PersonState.Active, ct);
-            if (blocked) { await sessions.DeleteAllOfAsync(person.Id, ct); await devices.ForgetAllAsync(person.Id, ct); }       // a blocked person is out now, and no remembered device brings them back (AUTH-18)
-            if (blocked) await AuditAsync(person.Name, "person.blocked", ip, $"by {actor.UserName}");
+            // a blocked person is out now, with every key and link, and unblocking brings none of them back (AccessEnding, one transaction with the block)
+            AccessEnded? ended = null;
+            if (blocked) ended = await ending.RunAsync(person.Id, tx => users.SetStateAsync(tx, person.Id, PersonState.Blocked, ct), ct);
+            else await users.SetStateAsync(person.Id, PersonState.Active, ct);
+            if (blocked) await AuditAsync(person.Name, "person.blocked", ip, $"by {actor.UserName}{Ended(ended!)}");
             else await AuditAsync(person.Name, "person.unblocked", ip, $"by {actor.UserName}");
             log.LogWarning("People: {Admin} changed the block of {User}, blocked now: {Blocked}", actor.UserName, person.Name, blocked);
             return Result.Success;
@@ -115,12 +117,16 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
         return await ChangeAsync(id, async person =>
         {
             if (person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountOtherActiveAdminsAsync(person.Id, ct) == 0) return LastAdmin;
-            await users.DeleteAsync(person.Id, ct);                   // sessions, settings, invitations and recovery codes go with the row
-            await AuditAsync(person.Name, "person.deleted", ip, $"by {admin.Name}");
+            // what outlives the row (the keys of apps they allowed, invitations they made, the app's own rows) ends with it, in one transaction; sessions, settings and recovery codes go with the row
+            var ended = await ending.RunAsync(person.Id, tx => users.DeleteAsync(tx, person.Id, ct), ct);
+            await AuditAsync(person.Name, "person.deleted", ip, $"by {admin.Name}{Ended(ended)}");
             log.LogWarning("People: {Admin} deleted {User}", admin.Name, person.Name);
             return Result.Success;
         }, ct);
     }
+
+    // the connected apps whose key the person had allowed stop working with them: the history names them, so another administrator connects them again
+    private static string Ended(AccessEnded ended) => ended.Apps.Count == 0 ? "" : ", connections ended: " + string.Join(", ", ended.Apps);
 
     private async Task<Result> ChangeAsync(Guid id, Func<UserRow, Task<Result>> change, CancellationToken ct)
     {

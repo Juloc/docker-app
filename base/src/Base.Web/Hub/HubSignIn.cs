@@ -183,12 +183,17 @@ public sealed class HubSignIn(HubSettingsStore settings, HubDirectory directory,
         if (!meta.Ok) return meta.Error!;
         var token = await tokens.ValidateLogoutTokenAsync(jwt, meta.Value, cfg.ClientId!, ctx.RequestAborted);
         if (!token.Ok) { log.LogWarning("A logout token was refused: {Why}", token.Error!.Message); return Error.Invalid("hub.token", "The logout token is not valid."); }
-        if (!await flows.RememberLogoutAsync(token.Value.Jti, token.Value.ExpiresAt, ctx.RequestAborted))
+        var said = token.Value;
+        // access_ended is read from the checked token alone, never from the form; without it this is the ordinary logout
+        var fresh = said is { AccessEnded: true, Sub: { } sub }
+            ? await accounts.EndAccessAsync(said.Sid, sub, (conn, tx) => flows.RememberLogoutAsync(conn, tx, said.Jti, said.ExpiresAt, ctx.RequestAborted), ctx.RequestAborted)
+            : await flows.RememberLogoutAsync(said.Jti, said.ExpiresAt, ctx.RequestAborted);
+        if (!fresh)
         {
             log.LogWarning("A logout token was presented twice and ignored");
             return Error.Invalid("hub.token", "The logout token was used before.");
         }
-        await accounts.EndSessionsAsync(token.Value.Sid, token.Value.Sub, ctx.RequestAborted);
+        if (!said.AccessEnded) await accounts.EndSessionsAsync(said.Sid, said.Sub, ctx.RequestAborted);
         return Result.Success;
     }
 

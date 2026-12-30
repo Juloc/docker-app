@@ -67,10 +67,20 @@ public sealed record ConnectExtra(string Name, ConnectExtraKind Kind, string Tex
 /// <summary>
 /// What <see cref="ConnectOptions.OnGranted"/> is told, inside the transaction of the exchange: the app as it is after the change, whether this exchange MADE the key (always for an install), how it came (<see cref="Via"/>: <c>consent</c> or <c>install</c>),
 /// the person who allowed it (null for an install), and the checked extras (the ones of the request, or the ones the install hook gave).
+/// <para>
+/// <see cref="ConnectedApp.Scopes"/> of <see cref="App"/> is EVERY right the key holds after this exchange, the kept ones and the asked ones. A hook that guards a right asks all of them, not only what is new: a reconnect that makes a new key
+/// (<see cref="KeyMade"/>) hands every one of them to whoever holds the code. <see cref="ScopesBefore"/> and <see cref="GrantedByBefore"/> say what the connection was; a throw refuses the exchange and the old key stays.
+/// </para>
 /// </summary>
 public sealed record ConnectGrant(ConnectedApp App, bool KeyMade, string Via, Guid? GrantedBy, IReadOnlyDictionary<string, string> Extras)
 {
     public const string Consent = "consent", Install = "install", Own = "own";
+
+    /// <summary>The rights the live connection of this origin held before this exchange; empty when there was none (a first connect, or its key was taken back).</summary>
+    public IReadOnlyList<string> ScopesBefore { get; init; } = [];
+
+    /// <summary>The person who had allowed the live connection before this exchange; null when there was none, it came from an install, or that person is gone.</summary>
+    public Guid? GrantedByBefore { get; init; }
 }
 
 /// <summary>What the install hook is asked (<see cref="ConnectOptions.Install"/>): the code as the app sent it, the origin the app says it is (a lower case origin and nothing else), the address of the caller, and the live connection of that origin, if there is one.</summary>
@@ -136,7 +146,7 @@ public sealed record ConnectOptions
     public Func<IReadOnlyList<string>, IReadOnlyDictionary<string, string>, string?>? CheckExtras { get; init; }
 
     /// <summary>
-    /// Runs INSIDE the transaction of the exchange (a consent's and an install's), after the key was made and <see cref="OnChanged"/> ran, so what the granter makes beside the key (a sign-in client of a hub) can never differ from the grant. It gets the open
+    /// Runs INSIDE the transaction of the exchange (a consent's and an install's), at EVERY exchange also one that changes no right, after the key was made and <see cref="OnChanged"/> ran, so what the granter makes beside the key (a sign-in client of a hub) can never differ from the grant. It gets the open
     /// transaction (not to be committed or rolled back), the <see cref="ConnectGrant"/> and may answer fields of the token answer (<c>signin</c>, its own; the reserved names are ignored, they win over the fields of <see cref="ExtraForAsync"/>).
     /// When it throws the whole exchange is undone (no key, the code stays unused) and the app is told <c>server_error</c>.
     /// </summary>

@@ -16,8 +16,8 @@ public sealed record HubIdToken(string Sub, string Sid, string? Name, string? Ro
 /// </summary>
 internal sealed record HubStatement(string Sub, string Azp, string ClientId, string ClientName, string Tool, string Args, ToolMode Mode, string Jti, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, bool Card = false, string? Chat = null, DateTimeOffset? ChatEnds = null);
 
-/// <summary>The checked statements of a logout token.</summary>
-public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
+/// <summary>The checked statements of a logout token. <see cref="AccessEnded"/>: the claim <c>access_ended</c> is the JSON value true and a <c>sub</c> names the person, whose access to the app is over.</summary>
+public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt, bool AccessEnded = false);
 
 /// <summary>The checked statements of the hub's event that a person's settings changed (decision 1138): the person and all their values, each as the hub wrote it (not yet checked by the rules of the settings).</summary>
 public sealed record HubSettingsToken(string Sub, string Jti, DateTimeOffset ExpiresAt, IReadOnlyDictionary<string, string> Look);
@@ -162,7 +162,8 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             if (p.Number("iat") is not { } iat) return Invalid;
             var issued = DateTimeOffset.FromUnixTimeSeconds(iat);
             if (issued > now + Skew || now - issued > LogoutMaxAge) return Invalid;
-            return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero));
+            var accessEnded = sub is not null && p.Raw("access_ended") is { ValueKind: JsonValueKind.True };
+            return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero), accessEnded);
         }
     }
 

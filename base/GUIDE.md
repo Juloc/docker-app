@@ -304,7 +304,8 @@ app.MapMethods("/dav/{**path}", methods, (HttpContext ctx) => KeyDoor.RunAsync(c
 
 ## Writes through the tool door: freed tools, undo and preview
 
-- Every write asks first; a person may free a tool or set "do it, tell me, let me undo" on `/settings/ai-tools`. A `Dangerous` tool and one that `GoesOut` always ask; a critical one never runs.
+- Every write asks first; a person may free a tool or set "do it, tell me, let me undo" on `/settings/ai-tools`. A `Dangerous` tool and one that `GoesOut` always ask, and a write that does not say `GoesOut` counts as one that does: say `GoesOut = false` for what stays inside. A critical one never runs.
+- Count the write tools of an app that say nothing (from the app's folder; a count from the source, a service that builds its `Info` with a helper is not seen): `grep -rlZ '\[Tool\b' src --include=*.cs | xargs -0 -r perl -0777 -ne 'while(/\[Tool\b[^\n]*\]\s*(?:\[[^\n]*\]\s*)*[^\n]*?class\s+(\w+).*?ServiceInfo\s+Info\s*=>\s*([^\n]*)/sg){my($n,$i)=($1,$2);print "$n\n" if $i=~/Op\.(Write|Execute)/&&$i!~/GoesOut|ReadsOnly\s*=\s*true|Danger\.(Dangerous|Critical)|StepUp/}' | wc -l`
 
 ```csharp
 [Tool(Main = true)]
@@ -404,6 +405,7 @@ public async Task RunAsync(JobContext job, CancellationToken ct)
 Connect = new ConnectOptions { Scopes = [new("things.read", "connect.scope.things_read"), new("things.write", "connect.scope.things_write")] },
 Doors = [new ApiDoor("/api/things", ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, "things.read"), 64 * 1024)],
 ```
+- Rights that only some may give: `OnGranted` runs at every exchange; check ALL of `grant.App.Scopes` when `grant.KeyMade` (kept rights are handed out again), with `GrantedByBefore` and `ScopesBefore` for what the connection was. A throw refuses it and the old key stays.
 
 ## Connect to the hub or to another app
 
@@ -499,6 +501,7 @@ public sealed class MailBody(MailReader reader) : Page
 - `IPersonCard` (`LoadAsync(context, personId)`) adds a card on `/people/<id>`: keep no people list of your own.
 - `IPersonDeleting` offers two to four choices in the delete dialog; an exception refuses the delete (fail closed).
 - `IPersonChanged.ChangedAsync` runs in the web process only, with a token that is never cancelled; it cannot stop the change.
+- `IAccessEnding.EndAsync(tx, person, ct)` ends what only your app knows when a person's access ends (the hub's `access_ended`, a block, a delete): share links, keys of your own tables, open connections. It runs INSIDE the transaction that ends base's sessions, keys and links (write through `tx`, never commit; a throw undoes everything). Register with `services.AddSingleton<IAccessEnding, MyHook>()`. Your own statements on `users` must treat `hub_ended_at is not null` like a blocked person.
 
 ## Groups of people and sharing one thing
 

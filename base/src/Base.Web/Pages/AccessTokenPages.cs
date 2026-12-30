@@ -6,7 +6,7 @@ using Base.Ui;
 namespace Base.Web.Pages;
 
 /// <summary>
-/// The access tokens (1.3, TOOL-02, SEC-07), for every signed-in person (their own, with a link to take them back; making one needs the permission of the settings, decision 352): a token is the key of one person to the tool door (the next slice), made by the person themself or, for another person, by an administrator. The list shows the
+/// The access tokens (1.3, TOOL-02, SEC-07), for every signed-in person (their own, with a link to take them back; making one needs the permission of the settings, decision 352): a token is the key of one person to the tool door (the next slice), made by the person themself. The list shows the
 /// name, the person, what the token may (read only or read and write), when it ends, when it was last used and its state, with a link to take it back. An administrator sees everybody's tokens, anyone else only their own. Never a token, not even its hash.
 /// </summary>
 [Page(AccessTokensPage.Address, Permissions.Session)]
@@ -14,7 +14,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
 {
     public const string Address = "/settings/access-tokens";
 
-    private AccessTokenList _tokens = new([], [], false);
+    private AccessTokenList _tokens = new([]);
     private bool _mayMake;
     private readonly TokenScopes _scopes = scopes;
 
@@ -70,30 +70,21 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
 }
 
 /// <summary>
-/// Makes a token: a name, how long it lives, whether it is read only (ticked at first: the least a token can do) and, for an administrator, the person it is for. The post makes it (AUTH-15: the button of the form is the press that confirms it, decision 465, so Make is pressed once; nobody is asked to sign in again, decision 762) and answers with the page that shows the token ONCE: it is the answer to the post, never the answer to a visit and never after a redirect, so nothing keeps it and a reload asks to send the form again,
+/// Makes a token of the caller's own: a name, how long it lives and whether it is read only (ticked at first: the least a token can do). The post makes it (AUTH-15: the button of the form is the press that confirms it, decision 465, so Make is pressed once; nobody is asked to sign in again, decision 762) and answers with the page that shows the token ONCE: it is the answer to the post, never the answer to a visit and never after a redirect, so nothing keeps it and a reload asks to send the form again,
 /// which makes another token.
 /// </summary>
 [Page(AccessTokensPage.Address + "/new", BasePermissions.Settings, MaxBody = 4096)]
-internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToken create) : Page
+internal sealed class AccessTokenNewPage(CreateAccessToken create) : Page
 {
     private static readonly int[] Days = [30, 90, 180, 365];
 
-    private AccessTokenList _people = new([], [], false);
     private AccessTokenCreated? _made;
-    private Guid _self;
 
-    public override async ValueTask Load(PageContext c)
-    {
-        _self = c.Caller!.UserId;
-        var result = await c.Run(list, default);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _people = result.Value;
-    }
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var person = Guid.TryParse(form.Get("person"), out var chosen) ? chosen : (Guid?)null;
-        var result = await c.Run(create, new NewAccessToken(form.Get("name"), int.TryParse(form.Get("days"), out var days) ? days : 0, form.Get("read_only") == "1", person));
+        var result = await c.Run(create, new NewAccessToken(form.Get("name"), int.TryParse(form.Get("days"), out var days) ? days : 0, form.Get("read_only") == "1"));
         if (!result.Ok) return PageResult.Again(result.Error!);
         _made = result.Value;
         return PageResult.Render();
@@ -119,8 +110,6 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
             new FormControl("name", "tokens.name", Form, maxLength: 60).Hint("tokens.name_hint").Hints("off").Required().Autofocus(),
             new FormSelect("days", "tokens.days", Form, [.. Days.Select(d => new Choice(d.ToString(System.Globalization.CultureInfo.InvariantCulture), "tokens.days." + d))], "90"),
         };
-        if (_people.MayChoosePerson && _people.People.Count > 1)
-            fields.Add(new FormSelect("person", "tokens.person", Form, [.. _people.People.Select(p => new Choice(p.Id.ToString(), "", Text: p.Name))], _self.ToString()));
         fields.Add(new FormSwitch("read_only", "tokens.read_only_label", Form, start: true, hintKey: "tokens.read_only_hint"));
         page.AddDialog(new DialogCard("tokens.new", AccessTokensPage.Address,
             [new ProblemNotice(Form.Problem), new Form(AccessTokensPage.Address + "/new", [.. fields]) { Id = id, Confirms = CreateAccessToken.Purpose }],

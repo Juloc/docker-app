@@ -50,10 +50,21 @@ public static class ServiceEndpoints
     public static IReadOnlyList<DeclaredEndpoint> Declared(IEnumerable<IService> services, IReadOnlyList<ApiDoor> doors)
     {
         var found = new List<DeclaredEndpoint>();
+        var writing = new List<DeclaredEndpoint>();
         foreach (var service in services)
             if (service.GetType().GetCustomAttribute<ServiceEndpointAttribute>() is { } at)
-                found.Add(new DeclaredEndpoint(at.Method.ToUpperInvariant(), at.Path, service.GetType(), service.Info.Area, service.Info.Op, at.Stream));
-        return Check(found, doors);
+            {
+                var info = service.Info;
+                var declared = new DeclaredEndpoint(at.Method.ToUpperInvariant(), at.Path, service.GetType(), info.Area, info.Op, at.Stream);
+                found.Add(declared);
+                // a stream only tells; a door takes no cookie (another site cannot make it act), so there only a Write service counts
+                if (declared.Method == "GET" && !at.Stream && !info.IsRead && (info.Op == Op.Write || info.Area != Area.Door)) writing.Add(declared);
+            }
+        var all = Check(found, doors);
+        // a GET passes without the form's token and origin (SEC-04), so nothing behind it may change anything
+        if (writing.Count > 0)
+            throw new InvalidOperationException($"{writing[0].Service.Name}: GET {writing[0].Path} is a service that writes. Use POST, PUT, PATCH or DELETE, or, when it changes nothing, make it a read (Op.Read, or Op.Execute with ReadsOnly = true).");
+        return all;
     }
 
     internal static (Type In, Type Out)? ServiceTypes(Type t)

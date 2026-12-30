@@ -52,6 +52,12 @@ public sealed class HubFlowStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task<bool> RememberLogoutAsync(string jti, DateTimeOffset until, CancellationToken ct = default)
     {
         await db.ExecAsync("delete from hub_logout_tokens where expires_at < $1", ct, clock.GetUtcNow());
-        return await db.ExecAsync("insert into hub_logout_tokens (jti_hash, expires_at) values ($1, $2) on conflict do nothing", ct, Hash(jti), until + TimeSpan.FromMinutes(5)) == 1;
+        return await db.ExecAsync(RememberSql, ct, Hash(jti), until + TimeSpan.FromMinutes(5)) == 1;
     }
+
+    private const string RememberSql = "insert into hub_logout_tokens (jti_hash, expires_at) values ($1, $2) on conflict do nothing";
+
+    /// <summary>The same inside a transaction of the caller: the note stays only if what the token does is committed.</summary>
+    public async Task<bool> RememberLogoutAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string jti, DateTimeOffset until, CancellationToken ct = default) =>
+        await conn.ExecAsync(tx, RememberSql, ct, Hash(jti), until + TimeSpan.FromMinutes(5)) == 1;
 }

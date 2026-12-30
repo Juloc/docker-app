@@ -41,7 +41,9 @@ class BFilter extends HTMLElement {
       let now = items[0];
       for (const item of items) if (target(item) && target(item).getBoundingClientRect().top - top <= 24) now = item;
       if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) now = items[items.length - 1];
+      if (now.hasAttribute('aria-current')) return;
       for (const item of items) { if (item === now) item.setAttribute('aria-current', 'true'); else item.removeAttribute('aria-current'); }
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: now.offsetLeft - (nav.clientWidth - now.offsetWidth) / 2 });        // a phone: the list is one row, the marked group stays in sight
     };
     for (const item of items) {
       this.#on(item, 'click', () => {

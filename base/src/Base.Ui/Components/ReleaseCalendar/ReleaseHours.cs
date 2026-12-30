@@ -11,6 +11,9 @@ public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today
 {
     public const int Most = 3;
 
+    /// <summary>On a phone the days begin at the first one, not at the chosen one: for a calendar that was searched, so the search stays in view and no hit lies above it.</summary>
+    public bool FromTop { get; init; }
+
 
     // the head row, the row without a time and its line, the 24 hours and the row that takes what is left: 28 at most
     private static readonly string[] Rows = [.. Enumerable.Range(0, 29).Select(i => "rk-r" + i.ToString(CultureInfo.InvariantCulture))];
@@ -21,7 +24,7 @@ public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today
         ReleaseParts.Use(ref h);
         h.Open(Tag.Div); h.Class("rk"u8); h.Class("rk-week"u8);
         Board(ref h);
-        h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays); h.Class("rk-phone"u8);
+        h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays); h.Class("rk-phone"u8); if (FromTop) h.Class("rk-from-top"u8);
         h.Open(Tag.Div); h.Class("rk-stick"u8); new ReleaseStrip(week, chosen, today) { Jump = true }.Write(ref h); h.Close(Tag.Div);
         ReleaseDaysList.Write(ref h, week, today, small: true, empty: true);
         h.Close(Tag.BReleaseDays);

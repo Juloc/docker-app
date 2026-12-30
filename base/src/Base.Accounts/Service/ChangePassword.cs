@@ -4,13 +4,13 @@ using Base.Service;
 
 namespace Base.Accounts;
 
-/// <summary>What the password form sends: the current password and the new one.</summary>
-public sealed record ChangePasswordInput(string Current, string Next)
+/// <summary>What the password form sends: the current password, the new one, and whether every key is to end with it (the box "Also end all keys").</summary>
+public sealed record ChangePasswordInput(string Current, string Next, bool EndKeys = false)
 {
     internal static (ChangePasswordInput Clean, Validator Check) Check(ChangePasswordInput input)
     {
         var v = new Validator();
-        return (new ChangePasswordInput(DoorInput.Password(v, "current", input.Current), DoorInput.Password(v, "next", input.Next)), v);
+        return (new ChangePasswordInput(DoorInput.Password(v, "current", input.Current), DoorInput.Password(v, "next", input.Next), input.EndKeys), v);
     }
 }
 
@@ -29,7 +29,7 @@ public sealed class ChangePassword(AccountService accounts) : Service<ChangePass
     protected override async ValueTask<Result<None>> Run(Call<ChangePasswordInput> c)
     {
         var (i, _) = ChangePasswordInput.Check(c.In);
-        var done = await accounts.ChangePasswordAsync(CallerIdentity.Of(c), i.Current, i.Next, c.Client.Address, c.Ct);
+        var done = await accounts.ChangePasswordAsync(CallerIdentity.Of(c), i.Current, i.Next, c.Client.Address, c.Ct, i.EndKeys);
         return done.Ok ? new None() : done.Error!;
     }
 }
@@ -59,8 +59,10 @@ public sealed class AddPassword(AccountService accounts) : Service<AddPasswordIn
     }
 }
 
-/// <summary>What the password page needs to know of the own account: has it a password, and is it joined to the hub (which a password change leaves as it is).</summary>
-public sealed record PasswordFacts(bool HasPassword, bool HubConnected);
+/// <summary>
+/// What the pages that end other devices need to know of the own account: has it a password, is it joined to the hub (which a password change leaves as it is), and has it a live key of the tool door (which stays unless the person says otherwise).
+/// </summary>
+public sealed record PasswordFacts(bool HasPassword, bool HubConnected, bool HasToolKeys = false);
 
 /// <summary>Whether the person has a password (the page shows the change form or the form that adds one) and whether the hub is connected. Only the person's own row, by the statement (DATA-03).</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
@@ -69,5 +71,6 @@ public sealed class ReadHasPassword : Service<None, PasswordFacts>
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<PasswordFacts>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync("select password_hash <> '', hub_linked from users where id = $1", static r => new PasswordFacts(r.GetBoolean(0), r.GetBoolean(1)), c.Ct, c.UserId) is [var facts] ? facts : new PasswordFacts(false, false);
+        await c.Sql.QueryAsync("select password_hash <> '', hub_linked, exists (select 1 from access_tokens t where t.user_id = users.id and t.scope = 'tools' and t.revoked_at is null and t.expires_at > now()) from users where id = $1",
+            static r => new PasswordFacts(r.GetBoolean(0), r.GetBoolean(1), r.GetBoolean(2)), c.Ct, c.UserId) is [var facts] ? facts : new PasswordFacts(false, false);
 }

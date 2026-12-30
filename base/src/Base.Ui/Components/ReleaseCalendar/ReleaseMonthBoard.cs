@@ -9,6 +9,9 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> days, DateOnly 
 {
     public const int Most = 3;
 
+    /// <summary>On a phone the days begin at the first one, not at the chosen one: for a calendar that was searched, so the search stays in view and no hit lies above it.</summary>
+    public bool FromTop { get; init; }
+
     // how much comes out on a day against the fullest day of the month, as the strength of its key's colour
     private static readonly string[] Depths = ["rk-q1", "rk-q2", "rk-q3", "rk-q4"];
 
@@ -19,7 +22,7 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> days, DateOnly 
         ReleaseDate[] month = [.. days.Where(Own)];
         ReleaseParts.Use(ref h);
         h.Open(Tag.Div); h.Class("rk"u8); h.Class("rk-month"u8);
-        h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays);
+        h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays); if (FromTop) h.Class("rk-from-top"u8);
         h.Open(Tag.Div); h.Class("rk-stick"u8);
         h.Open(Tag.Div); h.Class("rk-mon"u8);
         var monday = days[0].Day.AddDays(1 - ReleaseParts.Weekday(days[0].Day));

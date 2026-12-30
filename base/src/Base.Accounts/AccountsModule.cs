@@ -60,6 +60,7 @@ public static class AccountsModule
         services.AddSingleton<PersonShareStore>();        // one thing shared with one person of an own group (decision 907)
         services.AddSingleton(new RegistrationPolicy(registration));
         services.AddSingleton<RegistrationService>();
+        services.AddSingleton<AccessEnding>();             // ends a person's sessions, keys and links in one transaction; the app adds its IAccessEnding hooks
         services.AddSingleton<HubAccounts>();
         services.AddSingleton<HubJoinStore>();              // the sign-ins through the hub that wait for one press (migration 039)
         services.AddSingleton<HubJoins>();

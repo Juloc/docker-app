@@ -28,7 +28,6 @@ b-filter:has(> .filter-sections) { display: flex; flex: 1 1 auto; flex-direction
 .filter-sections .chip:active { transform: none; }
 .filter-sections .chip-count { font: inherit; }
 .chip-pair { display: inline-flex; max-width: 100%; }
-@media (scripting: enabled) { b-filter .chip-pair > .chip-not { display: none; } }     /* with script the pair is ONE chip: with, without, off */
 .filter-legend { display: none; margin: 0; color: var(--text-2); }
 @media (scripting: enabled) { b-filter .filter-legend { display: flex; gap: var(--s3); } }
 .filter-legend > span { display: inline-flex; align-items: center; gap: var(--s1); }

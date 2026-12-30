@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// </summary>
 public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 {
-    private const string Columns = "id, name, password_hash, totp_secret, totp_confirmed, totp_last_step, roles, state, hub_sub, imported, imported_at, no_totp, oidc_sub, hub_linked";
+    private const string Columns = "id, name, password_hash, totp_secret, totp_confirmed, totp_last_step, roles, state, hub_sub, imported, imported_at, no_totp, oidc_sub, hub_linked, hub_ended_at is not null";
 
     private string Seal(Guid id, string secret) => Convert.ToBase64String(box.Encrypt(secret, id));
 
@@ -22,7 +22,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     }
 
     private UserRow Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), Open(r.GetGuid(0), r.GetString(3)), r.GetBoolean(4), r.GetInt64(5), r.GetFieldValue<string[]>(6), r.GetString(7), r.TextOrNull(8), r.GetBoolean(9), r.IsDBNull(10) ? null : r.Time(10), r.GetBoolean(11), r.TextOrNull(12), r.GetBoolean(13));
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), Open(r.GetGuid(0), r.GetString(3)), r.GetBoolean(4), r.GetInt64(5), r.GetFieldValue<string[]>(6), r.GetString(7), r.TextOrNull(8), r.GetBoolean(9), r.IsDBNull(10) ? null : r.Time(10), r.GetBoolean(11), r.TextOrNull(12), r.GetBoolean(13), r.GetBoolean(14));
 
     /// <summary>True when an account exists that can sign in at all: one whose own sign-in is confirmed, a person of the central sign-in, or an imported person who is not blocked (their first sign-in sets the second factor up, decision 757). The first setup is open only while there is none (AUTH-09).</summary>
     public async Task<bool> AnyCanSignInAsync(CancellationToken ct = default) =>
@@ -145,8 +145,8 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 
     public Task SetRolesAsync(Guid id, string[] roles, CancellationToken ct = default) => db.ExecAsync("update users set roles = $2 where id = $1", ct, id, roles);
 
-    /// <summary>Who counts as an administrator that can sign in: active, and confirmed, from outside, linked to the hub, or imported (who signs in with the old password).</summary>
-    private const string SigningAdmin = "state = 'active' and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked or imported)";
+    /// <summary>Who counts as an administrator that can sign in: active, not ended at the hub, and confirmed, from outside, linked to the hub, or imported (who signs in with the old password).</summary>
+    internal const string SigningAdmin = "state = 'active' and hub_ended_at is null and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked or imported)";
 
     /// <summary>The administrators other than <paramref name="id"/> who can sign in. Zero: the person must keep the role, stay unblocked and stay (AUTH-12).</summary>
     public Task<long> CountOtherActiveAdminsAsync(Guid id, CancellationToken ct = default) =>
@@ -214,7 +214,8 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         db.ExecAsync("update users set entitlements = $2::text::jsonb, quotas = $3::text::jsonb where id = $1", ct, id, OidcClaims.Write(entitlements), OidcClaims.Write(quotas));
 
     /// <param name="keepSession">With <paramref name="endSessions"/>: this session stays, for example the one the password is changed in.</param>
-    public Task SetPasswordAsync(Guid id, string passwordHash, bool endSessions, CancellationToken ct = default, Guid? keepSession = null) =>
+    /// <param name="endAllKeys">With <paramref name="endSessions"/>: the keys of the tool door end too, not only those of the app's own doors.</param>
+    public Task SetPasswordAsync(Guid id, string passwordHash, bool endSessions, CancellationToken ct = default, Guid? keepSession = null, bool endAllKeys = false) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
             // a password set here ends the old one of an import; a person who still has to set the authenticator up stays imported
@@ -223,7 +224,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             {
                 await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
                 await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);        // a new password forgets every remembered device (AUTH-18)
-                await conn.ExecAsync(tx, AccessTokenStore.EndScopedSql, ct, id);                              // and ends the keys of the app's own doors (decision 1088)
+                await conn.ExecAsync(tx, endAllKeys ? AccessTokenStore.EndAllSql : AccessTokenStore.EndScopedSql, ct, id);          // and ends the keys of the app's own doors (decision 1088), or every key
             }
         }, ct);
 
@@ -416,7 +417,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         {
             // an account that was joined to the hub stays as it is: only the old hash and the codes go (it signs in through the hub)
             // the last administrator who can sign in stays: the others counted are only those this very sweep leaves able to
-            const string Kept = "('admin' = any(users.roles) and not exists (select 1 from users o where o.id <> users.id and o.state = 'active' and 'admin' = any(o.roles) " +
+            const string Kept = "('admin' = any(users.roles) and not exists (select 1 from users o where o.id <> users.id and o.state = 'active' and o.hub_ended_at is null and 'admin' = any(o.roles) " +
                 "and (o.totp_confirmed or o.outside or o.hub_linked or (o.imported and o.imported_at >= $1))))";
             const string Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1 and not " + Kept;
             await conn.ExecAsync(tx, $"delete from recovery_codes where user_id in ({Who})", ct, before);
@@ -469,6 +470,12 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     /// <summary>Deletes the row of a person: only <see cref="PeopleService.DeleteAsync"/> calls it, because that is where the app's veto is asked (decision 588); a test pins that.</summary>
     internal Task<int> DeleteAsync(Guid id, CancellationToken ct = default) => db.ExecAsync("delete from users where id = $1", ct, id);
 
+    /// <summary>The same inside a transaction of the caller (the ending of the person's access commits with it).</summary>
+    internal async ValueTask DeleteAsync(SqlTx tx, Guid id, CancellationToken ct) => await tx.ExecAsync("delete from users where id = $1", ct, id);
+
+    /// <summary><see cref="SetStateAsync(Guid, string, CancellationToken)"/> inside a transaction of the caller.</summary>
+    internal async ValueTask SetStateAsync(SqlTx tx, Guid id, string state, CancellationToken ct) => await tx.ExecAsync("update users set state = $2 where id = $1", ct, id, state);
+
     /// <summary>Sets password and authenticator key of an invited person who has not finished yet, with new recovery codes. Nothing counts before <see cref="ConfirmAsync"/>.</summary>
     public Task SetUpInvitedAsync(Guid id, string passwordHash, string secret, IEnumerable<string> recoveryHashes, CancellationToken ct = default) =>
         db.InTransactionAsync(async (conn, tx) =>
@@ -479,5 +486,5 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         }, ct);
 
     public Task<long> CountActiveAdminsAsync(CancellationToken ct = default) =>
-        db.ScalarAsync<long>("select count(*) from users where state = 'active' and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked)", ct);
+        db.ScalarAsync<long>("select count(*) from users where state = 'active' and hub_ended_at is null and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked)", ct);
 }

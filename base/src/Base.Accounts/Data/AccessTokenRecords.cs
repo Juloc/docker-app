@@ -11,19 +11,13 @@ public static class AccessTokenState
 /// <summary>A token of the list: who it belongs to, its name, what it may, when it ends and when it was last used. Never the token, never its hash.</summary>
 public sealed record AccessTokenRow(Guid Id, Guid PersonId, string PersonName, string Name, bool ReadOnly, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, DateTimeOffset? RevokedAt, string State, string Scope = TokenScope.Tools);
 
-/// <summary>A person a token can be made for (an active one).</summary>
-public sealed record TokenPerson(Guid Id, string Name);
+/// <summary>What the page of the tokens shows: the tokens (an administrator sees everybody's, anyone else only their own).</summary>
+public sealed record AccessTokenList(IReadOnlyList<AccessTokenRow> Tokens);
 
 /// <summary>
-/// What the page of the tokens shows: the tokens (an administrator sees everybody's, anyone else only their own), the people a token can be made for (an administrator: every active person; anyone else: themself)
-/// and whether the caller may choose another person.
+/// A new token of the caller: its name, how many days it lives (1 to 365) and whether it is read only.
 /// </summary>
-public sealed record AccessTokenList(IReadOnlyList<AccessTokenRow> Tokens, IReadOnlyList<TokenPerson> People, bool MayChoosePerson);
-
-/// <summary>
-/// A new token: its name, how many days it lives (1 to 365), whether it is read only, and the person it is for (null: the caller). Another person only for an administrator.
-/// </summary>
-public sealed record NewAccessToken(string Name, int Days, bool ReadOnly, Guid? Person = null);
+public sealed record NewAccessToken(string Name, int Days, bool ReadOnly);
 
 /// <summary>
 /// The answer of a new token: the token itself, shown ONCE. Nothing else keeps it. <see cref="ToString"/> never prints it, so a log line that names the answer cannot leak it.

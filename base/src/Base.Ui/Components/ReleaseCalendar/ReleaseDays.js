@@ -50,7 +50,7 @@ class BReleaseDays extends HTMLElement {
     this.addEventListener('click', this.#onClick);
     addEventListener('scroll', this.#onScroll, { passive: true });
     const chosen = this.querySelector('.rk-stick a[aria-current][href^="#"]');
-    if (chosen && this.#shown() && !location.hash && scrollY === 0 && this.querySelector(chosen.hash) !== this.#days()[0]) this.#go(chosen, false);
+    if (chosen && !this.classList.contains('rk-from-top') && this.#shown() && !location.hash && scrollY === 0 && this.querySelector(chosen.hash) !== this.#days()[0]) this.#go(chosen, false);
   }
 
   disconnectedCallback() {

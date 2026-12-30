@@ -82,7 +82,7 @@ internal static class AiOrderStore
     // the order, and whether it may still call: its person is active and an admin still allows large jobs (the setting above 0; how large it is does not touch a running order)
     public const string FindSql = """
         select o.user_id, o.state, o.resume_at, o.expires_at,
-          u.state = 'active' and coalesce((select (s.value #>> '{}')::int from instance_settings s where s.key = 'ai.order_calls'), 0) > 0
+          u.state = 'active' and u.hub_ended_at is null and coalesce((select (s.value #>> '{}')::int from instance_settings s where s.key = 'ai.order_calls'), 0) > 0
         from ai_orders o join users u on u.id = o.user_id where o.id = $1
         """;
 
