@@ -1,0 +1,8 @@
+/* TagRow */
+.tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.tag-row > .notice { flex-basis: 100%; grid-column: 1 / -1; margin: 0; }
+@media (max-width: 599px) {
+  .tag-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .tag-row .tag-extra { display: none; }
+  .tag-row.keeps-wrap { display: flex; }
+}

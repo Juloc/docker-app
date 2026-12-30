@@ -1,0 +1,52 @@
+/* ColumnBoard: below 900 px one list, from 900 px columns in one tray that fills the window */
+.cboard, .cb-rest { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: var(--s3); }
+.cb-col, .cb-scroll { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: var(--s2); }
+.cboard-above { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.cb-head { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s1); }
+.cb-head h2 { flex: none; margin: 0; font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
+.cb-head small { color: var(--text-2); font-size: .95rem; font-weight: 600; white-space: nowrap; }
+.cboard.cb-groups .cb-head h2 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cb-more { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s2); color: var(--text-2); font-weight: 600; justify-content: center; text-decoration: none; }
+.line-end { flex: none; margin-inline-start: auto; }
+.note-line { display: flex; align-items: center; gap: var(--s2); min-height: 44px; color: var(--text-2); }
+@media (max-width: 899px) {
+  /* under one another nothing swipes sideways */
+  .cboard.board.swipe { padding-inline-end: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  /* the list of a page opens at now, the past lies above it (no script; a browser without it starts at the top); in a tab the page starts at its tabs */
+  .swap-part .cb-now { scroll-initial-target: nearest; scroll-margin-top: 76px; }
+  .swap-part .cb-past + .cb-rest { min-height: calc(100dvh - 170px); }
+  /* turned round: scrolling up from now meets the youngest of the past first, the oldest stands on top */
+  .swap-part .cb-past .cb-scroll, .swap-part .cb-past .task-cards { display: flex; flex-direction: column-reverse; }
+  /* turned round, every row that arrives would push the others: it is shown once it is whole (what follows it is there) */
+  .swap-part .cb-past:not(:has(+ .cb-rest)) { visibility: hidden; }
+  .cb-groups .task-cards > .task-li:nth-child(n+6) { display: none; }
+  .cboard.cb-groups { gap: var(--s4); }
+}
+@media (min-width: 900px) {
+  .cb-phone { display: none; }
+  /* the page is as high as the window; the bar with the search on the light ground of the side menu, apart from the tray of the board */
+  .shell-main:has(.cboard, .tab-panel.fill, .task-tray) .fbar.strip > .fb-form { background: var(--surface-2); }
+  .shell:not(.topbar):has(.cboard, .tab-panel.fill, .task-tray) { height: 100dvh; }
+  .shell:not(.topbar) > .shell-body:has(.cboard, .tab-panel.fill, .task-tray) { min-height: 0; }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(.cboard, .tab-panel.fill, .task-tray) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+  .shell-main:has(.cboard, .tab-panel.fill, .task-tray) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell-main:has(.cboard, .tab-panel.fill, .task-tray) > .page > * { flex: none; }
+  .shell-main:has(.cboard, .task-tray) > .page > :has(> .cboard-frame, > .task-tray) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
+  /* the ground is a tray set into the page: it ends above the pill, which stands close to the lower edge of the window. The rows run to its rim and vanish under it, the bars of the columns end there too */
+  .shell:not(.topbar):has(.cboard, .tab-panel.fill, .task-tray) .action-bar.float-bar { bottom: 12px; }
+  .cboard-frame::after { content: ""; position: absolute; inset: auto 0 0; height: 30px; pointer-events: none; z-index: 3; border-radius: 0 0 var(--r-xl, 24px) var(--r-xl, 24px); background: linear-gradient(to top, var(--tray-fill) 4px, transparent); }
+  .cboard-frame { --swipe-end-at: var(--s2); margin-bottom: 84px; overflow: clip; position: relative; flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4) 0; display: flex; flex-direction: column; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); }
+  .cboard.board { flex: 1 1 0; gap: var(--s4); min-height: 0; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; margin-inline: -2px -4px; padding-inline: 2px 4px; }     /* the room of the cards' shade is not "more" */
+  .cb-rest { display: contents; }
+  .cb-col { container: task-col / inline-size; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; }
+  .cb-head { flex: none; }
+  .cb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px 28px 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
+  .cboard.cb-n1 { grid-template-columns: minmax(190px, 1fr); }
+  .cboard.cb-n2 { grid-template-columns: repeat(2, minmax(190px, 1fr)); }
+  .cboard.cb-n3 { grid-template-columns: repeat(3, minmax(190px, 1fr)); }
+  .cboard.cb-n4 { grid-template-columns: repeat(4, minmax(190px, 1fr)); }
+  .cboard.cb-n5 { grid-template-columns: repeat(5, minmax(190px, 1fr)); }
+  .cboard.cb-n6 { grid-template-columns: repeat(6, minmax(190px, 1fr)); }
+  /* a column per group: a fixed width, so nothing moves while the page arrives and the next one is cut */
+  .cboard.cb-groups:not(.cb-few) { grid-template-columns: none; grid-auto-columns: 290px; }
+}

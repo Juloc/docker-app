@@ -64,8 +64,8 @@ public static class KitCss
     /// </summary>
     public static readonly string[] AfterApp = ["c/SessionBar.css", "c/SessionPhone.css", "c/SessionFiles.css", "c/SessionClipboard.css", "c/StartTiles.css"];
 
-    /// <summary>A part file that is served as it is, in no layer of <c>parts</c>: it names its layers itself (<c>AppTouch.css</c>, decision 996).</summary>
-    private static readonly string[] AsIs = ["c/AppTouch.css"];
+    /// <summary>A part file that is served as it is, in no layer of <c>parts</c>: <c>AppTouch.css</c> names its layers itself (decision 996); <c>CompactHead.css</c>, <c>FloatingKey.css</c> and <c>FillLog.css</c> place what the frame around the page draws and must win over its rules (decision 1148).</summary>
+    private static readonly string[] AsIs = ["c/AppTouch.css", "c/CompactHead.css", "c/FloatingKey.css", "c/FillLog.css"];
 
     /// <summary>A part linked on use that is not the layer <c>legacy</c>: the dialog's one file is a layer above the parts (<c>tokens.css</c> names the order), so the column of a dialog decides the space between
     /// the parts standing in it (decision 1121).</summary>

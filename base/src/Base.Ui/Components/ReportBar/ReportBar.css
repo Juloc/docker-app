@@ -1,0 +1,15 @@
+/* ReportBar, SwitchGroup, SwitchLink */
+.report-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; }
+.report-bar > .tabbar { min-width: 0; margin: 0; }
+.report-bar > .tabbar > .tabbar-item { padding-inline: var(--s3); }
+.report-choose { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.report-choose .fb-form { width: 13rem; container-type: normal; }
+.switch-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); }
+.report-key, .report-chosen { display: none; }
+@media (max-width: 599px) {
+  .report-bar { flex-wrap: nowrap; }
+  .report-bar > .tabbar { flex: 1 1 0; }
+  .report-key { display: block; flex: none; }
+  .report-choose { display: none; }
+  .report-chosen { display: block; }
+}

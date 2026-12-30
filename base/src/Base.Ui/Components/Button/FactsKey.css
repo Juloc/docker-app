@@ -1,0 +1,2 @@
+/* FootFacts: a small link button among the facts stands flush with them */
+.facts-side .btn { justify-self: start; min-height: 0; padding-inline: 0; }

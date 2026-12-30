@@ -1,0 +1,109 @@
+/* ColorCard: a thing as one coloured surface with white writing (an account, a loyalty card, a storage place, a device). The colour comes from a class of the app that sets --card-color; lightness is capped, so white words stay readable.
+   The same in light and dark. Also here: the sign on a white plate, the large head with its sign, the grid of cards. */
+.color-card[class*="cat-"], .color-plate[class*="cat-"] { --card-color: color-mix(in oklab, var(--cat) 72%, black); }
+.color-card {
+  --b: var(--card-base);
+  color-scheme: dark; --accent: var(--card-accent); --on-accent-mark: var(--card-ink); --text: var(--card-on); --text-2: var(--card-on-2); --accent-ink: var(--card-ink);
+  position: relative; display: grid; grid-template-rows: auto 1fr auto auto; gap: 2px; min-width: 0; min-height: 196px; padding: 16px 18px; border-radius: 26px; color: var(--card-on);
+  background: var(--card-fill);
+  box-shadow: var(--card-shadow);
+  transition: translate .15s;
+}
+.color-card.colc-off { --b: color-mix(in oklab, var(--card-color, var(--card-plain)) 22%, var(--card-muted)); box-shadow: var(--card-shadow-off); }
+.color-card.colc-off .color-plate { filter: grayscale(.85); }
+.color-card:has(.colc-note) { grid-template-rows: auto auto 1fr auto auto; }
+.color-card:has(.colc-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the plate: a short name, or a picture, on white, in the colour of the thing */
+.color-plate { display: inline-grid; place-items: center; height: 38px; min-width: 0; max-width: 100%; padding: 0 12px; border-radius: 12px; background: var(--card-on); color: color-mix(in oklab, var(--card-color, var(--card-ink)) 88%, black); font-weight: 750; font-size: 16px; letter-spacing: -.01em; box-shadow: var(--card-plate-shadow); }
+.color-plate.colc-small { width: 104px; flex: none; padding: 0 8px; font-size: 13.5px; box-shadow: var(--card-plate-shadow-small); }
+@media (max-width: 599px) { .color-plate.colc-small { width: 82px; font-size: 12.5px; } }
+.color-plate.colc-pic { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding-left: 8px; }
+.color-plate.colc-small.colc-pic { padding: 0 8px; }
+.color-plate > img { flex: none; width: 26px; height: 26px; border-radius: 7px; object-fit: contain; }
+.color-plate.colc-small > img { width: 28px; height: 28px; }
+.color-plate > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.colc-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; }
+.colc-keys { position: relative; z-index: 1; display: flex; align-items: center; flex: none; margin: -4px -8px -4px 0; }
+/* the tick on the card: a ring one can see; the mark on the white disk is dark whatever colour the person chose, and it is there at once */
+.color-card .tick-button.done .icon { color: var(--card-ink); stroke-dasharray: none; transition: none; }
+.color-card .tick-button:not(.done)::before { background: var(--card-tick-wash); box-shadow: var(--card-tick-ring); }
+.color-card .tick-button::before { width: 30px; height: 30px; }
+.color-card .tick-button .icon { width: 19px; height: 19px; }
+.color-card .tick-button.done::before { background: var(--card-on); }
+.color-card .tick-button:not(.done) .icon { color: var(--card-tick-pale); stroke-dashoffset: 0; opacity: 1; }
+
+.colc-state { display: inline-flex; flex: none; align-items: center; gap: 5px; vertical-align: bottom; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.colc-state .icon { width: 16px; height: 16px; }
+.colc-note { position: relative; z-index: 1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 8px; padding: 4px 10px 4px 7px; border-radius: 12px; background: var(--card-on); color: var(--card-warn); font-weight: 700; font-size: 13px; white-space: nowrap; text-decoration: none; }
+.colc-note > span { overflow: hidden; text-overflow: ellipsis; }
+.colc-note .icon { width: 16px; height: 16px; flex: none; }
+
+/* the name; where it is a link its area is the whole card */
+.colc-name { align-self: end; margin-top: var(--s3); color: inherit; font-weight: 650; font-size: 16px; line-height: 1.25; opacity: .95; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.colc-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+a.colc-name:focus-visible { outline: none; }
+.colc-sum { font-size: 29px; line-height: 1.15; letter-spacing: -.025em; white-space: nowrap; }
+.colc-label { font-size: 13px; color: var(--card-on-soft); }
+.colc-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--card-on-soft); }
+.colc-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; min-height: 22px; font-size: 13px; color: var(--card-on-soft); }
+.colc-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colc-tail { flex: none; opacity: .92; }
+.colc-foot a { position: relative; z-index: 1; color: inherit; }
+
+/* the large card at the head of a thing's own page */
+.color-card.colc-big { min-height: 230px; grid-template-rows: auto 1fr auto auto auto auto; }
+.color-card.colc-big .colc-name { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 19px; line-height: 1.3; opacity: 1; }
+.color-card.colc-big .colc-name.colc-wrap { display: block; white-space: normal; }
+.colc-big .colc-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.colc-big .colc-name > a { position: relative; z-index: 1; width: auto; padding-inline: 2px; }
+.color-card.colc-big .colc-sum { font-size: clamp(32px, 3vw, 40px); }
+/* its sign: a white tile, a pencil on the corner where it may be changed */
+.colc-sign { position: relative; z-index: 1; display: block; flex: none; margin-top: 4px; color-scheme: light; --text: var(--card-ink); }
+.colc-sign .avatar { width: 56px; height: 56px; border-radius: 17px; --own: var(--card-on); background: var(--card-on); }
+.colc-sign .avatar .icon { width: 30px; height: 30px; }
+.colc-pen { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--card-on); color: var(--card-ink); box-shadow: var(--card-pen-shadow); }
+.colc-pen .icon { width: 14px; height: 14px; }
+/* a large card that is a compact head below 1200 px: the plate, beside it the name with the state under it, then the figures over the whole width */
+@media (max-width: 1199px) {
+  .color-card.colc-compact { min-height: 0; grid-template: auto auto / auto minmax(0, 1fr); column-gap: var(--s3); padding: 16px; border-radius: 28px; align-items: center; }
+  .color-card.colc-compact > * { grid-column: 1 / -1; }
+  .color-card.colc-compact > .colc-top { display: contents; }
+  .color-card.colc-compact .color-plate { grid-area: 1 / 1 / 3; height: 42px; }
+  .color-card.colc-compact > .colc-name { grid-area: 1 / 2; align-self: end; margin: 0; font-size: 21px; }
+  .color-card.colc-compact .colc-label, .color-card.colc-compact .colc-line { font-size: 14px; }
+  .color-card.colc-compact .colc-sum { font-size: 34px; }
+  .color-card.colc-compact .colc-state { grid-area: 2 / 2; align-self: start; }
+  .color-card.colc-compact > .colc-label { margin-top: var(--s2); }
+}
+
+/* the grid (on top of .card-grid): from 1700 and 2000 px as many columns as leave no card alone in the last row */
+.color-cards { min-width: 0; }
+@media (hover: hover) { .color-cards > .color-card:hover { translate: 0 -2px; } }
+/* on a phone a note that sits beside the figure adds no height to the card */
+@media (max-width: 599px) {
+  .card-grid.color-cards { gap: 12px; }
+  .color-cards > .color-card { min-height: 158px; }
+  .color-cards > .color-card .colc-name { margin-top: 0; }
+  .color-card:has(.colc-note.colc-beside) { grid-template-rows: auto 1fr auto auto; }
+  .color-card .colc-note.colc-beside { position: absolute; right: 18px; bottom: 44px; margin: 0; }
+}
+@media (min-width: 1700px) {
+  .card-grid.color-cards.colc-w3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .card-grid.color-cards.colc-w4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .card-grid.color-cards.colc-w5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 2000px) {
+  .card-grid.color-cards.colc-x4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .card-grid.color-cards.colc-x5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .card-grid.color-cards.colc-x6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+/* few cards may be tall on a very big screen; many stay flat, so all of them are in sight */
+@media (min-width: 2000px) and (min-height: 1200px) {
+  .color-cards.colc-few > .color-card { min-height: 330px; padding: 22px 26px; }
+  .color-cards.colc-few .colc-sum { font-size: 42px; }
+  .color-cards.colc-few .colc-name { font-size: 20px; }
+  .color-cards.colc-few .colc-foot { font-size: 15px; }
+  .color-cards.colc-few .color-plate { height: 46px; font-size: 16px; padding-inline: 16px; }
+}

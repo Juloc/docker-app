@@ -70,3 +70,17 @@
 /* from Components/TickCell/TickCell.css and Styles/legacy.css: places that gave a span in them (the badge too) a look of its own; the badge keeps what they gave it, now in the layer of the part */
 .tick-sub > .badge { gap: 4px; }
 .trio .badge { color: var(--text-2); font-size: 12px; }
+
+/* bare: the label of a card row (TaskRow.Card): no pill, the word in the quiet ink, its icon on a small tile of the colour */
+:root .badge.bare.cat-soft { --own: transparent; background: none; border: 0; box-shadow: none; padding: 0; color: var(--text-2); font-weight: 400; gap: 5px; }
+.task-row.as-card .tick-sub .badge.bare .icon { box-sizing: content-box; width: 12px; height: 12px; padding: 3px; border-radius: 6px; background: color-mix(in oklab, var(--cat) 20%, transparent); color: color-mix(in oklab, var(--cat) 75%, var(--text)); }
+@container tdays (min-width: 640px) {
+  .task-days .task-row.as-card .tick-sub > .badge { grid-column: 1; grid-row: 1; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-days .task-row.as-card .tick-sub > .badge .icon { vertical-align: middle; margin-right: 5px; }
+}
+@media (min-width: 900px) {
+  @container task-col (max-width: 250px) {
+    .task-row.as-card .tick-sub .badge.bare { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+    .task-row.as-card .tick-sub .badge.bare .icon { display: inline-block; margin-right: 5px; vertical-align: top; }
+  }
+}

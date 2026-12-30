@@ -1,0 +1,7 @@
+/* the tags of a TagRow */
+.tag-row .badge { gap: 6px; white-space: nowrap; }
+@media (max-width: 599px) {
+  .tag-row .badge > .icon { display: none; }
+  .tag-row .badge { gap: 4px; padding-inline: 8px; font-size: 12px; justify-content: center; }
+  .tag-row.keeps-wrap .badge { font-size: var(--text-s); }
+}

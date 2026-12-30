@@ -298,6 +298,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Heart key", "The heart of a title or a song as a key of its own, for a row an app writes: the same small post form a card and a song have, so the page's one script answers it in place.", typeof(HeartKey))]
+    private static IComponent HeartKeyExample()
+    {
+        // show
+        return new El(Tag.Div, new HeartKey(new MediaHeart("/base/catalog", false), "Low Tide"), new HeartKey(new MediaHeart("/base/catalog", true), "Night Ferry")).Class("cluster");
+        // end
+    }
+
     [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room; Level closes both in one line), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (large round faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TrackList (the tracks of an album as slim rows).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(TrackList), typeof(Track))]
     private static IComponent TitlePanelsExample()
     {

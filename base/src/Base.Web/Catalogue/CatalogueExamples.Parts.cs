@@ -578,7 +578,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
+    [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head, the sign of a row in a tray or of the head of a page, or as high as the text it stands in, with one to three letters and its name beside it.", typeof(Avatar), typeof(AvatarSize), typeof(SignName))]
     private static IComponent AvatarExample()
     {
         // show
@@ -588,7 +588,10 @@ internal static partial class CatalogueExamples
             new Avatar { IconName = Ic.Bookmark, Cat = 6 },
             new Avatar("Ö Test") { Size = AvatarSize.Small },
             new Avatar("Head") { Size = AvatarSize.Head, Cat = 1 },
-            new Avatar("Square") { Square = true, Label = "Square mark" }).Class("cluster");
+            new Avatar("Square") { Square = true, Label = "Square mark" },
+            new Avatar { IconName = Ic.Bookmark, Cat = 2, Square = true, Size = AvatarSize.Tray },
+            new Avatar { IconName = Ic.Bookmark, Cat = 4, Square = true, Size = AvatarSize.PageHead },
+            new SignName(new Avatar { Size = AvatarSize.Inline, Square = true, Letters = "EXB", Cat = 1 }, "Savings") { Title = "Example Bank …1234" }).Class("cluster");
         // end
     }
 

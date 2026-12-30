@@ -1,0 +1,30 @@
+/* Table.OneLineRows: a table of one line a row, 48 high; two lines on a narrow table */
+b-table.one-line { --t-h: 48px; }
+b-table.one-line .badge { white-space: nowrap; }
+b-table.one-line .meter-row .meter { height: 6px; }
+b-table.one-line .table.rich td.c-title .t-text:not(.wrap), b-table.one-line .table.rich td.c-title .t-text a { display: block; min-width: 0; overflow: hidden; }
+b-table.bar-phone .table.rich tr.t-row .switch { margin: 0; }
+@container t-table (max-width: 639px) {
+  b-table.one-line .table.rich tr.t-row .t-ln { display: none; }
+  b-table.one-line .table.rich tr.t-row .t-sub-m { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 20px; font-size: var(--text-s); white-space: nowrap; }     /* a tag and plain words make a line of the same height */
+  b-table.one-line .table.rich tr.t-row .t-sub-m > span:empty { display: none; }
+  b-table.one-line.beside .table.rich tr.t-row .t-sub-m > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  b-table.one-line.beside .table.rich tr.t-row .t-sub-m > span.t-keep { flex: none; }
+  b-table.one-line .table.rich tr.t-row .t-sub-m .meter-row { display: none; }
+}
+@container t-table (max-width: 1479px) { b-table.one-line .table.rich :is(th, td).t-from-xl.t-from-xl { display: none; } }
+@media (min-width: 600px) {
+  @container t-table (max-width: 639px) {
+    b-table.one-line.beside .table.rich tr.t-row > td.c-title { display: flex; align-items: center; gap: var(--s3); }
+    b-table.one-line.beside .table.rich tr.t-row .t-name { flex: 1 1 0; min-width: 0; }
+    b-table.one-line.beside .table.rich tr.t-row .t-sub-m { flex: 0 1 auto; max-width: 55%; }
+  }
+}
+/* Table.QuietBar: a bar that opens on a search key only takes no room on a phone while the search is shut */
+@media (max-width: 899px) {
+  @container t-table (max-width: 639px) {
+    body:has(.fbar.on-ask:not(.kept)) b-table.quiet-bar .table-bar:not(:has(.list-bar-search:target)) { padding-block: 0; }
+    body:has(.fbar.on-ask:not(.kept)) b-table.quiet-bar .table-bar:not(:has(.list-bar-search:target)) > .t-select { display: none; }
+  }
+  b-table.bar-phone .table-bar { display: flex; }
+}

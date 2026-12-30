@@ -1,7 +1,11 @@
+a-board-of-task-cards
 a-choice-for-all-of-a-card
 a-day-to-type-or-to-pick--and-a-range-of-days
 a-field-in-error
 a-key-that-is-off
+a-log-that-fills-the-window--and-a-floating-key
+a-record-that-folds-open
+a-report--choices--figures-and-lists
 action-bar
 action-bar-with-selection-and-save
 actions-that-fit-their-card--and-the-keys-at-a-row-s-end
@@ -46,6 +50,7 @@ chart-close-to-its-values
 chart-data-selector
 chart-donut
 chart-lines
+chart-on-a-card
 chart-with-gaps
 chart-with-legend
 chat
@@ -66,6 +71,8 @@ clock-and-open-calendar
 code-field
 code-view
 colour-choice
+coloured-cards
+coloured-head-of-a-page
 columns-of-cards
 confirm
 confirm-dialog
@@ -111,6 +118,7 @@ explorer-table
 explorer-table-that-keeps-its-title
 facts
 field--help-and-button-in-one-line
+fields-that-narrow-a-table--and-a-card-s-foot
 file-drop
 file-lines
 file-pick
@@ -150,6 +158,7 @@ grouped-columns-of-task-rows
 grouped-list
 head-field
 head-of-an-item
+heart-key
 hero-card-with-a-number-trio
 hero-carousel
 hint
@@ -227,6 +236,7 @@ number-boxes
 number-boxes-in-a-category-colour
 number-trio-with-a-tone
 one-at-a-time
+one-coloured-card
 one-press-chooses
 only-wide-and-only-phone
 open-an-app-in-the-desk
@@ -259,6 +269,7 @@ problem-notice
 problem-of-a-form
 profile
 progress-and-numbers
+proposed-changes
 push-switch
 qr-code-and-steps
 quiet-link
@@ -304,6 +315,7 @@ side-panel
 single-choice-list
 size-of-the-titles
 small-bars
+small-layouts-for-tables-and-forms
 small-month
 sortable-list
 sound
@@ -339,6 +351,8 @@ table-with-pinned-columns
 table-with-row-keys
 table-with-switches
 table-with-tinted-rows
+tabs-that-fill-the-page
+task-cards-by-day
 task-row-with-a-tick-ring
 taskbar--the-list-of-a-click-and-the-lines-of-a-menu
 taskbar--windows-of-an-app
@@ -386,6 +400,7 @@ week-grid-and-weekday-strip
 week-square-year-grid
 weekday-chips
 what-is-missing-to-connect
+what-stands-in-a-cell
 which-medium-a-page-shows--on-a-phone
 widget-board
 widget-grid

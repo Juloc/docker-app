@@ -83,9 +83,14 @@ public sealed class BlockTitle(IComponent words) : IComponent
 /// <summary>A quiet line with a small icon (<c>quiet</c>).</summary>
 public sealed class QuietLine(string icon, IComponent words) : IComponent
 {
+    /// <summary>Opt-in: on a plate set into the page, where a card would stand (nothing to show there).</summary>
+    public bool Plate { get; init; }
+
     public void Write(ref Html h)
     {
+        if (Plate) { h.Use("c/TabsFit.css"); h.Open(Tag.Div); h.Class("quiet-plate"u8); }
         h.Open(Tag.P); h.Class("quiet"u8); Icon.WriteSmall(ref h, icon); words.Write(ref h); h.Close(Tag.P);
+        if (Plate) h.Close(Tag.Div);
     }
 }
 

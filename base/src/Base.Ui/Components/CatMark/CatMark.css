@@ -1,0 +1,8 @@
+/* CatMark: the icon square of a category (.cat-mark) on a tint of its colour, in four sizes */
+.cat-mark.tint { width: 22px; height: 22px; border-radius: 7px; background: color-mix(in oklab, var(--cat, var(--text-3)) 20%, transparent); color: color-mix(in oklab, var(--cat, var(--text-2)) 75%, var(--text)); }
+.cat-mark.tint .icon { width: 14px; height: 14px; }
+.cat-mark.tint.small-mark { width: 18px; height: 18px; border-radius: 5px; }
+.cat-mark.tint.medium { width: 28px; height: 28px; border-radius: 9px; }
+.cat-mark.tint.medium .icon { width: 17px; height: 17px; }
+.cat-mark.tint.large { width: 34px; height: 34px; border-radius: 11px; }
+.cat-mark.tint.large .icon { width: 20px; height: 20px; }

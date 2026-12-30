@@ -1,0 +1,2 @@
+/* NameCell: the icon in the room of the tick cell's ring (26 px and the ring's room beside it) */
+.cell-icon { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 11px; align-items: center; justify-items: start; }

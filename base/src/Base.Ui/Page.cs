@@ -557,6 +557,18 @@ public sealed class PageBody
         return this;
     }
 
+    internal bool Compact { get; private set; }
+
+    /// <summary>
+    /// The head of a page of many cards: the title is small on a computer (22px) and the tabs of <see cref="HeadTabs"/> stand at the right end of its line (on a phone over the full width), so the same head
+    /// sits in one place on every page that has it.
+    /// </summary>
+    public PageBody CompactHead()
+    {
+        Compact = true;
+        return this;
+    }
+
     /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (a grid of cards, two rows high where a card is <see cref="Card.Tall"/>, a whole row where it is <see cref="Card.Wide"/>: an overview; settings are <c>narrow stack</c>, one column of 720 px).</summary>
     public PageBody Layout(string classes)
     {

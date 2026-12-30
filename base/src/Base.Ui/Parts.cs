@@ -373,6 +373,15 @@ public readonly record struct NavLink(string Href, string TextKey, bool Current 
 
     /// <summary>In a dialog over the page the link loads its card into that dialog (<c>data-dialog</c>, decision 1044): the ways of one window. Without script, and in a card that is the page itself, it is the link it always is.</summary>
     public bool Dialog { get; init; }
+
+    /// <summary>In <see cref="Tabs"/>: what stands before the words instead of an icon (a <see cref="CatMark"/>); null (the default): none. <c>Capsule</c> and the other bars do not show it.</summary>
+    public IComponent? Mark { get; init; }
+
+    /// <summary>In <see cref="Tabs"/>: a quiet number after the words; null (the default): none.</summary>
+    public int? Count { get; init; }
+
+    /// <summary>In <see cref="Tabs"/> inside a <see cref="ReportPanels"/> with a third panel: this tab's list stands beside it on a very wide window, where the tab is left out.</summary>
+    public bool Spare { get; init; }
 }
 
 /// <summary>
@@ -412,16 +421,22 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
     /// <summary>The tabs wrap onto a second line on a phone instead of swiping sideways, and a tab is never wider than the row (class <c>wraps</c>, no swipe class, no script). false (the default): the row swipes, as before.</summary>
     public bool Wrap { get; init; }
 
+    /// <summary>The bar is as wide as its tabs need, not as the page, and has no margin.</summary>
+    public bool Fit { get; init; }
+
     public void Write(ref Html h)
     {
         if (!Wrap) h.Use("c/Swipe.js");
-        h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class(Wrap ? "wraps"u8 : "swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        if (Fit) h.Use("c/TabsFit.css");
+        h.Open(Tag.Nav); h.Class("tabbar"u8); if (Fit) h.Class("fit"u8); h.Class(Wrap ? "wraps"u8 : "swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
-            h.Open(Tag.A); h.Class("tabbar-item"u8); h.Set(Attr.Href, i.Href);
+            h.Open(Tag.A); h.Class("tabbar-item"u8); if (i.Spare) h.Class("spare"u8); h.Set(Attr.Href, i.Href);
             if (i.Current) h.Set(Attr.AriaCurrent, "page");
-            if (i.IconName is not null) Icon.Write(ref h, i.IconName);
+            if (i.Mark is { } mark) { h.Use("c/TabFill.css"); mark.Write(ref h); }
+            else if (i.IconName is not null) Icon.Write(ref h, i.IconName);
             h.Open(Tag.Span); if (i.Text is { } own) h.Text(own); else h.T(i.TextKey); h.Close(Tag.Span);
+            if (i.Count is { } n) { h.Open(Tag.Span); h.Class("tabbar-note"u8); h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
             h.Close(Tag.A);
         }
         if (!Wrap) { h.Open(Tag.BSwipe); h.Close(Tag.BSwipe); }
@@ -847,9 +862,13 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
     /// <summary>The page's tabs, right beside the title (<see cref="PageBody.HeadTabs"/>).</summary>
     internal IComponent? Tabs { get; init; }
 
+    /// <summary><see cref="PageBody.CompactHead"/>.</summary>
+    internal bool Compact { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8); if (Tabs is not null) h.Class("with-tabs"u8);
+        if (Compact) { h.Use("c/CompactHead.css"); h.Class("compact-head"u8); }
         if (back is not null)
         {
             h.Open(Tag.Span); h.Class("page-back"u8); if (BackIsList) h.Class("page-back-list"u8);

@@ -15,10 +15,16 @@ public sealed class TabPanel(Tabs? tabs, params IComponent[] children) : ICompon
     /// <summary>True (the default): one tray, the chosen tab is its notch. False: the bar is the family's own set-in track with the raised chosen part, as everywhere else, and what it shows stands on the page under it, without a tray round it.</summary>
     public bool Tray { get; init; } = true;
 
+    /// <summary>
+    /// From 900 px the panel fills the window and its tray is the ground of what it shows: a <see cref="ColumnBoard"/> or <see cref="TaskDays"/>, which then scroll for themselves. For the one part a page is about. false (the default): as high as its content.
+    /// </summary>
+    public bool Fill { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/TabPanel.css");
-        h.Open(Tag.Section); h.Class("tab-panel"u8); if (!Tray) h.Class("open"u8);
+        if (Fill) { h.Use("c/ColumnBoard.css"); h.Use("c/TabFill.css"); }
+        h.Open(Tag.Section); h.Class("tab-panel"u8); if (!Tray) h.Class("open"u8); if (Fill) h.Class("fill"u8);
         if (Name is { } name)
         {
             if (!Swap.IsName(name)) throw new ArgumentException("A part name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(Name));

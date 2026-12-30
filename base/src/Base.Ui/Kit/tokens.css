@@ -165,6 +165,11 @@
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
   /* the ten tones of a machine's mark (ServerMark): the categories, deep enough for white letters in both schemes */
   --mark-0: #4c7dff; --mark-1: #c0940c; --mark-2: #1fae6b; --mark-3: #d6508e; --mark-4: #14a9c9; --mark-5: #f07a1a; --mark-6: #8a5cf0; --mark-7: #6f9a1a; --mark-8: #d9534a; --mark-9: #a0703c;
+  /* the coloured card (ColorCard): white writing on any colour, dark ink on its white labels, the same in both schemes */
+  --card-on: #fff; --card-on-2: rgb(255 255 255 / .86); --card-on-soft: rgb(255 255 255 / .92); --card-accent: #f1f1f1; --card-ink: #17181a; --card-plain: #4a4f57; --card-muted: #6d7178; --card-warn: #7a3a00;
+  --card-shadow-off: inset 0 1px 0 rgb(255 255 255 / .2), 0 2px 5px -2px rgb(0 0 0 / .3);
+  --card-plate-shadow: 0 1px 2px rgb(0 0 0 / .25); --card-plate-shadow-small: 0 1px 2px rgb(0 0 0 / .2), 0 3px 8px -4px rgb(0 0 0 / .3); --card-pen-shadow: 0 1px 3px rgb(0 0 0 / .4);
+  --card-tick-wash: rgb(0 0 0 / .16); --card-tick-ring: inset 0 0 0 2px rgb(255 255 255 / .75); --card-tick-pale: rgb(0 0 0 / .34);
   --on-cat: oklch(0.22 0.03 260); /* the dark text on a plate in a category colour (time blocks, chips, agenda entries) */
   /* ---- chart colours: eight vivid series colours for charts (blue, violet, pink, red, orange, amber, green, teal), checked: every one has at least 3:1 against the card (light white, dark oklch 0.185) as a graphic needs (WCAG 1.4.11); neighbours differ in hue and in lightness ---- */
   --chart-0: light-dark(oklch(0.60 0.19 255), oklch(0.74 0.15 255));
@@ -441,6 +446,10 @@
   --ring-own: inset 0 0 0 1.5px var(--own);                                           /* a ring in the part's own colour */
   --ring-machine: inset 0 -2px 0 var(--cat, var(--hair));                           /* the line in a machine's colour under the bar of its session */
   --mark-shadow: inset 0 1px 0 color-mix(in srgb, white 35%, transparent), 0 3px 7px -3px color-mix(in oklab, var(--mc) 70%, black);     /* the mark of a machine (ServerMark) */
+  /* the coloured card (ColorCard, decision 1151): its fill and shadows read the card's colour --b, so they are written here */
+  --card-base: oklab(from var(--card-color, var(--card-plain)) min(l, .7) a b);     /* the colour of the thing, never lighter than white words bear */
+  --card-fill: linear-gradient(150deg, color-mix(in oklab, var(--b) 88%, #fff) 0%, var(--b) 45%, color-mix(in oklab, var(--b) 78%, #000) 100%);
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -2px 1px rgb(0 0 0 / .22), 0 14px 26px -14px color-mix(in oklab, var(--b) 70%, #000), 0 2px 5px -2px rgb(0 0 0 / .3);
   --cat-bar: inset 3px 0 0 var(--cat, var(--accent));                                 /* the bar in a category's colour at the start of a calendar block */
   --cat-bar-focus: var(--cat-bar), 0 0 0 3px var(--accent-soft);
   --raised-ticked: var(--raised), 0 0 0 3px var(--accent);                             /* a ticked media card: an accent ring on the cover */

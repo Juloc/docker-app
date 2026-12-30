@@ -1,0 +1,3 @@
+/* SwitchLink */
+.switch.switch-link { justify-content: flex-start; min-height: var(--touch); margin: 0; padding-inline: 0; color: var(--text); text-decoration: none; font-size: var(--text-s); }
+.switch.switch-link .switch-text { font-size: var(--text-s); }

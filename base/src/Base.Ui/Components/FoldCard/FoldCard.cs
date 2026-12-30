@@ -17,6 +17,9 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     public IComponent? Values { get; init; }
     public bool Open { get; init; }
 
+    /// <summary>Classes of a part built on this card (<see cref="RecordCard"/>).</summary>
+    internal string? Look { get; init; }
+
     /// <summary>A part over the full width under the name, in the head (decision 1044): a choice for everything the card holds (<see cref="FormSegmented"/>), seen folded and open. A press on its controls never folds the card.</summary>
     public IComponent? Under { get; init; }
 
@@ -62,7 +65,7 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
             h.Close(Tag.Details);
             return;
         }
-        h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Flush) h.Class("fold-flush"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
+        h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Flush) h.Class("fold-flush"u8); if (Look is not null) h.Class(Look); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
         if (Under is not null) h.Use("c/FoldUnder.css");
         h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Under is not null) h.Class("has-under"u8); if (Values is not null) h.Class("has-values"u8);
         if (Middle) { h.Use("c/FoldMiddle.css"); h.Class("fold-middle"u8); h.Open(Tag.Span); h.Class("fold-side"u8); h.Open(Tag.Span); h.Class("fold-lead"u8); } else Icon.WriteSmall(ref h, Ic.Down, "fold-chevron");

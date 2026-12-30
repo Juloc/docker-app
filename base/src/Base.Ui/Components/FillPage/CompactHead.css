@@ -1,0 +1,4 @@
+/* PageBody.CompactHead */
+.page-head.compact-head.with-tabs .page-tabs { margin-left: auto; width: max-content; }
+@media (max-width: 899px) { .page-head.compact-head.with-tabs .page-tabs { margin-left: 0; width: 100%; } }
+@media (min-width: 900px) { .page-head.compact-head .page-title { font-size: 22px; } }

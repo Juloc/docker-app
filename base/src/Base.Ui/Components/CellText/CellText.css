@@ -1,0 +1,14 @@
+/* CellText: what stands in a cell of a table or in a row */
+.cut-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cut-text wbr { display: none; }
+.mark-slot { display: inline-flex; flex: none; width: 20px; justify-content: center; color: var(--text-2); }
+.marked-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.marked-text > .icon { flex: none; color: var(--text-2); }
+.two-lines { display: grid; gap: 2px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.value-own { display: block; overflow-wrap: anywhere; color: var(--text); }
+.muted.value-note { display: block; }
+.inline-box { display: inline-flex; text-decoration: none; }
+@container t-table (max-width: 639px) {
+  .table.rich tr.t-row .t-sub-m .two-lines { display: inline; }
+  .table.rich tr.t-row .t-sub-m .marked-text .icon { display: none; }
+}

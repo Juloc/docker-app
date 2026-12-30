@@ -1,0 +1,4 @@
+/* StarToggle: a place of 40 by 44 px for the star key; off it is pale, on it has the first category colour */
+.star-key { width: 40px; height: 44px; display: grid; place-items: center; }
+.star-key .icon { fill: currentColor; color: var(--text-3); opacity: .45; }
+.star-key.on .icon { color: var(--cat-1); opacity: 1; }

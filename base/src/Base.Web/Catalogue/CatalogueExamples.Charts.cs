@@ -123,6 +123,10 @@ internal static partial class CatalogueExamples
         Demo("catalog-donut", "catalog.chart.donut", ChartKind.Donut, 220);
         // end
 
+    [Example("Charts", "Chart on a card", "A chart on a card of the page's own (Bare: no plate) with its legend under the plot (Legend = ChartLegend.Under; UnderReversed names the last series first; None writes no legend).", typeof(Chart), typeof(ChartLegend))]
+    private static IComponent ChartOnCardExample() =>
+        new Card(null, new Chart("cat-oncard", [new("Spent", 0), new("Even", 9)], [new("1", [3, 4]), new("2", [6, 8]), new("3", [11, 12])]) { Bare = true, Legend = ChartLegend.UnderReversed, Height = 150 });
+
     [Example("Charts", "Chart with legend", "A chart without a selector writes its own legend: raised keys for the series. With script a key is a button that hides or shows its layer (the scale and the table stay, the tip leaves it out); without script the legend is plain text. A selector whose chips pick series replaces this legend.", typeof(Chart))]
     private static IComponent ChartLegendExample()
     {

@@ -1,0 +1,39 @@
+/* ReviewGroup and ReviewCard: a group is a head of one line and a calm card for each proposed change; unticked it stays, and is paler. */
+.rv-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+@media (min-width: 900px) { .rv-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--s3); align-items: start; } .rv-group > :is(.rv-group-head, .rv-note) { grid-column: 1 / -1; } }
+.rv-group-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.rv-group-head h3 { margin: 0; min-width: 0; font-size: var(--text-ml); }
+.rv-group-head h3 span { margin-left: var(--s2); font-weight: 400; }
+.rv-group-head .field { min-width: 0; flex: none; margin: 0 0 0 auto; }
+.rv-note { margin: 0; color: var(--text-2); font-size: var(--text-s); }
+.rv-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); min-width: 0; padding: 6px var(--s2) 8px; border-radius: var(--r-row); background: var(--surface); box-shadow: var(--shadow-card); }
+.rv-card .field { min-width: 0; margin: 0; }
+.rv-card > .field .field-label, .rv-group-head .field-label, .rv-card .check span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rv-card .check-rows { margin: 0; }
+.rv-card .check { min-height: 40px; min-width: 28px; gap: 0; padding: 0; margin: 0; }
+.rv-open { min-width: 0; }
+.rv-title { min-width: 0; min-height: 40px; display: flex; align-items: center; list-style: none; font: 600 var(--text-m, 15px)/1.25 var(--font); overflow-wrap: anywhere; cursor: pointer; }
+.rv-title::-webkit-details-marker { display: none; }
+.rv-title:hover { text-decoration: underline; }
+.rv-fields { display: none; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 6px; }
+.rv-open[open] ~ .rv-fields { display: grid; }
+.rv-fields .field { margin: 0; }
+.rv-fields:not(:has(option[value="new"]:checked)) .rv-new { display: none; }
+.rv-more { justify-self: start; min-height: 40px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text-2); font: inherit; font-size: var(--text-s); text-decoration: underline; cursor: pointer; }
+.rv-marks { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px var(--s2); min-width: 0; }
+.rv-marks:not(:has(.rv-mark:not([hidden]))) { display: none; }
+.rv-mark { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding-left: var(--s3); border-radius: 999px; background: var(--accent-soft); font-size: var(--text-s); overflow-wrap: anywhere; }
+.rv-mark[hidden] { display: none; }
+.rv-mark > span { min-width: 0; }
+.rv-mark > .icon { flex: none; width: 14px; height: 14px; margin-right: 5px; }
+.rv-mark:not(.by-ai) > .icon { display: none; }
+.rv-mark button { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; color: inherit; cursor: pointer; }
+.rv-mark button::after { content: ""; position: absolute; inset: -6px; }      /* 40 px to press, 28 px to see */
+.rv-mark button .icon { width: 14px; height: 14px; }
+.rv-card:has(.rv-mark[data-replaces]:not([hidden])) .rv-replaced { display: none; }
+.rv-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-width: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.3; overflow-wrap: anywhere; }
+.rv-meta > span { min-width: 0; }
+.rv-replaced { display: flex; align-items: center; gap: 5px; }
+.rv-why { display: flex; align-items: flex-start; gap: 5px; }
+.rv-why .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; }
+.rv-card:has(.check input:not(:checked)) :is(.rv-title, .rv-meta), .rv-card:has(.check input:not(:checked)) > .field { opacity: 0.6; }

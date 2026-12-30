@@ -1,0 +1,13 @@
+/* TreeName: a name of a tree in a cell */
+.tree-cell { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.tree-cell.d1 { padding-inline-start: var(--s5); }
+.tree-cell.d2 { padding-inline-start: calc(var(--s5) * 2); }
+.tree-name { display: flex; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
+.tree-name > strong { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tree-name > :not(strong) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tree-below { display: flex; flex: none; white-space: nowrap; }     /* the key that folds stays on one line */
+.tree-fold { color: var(--accent-ink); font: 600 var(--text-s)/1 var(--font); text-decoration: none; }
+.tree-fold > span { display: inline-flex; align-items: center; gap: var(--s1); min-height: 32px; padding-inline: var(--s2); border-radius: 999px; }
+@media (hover: hover) { .tree-fold:hover > span { background: var(--over-plate); } }
+@media (min-width: 600px) { .tag-slot { min-width: 5.75rem; } }
+.curve-number { flex: none; min-width: 3.5rem; font-variant-numeric: tabular-nums; }

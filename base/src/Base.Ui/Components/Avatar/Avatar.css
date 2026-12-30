@@ -1,0 +1,15 @@
+/* The sign in a line of text, letters in it and a colour of the app's own (decision 1150); the sign of a row in a tray and of the head of a page (decision 1154). The round mark itself is in legacy.css. */
+.avatar.av-inline { display: inline-grid; width: 1.35em; height: 1.35em; font: inherit; line-height: 1; vertical-align: middle; }
+.avatar.av-inline .icon { width: .95em; height: .95em; }
+/* both are a row's sign (font, symbol) at another size; this layer beats .av-row and .av-square of legacy.css */
+.avatar.av-tray { width: 38px; height: 38px; border-radius: 12px; }
+.avatar.av-pagehead { width: 56px; height: 56px; border-radius: 17px; }
+.avatar.av-pagehead .icon { width: 28px; height: 28px; }
+.avatar.av-own { background: color-mix(in oklab, var(--av-own, var(--text-2)) 15%, var(--surface)); color: color-mix(in oklab, var(--av-own, var(--text-2)) 78%, var(--text)); }
+.av-letters { font-weight: 700; font-size: .8em; line-height: 1; letter-spacing: 0; text-transform: none; }
+.av-letters.two { font-size: .9em; }
+.av-letters.three { font-size: .74em; }
+.av-inline > .av-letters.two { font-size: .62em; }
+.av-inline > .av-letters.three { font-size: .46em; }
+.sign-name { display: inline-flex; align-items: flex-start; gap: .4em; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.sign-name > span:last-child { min-width: 0; overflow-wrap: break-word; }

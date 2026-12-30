@@ -1,0 +1,10 @@
+/* ColumnWidth.Address, Name, Tight, Mid and ActionsWidth: on a table wide enough for columns */
+@container t-table (min-width: 640px) {
+  .t-explorer .table.rich th.c-title.c-w-address { width: 13.5rem; }
+  .t-explorer .table.rich th.c-title.c-w-name { width: 14rem; }
+  .t-explorer .table.rich th.c-w-tight { width: 7rem; }
+  .t-explorer .table.rich th.c-w-mid { width: 10rem; }
+  .t-explorer .table.rich :is(th, td).c-act-keys { width: 9rem; }
+  .t-explorer .table.rich :is(th, td).c-act-wide { width: 15rem; }
+}
+@container t-table (min-width: 900px) { .t-explorer .table.rich th.c-title.c-w-address { width: 20rem; } }

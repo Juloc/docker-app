@@ -1,0 +1,19 @@
+/* TabPanel.Fill: from 900 px the panel is the tray of the page: it fills the window, and a board or a list of days in it has no ground of its own */
+/* a tab with a mark before its words (NavLink.Mark) */
+.tab-panel > .tabbar > .tabbar-item:has(> .cat-mark) { gap: var(--s2); }
+@media (min-width: 900px) {
+  .shell-main:has(.cboard, .tab-panel.fill, .task-tray) > .page > .tab-panel.fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .tab-panel.fill > .tabbar { flex: none; align-self: stretch; }
+  .tab-panel.fill > .tab-panel-body { margin-bottom: 84px; overflow: clip; position: relative; flex: 1 1 0; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  .tab-panel.fill > .tab-panel-body::after { content: ""; position: absolute; inset: auto 0 0; height: 30px; pointer-events: none; z-index: 3; border-radius: 0 0 var(--r-xl, 24px) var(--r-xl, 24px); background: linear-gradient(to top, var(--tray-fill) 4px, transparent); }
+  .tab-panel.fill .cboard-frame { --swipe-end-at: 0px; margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .tab-panel.fill .task-tray { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  /* the columns of one tab share the width, none wider than 640 px, from the left */
+  .tab-panel.fill .cboard { justify-content: start; }
+  .tab-panel.fill .cboard.cb-n1 { grid-template-columns: minmax(190px, 640px); }
+  .tab-panel.fill .cboard.cb-n2 { grid-template-columns: repeat(2, minmax(190px, 640px)); }
+  .tab-panel.fill .cboard.cb-n3 { grid-template-columns: repeat(3, minmax(190px, 640px)); }
+  .tab-panel.fill .cboard.cb-n4 { grid-template-columns: repeat(4, minmax(190px, 640px)); }
+  .tab-panel.fill .cboard.cb-n5 { grid-template-columns: repeat(5, minmax(190px, 640px)); }
+  .tab-panel.fill .cboard.cb-n6 { grid-template-columns: repeat(6, minmax(190px, 640px)); }
+}

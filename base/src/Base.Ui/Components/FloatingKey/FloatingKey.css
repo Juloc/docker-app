@@ -1,0 +1,8 @@
+/* FloatingKey */
+.float-key { display: none; }
+@media (max-width: 899px) {
+  body:has(.float-key) .shell-head a[data-floats] { display: none; }
+  .float-key { display: flex; justify-content: center; position: fixed; z-index: 15; left: var(--s3); right: var(--s3); bottom: calc(88px + env(safe-area-inset-bottom)); pointer-events: none; }
+  .float-key > a { pointer-events: auto; }
+  body:has(.float-key) .shell-main { padding-bottom: 160px; }
+}

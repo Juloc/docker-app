@@ -1,0 +1,62 @@
+/* RecordCard: a FoldCard with a head of mark, name, tag, quiet line, numbers and keys; open, up to three columns */
+details.fold-card.record { container-type: inline-size; }
+details.record > summary.fold-toggle { display: grid; grid-template-columns: auto auto minmax(0, max-content) auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 2px 0; min-height: 84px; padding: var(--s3) var(--s4); }
+details.record > summary > .fold-chevron { grid-area: 1 / 1 / span 2 / auto; margin-right: var(--s3); }
+details.record > summary > .avatar { grid-area: 1 / 2 / span 2 / auto; margin-right: var(--s4); }
+details.record > summary > :is(.fold-text, .fold-values, .fold-extra) { display: contents; }
+details.record .fold-text strong { grid-area: 1 / 3; align-self: end; min-width: 0; overflow-wrap: anywhere; font-size: 20px; line-height: 1.3; color: var(--text); }
+details.record .rec-tag { grid-area: 1 / 4; align-self: end; display: flex; flex-wrap: wrap; gap: var(--s2); margin-left: var(--s3); white-space: nowrap; text-align: left; }
+details.record .rec-sub { grid-area: 2 / 3 / auto / 6; align-self: start; min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: left; font-size: var(--text-s); color: var(--text-2); }
+details.record .rec-nums { grid-area: 1 / 6 / span 2 / auto; display: flex; align-items: flex-start; gap: var(--s2); margin-left: var(--s4); }
+details.record .rec-keys { grid-area: 1 / 7 / span 2 / auto; display: flex; align-items: center; gap: var(--s2); margin-left: var(--s4); }
+details.record .rec-keys form { display: flex; margin: 0; }
+.rec-main :is(code, .mono) { padding: 0; border: 0; background: none; box-shadow: none; font: inherit; }
+.rec-num { display: flex; flex-direction: column; align-items: center; min-width: 88px; color: var(--text); text-decoration: none; text-align: center; }
+a.rec-num:hover .rec-v { color: var(--accent-ink); }
+.rec-v { font: 700 20px/1.3 var(--font); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rec-l { font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
+details.record-off :is(.fold-text strong, .rec-v, .avatar) { color: var(--text-2); }
+details.record-off .avatar { filter: grayscale(1); }
+details.fold-card.record > .fold-body { padding: var(--s2) var(--s4) var(--s4); border: 0; background: none; }
+.rec-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5) var(--s6); align-items: start; }
+@container (min-width: 560px) { .rec-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 840px) { .rec-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.rec-col { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); min-width: 0; }
+.rec-col > h3 { margin: 0; font: 700 var(--text-s)/1.4 var(--font); }
+.rec-col > :is(.btn, a.more-link) { align-self: flex-start; }
+.rec-col > p { margin: 0; font-size: var(--text-s); }
+.rec-row { display: flex; align-items: center; gap: var(--s3); min-height: var(--touch); min-width: 0; color: var(--text); text-decoration: none; }
+a.rec-row:hover { text-decoration: none; }
+a.rec-row:hover .rec-main > strong { color: var(--accent-ink); }
+.rec-main { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.rec-main > strong { font-size: var(--text-s); }
+.rec-main > .muted { font-size: var(--text-xs); }
+.rec-trail { flex: none; max-width: 50%; text-align: right; font-size: var(--text-s); overflow-wrap: anywhere; }
+.rec-trail .badge { white-space: nowrap; }
+.rec-foot { margin-top: var(--s2); }
+/* a middle width (a window in the desktop beside the menu): the numbers and keys stay at the right, the tag goes under the name */
+@container (min-width: 520px) and (max-width: 719px) {
+  details.record > summary.fold-toggle { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto auto; }
+  details.record > summary > :is(.fold-chevron, .avatar) { grid-row: 1 / span 3; }
+  details.record > summary > .avatar { margin-right: var(--s3); }
+  details.record .rec-tag { grid-area: 2 / 3; justify-self: start; margin: 2px 0; }
+  details.record .rec-sub { grid-area: 3 / 3; }
+  details.record .rec-nums { grid-area: 1 / 4 / span 3 / auto; gap: var(--s3); margin-left: var(--s3); }
+  details.record .rec-keys { grid-area: 1 / 5 / span 3 / auto; margin-left: var(--s2); gap: 0; }
+  .rec-num { min-width: 3.5rem; }
+  .rec-v { font-size: var(--text-m); }
+}
+/* a phone: the numbers in one line under the name and its tag */
+@container (max-width: 519px) {
+  details.record > summary.fold-toggle { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto; padding: var(--s3); }
+  details.record > summary > .fold-chevron { grid-row: 1 / span 3; margin-right: var(--s2); }
+  details.record > summary > .avatar { grid-row: 1 / span 3; margin-right: var(--s3); }
+  details.record .fold-text strong { grid-area: 1 / 3; align-self: center; font-size: var(--text-m); }
+  details.record .rec-tag { grid-area: 2 / 3 / auto / 5; justify-self: start; margin: 2px 0; }
+  details.record .rec-sub { grid-area: 3 / 3 / auto / 5; }
+  details.record .rec-nums { grid-area: 4 / 1 / auto / 5; justify-content: space-around; margin: var(--s2) 0 0; }
+  details.record .rec-keys { grid-area: 1 / 4; margin-left: var(--s2); gap: 0; }
+  .rec-num { min-width: 0; }
+  .rec-v { font-size: var(--text-m); }
+}
+

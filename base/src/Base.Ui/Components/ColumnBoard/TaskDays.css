@@ -1,0 +1,16 @@
+/* TaskDays: a group per day; only its entries are cards */
+.task-tray { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s3); min-width: 0; }
+.task-days { display: grid; gap: var(--s4); container: tdays / inline-size; }
+.task-days > .day { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.task-days > .day:not(:has(.task-row)) { display: none; }
+.task-days h2 { margin: 0 0 var(--s2); padding: 0 var(--s1); font-size: 1.2rem; font-weight: 700; }
+.task-days .day-rows { display: grid; gap: var(--s2); }
+@container tdays (min-width: 640px) {
+  .task-days .row.task-row.as-card, .task-days .task-row.as-card > .tick-cell { align-items: center; }
+  .task-days .task-row.as-card .tick-main { flex: 1; display: grid; grid-template-columns: minmax(0, min(36rem, 52%)) minmax(0, 1fr); gap: var(--s4); align-items: center; }
+  .task-days .task-row.as-card .tick-sub { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); gap: var(--s4); align-items: center; margin: 0; }
+  .task-days .task-row.as-card .tick-sub > :not(.badge) { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 900px) {
+  .task-tray { margin-bottom: 84px; flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4); overflow-y: auto; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
+}

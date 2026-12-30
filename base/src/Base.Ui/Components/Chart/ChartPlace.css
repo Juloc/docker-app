@@ -1,0 +1,5 @@
+/* Chart.Bare and Chart.Legend (decision 1152): a chart on a card of the page's own, and its legend under the plot. */
+.panel.chart.ch-bare { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.panel.chart.ch-bare.ch-clip { overflow: hidden; }
+.chart.ch-under > .ch-legend { order: 1; margin: var(--s2) 0 0; }
+.chart.ch-under-rev > .ch-legend { flex-direction: row-reverse; justify-content: flex-end; }

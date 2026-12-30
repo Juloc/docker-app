@@ -1,0 +1,8 @@
+/* FieldPair.NarrowFirst, CheckWrap and MarkedFields: how fields lie together */
+.fld-pair.narrow-first { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.check-wrap { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.marked-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
+.marked-fields > .field { grid-column: 2; }
+/* the choices of a ReviewCard and of its group: small pills, the card's on a tint of the accent, the group's without a ground */
+.rv-card > .field .select { width: auto; min-height: 40px; padding-inline: var(--s3) var(--s6); border-color: transparent; border-radius: 999px; background-position: right 8px center; font-size: var(--text-s); font-weight: 600; background-color: var(--accent-soft); }
+.rv-group-head .select { width: auto; min-height: 40px; padding-inline: var(--s3) var(--s6); border-color: transparent; border-radius: 999px; background-position: right 8px center; font-size: var(--text-s); font-weight: 600; background-color: transparent; box-shadow: none; }

@@ -1,0 +1,3 @@
+/* ShareCell: meter and number on one line */
+.share-cell { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; white-space: nowrap; }
+.share-cell .meter-row { flex: 0 0 64px; }

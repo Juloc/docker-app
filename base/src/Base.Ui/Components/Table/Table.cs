@@ -158,7 +158,21 @@ public enum ColumnFrom { Always, M, L, Xl }
 public enum ColumnPriority { None, Medium, Low }
 
 /// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Small"/> 5.5rem for one or two marks (icons), <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
-public enum ColumnWidth { Auto, Narrow, Medium, Small, Wide }
+public enum ColumnWidth
+{
+    Auto, Narrow, Medium, Small, Wide,
+    /// <summary>The first column: room for a long network address, 13.5rem, 20rem from 900 px of table.</summary>
+    Address,
+    /// <summary>The first column: 14rem for a short name, so the sentence beside it keeps the room.</summary>
+    Name,
+    /// <summary>7rem, a little less than <see cref="Narrow"/>.</summary>
+    Tight,
+    /// <summary>10rem, between <see cref="Narrow"/> and <see cref="Medium"/>.</summary>
+    Mid,
+}
+
+/// <summary>A fixed width of the actions column of a wide table: <see cref="Keys"/> 9rem (a key with its word), <see cref="WideKeys"/> 15rem (two).</summary>
+public enum ActionsWidth { Auto, Keys, WideKeys }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
@@ -197,6 +211,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 
     /// <summary>On a phone row this column stands on a line of its own under the title (the others share one line, side by side with dots): for a cell that is a sentence or a status with its own parts, so each cell of a row has one line.</summary>
     public bool OwnLine { get; init; }
+
+    /// <summary>With <see cref="Table{TRow}.OneLineRows"/>: in the second line of a narrow row this column stays whole, the others give way.</summary>
+    public bool PhoneKeep { get; init; }
 
     /// <summary>With <see cref="OwnLine"/>: that line is one line and ends in dots instead of breaking over several, for text of any length of which the first words are enough (the start of a mail). Without it an own line may break.</summary>
     public bool OneLine { get; init; }
@@ -444,6 +461,21 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     /// <summary>On a phone the row's quiet buttons stay in the row (they are hidden there otherwise: the row's own page has them). A table with no "⋯" menu whose row link opens something else (a column with <see cref="Column{TRow}.NewTab"/>) has this on by itself (Remote, round 2b), because then no page of the row offers its actions.</summary>
     public bool ShowActionsOnPhone { get; init; }
 
+    /// <summary>Opt-in: every row is one line, 48 high; a narrow table has two lines, the second one line of small facts that are cut, not wrapped (<see cref="Column{TRow}.PhoneKeep"/>). Columns of <see cref="ColumnFrom.Xl"/> show from 1480 px of table only.</summary>
+    public bool OneLineRows { get; init; }
+
+    /// <summary>With <see cref="OneLineRows"/>: a window of 600 px and more with a narrow table (a side menu takes its part) puts the two lines side by side; the facts of the second line end in an ellipsis where the room ends.</summary>
+    public bool SideBySide { get; init; }
+
+    /// <summary>Opt-in: the table's bar is there on a phone too (for fields of the page itself in <see cref="Head"/>), and a switch in a row has no margin of its own.</summary>
+    public bool BarOnPhone { get; init; }
+
+    /// <summary>Opt-in, for a bar that opens on a phone's search key only (<c>FilterBar.PhoneOnAsk</c>): while the search is shut the bar takes no room there, the "Select" toggle is left out.</summary>
+    public bool QuietBar { get; init; }
+
+    /// <summary>Opt-in: a fixed width of the actions column.</summary>
+    public ActionsWidth ActionsWidth { get; init; }
+
     /// <summary>A row has two keys with their words ("Queue" and "Start now"): the column of the keys is wide enough for both from the first drawing on, also while the rows are only on their way. From 640 px on; below, the keys are round.</summary>
     public bool TwoWordActions { get; init; }
 
@@ -512,6 +544,9 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);
         if (Panel is not null) h.Class(_under is null ? "has-panel"u8 : "has-under"u8);
         if (Selection is not null) h.Class("has-select"u8);
+        if (OneLineRows) { h.Use("c/TableOneLine.css"); h.Class("one-line"u8); if (SideBySide) h.Class("beside"u8); }
+        if (BarOnPhone) { h.Use("c/TableOneLine.css"); h.Class("bar-phone"u8); }
+        if (QuietBar) { h.Use("c/TableOneLine.css"); h.Class("quiet-bar"u8); }
         if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataMore, "bar.more"); h.AttrT(DataAll, "table.select_all"); }
         if (Key is not null) h.Set(DataKey, Key);
         if (Live is { } live) h.Set(DataStream, live.Stream);
@@ -559,6 +594,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
             if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8); else if (col.Width == ColumnWidth.Wide) h.Class("c-w-w"u8);
+            if (col.Width >= ColumnWidth.Address) { h.Use("c/TableWidths.css"); h.Class(col.Width switch { ColumnWidth.Address => "c-w-address"u8, ColumnWidth.Name => "c-w-name"u8, ColumnWidth.Tight => "c-w-tight"u8, _ => "c-w-mid"u8 }); }
             if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
@@ -580,7 +616,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         }
         if (hasActs)
         {
-            h.Open(Tag.Th); h.Class("c-act"u8); if (TwoWordActions) h.Class("c-act-2"u8); h.Set(Attr.Scope, "col");
+            h.Open(Tag.Th); h.Class("c-act"u8); if (TwoWordActions) h.Class("c-act-2"u8); if (ActionsWidth != ActionsWidth.Auto) { h.Use("c/TableWidths.css"); h.Class(ActionsWidth == ActionsWidth.Keys ? "c-act-keys"u8 : "c-act-wide"u8); } h.Set(Attr.Scope, "col");
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.actions"); h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
@@ -984,6 +1020,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
             h.Open(Tag.Span);
             if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
             if (columns[c].PhoneEnd) h.Class("c-end"u8);
+            if (columns[c].PhoneKeep) h.Class("t-keep"u8);
             if (Live is not null && columns[c].LiveKey is { } subKey) h.Set(DataLive, subKey);
             WriteSecondCell(ref h, columns[c], row);
             h.Close(Tag.Span);

@@ -52,7 +52,10 @@ public sealed class TickCell(string title, string href, string tickAction, strin
     /// <summary>The row's link opens as a dialog over the page (<c>data-dialog</c>, as <see cref="LinkButton.Dialog"/>) and stays a link to its own page without script.</summary>
     public bool Dialog { get; init; }
 
-    public void Write(ref Html h)
+    public void Write(ref Html h) => Write(ref h, false);
+
+    /// <param name="card">The cell of a card row (<see cref="TaskRow.Card"/>): a label is the bare badge.</param>
+    internal void Write(ref Html h, bool card)
     {
         h.Open(Tag.Span); h.Class("tick-cell"u8);
         if (Tone == TickTone.Danger) h.Class("tone-danger"u8); else if (Tone == TickTone.Accent) h.Class("tone-accent"u8);
@@ -69,7 +72,7 @@ public sealed class TickCell(string title, string href, string tickAction, strin
         if (Meta.Length > 0)
         {
             h.Open(Tag.Span); h.Class("tick-sub"u8);
-            foreach (var p in Meta) if (Calm) CalmPart(ref h, p); else Part(ref h, p);
+            foreach (var p in Meta) if (Calm) CalmPart(ref h, p); else Part(ref h, p, card);
             h.Close(Tag.Span);
         }
         h.Close(Tag.A);
@@ -84,14 +87,14 @@ public sealed class TickCell(string title, string href, string tickAction, strin
         h.Close(Tag.Span);
     }
 
-    private static void Part(ref Html h, TickPart p)
+    private static void Part(ref Html h, TickPart p, bool card)
     {
         h.Open(Tag.Span);
         switch (p.Kind)
         {
             case TickPartKind.Late: h.Class("late-text"u8); break;
             case TickPartKind.Accent: h.Class("tm"u8); break;
-            case TickPartKind.Label: h.Class("badge"u8); h.Class("cat-soft"u8); h.Class("cat-" + (p.Colour is >= 0 and <= 9 ? p.Colour : 0).ToString(System.Globalization.CultureInfo.InvariantCulture)); break;
+            case TickPartKind.Label: h.Class("badge"u8); h.Class("cat-soft"u8); h.Class("cat-" + (p.Colour is >= 0 and <= 9 ? p.Colour : 0).ToString(System.Globalization.CultureInfo.InvariantCulture)); if (card) h.Class("bare"u8); break;
         }
         if (p.Icon is { } icon) Icon.WriteSmall(ref h, icon);
         h.Text(p.Text);

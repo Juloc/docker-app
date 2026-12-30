@@ -1,0 +1,4 @@
+/* Chart.Tall: the card's head wraps (its tags stand behind the title) and the plot grows on a very wide window */
+.chart.plot-tall .ch-head { flex-wrap: wrap; justify-content: flex-start; gap: var(--s2) var(--s4); }
+@media (min-width: 1600px) { .chart.plot-tall .ch-plot { --ch-h: 280px; } }
+@media (min-width: 2200px) { .chart.plot-tall .ch-plot { --ch-h: 380px; } }

@@ -1,0 +1,18 @@
+/* TaskRow.Card: a task as a card of its own, outside a well: ring, title, under it the quiet facts (a label with its icon on a tint of its colour), something small at the end. TaskCards is the list of such cards. */
+.task-cards { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.task-li.as-card { margin-inline: 0; }
+.row.task-row.as-card { margin-inline: 0; position: relative; display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s1) 48px var(--s1) var(--s3); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised-small); }
+.task-row.as-card > .tick-cell { flex: 1; min-width: 0; align-items: flex-start; }
+.task-row.as-card .tick-cell:not(:has(.tick-sub)) { align-items: center; }
+.task-row.as-card .tick-main { text-decoration: none; color: var(--text); }
+.task-row.as-card .tick-title { font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+.task-row.as-card .tick-sub .late-text { font-weight: 600; }
+/* the room of the end is kept by the row itself, so nothing wraps anew when it arrives after the title */
+.task-row.as-card > .task-end { position: absolute; top: var(--s1); right: var(--s1); z-index: 2; }
+/* a narrow column: the title has the whole width of the card, the end stands beside the small line under it */
+@container task-col (max-width: 250px) {
+  .row.task-row.as-card { padding: var(--s1) var(--s2); gap: var(--s1); }
+  .task-row.as-card .tick-sub { padding-right: 34px; }
+  .task-row.as-card > .task-end { top: auto; bottom: 0; right: 0; }
+  .row.task-row.as-card:not(:has(.tick-sub)) { padding-right: 36px; }
+}

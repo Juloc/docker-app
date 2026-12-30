@@ -87,9 +87,13 @@ public sealed class Breadcrumb(string labelKey, params Crumb[] steps) : ICompone
 /// <summary>Two fields side by side (<c>fld-pair</c>), also on a phone: two columns of the same width that may shrink (a date and a time, a port and a protocol).</summary>
 public sealed class FieldPair(IComponent first, IComponent second) : IComponent
 {
+    /// <summary>The first field is a short one (a number before its unit): at most 7 rem, the second takes the rest; the two start on the same line. false (the default): two equal columns.</summary>
+    public bool NarrowFirst { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("fld-pair"u8); first.Write(ref h); second.Write(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("fld-pair"u8); if (NarrowFirst) { h.Use("c/FieldForms.css"); h.Class("narrow-first"u8); }
+        first.Write(ref h); second.Write(ref h); h.Close(Tag.Div);
     }
 }
 

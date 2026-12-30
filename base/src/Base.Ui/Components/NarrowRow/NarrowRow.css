@@ -1,0 +1,11 @@
+/* NarrowRow and FootFacts */
+.narrow-row { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; }
+.narrow-row[hidden] { display: none; }
+.narrow-row > input[type=search] { flex: 1 1 14rem; max-width: 24rem; }
+.narrow-row > select { width: 14rem; max-width: 100%; }
+.narrow-row > .switch { margin: 0; justify-content: flex-start; }
+.narrow-row > p { flex-basis: 100%; margin: 0; }
+.narrow-row > :is(input, select) { background: var(--surface); box-shadow: var(--raised-small); }
+.foot-facts { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
+.facts-side { display: grid; flex: 1 1 24rem; gap: 2px; min-width: 0; font-size: var(--text-s); }
+.facts-side > * { margin: 0; }

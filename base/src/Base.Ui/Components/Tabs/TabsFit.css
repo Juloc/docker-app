@@ -1,0 +1,3 @@
+/* Tabs.Fit and QuietLine.Plate */
+.tabbar.fit { width: max-content; max-width: 100%; margin: 0; }
+.quiet-plate { padding: var(--s4); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }

@@ -1,0 +1,16 @@
+/* ReportPanels and TightNote */
+.tight-note { margin-top: calc(var(--s2) * -1); font-size: var(--text-s); }
+.report-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.report-panels .tab-panel { min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.report-panels .tab-panel > .tabbar { max-width: 100%; }
+.report-panels .tight-note { margin-top: 0; }
+.report-panels .row .cut-text .muted { font-weight: 500; }
+.report-panels > .tab-panel:first-child > .tabbar, .panel-third .tabbar { width: max-content; }
+.panel-third { display: none; }
+@media (min-width: 900px) { .report-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1600px) {
+  .report-panels.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-panels.three .panel-third { display: block; }
+  .report-panels.three a.tabbar-item.spare { display: none; }
+}
+@media (max-width: 599px) { .report-panels .tabbar > .tabbar-item { padding-inline: var(--s3); } }

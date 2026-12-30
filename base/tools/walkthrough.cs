@@ -1498,7 +1498,7 @@ var skippedBehaviours = new List<string>();
                 {
                     await SetView(width, 1300, dark);
                     await Open(address + "/base/catalog?only=job-key");
-                    expect(await Eval("document.querySelectorAll('b-jobkey').length") == "19", "the states are not all there");
+                    expect(await Eval("document.querySelectorAll('b-jobkey').length >= 19") == "true", "the states are not all there");      // the hand-written states; the catalogue adds every form by itself (1134)
                     expect(await Eval("document.documentElement.scrollWidth <= innerWidth") == "true", $"{width}: the page is wider than the window");
                     await Eval("void document.querySelector('b-jobkey').scrollIntoView({ block: 'start' })");
                     await Shot($"jobkey-states-{width}{(dark ? "-dark" : "")}");
@@ -1728,7 +1728,7 @@ var skippedBehaviours = new List<string>();
             await SetView(375, 812);
             await Open(address + "/base/catalog?only=entry-rows");
             var seen = (await Q("(() => { const d = [...document.querySelectorAll('details.fr')]; return { n: d.length, open: d.map((x) => x.open), low: Math.min(...d.map((x) => x.querySelector('summary').getBoundingClientRect().height)) }; })()"))!;
-            expect((int)seen["n"]! == 3 && !(bool)seen["open"]![0]! && (bool)seen["open"]![1]! && (double)seen["low"]! >= 54, $"the rows are not as written: {seen.ToJsonString()}");
+            expect((int)seen["n"]! >= 3 && !(bool)seen["open"]![0]! && (bool)seen["open"]![1]! && (double)seen["low"]! >= 54, $"the rows are not as written: {seen.ToJsonString()}");
             await Eval("void (() => { const d = document.querySelectorAll('details.fr')[0]; d.querySelector('summary').click(); const s = d.querySelector('select'); s.value = 'family'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
             await Task.Delay(300);
             var head = await Eval("(() => { const d = document.querySelectorAll('details.fr')[0]; return d.open + ' ' + d.querySelector('.fr-v').textContent + '|' + d.querySelector('select').selectedOptions[0].textContent; })()");

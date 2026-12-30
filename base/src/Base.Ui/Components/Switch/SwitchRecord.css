@@ -1,0 +1,2 @@
+/* a switch among the keys of a RecordCard's head: the knob alone */
+details.record .rec-keys .switch { margin: 0; min-height: var(--touch); padding: 0; border: 0; background: none; cursor: pointer; }

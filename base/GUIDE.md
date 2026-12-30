@@ -243,6 +243,10 @@ base/tools/check.sh
 
 - Add a missing symbol to the one icon file; never draw one with CSS or ship a second sprite (KIT-01).
 
+## A thing as a coloured card
+
+- `ColorCardGrid` of `ColorCard`s, and `ColorCard` with `Size` for the head of the thing's page (decision 1151). The colour: a class of the app, `.shop-x { --card-color: #1f3b73; }`, on `Color` of the card and the `ColorPlate`; do not restyle the card.
+
 ## The kit's CSS
 
 - `kit.css` is assembled at start from `src/Base.Ui/Styles/kit.parts` inside `@layer legacy`; edit the listed files, never look for a `Kit/kit.css`.

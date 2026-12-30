@@ -1,0 +1,24 @@
+/* FillLog: one row of choices, the log fills the window down to its end */
+.fill-log { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--s3); flex: 1 1 0; min-height: 0; }
+/* the window is the measure: the page itself does not scroll, the log box does (a very low window scrolls the page instead of squeezing the box away) */
+body:has(.fill-log) :is(.shell, .shell-body) { height: 100vh; height: 100dvh; min-height: 0; }
+body:has(.fill-log) .shell-main { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+body:has(.fill-log) .shell-main > .page:has(> .fill-log) { flex: 1 1 0; min-height: 0; }
+@media (min-width: 900px) { body:has(.fill-log) .shell-main { padding-bottom: var(--s5); } body:has(.fill-log) .shell-main > .page:has(> .fill-log) { display: flex; flex-direction: column; } }
+.fill-log > .capsule { margin: 0; width: max-content; max-width: 100%; }
+.fill-log > .livelog { display: contents; }
+.fill-log .log-bar { min-width: 0; padding: 0; }
+.fill-log .log-bar > :is(.log-title, .live-dot) { display: none; }
+.fill-log .log-search { flex: 1 1 10rem; max-width: 24rem; }
+.fill-log .logv { grid-column: 1 / -1; width: 100%; height: 100%; min-height: 12rem; max-height: none; box-sizing: border-box; border-radius: var(--r-l); }
+.fill-log > .muted { grid-column: 1 / -1; margin: 0; }
+@media (min-width: 1200px) {
+  .fill-log { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--s4); }
+  .fill-log .log-bar { justify-content: flex-end; }
+}
+.fill-log .ll { display: flex; align-items: baseline; }
+.fill-log .ll[hidden] { display: none; }
+.fill-log .ll-t { flex: none; width: 8ch; }
+.fill-log .ll-l { flex: none; width: 6ch; }
+.fill-log .ll-x { flex: 1 1 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .fill-log .ll { flex-wrap: wrap; margin-bottom: var(--s1); } .fill-log .ll-x { flex-basis: 100%; } }

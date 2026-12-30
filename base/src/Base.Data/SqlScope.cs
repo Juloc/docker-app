@@ -54,6 +54,11 @@ public sealed class SqlScope(NpgsqlDataSource read) : ISqlRead, IBatchSender, IA
             Statements += parts.Count;
             await SqlBatch.ExecuteAsync(batch, parts, ct);
         }
+        catch
+        {
+            HalfPrepared.Forget(_conn);
+            throw;
+        }
         finally { _ticks += Stopwatch.GetTimestamp() - start; }
     }
 
