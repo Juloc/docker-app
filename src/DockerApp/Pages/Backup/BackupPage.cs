@@ -87,7 +87,7 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
     private static IComponent Small(string act, string label, ButtonKind kind, string icon) =>
         new Form("/backup", new Button(label, kind) { Name = "act", Value = act, IconName = icon }) { Layout = "" };
 
-    private static IComponent SetState(RunRow r) => r.State switch
+    private static IComponent SetState(string state) => state switch
     {
         "ok" => new StateTag("ok") { TextKey = "backup.state.ok" },
         "running" => new StateTag("hidden") { TextKey = "backup.state.running" },
@@ -117,11 +117,11 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 Small("recovery", "backup.recovery_new", ButtonKind.Quiet, Ic.Refresh)));
 
         // the last set and the next run
-        var last = v.Sets.FirstOrDefault();
+        var last = v.Last;
         var lines = new List<(string, IComponent)> { ("backup.next", new Stamped(v.Next)) };
         if (last is not null)
         {
-            lines.Insert(0, ("backup.last", new El(Tag.Span, new Stamped(last.StartedAt), new Text(" "), SetState(last))));
+            lines.Insert(0, ("backup.last", new El(Tag.Span, new Stamped(last.StartedAt), new Text(" "), SetState(last.State))));
             lines.Add(("backup.last_kind", new T("backup.kind." + last.Kind)));
             if (last.State == "ok")
             {
@@ -147,8 +147,8 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
         if (v.Sets.Count > 0)
             page.Add(new Card("backup.sets_title", new RowList(v.Sets.Select(r => (IComponent)new ListRow(null, new Stamped(r.StartedAt),
                 new Sequence().Add(new T("backup.kind." + r.Kind)).Add(new Text(" · ")).Add(new SayBytes("backup.size_value", [("size", r.SizeBytes)])).Add(new Text(" · ")).Add(new Say("backup.files_value", ("n", r.Files.ToString(CultureInfo.InvariantCulture)))),
-                SetState(r), r.State == "ok" ? new Menu("backup.set_more",
-                    MenuItem.Link("backup.set_restore", "/backup/restore/" + r.SetName, Ic.Refresh), MenuItem.Link("backup.set_view", "/backup/sets/" + r.SetName, Ic.Search)) : new Text(""))))));
+                SetState(r.State), r.State == "ok" ? new Menu("backup.set_more",
+                    MenuItem.Link("backup.set_restore", "/backup/restore/" + r.Set, Ic.Refresh), MenuItem.Link("backup.set_view", "/backup/sets/" + r.Set, Ic.Search)) : new Text(""))))));
 
         // the targets, and under them the way to set the NAS up
         var rows = new List<IComponent>();

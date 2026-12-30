@@ -9,10 +9,20 @@ namespace DockerApp.Backup;
 /// <summary>A target of the machine backup as a page or a tool shows it: its name and kind, whether it is on, the free room (null: not known) and a fixed code when it could not be looked at. Never a path or a credential.</summary>
 public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null, string? HostKey = null, string? SeenKey = null);
 
-/// <summary>What the page and the tool read of the machine backup (decision 188): the next daily run, the newest sets, the last test restore, the targets with free room. No key, no path, no file name of a target.</summary>
-public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets, bool NasConnected = false);
+/// <summary>One set in the list, its head only: what it holds and what it left out is read set by set (read_backup_set). <c>Skipped</c> is how many things the set does not hold.</summary>
+public sealed record SetHead(string Set, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string State, string? Step, string? Error, long SizeBytes, int Files, int TargetsOk, int TargetsBad, int Skipped);
 
-/// <summary>The newest sets of the machine backup (daily and manual) with their size, files and how they ended, the last test restore, the next daily run and the targets with their free room. Read only; no key is ever in the answer.</summary>
+/// <summary>
+/// What the page and the tool read of the machine backup (decision 188): the next daily run, the last test restore, the targets with free room, then the newest sets. No key, no path, no file name of a target. The tool's answer stays short: the sets come last
+/// and as heads; <see cref="Last"/>, the newest run whole, is for the page and in no answer.
+/// </summary>
+public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets, bool NasConnected, IReadOnlyList<SetHead> Sets)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RunRow? Last { get; init; }
+}
+
+/// <summary>The next daily run of the machine backup, the last test restore, the targets with their free room, then the newest sets (daily and manual) with size, files, how they ended and how many things they left out. What a set holds and left out: read_backup_set. Read only; no key is ever in the answer.</summary>
 [Tool(Main = true)]
 public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, BackupDesk desk, BackupTestDesk tests, BackupKeys keys, VolumeCopies copies, INasLinks nasLinks) : Service<None, BackupView>
 {
@@ -39,8 +49,9 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
             targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, free, error));
         }
         var sets = await store.RunsAsync(Shown, c.Ct);
-        return new BackupView(clock.Next, clock.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), desk.Busy, await keys.HasRecoveryAsync(c.Ct), sets.FirstOrDefault(s => s.State == "running")?.JobRun, sets,
-            (await store.TestsAsync(1, c.Ct)).FirstOrDefault(), tests.Busy, targets, await nasLinks.ExistsAsync(c.Ct));
+        var heads = sets.Select(s => new SetHead(s.SetName, s.Kind, s.StartedAt, s.FinishedAt, s.State, s.Step, s.Error, s.SizeBytes, s.Files, s.TargetsOk, s.TargetsBad, s.Skipped?.Count ?? 0)).ToList();
+        return new BackupView(clock.Next, clock.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), desk.Busy, await keys.HasRecoveryAsync(c.Ct), sets.FirstOrDefault(s => s.State == "running")?.JobRun,
+            (await store.TestsAsync(1, c.Ct)).FirstOrDefault(), tests.Busy, targets, await nasLinks.ExistsAsync(c.Ct), heads) { Last = sets.FirstOrDefault() };
     }
 }
 

@@ -16,7 +16,7 @@ namespace DockerApp.Tests;
 /// owner's "auto"), a tool that is not freed asks (<c>approval_needed</c>, nothing is done), a DANGEROUS tool asks even when a row frees it, and what only a person may do is no tool at all. The modes "only this time" and "for this chat" need the
 /// hub's signed statement, which the base tests with its own signer (<c>ToolStatementTests</c>); here their gate is the danger each tool declares, which these tests pin. Needs the test database (BASE_TEST_DB).
 /// </summary>
-public class ToolDoorTests
+public partial class ToolDoorTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
