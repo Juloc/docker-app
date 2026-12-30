@@ -27,7 +27,7 @@ public class ComposeCliTests
         await cli.DownAsync("web", "/s/web/compose.yml", null, null, default);
         await cli.PsAsync("web", "/s/web/compose.yml", null, default);
         Assert.Equal(["config", "pull", "up", "up", "down", "ps"], fake.Commands());
-        Assert.Equal("compose -p web -f /s/web/compose.yml config --format json --no-env-resolution", string.Join(' ', fake.Calls()[0]));
+        Assert.Equal("compose -p web -f /s/web/compose.yml --profile * config --format json --no-env-resolution", string.Join(' ', fake.Calls()[0]));
         Assert.Equal("compose -p web -f /s/web/compose.yml --env-file /s/web/.env pull", string.Join(' ', fake.Calls()[1]));
         Assert.Equal("up -d", fake.Rest(2));
         Assert.Equal("up -d --force-recreate", fake.Rest(3));
