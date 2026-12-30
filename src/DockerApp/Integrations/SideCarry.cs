@@ -28,7 +28,7 @@ public sealed class SideCarry(ComposeCli compose, StackFiles files, DockerAccess
         {
             using var scratch = files.Scratch(stack, composeText, env);
             var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
-            return config.Ok ? await MissingAsync(stack, config.Output, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) : null;
+            return config.Ok ? await MissingAsync(stack, config.Active, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { log.LogWarning("A file could not be looked at for what it needs: {Reason}", e.GetType().Name); return null; }
     }

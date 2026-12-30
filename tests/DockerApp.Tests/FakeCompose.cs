@@ -33,6 +33,9 @@ internal sealed class FakeCompose : IDisposable
     /// <summary>What `config` prints for a file that has the line <c># config: &lt;mark&gt;</c>: two versions of a stack that render differently.</summary>
     public void ConfigMarked(string mark, string json) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"config-marked-{mark}.json"), json);
 
+    /// <summary>What `config --profile *` prints for a file that has the line <c># config: &lt;mark&gt;</c>: the services behind a profile too.</summary>
+    public void EveryMarked(string mark, string json) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"every-marked-{mark}.json"), json);
+
     /// <summary>What `config` prints once <paramref name="ups"/> calls of `up` have been made.</summary>
     public void ConfigAfterUp(int ups, string json) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"config-after-up-{ups}.json"), json);
 
@@ -85,12 +88,12 @@ internal sealed class FakeCompose : IDisposable
     private static string CommandOf(string[] a)
     {
         var i = 1;
-        while (i < a.Length && a[i] is "-p" or "-f" or "--env-file") i += 2;
+        while (i < a.Length && a[i] is "-p" or "-f" or "--env-file" or "--profile") i += 2;
         return i < a.Length ? a[i] : "";
     }
 
     /// <summary>The arguments of the call after the options (<c>up -d --force-recreate</c>).</summary>
-    public string Rest(int call) { var a = Calls()[call]; var i = 1; while (a[i] is "-p" or "-f" or "--env-file") i += 2; return string.Join(' ', a[i..]); }
+    public string Rest(int call) { var a = Calls()[call]; var i = 1; while (a[i] is "-p" or "-f" or "--env-file" or "--profile") i += 2; return string.Join(' ', a[i..]); }
 
     /// <summary>What the file of the n-th call (1-based) held while it ran, or null.</summary>
     public string? SeenCompose(int n) => Seen(n, "compose");

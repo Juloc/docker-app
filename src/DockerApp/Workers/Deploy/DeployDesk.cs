@@ -298,8 +298,8 @@ public sealed partial class DeployDesk(
             var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
             if (check is null) return (null, null, DockerSilent);
             // (decision 246) the one wall: a text that needs a file beside it that is not there is refused before anything is pulled, copied, stopped or recreated
-            if (check.Ok && await side.MissingAsync(stack, config.Output, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) is { } need) return (null, null, SideMissing(need.Name));
-            return (check, ComposeCheck.Images(config.Output), null);
+            if (check.Ok && await side.MissingAsync(stack, config.Active, Path.GetDirectoryName(scratch.Paths.Compose)!, ct) is { } need) return (null, null, SideMissing(need.Name));
+            return (check, ComposeCheck.Images(config.Active), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }
@@ -359,7 +359,7 @@ public sealed partial class DeployDesk(
             using var scratch = files.Scratch(stack, version.Compose, version.Env);
             var rendered = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
             if (!rendered.Ok) continue;
-            ComposeCheck.Declare(rendered.Output, stack, use.Before);
+            ComposeCheck.Declare(rendered.Active, stack, use.Before);
             check = ComposeCheck.Run(configJson, context);
         }
         return check;
@@ -640,10 +640,17 @@ public sealed partial class DeployDesk(
     /// <summary>
     /// The way back (decision 92): from <paramref name="running"/> to <paramref name="back"/>, only the services that differ are made again. When the two versions cannot be compared (a file the small parser does not read) every container is made again, as the way back always did.
     /// </summary>
-    private Task<ComposeResult> WayBackUpAsync(string stack, StackPaths paths, StackVersion running, StackVersion back, CancellationToken ct) =>
-        ComposeDiff.ToRecreate(running.Compose, running.Env, back.Compose, back.Env) is { } services
-            ? compose.UpAsync(stack, paths.Compose, paths.Env, services, null, ct)
-            : compose.UpAsync(stack, paths.Compose, paths.Env, true, null, ct);
+    private async Task<ComposeResult> WayBackUpAsync(string stack, StackPaths paths, StackVersion running, StackVersion back, CancellationToken ct)
+    {
+        if (ComposeDiff.ToRecreate(running.Compose, running.Env, back.Compose, back.Env) is not { } services) return await compose.UpAsync(stack, paths.Compose, paths.Env, true, null, ct);
+        // Compose starts a service that is named, behind a profile or not: a version that no longer passes the rules (saved before they saw every profile) names only what a plain `up` would start anyway
+        if (services.Count > 0 && back.Compose.Contains("profiles", StringComparison.Ordinal))
+        {
+            var (check, images, error) = await CheckFileAsync(stack, back.Compose, back.Env, ct, wayBack: true);
+            if (error is not null || !check!.Ok) services = [.. services.Where(s => images?.ContainsKey(s) == true)];
+        }
+        return await compose.UpAsync(stack, paths.Compose, paths.Env, services, null, ct);
+    }
 
     private bool HasNoRoom()
     {

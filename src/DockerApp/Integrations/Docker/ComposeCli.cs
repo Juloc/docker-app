@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Text.Json;
 using DockerApp.Backup;
 using DockerApp.Stacks;
 
@@ -11,6 +12,11 @@ namespace DockerApp.Docker;
 public sealed record ComposeResult(string Code, int ExitCode, string Output, IReadOnlyList<string> Tail)
 {
     public bool Ok => Code == "ok";
+
+    private readonly string? _active;
+
+    /// <summary>For a <c>config</c>: the file as <c>up</c> starts it, without the services behind a profile that is not on. <see cref="Output"/> holds them all, so what is checked is everything that can ever run.</summary>
+    public string Active { get => _active ?? Output; init => _active = value; }
 
     public static ComposeResult Failed(string code) => new(code, -1, "", []);
 }
@@ -29,9 +35,9 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     private string Program => configuration["DOCKER_CLI"] is { Length: > 0 } p ? p : "docker";
     private string Data => configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data";
 
-    /// <summary>The rendered file: <c>config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>.</summary>
+    /// <summary>The rendered file with every profile: <c>--profile * config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>, what <c>up</c> starts in <see cref="ComposeResult.Active"/>.</summary>
     public Task<ComposeResult> ConfigAsync(string project, string file, CancellationToken ct) =>
-        Forbidden([file]) ? Task.FromResult(ComposeResult.Failed("failed")) : RunAsync(project, file, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+        RenderAsync(project, [file], null, ct);
 
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct));
@@ -279,9 +285,9 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     /// <summary>Where a project's files are read in place (decision 101): every config file it was started with and its working folder, all paths clean and absolute (<see cref="DockerApp.Adopt.ImportPaths.Clean"/>). Compose reads them, never writes.</summary>
     public sealed record InPlace(IReadOnlyList<string> Files, string Directory);
 
-    /// <summary>The rendered file of a project in place (<c>config --format json --no-env-resolution</c>).</summary>
+    /// <summary>The same for a project in place.</summary>
     public Task<ComposeResult> ConfigAsync(string project, InPlace where, CancellationToken ct) =>
-        Forbidden(where.Files) ? Task.FromResult(ComposeResult.Failed("failed")) : RunAsync(project, where.Files, where.Directory, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+        RenderAsync(project, where.Files, where.Directory, ct);
 
     public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct));
@@ -298,6 +304,28 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     public Task<ComposeResult> DownAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, where.Files, where.Directory, null, ["down"], DownLimit, line, ct);
+
+    /// <summary>The render with every profile first; only a file that has a service behind one is rendered a second time, as <c>up</c> sees it.</summary>
+    private async Task<ComposeResult> RenderAsync(string project, IReadOnlyList<string> files, string? directory, CancellationToken ct)
+    {
+        if (Forbidden(files)) return ComposeResult.Failed("failed");
+        string[] config = ["config", "--format", "json", "--no-env-resolution"];
+        var every = await RunAsync(project, files, directory, null, ["--profile", "*", .. config], ConfigLimit, null, ct);
+        if (!every.Ok || !HasProfiles(every.Output)) return every;
+        var active = await RunAsync(project, files, directory, null, config, ConfigLimit, null, ct);
+        return active.Ok ? every with { Active = active.Output } : active;
+    }
+
+    private static bool HasProfiles(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("services", out var services) && services.ValueKind == JsonValueKind.Object
+                && services.EnumerateObject().Any(s => s.Value.ValueKind == JsonValueKind.Object && s.Value.TryGetProperty("profiles", out _));
+        }
+        catch (JsonException) { return false; }
+    }
 
     /// <summary>A file with a word of <see cref="ComposeCheck.Source"/> is never rendered: rendering would already read what it names. A file that cannot be read is left to Compose.</summary>
     private static bool Forbidden(IReadOnlyList<string> files) => files.Any(file =>

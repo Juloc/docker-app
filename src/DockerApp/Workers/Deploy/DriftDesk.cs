@@ -83,7 +83,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
 
     private sealed record Running(IReadOnlyList<RebuildService> Services, IReadOnlyDictionary<string, string> Digests);
 
-    private sealed record Rendered(IReadOnlyList<ServiceFacts> Facts, IReadOnlyDictionary<string, JsonElement> Services, string Output, string Folder);
+    private sealed record Rendered(IReadOnlyList<ServiceFacts> Facts, IReadOnlyDictionary<string, JsonElement> Services, string Output, string Folder, string Every);
 
     private sealed record Source(string Kind, string From, string Compose, string Env);
 
@@ -140,13 +140,14 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         return all.Ok ? all.Value!.Where(c => c.Stack == stack).ToList() : null;
     }
 
-    private static Rendered? Read(string rendered, string stack, string folder)
+    /// <summary>The facts are of what <c>up</c> starts (<paramref name="rendered"/>); the rules are asked about <paramref name="every"/> service, behind a profile too.</summary>
+    private static Rendered? Read(string rendered, string every, string stack, string folder)
     {
         // Compose writes a `$` of a value as `$$`, so its output can be read again as a file: what a container holds is the one `$`
         var output = rendered.Replace("$$", "$", StringComparison.Ordinal);
         if (DriftRules.FromConfig(output, stack) is not { } facts) return null;
         using var doc = JsonDocument.Parse(output);
-        return new Rendered(facts, doc.RootElement.GetProperty("services").EnumerateObject().ToDictionary(s => s.Name, s => s.Value.Clone(), StringComparer.Ordinal), output, folder);
+        return new Rendered(facts, doc.RootElement.GetProperty("services").EnumerateObject().ToDictionary(s => s.Name, s => s.Value.Clone(), StringComparer.Ordinal), output, folder, every.Replace("$$", "$", StringComparison.Ordinal));
     }
 
     private async Task<Rendered?> RenderAsync(string stack, string text, string env, CancellationToken ct)
@@ -155,7 +156,7 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
         {
             using var scratch = files.Scratch(stack, text, env);
             var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
-            return config.Ok ? Read(config.Output, stack, Path.GetDirectoryName(scratch.Paths.Compose)!) : null;
+            return config.Ok ? Read(config.Active, config.Output, stack, Path.GetDirectoryName(scratch.Paths.Compose)!) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.LogWarning("A file for the drift check could not be written: {Reason}", e.GetType().Name); return null; }
     }
@@ -169,18 +170,18 @@ public sealed partial class DriftDesk(DockerAccess docker, ComposeCli compose, S
     /// <summary>Whether a rendered file breaks a rule of the check (with the stack's exceptions), or names a path beside itself.</summary>
     private bool Refused(Context c, string text, Rendered rendered)
     {
-        if (ComposeCheck.Source(text).Count > 0 || rendered.Output.Contains(rendered.Folder, StringComparison.Ordinal)) return true;
-        try { return ComposeCheck.Run(rendered.Output, ComposeContext.For(c.Stack, docker.Protected, c.Grants, c.OwnNetworks, c.SharedDb ? dbNetwork.Name : null)) is not { Ok: true }; }
+        if (ComposeCheck.Source(text).Count > 0 || rendered.Every.Contains(rendered.Folder, StringComparison.Ordinal)) return true;
+        try { return ComposeCheck.Run(rendered.Every, ComposeContext.For(c.Stack, docker.Protected, c.Grants, c.OwnNetworks, c.SharedDb ? dbNetwork.Name : null)) is not { Ok: true }; }
         catch (JsonException) { return true; }
     }
 
     /// <summary>The exceptions that would let a refused file through; empty when something refuses it that no exception can allow.</summary>
     private List<StackException> Allowable(Context c, string text, Rendered rendered)
     {
-        if (ComposeCheck.Source(text).Count > 0 || rendered.Output.Contains(rendered.Folder, StringComparison.Ordinal)) return [];
+        if (ComposeCheck.Source(text).Count > 0 || rendered.Every.Contains(rendered.Folder, StringComparison.Ordinal)) return [];
         try
         {
-            var check = ComposeCheck.Run(rendered.Output, ComposeContext.For(c.Stack, docker.Protected, c.Grants, c.OwnNetworks, c.SharedDb ? dbNetwork.Name : null));
+            var check = ComposeCheck.Run(rendered.Every, ComposeContext.For(c.Stack, docker.Protected, c.Grants, c.OwnNetworks, c.SharedDb ? dbNetwork.Name : null));
             return check.Refusals.All(f => f.Needs is not null) ? [.. check.Refusals.Select(f => f.Needs!).Distinct()] : [];
         }
         catch (JsonException) { return []; }

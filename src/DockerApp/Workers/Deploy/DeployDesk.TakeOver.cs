@@ -71,7 +71,7 @@ public sealed partial class DeployDesk
             using var scratch = files.Scratch(stack, composeText, env);
             var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
             if (config.Code is "unavailable" or "timeout") return ComposeFailure(config);
-            return config.Ok ? config.Output : Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.");
+            return config.Ok ? config.Active : Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Error.Conflict("compose_unavailable", "Docker Compose cannot be run."); }
         finally
