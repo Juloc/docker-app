@@ -143,7 +143,7 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
 /// <param name="Arguments">The names of the arguments of the tool (<see cref="ArgumentNames"/>).</param>
 /// <param name="Restore">The service that puts back what this tool deleted (<see cref="ServiceInfo.Restore"/>), null when it names none: a call of this tool must archive (TOOL-06).</param>
 /// <param name="Preview">The binder of the read that previews this tool (<see cref="ServiceInfo.Preview"/>) and the permission it needs, null when it names none.</param>
-internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null, bool Transient = false, bool NoUndo = false, bool TakesFile = false, bool ReadsOnly = false, string? FileField = null, bool GoesOut = false)
+internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null, bool Transient = false, bool NoUndo = false, bool TakesFile = false, bool ReadsOnly = false, string? FileField = null, bool GoesOut = false, AnswerMarks? Marks = null, AnswerMarks? PreviewMarks = null)
 {
     /// <summary>Only the person's approval of exactly the values runs this tool: it is dangerous, or it gives something to the outside (<see cref="ServiceInfo.GoesOut"/>, decision 904). The one truth of the gate, the door and the person's pages.</summary>
     public bool AlwaysAsks => ServiceInfo.Asks(Danger, GoesOut);
@@ -254,14 +254,17 @@ internal sealed class ToolCatalog
             var undoName = info.Undo is { } undo ? ToolMarks.Name(undo) : null;                  // the start checked that it exists and is a tool (ToolMarks.Verify)
             ToolBinder? preview = null;
             string? previewPermission = null;
+            AnswerMarks? previewMarks = null;
             if (info.Preview is { } previewType && all.FirstOrDefault(s => s.GetType() == previewType) is { } previewService)
             {
                 var (pin, pout) = ServiceEndpoints.ServiceTypes(previewType)!.Value;
                 preview = (ToolBinder)Activator.CreateInstance(typeof(ToolBinder<,>).MakeGenericType(pin, pout), previewService, ToolShape.Of(pin, maxFileBytes), maxFileBytes)!;
                 previewPermission = previewService.Info.Permission;
+                previewMarks = AnswerMarks.Of(pout, ServiceEndpoints.Json);
             }
             var restore = info.Restore is { } restoreType ? all.First(s => s.GetType() == restoreType) as Service<AiArchived, None> : null;          // the start checked that it exists and has this shape (ToolMarks.Verify)
-            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore, info.Transient, info.NoUndo, shape.FileField is not null, info.ReadsOnly, shape.FileField, outside));
+            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore, info.Transient, info.NoUndo, shape.FileField is not null, info.ReadsOnly, shape.FileField, outside,
+                AnswerMarks.Of(tout, ServiceEndpoints.Json), previewMarks));
         }
         foreach (var (assembly, (lines, used)) in files)
             if (lines.Keys.FirstOrDefault(k => !used.Contains(k)) is { } stale)

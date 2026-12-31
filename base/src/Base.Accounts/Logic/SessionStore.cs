@@ -33,7 +33,7 @@ public sealed class SessionStore(NpgsqlDataSource db)
     public const int TouchMinutes = 10;
 
     /// <summary>A session that has not run out, of a person who may sign in (aliases <c>s</c> and <c>u</c>): the list of devices and the sessions kept aside (decision 1156) use it; everything that answers a request uses <see cref="Valid"/>.</summary>
-    internal static readonly string Alive = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and u.hub_ended_at is null and (u.totp_confirmed or u.outside or u.hub_linked)";
+    internal static readonly string Alive = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and {PersonAccess.Holds("u")} and (u.totp_confirmed or u.outside or u.hub_linked)";
 
     /// <summary>The one condition of a valid session (aliases <c>s</c> for the session and <c>u</c> for the person); the page pipeline's statements reuse this text. A session kept aside on a browser (<c>parked</c>) is not valid.</summary>
     internal static readonly string Valid = Alive + " and s.parked is null";
@@ -58,7 +58,7 @@ public sealed class SessionStore(NpgsqlDataSource db)
         db.InTransactionAsync<string?>(async (conn, tx) =>
         {
             await conn.ExecAsync(tx, $"update users u set hub_ended_at = null where u.id = $1 and u.hub_sub = $2 and u.state = 'active' and u.hub_ended_at is not null and {UserStore.AtThisHubSql}", ct, userId, hubSub);
-            await using (var held = conn.Cmd(tx, $"select 1 from users u where u.id = $1 and u.hub_sub = $2 and u.state = 'active' and {UserStore.AtThisHubSql} for share of u", userId, hubSub))
+            await using (var held = conn.Cmd(tx, $"select 1 from users u where u.id = $1 and u.hub_sub = $2 and {PersonAccess.Holds("u")} and {UserStore.AtThisHubSql} for share of u", userId, hubSub))
                 if (await held.ExecuteScalarAsync(ct) is null) return null;
             return await CreateAsync(conn, tx, userId, ip, userAgent, hubSid, hubHint, confirmedAt, ct);
         }, ct);

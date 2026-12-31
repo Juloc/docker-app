@@ -838,14 +838,16 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var barTitle = body.NoBarTitle || body.BarText is not null ? null : body.TitleKey;
             var barText = body.BarText ?? (body.NoBarTitle ? null : body.TitleText);
             BackArrow? arrow = null;
+            var menuPage = false;          // an entry of the side menu shows no arrow (decision 1172); it stays in the page, so a desk's and a phone shell's Back still find it
             if (shell.Frame != AppFrame.TopBar)
             {
                 var list = ShellFrame.SettingsBack(shell, path);
                 var toList = list is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == list);
                 arrow = new BackArrow(toList ? null : body.BackHref);
+                menuPage = !inDesk && (toList || body.BackHref is null) && ShellFrame.IsMenuPage(shell, scope, path);
                 if (!inDesk && ((barTitle is null && barText is null) || body.BarTitleOnPhoneOnly) && body.Children.OfType<CalendarBar>().FirstOrDefault() is { } calendar) { calendar.HeadArrow = arrow; arrow = null; }
             }
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, barTitle, barText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, ownHeading: body.OwnHeading, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body), arrow: arrow);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, barTitle, barText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, ownHeading: body.OwnHeading, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body) | (menuPage ? PageMarks.MenuPage : PageMarks.None), arrow: arrow);
             if (body.Large || body.SearchStays || body.FitTitle || body.TabsInHead is not null) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
@@ -889,7 +891,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         assets.Parts.Add(whole.WrittenSpan, uses);
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.NameFor(set.Language), set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            DeskOrigin(ctx, shell, caller), shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false, BackOnly(ctx, shell), PersonMark(caller));
+            DeskOrigin(ctx, shell, caller), shell?.HeadIcons, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false, BackOnly(ctx, shell), PersonMark(caller));
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + whole.WrittenCount;

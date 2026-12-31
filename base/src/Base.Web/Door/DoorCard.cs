@@ -5,7 +5,7 @@ using Base.Ui;
 namespace Base.Web.Door;
 
 /// <summary>What the door shows of the app: its name, its mark and the line under the title, made once at start from the app's options.</summary>
-internal sealed class DoorBrand(BaseAppOptions options)
+internal sealed class DoorBrand(BaseAppOptions options, AppIconFiles icons)
 {
     /// <summary>The app's name in a language (decision 994).</summary>
     public string NameFor(string lang) => options.NameFor(lang);
@@ -13,8 +13,8 @@ internal sealed class DoorBrand(BaseAppOptions options)
     /// <summary>The drawing of the app's icon, the parts of its glyph in the icon file of the base (the same as the installed app's icon).</summary>
     public string Markup { get; } = Pwa.Glyph(options.Icon);
 
-    /// <summary>The icon of the app as a component.</summary>
-    public Glyph Mark => _mark ??= new Glyph(Markup);
+    /// <summary>The icon of the app as a component: its picture, or the symbol when it has none.</summary>
+    public Glyph Mark => _mark ??= new Glyph(Markup) { Picture = icons.Picture };
 
     private Glyph? _mark;
 

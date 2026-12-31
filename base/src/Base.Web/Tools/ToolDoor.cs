@@ -540,7 +540,9 @@ internal static class ToolDoor
             if (run.Fields is { Count: > 0 }) { var f = new JsonObject(); foreach (var (field, why) in run.Fields) f[field] = why; o["fields"] = f; }
             shown = o;
         }
-        var text = ToolAnswer.Text(shown, options.MaxAnswerChars);
+        // where the output record says a member is no secret; a refusal carries the preview's answer under "preview"
+        var marks = run.Ok ? tool.Marks : tool.PreviewMarks is { } before ? AnswerMarks.Under("preview", before) : null;
+        var text = ToolAnswer.Text(shown, options.MaxAnswerChars, marks);
         string? note = null;
         if (text.Removed > 0 || text.Cut)
             note = (text.Removed > 0 ? $"{text.Removed} value(s) that looked like a key, a token or a password were removed ({ToolAnswer.Removed})." : "") +

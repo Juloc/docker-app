@@ -24,6 +24,7 @@ class BColor extends HTMLElement {
   #free() { return this.querySelector('input[type="color"]'); }
 
   #preview(value) {
+    if (this.hasAttribute('data-apart')) return;                          // the colour of a thing (ColorChoice.Apart), not of the pages
     if (value && HEX.test(value)) this.#root.style.setProperty('--accent-person', value.toLowerCase());
     else this.#root.style.removeProperty('--accent-person');
   }

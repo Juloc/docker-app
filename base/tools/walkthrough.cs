@@ -2663,6 +2663,11 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         {
             await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = true, ["maxTouchPoints"] = 5 });
             await SetView(375, 812);
+            // this browser carries what the desk behaviours before it left: the wall's cells of a desktop (the icon would start on top of a widget) and the program that stood in front, which the desk draws over the home screen
+            // (cookie b_front, decision 1132). Away from the desk first, so that the page left behind cannot write it again
+            await Open(address + "/base/catalog?only=entry-rows");
+            await cdp.Send("Network.deleteCookies", new JsonObject { ["name"] = "b_front", ["url"] = address });
+            await Sql("delete from user_settings where key = 'desk.icons'");
             await Open(address + "/base/catalog/desk?save=1");
             const string tile = ".launcher .l-fav a.tl[data-app=mail]";
             expect(await Until($"document.querySelector('{tile}') !== null && document.querySelector('.launcher .l-fav.l-paged') !== null"), "the home screen has no icon of mail");

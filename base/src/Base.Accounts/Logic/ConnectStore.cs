@@ -161,12 +161,12 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         if (!string.Equals(canonicalReturn, ret, StringComparison.Ordinal) || !ConnectRules.VerifierMatches(verifier, challenge))
             return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "proof"));
         // the person who allowed it must still be there, active, and allowed to connect apps (the code lives only a minute, but a blocked or demoted administrator's grant is not honoured)
-        string? state = null, role = null;
+        string? role = null;
         // for share: an ending of this person's access at the same moment comes first (then the grantor is refused) or waits and takes the key back
-        await using (var who1 = conn.Cmd(tx, "select state, coalesce(roles[1], '') from users where id = $1 and hub_ended_at is null for share", userId))
+        await using (var who1 = conn.Cmd(tx, $"select coalesce(roles[1], '') from users u where id = $1 and {PersonAccess.Holds("u")} for share", userId))
         await using (var wr = await who1.ExecuteReaderAsync(ct))
-            if (await wr.ReadAsync(ct)) { state = wr.GetString(0); role = wr.GetString(1); }
-        if (state != "active" || role is null || !permissions.Has(role, BasePermissions.Settings))
+            if (await wr.ReadAsync(ct)) role = wr.GetString(0);
+        if (role is null || !permissions.Has(role, BasePermissions.Settings))
             return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "grantor"));
 
         // ONE statement decides (see MakeAsync): the key is KEPT only when the asking app PROVED it holds it

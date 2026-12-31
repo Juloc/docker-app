@@ -7,5 +7,5 @@ namespace Base.Paperless;
 internal sealed class PaperlessAccess(UserStore users, Permissions permissions, PaperlessOptions options)
 {
     public async Task<bool> MayAsync(Guid person, CancellationToken ct) =>
-        await users.FindByIdAsync(person, ct) is { State: PersonState.Active, HubEnded: false, Role: { } role } && permissions.Has(role, options.Permission);
+        await users.FindByIdAsync(person, ct) is { AccessHolds: true, Role: { } role } && permissions.Has(role, options.Permission);
 }

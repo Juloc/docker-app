@@ -2,7 +2,7 @@
 
 Runs and watches every Docker Compose stack on the person's machine from one calm page: what runs, how it does, and each thing to do with it.
 
-Built on the shared framework, base version: **2.0.1-dev.190**. `base/` is a copy and is never edited here; a fault or a missing part is mended in the base repository. How an app is built: [base/START.md](base/START.md). What runs and what is open: [docs/STATE.md](docs/STATE.md).
+Built on the shared framework, base version: **2.0.1-dev.192**. `base/` is a copy and is never edited here; a fault or a missing part is mended in the base repository. How an app is built: [base/START.md](base/START.md). What runs and what is open: [docs/STATE.md](docs/STATE.md).
 
 ## Special here
 

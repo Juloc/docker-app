@@ -19,6 +19,7 @@
 .d-gk .ico.d-gterm { background: color-mix(in oklab, var(--text) 72%, var(--accent)); color: var(--surface); }
 .d-gimg { width: 28px; height: 28px; object-fit: contain; }
 .d-gpin .mk { opacity: 0.75; filter: saturate(0.55); }
+@media (scripting: none) { .d-gpin { display: none; } }
 .d-gnum { display: none; position: absolute; z-index: 1; top: 0; left: 1px; box-sizing: border-box; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--text); color: var(--surface); font: 700 11.5px/19px var(--font); text-align: center; }
 .d-gr.d-folded .d-gnum { display: block; }
 /* a full bar: the app icons give way, the Remote key stays (DeskGroups.foldSteps) */

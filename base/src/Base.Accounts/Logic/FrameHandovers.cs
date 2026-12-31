@@ -20,7 +20,7 @@ public sealed class FrameHandovers(FrameHandoverStore store, SessionStore sessio
     {
         if (await store.RedeemAsync(code, clock.GetUtcNow(), ct) is not { } who) return Gone;
         var user = await users.FindByIdAsync(who.UserId, ct);
-        if (user is null || user.State != PersonState.Active) return Gone;
+        if (user is null || !user.AccessHolds) return Gone;
         var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, hubSid: who.HubSid, framed: true);
         try { await audit.AddAsync(user.Name, "signin.framed", ip, null, CancellationToken.None); }
         catch (Exception) { /* the history must not be the reason a sign-in fails */ }

@@ -149,7 +149,7 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
 
     /// <summary>Whether the account is joined to the hub (and then the name of the hub person it is joined to), and whether it could be (an account of the app's own without a hub id).</summary>
     public async Task<(bool Linked, bool CanConnect, string? Person)> LinkAsync(Guid userId, CancellationToken ct = default) =>
-        (await db.QueryAsync("select hub_linked, hub_sub is null and oidc_sub is null and state = 'active', hub_name from users where id = $1", static r => (r.GetBoolean(0), r.GetBoolean(1), r.TextOrNull(2)), ct, userId)).FirstOrDefault();
+        (await db.QueryAsync($"select hub_linked, hub_sub is null and oidc_sub is null and {PersonAccess.Holds("users")}, hub_name from users where id = $1", static r => (r.GetBoolean(0), r.GetBoolean(1), r.TextOrNull(2)), ct, userId)).FirstOrDefault();
 
     /// <summary>
     /// Takes the hub away from a joined account, only while another way in stays: a password (with a second factor, where the app asks one) or a passkey. The sessions made through the hub end. The row of the person is locked while this is decided,
@@ -162,7 +162,7 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
         await using var tx = await conn.BeginTransactionAsync(ct);
         string name;
         bool linked, byPassword, confirmed;
-        await using (var cmd = conn.Cmd(tx, "select name, hub_linked, password_hash <> '' and totp_confirmed and (not no_totp or $2), totp_confirmed from users where id = $1 and state = 'active' for update", userId, options.SecondFactorOptional))
+        await using (var cmd = conn.Cmd(tx, $"select name, hub_linked, password_hash <> '' and totp_confirmed and (not no_totp or $2), totp_confirmed from users where id = $1 and {PersonAccess.Holds("users")} for update", userId, options.SecondFactorOptional))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct)) return Error.NotFound();

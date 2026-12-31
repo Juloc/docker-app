@@ -204,11 +204,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string Icon { get; init; } = "grid";
 
     /// <summary>
-    /// Opt-in to the designed JulOS icons: the id of the app's set (for example <c>"finance"</c>; ids: julos, ai, to-do, school, mail, calendar, caddy, docker, pages, jularr, remote, nas, hosts, receipts,
-    /// salary, purchases, products, photos, cookbook, health, life, meter, home, renovate, piano, kata, finance, files, paper, icon-studio). Default null: the icon is drawn from <see cref="Icon"/> as before.
-    /// With an id the base serves that set at <c>/icon.svg</c>, <c>/icon-maskable.svg</c>, <c>/icon-192.png</c>, <c>/icon-512.png</c>, <c>/icon-maskable-512.png</c> and <c>/apple-touch-icon.png</c>, plus the small favicons
-    /// <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>, and the pages link them. Only the app's own set is embedded: the app's <c>Directory.Build.props</c> must name the same id,
-    /// <c>&lt;BaseAppIcon&gt;finance&lt;/BaseAppIcon&gt;</c>; an id that is not embedded stops the start. A file of the same name in the app's <c>wwwroot</c> still wins.
+    /// The id of the app's designed icon set (the folders of <c>src/Base.Web/AppIcons</c>). Normally null: an app gets the set with its own name by itself (decision 1173), or icons drawn from <see cref="Icon"/> and its colour in the
+    /// same look when nobody has drawn one yet. Name it only when the build carries several sets (<c>&lt;BaseAppIcon&gt;hosts;finance&lt;/BaseAppIcon&gt;</c>) or another than the one of the app's name; an id that is not
+    /// embedded stops the start. A file of the same name in the app's <c>wwwroot</c> still wins, so an app keeps none there.
     /// </summary>
     public string? AppIcon { get; init; }
 

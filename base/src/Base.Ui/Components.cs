@@ -132,11 +132,15 @@ public sealed partial class Glyph : IComponent
         _parts = [.. parts];
     }
 
+    /// <summary>The app's own picture (a path of this server), shown instead of the drawing: the mark of an app that has one (decision 1173).</summary>
+    public string? Picture { get; init; }
+
     /// <summary>The triangle with the exclamation mark: a notice that needs attention.</summary>
     public static readonly Glyph Alert = new("""<path class="f" d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>""");
 
     public void Write(ref Html h)
     {
+        if (Picture is not null) { h.Open(Tag.Img); h.Set(Attr.Src, Picture); h.Set(Attr.Alt, ""); return; }
         h.Open(Tag.Svg); h.Class("icon"u8); h.Set(Attr.Viewbox, "0 0 24 24"); h.Set(Attr.AriaHidden, "true");
         foreach (var (tag, cls, attrs) in _parts)
         {

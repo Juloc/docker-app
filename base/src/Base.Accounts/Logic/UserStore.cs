@@ -146,7 +146,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     public Task SetRolesAsync(Guid id, string[] roles, CancellationToken ct = default) => db.ExecAsync("update users set roles = $2 where id = $1", ct, id, roles);
 
     /// <summary>Who counts as an administrator that can sign in: active, not ended at the hub, and confirmed, from outside, linked to the hub, or imported (who signs in with the old password).</summary>
-    internal const string SigningAdmin = "state = 'active' and hub_ended_at is null and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked or imported)";
+    internal static readonly string SigningAdmin = PersonAccess.Holds("users") + " and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked or imported)";
 
     /// <summary>The administrators other than <paramref name="id"/> who can sign in. Zero: the person must keep the role, stay unblocked and stay (AUTH-12).</summary>
     public Task<long> CountOtherActiveAdminsAsync(Guid id, CancellationToken ct = default) =>
@@ -264,7 +264,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     public Task<bool> RemoveTotpAsync(Guid id, Guid? keepSession, CancellationToken ct = default) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
-            if (await conn.ExecAsync(tx, "update users set totp_secret = $2, totp_last_step = 0, no_totp = true where id = $1 and totp_confirmed and not no_totp and not outside and state = 'active'", ct, id, Seal(id, Totp.NewSecret())) != 1) return false;
+            if (await conn.ExecAsync(tx, $"update users set totp_secret = $2, totp_last_step = 0, no_totp = true where id = $1 and totp_confirmed and not no_totp and not outside and {PersonAccess.Holds("users")}", ct, id, Seal(id, Totp.NewSecret())) != 1) return false;
             await conn.ExecAsync(tx, "delete from recovery_codes where user_id = $1", ct, id);
             await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
             await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);
@@ -402,7 +402,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     public async Task<bool> SetUpImportedAsync(Guid id, string secret, IEnumerable<string> recoveryHashes, CancellationToken ct = default) =>
         await db.InTransactionAsync(async (conn, tx) =>
         {
-            if (await conn.ExecAsync(tx, "update users set totp_secret = $2, totp_last_step = 0 where id = $1 and imported and not totp_confirmed and state = 'active'", ct, id, Seal(id, secret)) != 1) return false;
+            if (await conn.ExecAsync(tx, $"update users set totp_secret = $2, totp_last_step = 0 where id = $1 and imported and not totp_confirmed and {PersonAccess.Holds("users")}", ct, id, Seal(id, secret)) != 1) return false;
             await conn.ExecAsync(tx, "delete from recovery_codes where user_id = $1", ct, id);
             await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
             return true;
@@ -417,9 +417,9 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         {
             // an account that was joined to the hub stays as it is: only the old hash and the codes go (it signs in through the hub)
             // the last administrator who can sign in stays: the others counted are only those this very sweep leaves able to
-            const string Kept = "('admin' = any(users.roles) and not exists (select 1 from users o where o.id <> users.id and o.state = 'active' and o.hub_ended_at is null and 'admin' = any(o.roles) " +
+            var Kept = "('admin' = any(users.roles) and not exists (select 1 from users o where o.id <> users.id and " + PersonAccess.Holds("o") + " and 'admin' = any(o.roles) " +
                 "and (o.totp_confirmed or o.outside or o.hub_linked or (o.imported and o.imported_at >= $1))))";
-            const string Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1 and not " + Kept;
+            var Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1 and not " + Kept;
             await conn.ExecAsync(tx, $"delete from recovery_codes where user_id in ({Who})", ct, before);
             await conn.ExecAsync(tx, $"delete from sign_in_steps where user_id in ({Who})", ct, before);
             var joined = await conn.ExecAsync(tx, "update users set imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and hub_linked and state = 'active' and imported_at < $1 and not " + Kept, ct, before);
@@ -428,13 +428,13 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 
     /// <summary>The first code of the authenticator was right: the person is a normal one now (the flag goes, the code's time step is spent). False when somebody was faster or the person is not an imported one in setup.</summary>
     public async Task<bool> ConfirmImportedAsync(Guid id, long totpStep, CancellationToken ct = default) =>
-        await db.ExecAsync("update users set totp_confirmed = true, imported = false, imported_at = null, totp_last_step = $2 where id = $1 and imported and not totp_confirmed and state = 'active' and totp_last_step < $2", ct, id, totpStep) == 1;
+        await db.ExecAsync($"update users set totp_confirmed = true, imported = false, imported_at = null, totp_last_step = $2 where id = $1 and imported and not totp_confirmed and {PersonAccess.Holds("users")} and totp_last_step < $2", ct, id, totpStep) == 1;
 
     /// <summary>The first right password of an imported person in an app that signs in with a password alone (<c>BaseAppOptions.SecondFactor</c>, decisions 769 and 789): the person is a normal one without an authenticator (the flag goes, no codes). False when somebody was faster or the person is not an imported one in setup.</summary>
     public Task<bool> ConfirmImportedPasswordOnlyAsync(Guid id, CancellationToken ct = default) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
-            if (await conn.ExecAsync(tx, "update users set totp_confirmed = true, no_totp = true, imported = false, imported_at = null, totp_last_step = 0 where id = $1 and imported and not totp_confirmed and state = 'active'", ct, id) != 1) return false;
+            if (await conn.ExecAsync(tx, $"update users set totp_confirmed = true, no_totp = true, imported = false, imported_at = null, totp_last_step = 0 where id = $1 and imported and not totp_confirmed and {PersonAccess.Holds("users")}", ct, id) != 1) return false;
             await conn.ExecAsync(tx, "delete from recovery_codes where user_id = $1", ct, id);
             return true;
         }, ct);
@@ -486,5 +486,5 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         }, ct);
 
     public Task<long> CountActiveAdminsAsync(CancellationToken ct = default) =>
-        db.ScalarAsync<long>("select count(*) from users where state = 'active' and hub_ended_at is null and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked)", ct);
+        db.ScalarAsync<long>($"select count(*) from users where {PersonAccess.Holds("users")} and 'admin' = any(roles) and (totp_confirmed or outside or hub_linked)", ct);
 }

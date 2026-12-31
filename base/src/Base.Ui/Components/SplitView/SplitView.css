@@ -65,19 +65,19 @@
   @media screen and (min-width: 900px) and (max-width: 1279px) {
     .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
     .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
-    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk, .menu-page) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
     .shell.with-split-line:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
   }
   @media screen and (min-width: 1280px) and (max-height: 699px) {
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
-    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk, .menu-page):has(.split-view.below) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view.below) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
   }
   @media screen and (min-width: 1280px) {
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-head:has(> .head-arrow):not(:has(> .top-slot > :not(.slot-phone))) { display: block !important; height: 0; min-height: 0; margin: 0; padding: 0; }
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-main { padding-top: 35px; }     /* the middle of the title is where every page has its heading's */
-    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
+    :root:not(.desk-back) .shell.with-split-line:not(.topbar, .in-desk, .menu-page):has(.split-view:not(.two, .below)) .split-entry .split-title { padding-left: 50px; anchor-name: --own-heading; }
     .shell.with-split-line:not(.topbar, .in-desk):has(.split-view:not(.two, .below)) > .shell-body > .shell-head:not(:has(> .top-slot > :not(.slot-phone))) > .head-arrow { position: absolute; z-index: 1; margin: 0; left: anchor(--own-heading left); top: anchor(--own-heading center); translate: 0 -50%; }
   }
 }

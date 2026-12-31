@@ -4,7 +4,7 @@
 #
 #   tools/gen-gh.sh            in the base repository only (an app gets these files with its copy of the base)
 #
-# Writes kit.css, demo.html, PARTS-INDEX.md, TOKENS.md, parts.json, catalogue-ids.txt, RULES-INDEX.md and GUIDE-CONTENTS.md from the last commit; uncommitted work is not in them, so commit
+# Writes kit.css, demo.html, PARTS-INDEX.md, TOKENS.md, catalogue-ids.txt, RULES-INDEX.md and GUIDE-CONTENTS.md from the last commit; uncommitted work is not in them, so commit
 # first and take the files into that commit (git commit --amend, while it is not pushed) or into one of their own. css-overrides.txt is not written: its numbers go down by hand.
 # The patch is applied only when it touches nothing but these files and fits the working tree. Look at the diff before you commit, above all at catalogue-ids.txt.
 # For a public repository only. The last line is "gen: ..." with the result. Exit code: 0 the files are up to date now (written or already right), 1 the tests are still red after
@@ -13,8 +13,8 @@ set -uo pipefail
 
 die() { echo "gen: could not run ($*)" >&2; exit 2; }
 
-files="src/Base.Ui/Kit/kit.css src/Base.Ui/Kit/demo.html docs/PARTS-INDEX.md docs/TOKENS.md docs/parts.json src/Base.Web/Catalogue/catalogue-ids.txt docs/RULES-INDEX.md docs/GUIDE-CONTENTS.md"
-classes="Base.Tests.KitCssTests Base.Tests.CataloguePreviewTests Base.Tests.PartsIndexTests Base.Tests.PartsJsonTests Base.Tests.KitDemoTests"
+files="src/Base.Ui/Kit/kit.css src/Base.Ui/Kit/demo.html docs/PARTS-INDEX.md docs/TOKENS.md src/Base.Web/Catalogue/catalogue-ids.txt docs/RULES-INDEX.md docs/GUIDE-CONTENTS.md"
+classes="Base.Tests.KitCssTests Base.Tests.CataloguePreviewTests Base.Tests.PartsIndexTests Base.Tests.KitDemoTests"
 
 command -v gh >/dev/null 2>&1 || die "gh is not installed"
 gh auth status >/dev/null 2>&1 || die "gh is not signed in (gh auth login), or GitHub answers nobody for now (the shared limit of calls)"

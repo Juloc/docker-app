@@ -158,8 +158,8 @@ public sealed class ShellInfo
     /// <summary>The page behaves like an installed app on a phone (<c>BaseAppOptions.AppTouch</c>).</summary>
     public bool AppTouch { get; init; }
 
-    /// <summary>The app serves designed icons (<c>BaseAppOptions.AppIcon</c>): its pages also link <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>.</summary>
-    public bool DesignedIcons { get; init; }
+    /// <summary>The icons and the bar colours the head of every page names (decision 1173); null (tests): none.</summary>
+    public HeadIcons? HeadIcons { get; init; }
 
     /// <summary>The page of the app's AI (<c>BaseAppOptions.AiPage</c>): when set, the wide top bar of the menu frame shows the spark that leads there, in the accent colour. Null (default): no spark, the app has no AI on.</summary>
     public string? AiPath { get; init; }
@@ -196,8 +196,6 @@ public sealed class ShellInfo
     public string NameFor(string language) => LocalName?.Invoke(language) ?? AppName;
     public Glyph Mark { get; }
 
-    /// <summary>The app serves its own <c>/icon.svg</c> from its wwwroot (its logo, the one the installed app shows): the brand tile of the side list and of the phone's top bar shows that image instead of the glyph. false: the glyph, as always.</summary>
-    public bool OwnLogo { get; init; }
     public IReadOnlyList<Place> Places { get; }
     public bool FilledIcons { get; }
 
@@ -383,6 +381,16 @@ internal static class ShellFrame
         return AreaAt(info, path)?.Parent ?? list;
     }
 
+    /// <summary>Whether the page is itself an entry of the side menu (a place, an area of the settings or of the administration, or one of their lists), not a page below one: nothing lies above it, so it shows no way back (decision 1172).</summary>
+    internal static bool IsMenuPage(ShellInfo info, RequestScope scope, string path)
+    {
+        static string Bare(string at) { var i = at.AsSpan().IndexOfAny('?', '#'); var p = i < 0 ? at : at[..i]; return p.Length > 1 ? p.TrimEnd('/') : p; }
+        var here = Bare(path);
+        if (here == AdministrationPath) return true;
+        foreach (var p in info.Places) if ((!p.MenuOnly || p.IsArea) && p.Parent is null && Visible(scope, p) && Bare(p.Path) == here) return true;          // an area under another one is no entry of its own
+        return false;
+    }
+
     /// <summary>The settings of the app: its first foot place (the list of the settings areas), else where the person button leads.</summary>
     internal static string SettingsHref(ShellInfo info, RequestScope scope)
     {
@@ -464,8 +472,7 @@ internal static class ShellFrame
     {
         h.Open(Tag.A); h.Class(cls); h.Set(Attr.Href, home);
         h.Open(Tag.Span); h.Class("btile"u8);
-        if (info.OwnLogo || info.DesignedIcons) { h.Open(Tag.Img); h.Set(Attr.Src, "/icon.svg"); h.Set(Attr.Alt, ""); }      // the app brings its own /icon.svg (its wwwroot or its designed set): the tile shows that image, from this origin (img-src 'self')
-        else info.Mark.Write(ref h);
+        info.Mark.Write(ref h);
         h.Close(Tag.Span);
         h.Open(Tag.B); h.Text(info.NameFor(h.Texts.Language)); h.Close(Tag.B);
         h.Close(Tag.A);
@@ -679,6 +686,7 @@ internal static class ShellFrame
         if ((marks & PageMarks.KeepsTitle) != 0) h.Class("keeps-title"u8);
         if ((marks & PageMarks.Tray) != 0) h.Class("with-tray"u8);
         if ((marks & PageMarks.HeadTabs) != 0) h.Class("head-tabs"u8);
+        if ((marks & PageMarks.MenuPage) != 0) h.Class("menu-page"u8);
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
@@ -1234,7 +1242,7 @@ internal static class ShellFrame
 
 /// <summary>What the frame knows of a page's content before it writes it (the parts standing directly in the page; one nested deeper is still found by the stylesheet's <c>:has()</c>).</summary>
 [Flags]
-internal enum PageMarks { None = 0, Panel = 1, Search = 2, SplitTitle = 4, KeepsTitle = 8, Tray = 16, HeadTabs = 32, SplitLine = 64 }
+internal enum PageMarks { None = 0, Panel = 1, Search = 2, SplitTitle = 4, KeepsTitle = 8, Tray = 16, HeadTabs = 32, SplitLine = 64, MenuPage = 128 }
 
 /// <summary>A part that says which <see cref="PageMarks"/> it brings.</summary>
 internal interface IMarksFrame { PageMarks Marks { get; } }

@@ -46,7 +46,7 @@ public sealed class HubJoins(HubJoinStore store, UserStore users, HubAccounts ac
         if (await users.FindByHubSubAsync(row.Sub, ct) is { } owner)
             return row.Connect && owner.Id != row.UserId ? new HubLook(HubStep.Refused, row, Why: Taken) : new HubLook(HubStep.Finish, row);
         var proven = (session ?? host) is { } id ? await users.FindByIdAsync(id, ct) : null;
-        if (proven is not null && proven.State != PersonState.Active) return new HubLook(HubStep.Refused, row, proven.Id, proven.Name, NoAccess);
+        if (proven is not null && !proven.AccessHolds) return new HubLook(HubStep.Refused, row, proven.Id, proven.Name, NoAccess);
         var candidate = proven is { HubSub: null, OidcSub: null } ? proven : null;
         if (row.Connect)
         {
@@ -101,8 +101,8 @@ public sealed class HubJoins(HubJoinStore store, UserStore users, HubAccounts ac
             name = account?.Name;
             if (account is null) why = Gone;
             else if (!roles.Knows(row.Role) || (row.Role != Base.Service.Permissions.AdminRole && await users.CountActiveAdminsAsync(ct) == 0)) why = NoAccess;
-            else if (await conn.ExecAsync(tx, "update users set hub_sub = $2, hub_linked = true, hub_name = $3, hub_issuer = $4 where id = $1 and state = 'active' and hub_sub is null and oidc_sub is null", ct, account.Id, row.Sub, row.Name, row.Issuer) != 1)
-                why = account.State != PersonState.Active ? NoAccess : Taken;
+            else if (await conn.ExecAsync(tx, $"update users set hub_sub = $2, hub_linked = true, hub_name = $3, hub_issuer = $4 where id = $1 and {PersonAccess.Holds("users")} and hub_sub is null and oidc_sub is null", ct, account.Id, row.Sub, row.Name, row.Issuer) != 1)
+                why = !account.AccessHolds ? NoAccess : Taken;
             else
             {
                 var session = await sessions.CreateAsync(conn, tx, account.Id, ip, userAgent, row.Sid, row.Hint, row.AuthTime, ct);

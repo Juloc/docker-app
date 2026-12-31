@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Web.Settings;
@@ -80,9 +81,9 @@ internal static class AiOrderStore
     public const string ReadSql = "select purpose, calls, used, state, resume_at, expires_at from ai_orders where id = $1 and user_id = $2";
 
     // the order, and whether it may still call: its person is active and an admin still allows large jobs (the setting above 0; how large it is does not touch a running order)
-    public const string FindSql = """
+    public static readonly string FindSql = $$"""
         select o.user_id, o.state, o.resume_at, o.expires_at,
-          u.state = 'active' and u.hub_ended_at is null and coalesce((select (s.value #>> '{}')::int from instance_settings s where s.key = 'ai.order_calls'), 0) > 0
+          {{PersonAccess.Holds("u")}} and coalesce((select (s.value #>> '{}')::int from instance_settings s where s.key = 'ai.order_calls'), 0) > 0
         from ai_orders o join users u on u.id = o.user_id where o.id = $1
         """;
 

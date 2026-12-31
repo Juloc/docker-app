@@ -44,6 +44,14 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
     /// <summary>The windows the page is written with: their keys carry their strokes from the start (decision 878), as <c>Desk.js</c> would mark them.</summary>
     internal IReadOnlyList<DeskWin> Windows { get; init; } = [];
 
+    /// <summary>The pinned machines of the person (decision 969). When the page is written none of them is open, so each stands as its pale mark from the first byte, as <c>Desk.js</c> would draw it (decision 878).</summary>
+    internal IReadOnlyList<DeskMachine> Machines { get; init; } = [];
+
+    /// <summary>The Remote app: while there are machines its key stands, pinned or not (null: the desk shows none).</summary>
+    internal AppEntry? Remote { get; init; }
+
+    private static readonly Attr DataMachine = Attr.Data("machine"), DataName = Attr.Data("name");
+
     private TaskKey Key(AppEntry app)
     {
         var front = Windows.FirstOrDefault(w => w.Focus && !w.Minimised);
@@ -65,10 +73,26 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         Lead?.Write(ref h);
         // the keys of the apps, one group with the start button in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)
         h.Open(Tag.Span); h.Class("d-keys"u8);
-        foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), Key(app)) { Class = "d-item" }.Write(ref h);
+        foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), Key(app)) { Class = app.Id == Remote?.Id ? "d-item d-remote-key" : "d-item" }.Write(ref h);
         h.Open(Tag.Span); h.Class("d-open"u8); h.Set(DataOpen, ""); h.Close(Tag.Span);
+        if (Machines.Count > 0) WriteMachines(ref h);
         h.Close(Tag.Span);
         Tray?.Write(ref h);
         h.Close(Tag.Nav);
+    }
+
+    // what DeskGroupsView.draw and the loop over the keys in Desk.js would add after the load: the Remote app's key when it is not pinned, then one pale mark per machine
+    private void WriteMachines(ref Html h)
+    {
+        if (Remote is { } remote && !pinned.Any(a => a.Id == remote.Id))
+            new ContextMenu("dock", DeskMenus.DockExtra(action), new TaskKey(remote) { Dock = true, Extra = true }) { Class = "d-item d-remote-key" }.Write(ref h);
+        h.Use("c/DeskGroups.css");
+        foreach (var m in Machines)
+        {
+            h.Open(Tag.Button); h.Class("d-gk"u8); h.Class("d-gpin"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaHasPopup, "menu");
+            h.Set(DataMachine, m.App + "|" + m.Path); h.Set(Attr.Title, m.Name); h.Set(DataName, m.Name); h.Set(Attr.AriaLabel, m.Name + " \u00b7 " + h.Plain("desk.tb_pinned"));
+            ServerMark.Write(ref h, m.Path, m.Name, m.Kind == "terminal" ? Ic.Terminal : Ic.Monitor, m.Colour, m.Label);
+            h.Close(Tag.Button);
+        }
     }
 }

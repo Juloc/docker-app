@@ -37,11 +37,14 @@ public sealed record UserRow(Guid Id, string Name, string PasswordHash, string T
     /// <summary>The one role of the person (SEC-03), or null.</summary>
     public string? Role => Roles.Length > 0 ? Roles[0] : null;
 
+    /// <summary>The account is active and the hub has not ended the access: <see cref="PersonAccess"/> in C#.</summary>
+    public bool AccessHolds => State == PersonState.Active && !HubEnded;
+
     /// <summary>A person who signs in with password and authenticator: set up, and not blocked.</summary>
-    public bool CanSignInLocally => TotpConfirmed && State == PersonState.Active && !HubEnded;
+    public bool CanSignInLocally => TotpConfirmed && AccessHolds;
 
     /// <summary>An imported person (decision 757) who has not finished the second factor yet: the first right password leads into its setup. Blocked, they stay out.</summary>
-    public bool SetupPending => Imported && !TotpConfirmed && State == PersonState.Active && !HubEnded;
+    public bool SetupPending => Imported && !TotpConfirmed && AccessHolds;
 }
 
 /// <summary>A row of the list of people (no secret in it). <paramref name="ViaHub"/>: a person of the hub, whose role the hub decides. <paramref name="HubLinked"/>: an account of the app that was joined to the hub and signs in through it too; its role is the app's.</summary>

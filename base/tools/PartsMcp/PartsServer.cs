@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace PartsMcp;
 
 /// <summary>
-/// The parts of the base over MCP, read only, answered from files the base already generates: <c>docs/parts.json</c> (PartsJsonTests) and <c>docs/TOKENS.md</c> (PartsIndexTests). Line-delimited JSON-RPC 2.0 on a text
+/// The parts of the base over MCP, read only, answered from the parts themselves (<see cref="PartsBuild"/>) and from <c>docs/TOKENS.md</c> (PartsIndexTests). Line-delimited JSON-RPC 2.0 on a text
 /// stream: <c>initialize</c>, <c>notifications/initialized</c> (and any message without an id: no answer), <c>ping</c>, <c>tools/list</c>, <c>tools/call</c>; a batch or any other method is an error (-32601 for a method).
 /// The shapes and protocol versions are those of the tool door of an app (src/Base.Web/Tools/ToolDoor.cs). A bad line, a missing file or any exception is an error answer, never the end of the loop.
 /// </summary>
@@ -14,12 +14,15 @@ public static partial class PartsServer
     public static readonly string[] Versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
     private const int MaxFind = 10, MaxTokens = 25;
 
-    /// <summary>The base folder: the argument, or the first folder above the tool that holds <c>docs/parts.json</c>.</summary>
+    // made once per base folder: the sources are read to say where a part lies
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Built = new(StringComparer.Ordinal);
+
+    /// <summary>The base folder: the argument, or the first folder above the tool that holds <c>src/Base.Ui</c> (the base repository, or the <c>base/</c> copy of an app).</summary>
     public static string? FindBase(string? given)
     {
-        if (!string.IsNullOrWhiteSpace(given)) return File.Exists(Path.Combine(given, "docs", "parts.json")) ? Path.GetFullPath(given) : null;
+        if (!string.IsNullOrWhiteSpace(given)) return Directory.Exists(Path.Combine(given, "src", "Base.Ui")) ? Path.GetFullPath(given) : null;
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "docs", "parts.json"))) return dir.FullName;
+            if (Directory.Exists(Path.Combine(dir.FullName, "src", "Base.Ui"))) return dir.FullName;
         return null;
     }
 
@@ -149,7 +152,7 @@ public static partial class PartsServer
                 _ => TokensFind(File.ReadAllText(Path.Combine(baseDir, "docs", "TOKENS.md")), arg),
             };
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { text = "The base's generated file could not be read (docs/parts.json, docs/TOKENS.md): " + e.GetType().Name; failed = true; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { text = "The base's parts or docs/TOKENS.md could not be read: " + e.GetType().Name; failed = true; }
         return Result(id, w =>
         {
             w.WriteStartArray("content"); w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", text); w.WriteEndObject(); w.WriteEndArray();
@@ -161,7 +164,7 @@ public static partial class PartsServer
 
     private static List<JsonElement> Parts(string baseDir)
     {
-        var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseDir, "docs", "parts.json")));
+        var doc = JsonDocument.Parse(Built.GetOrAdd(baseDir, static dir => PartsBuild.Json(dir, Base.Web.Catalogue.Catalogue.Entries)));
         return [.. doc.RootElement.GetProperty("parts").EnumerateArray()];
     }
 

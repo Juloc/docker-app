@@ -15,6 +15,13 @@ public sealed class ToolAttribute : Attribute
     public bool Main { get; init; }
 }
 
+/// <summary>
+/// A member of a tool's answer that looks like a key and is none: a digest the next call needs (<c>[property: NotSecret] string Digest</c>), hex or base 64 of at most 128 characters. The filter of the tool door (TOOL-05) lets exactly that member through;
+/// a text of another form or a longer one in it is removed, and the same text anywhere else is removed as before. Only on a <c>string</c> whose name is not one of a secret: anything else stops the start. Never a way to answer a key.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
+public sealed class NotSecretAttribute : Attribute;
+
 /// <summary>Says that a service is deliberately no tool, with the reason (TOOL-01). A service of the areas User and Admin carries exactly one of <see cref="ToolAttribute"/> and this.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class NoToolAttribute(string reason) : Attribute

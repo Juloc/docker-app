@@ -4,7 +4,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The designed app icons (<see cref="BaseAppOptions.AppIcon"/>): one folder per app id under <c>AppIcons/</c>, of which the build embeds only the id(s) named by the MSBuild property
-/// <c>BaseAppIcon</c>, so an app carries its own set and no other. Opt-in: an app without the option never reads them.
+/// <c>BaseAppIcon</c>, so an app carries its own set and no other. An app names nothing (decision 1173): the copy of the base brings the set that has the app's name (<c>scripts/lib.sh</c>, <c>AppIcons/names.txt</c>).
 /// </summary>
 internal static class AppIcons
 {
@@ -22,6 +22,9 @@ internal static class AppIcons
 
     /// <summary>The ids of the sets this build embedded, in order.</summary>
     public static IReadOnlyList<string> Ids { get; } = [.. Home.GetManifestResourceNames().Where(n => n.StartsWith("appicons/", StringComparison.Ordinal)).Select(n => n.Split('/')[1]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>The set of this app: the one its options name, else the only one this build carries, else null (its icons are drawn from its symbol).</summary>
+    public static string? SetOf(BaseAppOptions o) => o.AppIcon ?? (Ids.Count == 1 ? Ids[0] : null);
 
     public static void Check(BaseAppOptions o)
     {

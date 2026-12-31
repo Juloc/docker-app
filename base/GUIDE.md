@@ -297,6 +297,7 @@ app.MapMethods("/dav/{**path}", methods, (HttpContext ctx) => KeyDoor.RunAsync(c
 - Every app has `POST /api/mcp/v1`; people make access tokens on `/settings/access-tokens` (the client sends `Authorization: Bearer <token>`). Nothing to wire.
 - Mark services `[Tool(Main = true)]` for about ten a model sees first (at most 15), `[Tool]` for the rest, `[NoTool("why")]` for never.
 - Every statement must name the owner (`where user_id = $1`, `c.UserId`), or a token reaches others' rows. A token never opens a page.
+- The door takes out of an answer what looks like a key. A digest the next call needs is marked on the output record, `record Plan([property: NotSecret] string Digest, ...)`: hex or base 64, at most 128 characters, a `string` whose name is not one of a secret (else the start stops). Never mark a key or a token.
 
 ## Tools through the hub: the connect key and the statement
 
@@ -501,7 +502,8 @@ public sealed class MailBody(MailReader reader) : Page
 - `IPersonCard` (`LoadAsync(context, personId)`) adds a card on `/people/<id>`: keep no people list of your own.
 - `IPersonDeleting` offers two to four choices in the delete dialog; an exception refuses the delete (fail closed).
 - `IPersonChanged.ChangedAsync` runs in the web process only, with a token that is never cancelled; it cannot stop the change.
-- `IAccessEnding.EndAsync(tx, person, ct)` ends what only your app knows when a person's access ends (the hub's `access_ended`, a block, a delete): share links, keys of your own tables, open connections. It runs INSIDE the transaction that ends base's sessions, keys and links (write through `tx`, never commit; a throw undoes everything). Register with `services.AddSingleton<IAccessEnding, MyHook>()`. Your own statements on `users` must treat `hub_ended_at is not null` like a blocked person.
+- `IAccessEnding.EndAsync(tx, person, ct)` ends what only your app knows when a person's access ends (the hub's `access_ended`, a block, a delete): share links, keys of your own tables, open connections. It runs INSIDE the transaction that ends base's sessions, keys and links (write through `tx`, never commit; a throw undoes everything). Register with `services.AddSingleton<IAccessEnding, MyHook>()`. Your own statements on `users` ask it through the next line.
+- **"This person's access holds"** (active AND not ended by the hub) is asked through `PersonAccess` (`Base.Accounts`), never written by hand: `join users u on u.id = x.owner_id and {PersonAccess.Holds("u")}` where the statement reads `users`, `where {PersonAccess.HoldsFor("mail_account.owner_id")}` where it does not (the column with its table, or a parameter). In C# it is `UserRow.AccessHolds`. An app's own helper for this can go. `check-app.sh` finds `state = 'active'` without the second half (`tools/access-guard.py`); a statement that rightly asks the state alone stands in the app's `scripts/access-allow.txt`: the file, a tab, a piece of the line, with a `#` line that says why.
 
 ## Groups of people and sharing one thing
 

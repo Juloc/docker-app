@@ -100,11 +100,15 @@ public sealed class TaskKey(AppEntry app) : IComponent
     /// <summary>The key of the app of the desk's own pins: carries <c>data-app</c> (the script's mark) even when the app has no window frame.</summary>
     public bool Dock { get; init; }
 
+    /// <summary>The key of an app that is not pinned (<c>data-extra</c>, as the script's copy of the template): it opens in a tab of its own without script.</summary>
+    internal bool Extra { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");
         h.Open(Tag.A); h.Class("d-dk"u8); h.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         h.Set(Attr.AriaLabel, app.Name); h.Set(Attr.Title, app.Name); DeskDock.MarkFrame(ref h, app, Dock);
+        if (Extra) h.Flag(Attr.Data("extra"));
         if (Strokes > 0) { h.Flag(Attr.Data("running")); h.Flag(Attr.Data("focused")); } else if (Background) h.Flag(Attr.Data("running"));
         new AppIcon(app).Write(ref h);
         Strokes_(ref h);

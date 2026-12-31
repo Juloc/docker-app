@@ -110,7 +110,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .nav-badge.glyph .icon { width: 12px; height: 12px; }
 .btile .icon { width: 18px; height: 18px; stroke-width: 2; }
 /* the mark of the shell is the app's own icon (/icon.svg: the app's file when it has one, else the one the base draws), so tab, home screen and menu look the same */
-.btile:has(> img) { background: none; overflow: hidden; }
+.btile:has(> img) { background: none; box-shadow: none; overflow: visible; }
 .btile > img { display: block; width: 100%; height: 100%; }
 .nav { -webkit-user-select: none; user-select: none; display: flex; flex-direction: column; gap: 2px; }
 .nav-item {

@@ -14,6 +14,7 @@ internal readonly record struct ToolText(string Text, int Removed, bool Cut);
 /// <item>By NAME: a member called <c>password</c>, <c>passwd</c>, <c>secret</c>, <c>credential</c> or <c>authorization</c> (anywhere in the name), or ending in <c>token</c>, <c>key</c> or <c>cookie</c> (one or many; case and the signs between words do not matter: <c>api_key</c>, <c>apiKey</c>, <c>sessionTokens</c>). Its value, whatever it is, becomes <c>"[removed]"</c>. This takes more than it must (<c>monkey</c>): too much is the safe side.</item>
 /// <item>By WORD (decision 352): a member with one of the words <c>pwd</c>, <c>pass</c>, <c>pin</c>, <c>otp</c>, <c>totp</c>, <c>seed</c>, <c>mnemonic</c>, <c>private</c> or <c>signature</c> in its name (split at signs and at the change from small to capital letters: <c>pinCode</c>, <c>otp_secret</c>, <c>isPrivate</c>, but not <c>passenger</c> or <c>spinner</c>), whatever the length of the value (a PIN is four digits). A true or false under such a name is left, because a flag is no secret.</item>
 /// <item>By PAIR in a text (decision 352): inside a text value, <c>name: value</c> or <c>name=value</c> where the name is one of a secret by the rules above (<c>password: hunter2</c>, <c>Server=x;Password=abc;</c> of a connection string, <c>?token=abc</c> of an address): the whole text becomes <c>"[removed]"</c>. So does a text with the credentials of an address (<c>scheme://user:password@host</c>).</item>
+/// <item>MARKED (decision 1168): a member its output record declares <see cref="Base.Service.NotSecretAttribute"/> (a digest the next call needs) keeps a text that is hex or base 64 of at most 128 characters, without the question of its entropy; any other text there is removed. Names, tokens of this family, JWTs and pairs are asked as everywhere, and only the declared place is let through (<see cref="AnswerMarks"/>).</item>
 /// <item>By SHAPE: a text value that is a token of this family (<c>bat_</c>), a JWT, a PEM block, a <c>Bearer</c> header, or a long run of letters, digits and <c>+/=_-</c> with no space and the high entropy of random bytes (32 characters or more, at least 3.5 bits a character, and not a Guid). A Guid, a date and a title with spaces stay, and so does the cursor of a list under the name <c>next</c>, <c>nextCursor</c>, <c>cursor</c> or <c>after</c> (<see cref="Base.Core.Page{T}.Next"/> is 43 characters of base 64 and has the entropy of one, and a model that cannot read it back cannot turn the page): there only the entropy is not asked about, and only for a text that is base 64 (no space, at most 1000 characters); a token of this family, a JWT, a PEM block, a header or a pair in a text under such a name is still taken out.</item>
 /// </list>
 /// </summary>
@@ -103,13 +104,13 @@ internal static class ToolAnswer
     }
 
     /// <summary>The value cleaned of what looks like a secret, and how many values were taken out (the value itself is changed in place and returned).</summary>
-    public static JsonNode? Filter(JsonNode? node, out int removed)
+    public static JsonNode? Filter(JsonNode? node, out int removed, AnswerMarks? marks = null)
     {
         removed = 0;
-        return Walk(node, 0, ref removed);
+        return Walk(node, marks, 0, ref removed);
     }
 
-    private static JsonNode? Walk(JsonNode? node, int depth, ref int removed)
+    private static JsonNode? Walk(JsonNode? node, AnswerMarks? marks, int depth, ref int removed)
     {
         switch (node)
         {
@@ -124,7 +125,7 @@ internal static class ToolAnswer
                     if (SecretName(name) && !(!SecretNameOld(name) && child is JsonValue { } flag && flag.TryGetValue<bool>(out _))) { o[name] = JsonValue.Create(Removed); removed++; continue; }
                     // a cursor of a list keeps its place under its name, if it is base 64 and short; whatever else is under such a name is looked at like any text
                     if (CursorName(name) && child is JsonValue { } cursor && cursor.TryGetValue<string>(out var text) && text.Length <= 1000 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '=' or '+' or '/') && !SecretShape(text, cursor: true)) continue;
-                    var clean = Walk(child, depth + 1, ref removed);
+                    var clean = Walk(child, marks?.Member(name), depth + 1, ref removed);
                     if (!ReferenceEquals(clean, child)) o[name] = clean;          // a node that is already in the tree cannot be put in again
                 }
                 return o;
@@ -133,21 +134,22 @@ internal static class ToolAnswer
                 for (var i = 0; i < a.Count; i++)
                 {
                     var child = a[i];
-                    var clean = Walk(child, depth + 1, ref removed);
+                    var clean = Walk(child, marks?.Item, depth + 1, ref removed);
                     if (!ReferenceEquals(clean, child)) a[i] = clean;
                 }
                 return a;
             case JsonValue v when v.TryGetValue<string>(out var s):
-                if (SecretShape(s) || SecretText(s)) { removed++; return JsonValue.Create(Removed); }
+                var marked = marks?.NotSecret == true;
+                if (marked && s.Length > 0 && !AnswerMarks.IsDigest(s) || SecretShape(s, cursor: marked) || SecretText(s)) { removed++; return JsonValue.Create(Removed); }
                 return v;
             default: return node;
         }
     }
 
     /// <summary>The text of an answer: filtered, then cut to <paramref name="maxChars"/> (never in the middle of a character).</summary>
-    public static ToolText Text(JsonNode? value, int maxChars)
+    public static ToolText Text(JsonNode? value, int maxChars, AnswerMarks? marks = null)
     {
-        var clean = Filter(value, out var removed);
+        var clean = Filter(value, out var removed, marks);
         var text = clean is null ? "null" : clean.ToJsonString(Plain);
         if (text.Length <= maxChars) return new ToolText(text, removed, false);
         var end = maxChars;

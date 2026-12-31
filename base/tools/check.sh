@@ -187,6 +187,7 @@ if [ -z "$shard" ] && [ ${#failed[@]} -eq 0 ]; then
     [ "$part" = guards ] || step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh
     step "layout check" scripts/test-check-layout.sh
+    step "access guard" scripts/test-access-guard.sh
     step "ui guard script" scripts/test-ui-guard.sh
     step "kit override script" scripts/test-kit-override.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh

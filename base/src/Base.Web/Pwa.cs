@@ -24,39 +24,20 @@ internal static class Pwa
     /// <summary>The worker of an app (see <see cref="PagesWorker"/>).</summary>
     public sealed record PagesParts(Func<string> Worker);
 
-    public static void MapPwa(this IEndpointRouteBuilder app, AppInfo info, BaseAppOptions options, PagesParts pages, string glyph)
+    public static void MapPwa(this IEndpointRouteBuilder app, AppInfo info, BaseAppOptions options, PagesParts pages, AppIconFiles icons)
     {
-        var (bg, fg, page) = Colours(options);
-        var files = new Dictionary<string, (string Type, Lazy<byte[]> Bytes)>(StringComparer.Ordinal)
+        var page = PageColour(options, dark: false);
+        var files = new Dictionary<string, (string Type, Lazy<byte[]> Bytes)>(icons.Files, StringComparer.Ordinal)
         {
-            ["/icon.svg"] = ("image/svg+xml", new(() => Encoding.UTF8.GetBytes(Svg(glyph, bg, fg, maskable: false)))),
-            ["/icon-maskable.svg"] = ("image/svg+xml", new(() => Encoding.UTF8.GetBytes(Svg(glyph, bg, fg, maskable: true)))),
-            ["/icon-192.png"] = ("image/png", new(() => Raster.Png(192, glyph, bg, fg, Raster.Kind.Any))),
-            ["/icon-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Any))),
-            ["/icon-maskable-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Maskable))),
-            ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
-            // the small sign of a phone notification (the status bar): Android takes only its alpha, so white on nothing (decision 1089). A designed set whose drawing is not the app's glyph brings its own (badge.svg)
-            ["/icon-badge-96.png"] = ("image/png", new(() => Raster.Png(96, (options.AppIcon is { } id ? AppIcons.Badge(id) : null) ?? glyph, bg, fg, Raster.Kind.Badge))),
-            // a browser asks for this by itself; it takes a PNG under that name, so there is no .ico writer
-            ["/favicon.ico"] = ("image/png", new(() => Raster.Png(48, glyph, bg, fg, Raster.Kind.Any))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
         foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
             files[Catalogue.CatalogueSamplePages.Path(sample.Name)] = ("image/svg+xml", new(() => Catalogue.CatalogueSamplePages.Read(sample.Name)!));
-        if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
-            foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
         if (options.AppPictures)      // opt-in: the picture of every embedded set, one fixed address each (an unknown id has no route)
             foreach (var id in AppIcons.Ids) files[AppPictures.PathOf(id)] = ("image/svg+xml", new(() => AppIcons.Read(id, "/icon.svg")));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
-        // decision 1092: Chrome (144 and newer) never looks at an icon again whose address is the same, so the address in the manifest carries the picture's own mark and an installed app takes a new icon by itself
-        string Stamp(string path)
-        {
-            var file = own.GetFileInfo(path);
-            byte[] data;
-            if (file.Exists) { using var from = file.CreateReadStream(); using var to = new MemoryStream(); from.CopyTo(to); data = to.ToArray(); }
-            else data = files[path].Bytes.Value;
-            return path + "?v=" + Convert.ToHexStringLower(SHA256.HashData(data))[..10];
-        }
+        // decision 1092: Chrome (144 and newer) never looks at an icon again whose address is the same, so the address in the manifest carries the picture's own mark: Chrome then offers the new icon in the three dots of the installed app, and the person says yes to it
+        string Stamp(string path) => icons.Stamped(path);
         files["/manifest.webmanifest"] = ("application/manifest+json; charset=utf-8", new(() => Encoding.UTF8.GetBytes(Manifest(info, options, page, stamp: Stamp))));
         foreach (var (path, (type, bytes)) in files.Where(f => !own.GetFileInfo(f.Key).Exists))
         {
@@ -83,34 +64,27 @@ internal static class Pwa
 
     // ---------- colours ----------
 
-    /// <summary>The fill of the icon, the colour on it (black or white by luminance) and the page colour the manifest names (the light page of the app).</summary>
-    public static ((double R, double G, double B) Fill, (double R, double G, double B) On, (double R, double G, double B) Page) Colours(BaseAppOptions o)
+    /// <summary>The colour of the app: its own, or the light-scheme accent of tokens.css for its hue.</summary>
+    public static (double R, double G, double B) Accent(BaseAppOptions o) => o.AccentColor is { } hex ? Parse(hex) : FromOklch(0.483, 0.15, o.AccentHue);
+
+    /// <summary>The page of the app (<c>--bg</c> of tokens.css): the start picture of an installed app and the bar over its window.</summary>
+    public static (double R, double G, double B) PageColour(BaseAppOptions o, bool dark)
     {
-        double hue;
-        (double, double, double) fill;
-        if (o.AccentColor is { } hex)
-        {
-            fill = Parse(hex);
-            hue = ToOklch(fill).H;
-        }
-        else
-        {
-            hue = o.AccentHue;
-            fill = FromOklch(0.483, 0.15, hue);                                  // the light-scheme accent of tokens.css for a hue
-        }
-        return Finish(fill, hue);
+        var (_, c, hue) = ToOklch(Accent(o));
+        return dark ? FromOklch(0.115, Math.Min(c, 0.01), hue) : FromOklch(0.997, Math.Min(c, 0.003), hue);
     }
 
-    /// <summary>The colours of an icon drawn for an app of another address (the desk's tiles): the light-scheme accent of a hue, or a neutral grey when the hue is not known.</summary>
-    public static ((double R, double G, double B) Fill, (double R, double G, double B) On, (double R, double G, double B) Page) ColoursOfHue(int? hue) =>
-        hue is { } h ? Finish(FromOklch(0.483, 0.15, h), h) : Finish(FromOklch(0.483, 0, 0), 0);
-
-    private static ((double R, double G, double B) Fill, (double R, double G, double B) On, (double R, double G, double B) Page) Finish((double, double, double) fill, double hue)
+    /// <summary>The two colours of a drawn picture, from its upper to its lower edge: light and strong like the family's pictures, whatever the app's own colour is; an app without a colour gets a grey one.</summary>
+    public static Ink InkOf((double R, double G, double B) accent)
     {
-        var luminance = 0.2126 * Lin(fill.Item1) + 0.7152 * Lin(fill.Item2) + 0.0722 * Lin(fill.Item3);
-        var on = luminance > 0.1795 ? (0.0, 0.0, 0.0) : (1.0, 1.0, 1.0);        // the same threshold as --on-accent
-        return (fill, on, FromOklch(0.983, 0.008, hue));
+        var (_, c, hue) = ToOklch(accent);
+        return c < 0.03 ? new(FromOklch(0.64, 0.01, hue), FromOklch(0.45, 0.01, hue)) : new(FromOklch(0.74, 0.135, hue), FromOklch(0.58, 0.17, hue));
     }
+
+    /// <summary>The same for an app of another address, of which the desk knows the hue or nothing.</summary>
+    public static Ink InkOfHue(int? hue) => InkOf(hue is { } h ? FromOklch(0.483, 0.15, h) : FromOklch(0.483, 0, 0));
+
+    public readonly record struct Ink((double R, double G, double B) Top, (double R, double G, double B) Low);
 
     public static string Hex((double R, double G, double B) c) => $"#{Byte(c.R):x2}{Byte(c.G):x2}{Byte(c.B):x2}";
     private static int Byte(double v) => (int)Math.Round(Math.Clamp(v, 0, 1) * 255);
@@ -257,28 +231,40 @@ internal static class Pwa
     public static string Glyph(string name) =>
         Base.Ui.IconSprite.Glyph(name) ?? Base.Ui.IconSprite.Glyph("grid") ?? "<circle cx=\"12\" cy=\"12\" r=\"7\"/>";
 
-    public static string Svg(string glyph, (double R, double G, double B) bg, (double R, double G, double B) fg, bool maskable)
+    /// <summary>
+    /// The drawn icon in the look of the family's pictures: the mark in the app's colour on a tile of light glass, a dark one where the device is dark. An app whose picture nobody has drawn yet looks like the others beside it.
+    /// <see cref="Raster.Kind.Mark"/>: the mark alone, as large as it goes, for the tab of a browser.
+    /// </summary>
+    public static string Svg(string glyph, Ink ink, Raster.Kind kind)
     {
-        var fraction = maskable ? 0.40 : 0.52;                                  // a maskable icon keeps its mark inside the safe circle
-        var scale = 512 * fraction / 24;
+        var scale = 512 * Raster.Fraction(kind) / 24;
         var at = (512 - 24 * scale) / 2;
         var f = (double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><style>.d{{fill:{Hex(fg)};fill-rule:evenodd;stroke:none}}</style>"
-             + (maskable ? $"<rect width=\"512\" height=\"512\" fill=\"{Hex(bg)}\"/>" : $"<rect width=\"512\" height=\"512\" rx=\"112\" fill=\"{Hex(bg)}\"/>")
-             + $"<g transform=\"translate({f(at)} {f(at)}) scale({f(scale)})\" fill=\"none\" stroke=\"{Hex(fg)}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">{glyph}</g></svg>";
+        // the gradient runs over the whole drawing (userSpaceOnUse on the glyph's grid): over each part's own box a straight line has none and vanishes
+        var defs = $"<defs><linearGradient id=\"m\" gradientUnits=\"userSpaceOnUse\" x1=\"12\" y1=\"2\" x2=\"12\" y2=\"22\"><stop stop-color=\"{Hex(ink.Top)}\"/><stop offset=\"1\" stop-color=\"{Hex(ink.Low)}\"/></linearGradient>"
+                 + "<linearGradient id=\"t\" x1=\"0\" y1=\"0\" x2=\".76\" y2=\"1\"><stop stop-color=\"var(--a)\"/><stop offset=\".5\" stop-color=\"var(--b)\"/><stop offset=\"1\" stop-color=\"var(--c)\"/></linearGradient></defs>";
+        var tile = kind switch { Raster.Kind.Mark => "", Raster.Kind.Any => "<rect width=\"512\" height=\"512\" rx=\"116\" fill=\"url(#t)\"/>", _ => "<rect width=\"512\" height=\"512\" fill=\"url(#t)\"/>" };
+        string Drawn(double down, string paint, string more) =>
+            $"<g class=\"{(more.Length > 0 ? "s" : "m")}\" transform=\"translate({f(at)} {f(at + down)}) scale({f(scale)})\" fill=\"none\" stroke=\"{paint}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{more}>{glyph}</g>";
+        // the shadow is the mark again, a little lower and faint: a filter is blurred on an iPhone (decision 992)
+        var shadow = kind == Raster.Kind.Mark ? "" : Drawn(18, Hex(ink.Low), " opacity=\".1\"") + Drawn(9, Hex(ink.Low), " opacity=\".16\"");
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><style>svg{{--a:#fff;--b:#f5f6f7;--c:#d6dce1}}@media(prefers-color-scheme:dark){{svg{{--a:#3a4147;--b:#23282d;--c:#171a1c}}}}.d{{fill-rule:evenodd;stroke:none}}.m .d{{fill:url(#m)}}.s .d{{fill:{Hex(ink.Low)}}}</style>"
+             + defs + tile + shadow + Drawn(0, "url(#m)", "") + "</svg>";
     }
 }
 
 /// <summary>Draws the glyph into a PNG without any library: shapes are flattened to line pieces, a pixel's coverage comes from its distance to them.</summary>
 internal static class Raster
 {
-    /// <summary>Badge: the mark alone, white on a transparent ground, filling more of the square.</summary>
-    public enum Kind { Any, Maskable, Apple, Badge }
+    /// <summary>Any: a tile with round corners. Maskable and Apple: a tile to the edge, the phone cuts it. Badge: the mark alone, white on a transparent ground. Mark: the mark alone in its colour, for the tab of a browser.</summary>
+    public enum Kind { Any, Maskable, Apple, Badge, Mark }
 
-    public static byte[] Png(int size, string glyph, (double R, double G, double B) bg, (double R, double G, double B) fg, Kind kind)
+    /// <summary>How much of the square the mark's grid takes. A maskable icon keeps its mark inside the safe circle (80 % of the width; the drawing itself leaves a free edge of 2 in its 24).</summary>
+    public static double Fraction(Kind kind) => kind switch { Kind.Maskable => 0.58, Kind.Badge or Kind.Mark => 1.0, _ => 0.68 };
+
+    public static byte[] Png(int size, string glyph, Pwa.Ink ink, Kind kind)
     {
-        var fraction = kind switch { Kind.Maskable => 0.40, Kind.Badge => 1.0, _ => 0.52 };
-        var scale = size * fraction / 24;
+        var scale = size * Fraction(kind) / 24;
         var at = (size - 24 * scale) / 2;
         var cover = new double[size * size];
         var dist = new float[size * size];
@@ -304,22 +290,59 @@ internal static class Raster
             }
         }
 
-        var radius = kind == Kind.Any ? size * 112 / 512.0 : 0;                    // only the plain icon has rounded corners; a mask or the phone rounds the others
+        var tile = kind is not (Kind.Badge or Kind.Mark);
+        var shade = tile ? Soft(cover, size, Math.Max(1, size / 64), Math.Max(1, size * 14 / 512)) : [];
+        var radius = kind == Kind.Any ? size * 116 / 512.0 : 0;                    // only the plain icon has rounded corners; a mask or the phone rounds the others
         var raw = new byte[size * (size * 4 + 1)];
         for (var y = 0; y < size; y++)
         {
             raw[y * (size * 4 + 1)] = 0;
+            var down = Math.Clamp((y + 0.5 - at) / (24 * scale), 0, 1);
+            var mark = Mix(ink.Top, ink.Low, down);
             for (var x = 0; x < size; x++)
             {
-                var c = cover[y * size + x];
-                var alpha = radius == 0 ? 1.0 : Inside(x + 0.5, y + 0.5, size, radius);
+                var c = Math.Min(cover[y * size + x], 1);
                 var o = y * (size * 4 + 1) + 1 + x * 4;
                 if (kind == Kind.Badge) { raw[o] = raw[o + 1] = raw[o + 2] = 255; raw[o + 3] = Q(c); continue; }
-                raw[o] = Q(bg.R + (fg.R - bg.R) * c); raw[o + 1] = Q(bg.G + (fg.G - bg.G) * c); raw[o + 2] = Q(bg.B + (fg.B - bg.B) * c);
-                raw[o + 3] = Q(alpha);
+                if (kind == Kind.Mark) { raw[o] = Q(mark.R); raw[o + 1] = Q(mark.G); raw[o + 2] = Q(mark.B); raw[o + 3] = Q(c); continue; }
+                var across = Math.Clamp((0.76 * (x + 0.5) + (y + 0.5)) / (size * 1.76), 0, 1);
+                var ground = across < 0.5 ? Mix(TileTop, TileMiddle, across * 2) : Mix(TileMiddle, TileLow, across * 2 - 1);
+                var seen = Mix(Mix(ground, ink.Low, 0.34 * shade[y * size + x]), mark, c);
+                raw[o] = Q(seen.R); raw[o + 1] = Q(seen.G); raw[o + 2] = Q(seen.B);
+                raw[o + 3] = Q(radius == 0 ? 1.0 : Inside(x + 0.5, y + 0.5, size, radius));
             }
         }
         return Encode(size, raw);
+    }
+
+    // the light glass of the family's tiles (the light half of Pwa.Svg; a PNG has one scheme)
+    private static readonly (double R, double G, double B) TileTop = (1, 1, 1), TileMiddle = (0.961, 0.965, 0.969), TileLow = (0.839, 0.863, 0.882);
+
+    private static (double R, double G, double B) Mix((double R, double G, double B) a, (double R, double G, double B) b, double t) => (a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
+
+    /// <summary>The soft shadow of the mark: its cover moved down and averaged twice over a small square.</summary>
+    private static double[] Soft(double[] cover, int size, int reach, int down)
+    {
+        var from = new double[size * size];
+        for (var y = down; y < size; y++) for (var x = 0; x < size; x++) from[y * size + x] = Math.Min(cover[(y - down) * size + x], 1);
+        for (var round = 0; round < 2; round++)
+            foreach (var step in new[] { 1, size })
+            {
+                var to = new double[from.Length];
+                for (var line = 0; line < size; line++)
+                {
+                    var start = step == 1 ? line * size : line;
+                    double sum = 0;
+                    for (var i = -reach; i < size; i++)
+                    {
+                        if (i + reach < size) sum += from[start + (i + reach) * step];
+                        if (i - reach - 1 >= 0) sum -= from[start + (i - reach - 1) * step];
+                        if (i >= 0) to[start + i * step] = sum / (2 * reach + 1);
+                    }
+                }
+                from = to;
+            }
+        return from;
     }
 
     private static void Paint(double[] cover, int i, double a) => cover[i] += (1 - cover[i]) * a;

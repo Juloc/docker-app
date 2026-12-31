@@ -44,6 +44,8 @@ trap finish EXIT; trap 'exit 130' INT TERM
 
 # only a part of the walk (a few minutes instead of three quarters of an hour): the same two switches as walkthrough.sh; plain words only, because they go into the workflow
 limits=""
+# the base walks its start app as tools/check.sh and the night do: with its desk, its places as pages
+[ "$tool" != tools/walkthrough.sh ] || limits="WALK_NODESK=1 WALK_APP_ARGS=--desk-demo "
 for name in WALK_ONLY WALK_BEHAVE; do
   value="${!name:-}"
   [ -z "$value" ] || { [[ "$value" =~ ^[A-Za-z0-9\ ,._/-]+$ ]] || die "$name may hold letters, digits, space and , . _ / - only"; limits="$limits$name='$value' "; }

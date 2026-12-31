@@ -27,7 +27,7 @@ public sealed class OidcAccounts(NpgsqlDataSource db, UserStore users, SessionSt
         if (who.RoleClaims.Count > 0 && !who.RoleClaims.Any(roles.Knows)) log.LogWarning("Outside sign-in: none of the role values ('{Role}') is a role of this app, the least powerful role is given", Truncate(who.RoleClaims[0]));
         var user = await users.FindByOidcAsync(who.Issuer, who.Sub, ct);
         // the same rule as AUTH-09: while nobody administers this app, only a person who comes with the role admin may come in (and the first one becomes the administrator); nobody else is made a person before that
-        if (user is null || user.State == PersonState.Active)
+        if (user is null || user.AccessHolds)
         {
             if (given != Roles.Admin && await users.CountActiveAdminsAsync(ct) == 0)
             {
@@ -41,7 +41,7 @@ public sealed class OidcAccounts(NpgsqlDataSource db, UserStore users, SessionSt
             user = await CreateAsync(who, given ?? roles.Least.Key, ct);
             await AuditAsync(user.Name, "oidc.created", ip, user.Role);
         }
-        else if (user.State != PersonState.Active)
+        else if (!user.AccessHolds)
         {
             log.LogWarning("Outside sign-in refused: {User} is blocked here", user.Name);
             await AuditAsync(user.Name, "oidc.refused", ip);

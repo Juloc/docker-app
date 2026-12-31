@@ -52,7 +52,7 @@ internal sealed class PlatformDocs(BaseAppOptions options, AppInfo info, Platfor
             w.WriteString("description", options.Description?.For(lang) ?? options.NameFor(lang));
             w.WriteString("version", info.Version);
             w.WriteString("icon", options.Icon);
-            w.WriteString("accent", Pwa.Hex(Pwa.Colours(options).Fill));
+            w.WriteString("accent", Pwa.Hex(Pwa.Accent(options)));
             w.WriteString("home", options.Start);
             w.WriteEndObject();
             w.WriteStartObject("auth");

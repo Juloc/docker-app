@@ -1038,6 +1038,11 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
     /// <summary>The words of "as at the hub" (decision 1138): one more choice under the swatches, posted as <see cref="Hub"/>. Null (the default): not offered.</summary>
     public string? HubText { get; init; }
 
+    private static readonly Attr DataApart = Attr.Data("apart");
+
+    /// <summary>The colour is for a thing, not for the pages (the sign of an installed app): choosing one leaves the page as it is. False (the default): the page follows at once.</summary>
+    public bool Apart { get; init; }
+
     private static bool IsHex(string v) => v.Length == 7 && v[0] == '#' && v.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
 
     /// <summary>What the form says: <c>#rrggbb</c> in lower case, an empty text for the app's own colour, null when the value is not a colour at all.</summary>
@@ -1056,7 +1061,7 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
         var shown = state.Owns(h.FormId) ? (Decide(state.ValueIn(h.FormId, Custom), state.ValueIn(h.FormId, CustomWas), state.ValueIn(h.FormId, Name)) ?? "") : current;
         var preset = shown.Length == 0 || shown == Hub || Array.IndexOf(AccentPresets.All, shown) >= 0;
         // <b-color> is the field itself: with script a choice shows at once on the page (Color.js); without it the choice shows after saving
-        h.Open(Tag.BColor); h.Class("field"u8);
+        h.Open(Tag.BColor); h.Class("field"u8); if (Apart) h.Flag(DataApart);
         h.Open(Tag.Span); h.Class("field-label"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("swatches"u8); h.Class("keys"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, labelKey);
         Swatch(ref h, "", null, shown.Length == 0);

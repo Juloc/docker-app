@@ -52,6 +52,9 @@ const of = (form) => {
 function scheme(value) {
   const root = document.documentElement;
   if (value === 'light' || value === 'dark') root.dataset.scheme = value; else delete root.dataset.scheme;
+  // the bar over an installed app's window goes with the page (decision 1173): "auto" has both colours in the head again at the next page
+  const page = getComputedStyle(document.body).backgroundColor;
+  for (const bar of document.querySelectorAll('meta[name=theme-color]')) bar.content = page;
   for (const radio of document.querySelectorAll('form[data-autosave] input[type=radio][name=scheme]')) radio.checked = radio.value === (value || 'auto');
 }
 const shown = (form) => form.querySelector('input[name=scheme]:checked')?.value ?? null;

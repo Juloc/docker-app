@@ -28,7 +28,7 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false, bool appTouch = false, bool deskBackOnly = false, string? person = null)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, HeadIcons? icons = null, string? scheme = null, bool keyboardResizes = false, bool appTouch = false, bool deskBackOnly = false, string? person = null)
     {
         h.Raw("<!doctype html>"u8);
         h.Open(Tag.Html);
@@ -72,19 +72,25 @@ internal static class PageDocument
         if (titleKey is not null) h.T(titleKey); else if (titleText is not null) h.Text(titleText);
         if (appName is not null) { if (titleKey is not null || titleText is not null) h.Text(" · "); h.Text(appName); }
         h.Close(Tag.Title);
-        // an installable app (the default) names its manifest, its icons, and registers its worker with one small module: the only script a page without scripted parts has (1.0 step 6a). Only for a signed-in person's pages.
+        if (icons is not null)
+        {
+            // on every page, the sign-in and a refusal too: the picture of the tab and of a phone's home screen, each address with the mark of its bytes (decision 1173). The svg for browsers that take it, the png and the ico for the others
+            h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Type, "image/svg+xml"); h.Set(Attr.Href, icons.Svg);
+            h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Type, "image/png"); h.Set(Attr.Sizes, "32x32"); h.Set(Attr.Href, icons.Png);
+            h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Sizes, "48x48"); h.Set(Attr.Href, icons.Ico);
+            h.Open(Tag.Link); h.Set(Attr.Rel, "apple-touch-icon"); h.Set(Attr.Href, icons.Apple);
+            // the bar over the window of an installed app and a phone's status bar have the colour of the page below them; the manifest knows only one colour, so a dark app stood under a white bar
+            var fixedTo = scheme is "light" or "dark" ? scheme : caller?.Theme;
+            foreach (var dark in new[] { false, true })
+            {
+                h.Open(Tag.Meta); h.Set(Attr.NameOf, "theme-color"); h.Set(Attr.Media, dark ? "(prefers-color-scheme: dark)" : "(prefers-color-scheme: light)");
+                h.Set(Attr.Content, fixedTo switch { "light" => false, "dark" => true, _ => dark } ? icons.BarDark : icons.BarLight);
+            }
+        }
+        // an installable app (the default) names its manifest and registers its worker with one small module: the only script a page without scripted parts has (1.0 step 6a). Only for a signed-in person's pages.
         if (installable && caller is not null)
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "manifest"); h.Set(Attr.Href, "/manifest.webmanifest"); h.Set(Attr.Crossorigin, "use-credentials");      // fetched with the cookies: behind a proxy with its own sign-in it is redirected without them
-            if (designedIcons)
-            {
-                // the hand-drawn small favicons of the designed set: the svg for browsers that take it, the 32 px png and the ico for the others
-                h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Type, "image/svg+xml"); h.Set(Attr.Href, "/favicon.svg");
-                h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Type, "image/png"); h.Set(Attr.Sizes, "32x32"); h.Set(Attr.Href, "/favicon-32.png");
-                h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Sizes, "48x48"); h.Set(Attr.Href, "/favicon.ico");
-            }
-            else { h.Open(Tag.Link); h.Set(Attr.Rel, "icon"); h.Set(Attr.Type, "image/svg+xml"); h.Set(Attr.Href, "/icon.svg"); }
-            h.Open(Tag.Link); h.Set(Attr.Rel, "apple-touch-icon"); h.Set(Attr.Href, "/apple-touch-icon.png");
         }
         // the font of the look is asked for at once, with the stylesheets, not only when the first text has been laid out: it is the exact address tokens.css names, so it is fetched once.
         // A font that comes after the first paint moves the text (a sheet at the bottom of a phone moves with its height); crossorigin is needed for a font, even from the same server.
