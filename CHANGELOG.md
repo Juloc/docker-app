@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)
 - Whoever loses access loses it here at once: terminals, desktops, transfers and waiting questions
 - Who loses access loses it at once: open terminals are cut and a waiting question of an install gets no yes; the way back starts a database behind a profile only in a version that passes the rules
 - No answer to an AI holds a value of a stack's settings, every service is checked, the backup answer is short; several accounts on one computer
