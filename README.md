@@ -1,61 +1,60 @@
-# Docker
+<p align="center"><img src="docs/pictures/head.webp" alt="Docker: everything that runs on your server, on one calm page"></p>
 
-Docker runs and watches every Docker Compose stack on your machine from one calm page: what runs, how it is doing, and one place for each thing you do with it, on a computer and on a phone.
-
-![Every stack on this machine: its state, health, load and ports, with the actions in the page head](docs/screenshots/stacks-wide-light.png)
-
-## What it does
-
-- **Every stack, one list.** Each Compose stack on the machine, also the ones started by hand, with its state, health, uptime, load and ports. A row folds open to its containers; a click on the name opens the stack's own page.
-- **One place for each action.** Start, stop, restart, update, pull or take down a stack or a container from its "..." menu or from its page, the same entries in the same order. The button is the confirmation; only steps that cannot be undone, or that touch the core of the machine, ask once in a small dialog that names what they affect.
-- **Install from the family's store.** Apps of the family install with one click: database, address and health check included. A stack that was installed by hand can be taken into the store with its data: every volume is copied first, and if anything fails the old version starts again by itself.
-- **Updates you can trust.** See which stacks have a newer version, update one or all, inside a time window you choose. A guarded update watches the new version's health and brings the old one back if it is not good; every saved version of a stack's file stays one click away.
-- **Logs and a terminal.** One live log view for one or several containers, with pause, search and download; a terminal inside a container for the people who may change things.
-- **Guarded by design.** The app never touches Docker's socket itself: a small guard with fixed commands stands in between. The core stacks and the app itself are protected, and every action leaves a line in the history.
-- **One account for the whole family.** Sign in with the same account as in the other apps; light or dark, English or German.
-
-<p>
-  <img src="docs/screenshots/stacks-phone-dark.png" alt="The stacks on a phone, dark" width="220">
-  <img src="docs/screenshots/stack-phone-light.png" alt="One stack on a phone: its actions, its containers and its load" width="220">
+<p align="center">
+  <a href="https://github.com/Juloc/docker-app/releases"><img src="https://img.shields.io/github/v/release/Juloc/docker-app?include_prereleases&display_name=release&label=release&color=3b75c7" alt="Newest release"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512bd4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" alt="Runs in Docker">
+  <a href="https://github.com/Juloc/JulOS"><img src="https://img.shields.io/badge/part_of-JulOS-8b6fe0" alt="Part of JulOS"></a>
 </p>
 
-![A question as a small dialog that names the stack it affects](docs/screenshots/dialog-wide-dark.png)
+<p align="center">
+  <a href="#install-it">Install</a> ·
+  <a href="https://github.com/Juloc/docker-app/releases">What is new</a> ·
+  <a href="https://github.com/Juloc/JulOS">JulOS</a> ·
+  <a href="https://github.com/Juloc/docker-app/issues">Something is wrong?</a>
+</p>
 
-## Install
+## Is everything fine?
 
-You need Docker with Compose. In the folder of this repository:
+One look is enough. What needs you stands out.
+
+![All stacks with their state, load and new versions](docs/pictures/stacks.webp)
+
+## Updates without the sweat
+
+It makes a copy first and watches the new version. If it does not start well, the old one comes back.
+
+![The updates that are ready, with the old and the new version](docs/pictures/updates.webp)
+
+## Look inside
+
+Logs as they happen, a terminal, load and disk, for every container.
+
+![The logs of two containers together](docs/pictures/logs.webp)
+
+## Every night a backup, and every week a test that it really works
+
+<img src="docs/pictures/backup-phone.webp" width="49%" alt="The machine backup on a phone"> <img src="docs/pictures/backup-phone-dark.webp" width="49%" alt="The machine backup on a phone in the dark">
+
+## At home in JulOS
+
+<a href="https://github.com/Juloc/JulOS"><img src="docs/pictures/julos.webp" alt="Part of JulOS: your own desk in the browser, one sign-in for all your apps"></a>
+
+Docker opens in a window on your JulOS desk, next to your mail, your files and everything else. You sign in once. It also runs fine on its own.
+
+## Install it
+
+All you need is Docker and one file:
 
 ```bash
-docker compose up -d --build
-```
-
-```bash
+curl -O https://raw.githubusercontent.com/Juloc/docker-app/main/docker-compose.yml
+docker compose up -d
 docker compose logs app
 ```
 
-Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account
-(password, authenticator app, recovery codes). The settings live in the app; to sign in with the account of your family's centre,
-open "Connect to another app" in the person menu.
+Open `http://localhost:8080` and type in the setup code from the last command.
 
-The app reads Docker through its socket, `/var/run/docker.sock`. It runs as root inside its container with one right only (reading and writing files), so it can also take over stacks whose files only root may read.
+To update, run `docker compose pull` and then `docker compose up -d` again.
 
-The guard never starts or stops the stack it belongs to. To protect more (the reverse proxy, a database that everything depends on), list their container names or Compose projects, separated by commas, in its `DOCKER_PROTECTED` setting (their logs are then only for people who may write).
-
-To use a shared database server, set it up once with `deploy/shared-db/bootstrap.sql` and put the installer's connection string into the file `shared-db.conf` of the app's data volume (see [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)).
-
-To compare with a catalog, put a file `catalog.json` in the app's data volume (the format is in `docs/catalog.example.json`).
-
-For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies).
-
-**On a server, from released images:** `deploy/server-compose.example.yml` is the shape of a stack that pulls the image (`ghcr.io/OWNER/REPO`, for linux/amd64 and linux/arm64) by version instead of building them. The database password sits in a secret file, the port is bound to the host's loopback only.
-
-**Update:** get the new version of the repository and run `docker compose up -d --build` again; on a server, change the image's version in the stack file and run `docker compose up -d`.
-
-**Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file). Back up both.
-
-## More
-
-- How the app and its guard are designed: [docs/DESIGN.md](docs/DESIGN.md); the shared database server: [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)
-- Working on Docker: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- What changed in each version: [CHANGELOG.md](CHANGELOG.md)
-- The rules of the app family: [base/RULES.md](base/RULES.md)
+Rights, protected stacks, a reverse proxy and backups: [docs/INSTALL.md](docs/INSTALL.md).

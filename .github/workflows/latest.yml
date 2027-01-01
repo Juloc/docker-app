@@ -1,0 +1,28 @@
+# The image tag "latest" follows the GitHub Releases, pre-releases too: whoever takes docker-compose.yml as it is gets the newest published version, never a dev version in between.
+# It only gives a finished image a second name; nothing is built here.
+name: latest
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  packages: write
+
+env:
+  APP_IMAGE: ghcr.io/juloc/docker-app
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The newest release is "latest"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          version="${TAG#v}"
+          # the image is made by release.yml when the tag is pushed; it may still be on its way
+          for _ in $(seq 30); do docker buildx imagetools inspect "$APP_IMAGE:$version" >/dev/null 2>&1 && break; sleep 20; done
+          docker buildx imagetools create -t "$APP_IMAGE:latest" "$APP_IMAGE:$version"

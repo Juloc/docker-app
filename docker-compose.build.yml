@@ -1,0 +1,5 @@
+# Beside docker-compose.yml: builds Docker from this folder instead of taking the finished image (for people who change the code).
+services:
+  app:
+    image: docker-app-from-source
+    build: .
