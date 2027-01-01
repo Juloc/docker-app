@@ -3,7 +3,7 @@
   <PropertyGroup>
     <!-- the family picture of this app is embedded in base (BaseAppOptions.AppIcon) -->
     <BaseAppIcon>docker</BaseAppIcon>
-    <Version>0.2.1-dev.70</Version>
+    <Version>0.2.1-dev.71</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
