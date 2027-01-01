@@ -130,7 +130,7 @@ public sealed class DocView : IComponent
         h.Open(Tag.B); h.Class("dv-ftitle"u8); h.Text(_title); h.Close(Tag.B);
         h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
         ZoomControls(ref h, small: false);
-        if (_download is not null) { LinkIcon(ref h, _download, "docview.download", Ic.Download, small: false); }
+        if (_download is not null) { LinkIcon(ref h, _download, "docview.download", Ic.Download, small: false, download: true); }
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("dv-fbody"u8);
         h.Open(Tag.Nav); h.Class("dv-side"u8); h.AttrT(Attr.AriaLabel, "docview.outline");
@@ -259,10 +259,10 @@ public sealed class DocView : IComponent
         h.Close(Tag.Button);
     }
 
-    private static void LinkIcon(ref Html h, string href, string labelKey, string icon, bool small)
+    private static void LinkIcon(ref Html h, string href, string labelKey, string icon, bool small, bool download = false)
     {
         h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Quiet, true, false); if (small) h.Class("sm"u8);
-        h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
+        h.Set(Attr.Href, href); if (download) h.Flag(Attr.Download); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         if (small) Icon.WriteSmall(ref h, icon); else Icon.Write(ref h, icon);
         h.Close(Tag.A);
     }

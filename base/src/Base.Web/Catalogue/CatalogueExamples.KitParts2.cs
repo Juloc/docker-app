@@ -16,6 +16,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Install key", "The place in the settings where a person installs the app (decision 1174): its picture, its name and the key. The browser's own question comes after the press where it has one; elsewhere the press says how it is done, and on an iPhone or in Safari the way stands there at once. The base shows it on Appearance; the installed window and a window of the hub do not have it.", typeof(InstallKey))]
+    private static IComponent KitInstallKeyExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new InstallKey("Notes"),
+            new InstallKey("Notes") { Apple = true }).Class("stack");
+        // end
+    }
+
     [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). A toast that goes away by itself shows the time left as a ring round its sign, waits while a pointer or a key is on it and goes after about 8 seconds (6 without an action); an error stays until it is closed. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
     private static IComponent KitToastExample()
     {

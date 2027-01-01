@@ -61,6 +61,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         h.Open(Tag.Main); h.Class("auth"u8);
         card.Write(ref h);
         h.Close(Tag.Main);
+        Going.Write(ref h);
         h.Close(Tag.Body);
         h.Close(Tag.Html);
         assets.Parts.Add(content.WrittenSpan, uses);

@@ -66,7 +66,7 @@ public sealed class LockedFrame(string src) : IComponent
         if (!OutsideImages && LoadImagesHref is { } load)
         {
             h.Open(Tag.Div); h.Class("locked-note"u8);
-            Notice.Info(new El(Tag.Div, new El(Tag.Span, new T(NoteKey)), new LinkButton(load, LoadKey, ButtonKind.Neutral) { Mini = true }).Class("locked-line")).Write(ref h);
+            Notice.Info(new El(Tag.Div, new El(Tag.Span, new T(NoteKey)), new LinkButton(load, LoadKey, ButtonKind.Neutral) { Mini = true }).Class("notice-line locked-line")).Write(ref h);
             h.Close(Tag.Div);
         }
         if (ReplacedBy is { } second) WriteSwap(ref h, second);

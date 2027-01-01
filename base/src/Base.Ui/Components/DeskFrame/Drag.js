@@ -61,7 +61,7 @@ export function dragGesture(e, opts) {
   const up = (ev) => { if (ev.pointerId === id) finish(ev, false); };
   const lost = (ev) => { if (ev.pointerId === id) finish(ev, true); };
   const esc = (ev) => { if (ev.key === 'Escape' && started) { ev.preventDefault(); ev.stopPropagation(); finish(null, true); } };
-  const menu = (ev) => { if (touch) { ev.preventDefault(); ev.stopImmediatePropagation(); } };      // the long press of a finger is ours: neither the browser's menu nor a menu host's (ContextMenu.js) opens while it carries something
+  const menu = (ev) => { if (touch) { ev.preventDefault(); ev.stopImmediatePropagation(); } };      // the long press of a finger is ours: neither the browser's menu nor a menu host's (PointerMenu.js) opens while it carries something
 
   function finish(ev, cancelled) {
     if (done) return;

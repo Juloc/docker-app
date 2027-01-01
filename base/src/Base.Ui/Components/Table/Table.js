@@ -1,12 +1,12 @@
 // <b-table>: what a table of the base does with script (CODE-06). Without it the rows are links and forms and work as they are.
 //  1. A click anywhere on a row opens the row's link (not on a button, link or control inside it).
 //  2. (decision 421, a table with a side panel) A click on a row loads the list's address with ?panel=<id>: a plain page, which the server writes with the panel open (decision 1091). Without script the row's own link leads to the row's page.
-//  3. (the explorer, decision 421) A right click, a long press (touch) or the menu key on a row opens the row's own menu (the "⋯" at its end) at the pointer; a long press on a phone also starts choosing rows. The columns of the
+//  3. (the explorer, decision 421) A right click, a long press (touch) or the menu key on a row opens the row's own menu (the "⋯" at its end) at the pointer (PointerMenu.js); a long press on a table that can choose starts choosing rows. The columns of the
 //     header get a grip to widen them, and the widths are kept in this browser (localStorage, by data-key of the table).
 //  4. Choosing several rows (0.x selection.mode 'button'): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done"
 //     ends it (Escape also clears the chosen rows of a table that is not in that mode, decision 559, unless a menu, dropdown or dialog is open). The check boxes and the buttons belong to a form beside the table, so the action is a normal form POST: this script never sends anything.
 //  5. (decision 439, from the To-Do app) Shift and a click on a check box chooses the whole range from the last box clicked, as a file explorer does; a right click on a CHOSEN row while more than one row is chosen opens the
-//     menu of the selection instead of the row's own: its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
+//     menu of the selection instead of the row's own (PointerMenu.js): its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
 //  6. (decision 445, the owner's wish of 9 December 2026) A right click or the menu key on the header opens the menu of the columns the person may hide (Column.Hideable, data-col on the header cell): a tick for each, a click
 //     hides or shows it. Kept in this browser by data-key of the table, beside the widths. A group's head spans the columns a name spans one shorter per hidden one; a column that shows only from a width has a cell of its own there.
 //  7. (decision 446, from the Docker app) Live values: a table with data-stream follows the page's live stream (stream.js, one connection per address) for the event "cell" ({row, col, text, state, icon}) and puts the new words, or the
@@ -15,6 +15,7 @@
 //  8. (decision 882, TablePanel.Under) A click or Enter on a row follows the address of its chevron (the list with ?panel=<id>, or without it for the open row): the server writes the details under the row (decision 1091).
 import { h, icon, word } from './dom.js';
 import { openMenuAt } from './menu-at.js';
+import { openRowMenu } from './PointerMenu.js';
 import { subscribe } from './stream.js';
 import { selectionBar } from './selection-bar.js';
 
@@ -44,7 +45,6 @@ class BTable extends HTMLElement {
   };
 
   #last = null;
-  #bulk = null;
   #filled = new WeakSet();          // the cells that have their copy of the row menu
   #iconWatch = null;
   #timer = 0;
@@ -91,7 +91,6 @@ class BTable extends HTMLElement {
     this.removeEventListener('b-updated', this.#updated);
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
-    this.#closeBulk();
     this.#closeCols();
     if (this.#live) { this.#live(); this.#live = null; }
     this.#closeBar();
@@ -187,25 +186,8 @@ class BTable extends HTMLElement {
   #ticked = (e) => { if (this.#select && e.target.matches?.('tbody input.t-check')) this.#changed(); };
 
   // the page the person is on may have changed since (a panel opened): a form of the menu returns to it
-  #open(details, x, y, right = false) {
-    const here = location.pathname + location.search;
-    for (const input of details.querySelectorAll('input[name="next"]')) if (input.value === '{here}' || input.dataset.here) { input.dataset.here = '1'; input.value = here; }
-    openMenuAt(details, x, y, right);
-  }
-
-  // ---- the row's menu: right click, the menu key and a long press open the "⋯" menu of the row at the pointer
-  #rowMenu(row) { return row?.querySelector('td.c-act b-menu > details'); }
-
-  #contextmenu = (e) => {
-    if (this.#colMenu(e)) return;
-    const row = e.target.closest('tr.t-row');
-    if (!row || !this.contains(row) || e.target.closest('.menu')) return;
-    if (this.#bulkMenu(row, e)) return;
-    const details = this.#rowMenu(row);
-    if (!details) return;
-    e.preventDefault();
-    if (e.clientX === 0 && e.clientY === 0) { const r = row.getBoundingClientRect(); this.#open(details, r.left + 24, r.bottom); } else this.#open(details, e.clientX, e.clientY);
-  };
+  // ---- the right click and the menu key: a row's is the shared one (PointerMenu.js); the header has the menu of the columns
+  #contextmenu = (e) => { this.#colMenu(e); };
 
   // ---- several rows chosen: shift-click chooses a range, a right click on a chosen row opens the menu of the selection (5.)
   #range = (e) => {
@@ -220,54 +202,8 @@ class BTable extends HTMLElement {
     this.#last = box;
   };
 
-  // the bulk buttons of the selection's form: the page's pill (ActionBar.SelectionForm) or the table's own bulk bar, once each
-  #bulkButtons(form) {
-    const seen = new Set(), out = [];
-    const all = form ? [...document.querySelectorAll('button[form][name]')].filter((b) => b.getAttribute('form') === form && !b.closest('b-table tbody, .menu, .selection-bar')) : [];
-    for (const b of all.length ? all : [...this.querySelectorAll('.bulk-actions button[name]')]) {
-      const k = b.name + '=' + b.value;
-      if (!seen.has(k)) { seen.add(k); out.push(b); }
-    }
-    return out;
-  }
-
-  #bulkMenu(row, e) {
-    const mine = row.querySelector('input.t-check');
-    const chosen = this.#boxes().filter((b) => b.checked);
-    if (!mine?.checked || chosen.length < 2) return false;
-    const buttons = this.#bulkButtons(mine.getAttribute('form'));
-    if (!buttons.length) return false;
-    e.preventDefault();
-    this.#closeBulk();
-    const items = buttons.map((b) => {
-      const item = h('button', { class: 'menu-item' + (b.classList.contains('dgo') || b.classList.contains('danger') ? ' danger' : ''), type: 'submit', role: 'menuitem', name: b.name, value: b.value });
-      const form = b.getAttribute('form'); if (form) item.setAttribute('form', form);
-      const ic = b.querySelector('.icon'); if (ic) item.append(ic.cloneNode(true));
-      item.append(h('span', { class: 'grow' }, b.textContent.trim()));
-      return item;
-    });
-    const summary = h('summary', { hidden: '' });
-    const details = h('details', { class: 'menu-wrap' }, summary, h('div', { class: 'menu', role: 'menu' }, ...items));
-    this.#bulk = h('b-menu', { class: 't-bulk-menu' }, details);
-    document.body.append(this.#bulk);
-    details.addEventListener('toggle', () => { if (!details.open) this.#closeBulk(); });
-    const x = e.clientX || row.getBoundingClientRect().left + 24, y = e.clientY || row.getBoundingClientRect().bottom;
-    openMenuAt(details, x, y);
-    return true;
-  }
-
-  #closeBulk() { const m = this.#bulk; this.#bulk = null; if (m) setTimeout(() => m.remove()); }
-
   #menuKey = (e) => {
-    if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
-    if (this.#colMenu(e)) return;
-    const row = e.target.closest('tr.t-row');
-    if (!row || e.target.closest('.menu')) return;
-    const details = this.#rowMenu(row);
-    if (!details) return;
-    e.preventDefault();
-    const r = row.getBoundingClientRect();
-    this.#open(details, r.left + 24, r.bottom);
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) this.#colMenu(e);
   };
 
   // the "⋯" of a row opens its list under the button: placed from the window like the pointer's, so the card and the scrolling wrap never clip it
@@ -275,23 +211,22 @@ class BTable extends HTMLElement {
     const d = e.target;
     if (!(d instanceof HTMLDetailsElement) || !d.open || !d.closest('td.c-act') || d.querySelector('.menu.at-pointer')) return;
     const r = d.querySelector('summary').getBoundingClientRect();
-    this.#open(d, r.right, r.bottom + 4, true);
+    openRowMenu(d, r.right, r.bottom + 4, true);
   };
 
   // a long press on a phone: choosing rows starts with this row chosen (a table that cannot choose opens the row's menu)
   #pointerdown = (e) => {
     if (e.pointerType === 'mouse') return;
     const row = e.target.closest('tr.t-row');
-    if (!row || !this.contains(row) || e.target.closest('.menu, input, button')) return;
+    if (!this.#select || !row?.querySelector('input.t-check') || !this.contains(row) || e.target.closest('.menu, input, button')) return;
     this.#from = [e.clientX, e.clientY];
     this.#timer = setTimeout(() => {
       this.#swallow = true;                                           // the release after the long press must not follow the link under the finger
       setTimeout(() => { this.#swallow = false; }, 800);
-      const [x, y] = this.#from;
       this.#cancel();
-      const box = row.querySelector('input.t-check');
-      if (box && this.#select) { this.#setSelecting(true); box.checked = true; this.#changed(); }
-      else if (this.#rowMenu(row)) this.#open(this.#rowMenu(row), x, y);
+      this.#setSelecting(true);
+      row.querySelector('input.t-check').checked = true;
+      this.#changed();
     }, LONG_PRESS);
   };
 
@@ -344,6 +279,7 @@ class BTable extends HTMLElement {
   #startChoosing() {
     this.#select = this.querySelector('[data-select]');
     if (!this.#select) return;
+    this.toggleAttribute('data-hold', true);          // a long press on a row chooses it (PointerMenu.js leaves it)
     this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
     this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));

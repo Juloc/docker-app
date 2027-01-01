@@ -8,6 +8,7 @@ a-record-that-folds-open
 a-report--choices--figures-and-lists
 action-bar
 action-bar-with-selection-and-save
+actions-of-a-row-in-a-list
 actions-that-fit-their-card--and-the-keys-at-a-row-s-end
 add-bar
 agenda--schedule-view
@@ -169,6 +170,7 @@ hub-sign-in-in-its-own-window
 icons
 icons-of-the-machine-and-the-day
 inline-change
+install-key
 install-question
 item-bar-over-the-pages-of-one-thing
 item-page
@@ -239,6 +241,7 @@ number-trio-with-a-tone
 one-at-a-time
 one-coloured-card
 one-press-chooses
+one-right-click
 only-wide-and-only-phone
 open-an-app-in-the-desk
 open-pages-as-tabs
@@ -293,6 +296,7 @@ rows-with-meters--links-and-tags
 save-in-files-dialog
 search-results-and-sources
 search-that-runs
+search-with-suggestions
 season-with-a-switch
 secret-shown-once
 server-marks

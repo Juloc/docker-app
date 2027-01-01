@@ -20,3 +20,13 @@
 /* buttons inside a notice (a step the notice asks for): room above them, and they start at the notice's own edge, under the icon, not at the text (the icon is 1.25em wide and the gap is --s3), so a phone keeps its room (1.0.2, found by caddy) */
 .notice-text > .cluster { margin-top: var(--s3); margin-left: calc(-1.25em - var(--s3)); }
 .card .notice { font-size: var(--text-xs); }
+/* words and a mini key in one line (decision 1175): <div class="notice-line"><span>words</span> key</div> in the notice's text. Narrow, and where no ancestor is a container, the key stands below the words and starts where they do, the symbol level with their first line */
+.notice-text:has(> .notice-line) { padding-bottom: 0; }
+.notice-line { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.notice-line > span { min-width: 0; }
+@container (min-width: 30rem) {      /* room for both side by side: symbol, words and key on one centre line */
+  .notice:has(> .notice-text > .notice-line) { align-items: center; }
+  .notice > .notice-text:has(> .notice-line) { min-height: 0; padding-block: 0; }
+  .notice-line { flex-direction: row; align-items: center; gap: var(--s3); }
+  .notice-line > .btn { flex: none; }
+}

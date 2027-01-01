@@ -40,6 +40,9 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
 
     public string? Href { get; init; }
 
+    /// <summary><see cref="Href"/> saves the file (the server answers with an attachment): the browser's own <c>download</c> attribute (decision 1176).</summary>
+    public bool Download { get; init; }
+
     /// <summary>
     /// A menu of actions at the corner of the picture (open, download, share, delete). A link must not hold a menu, so a tile with a menu is a plain block whose picture, name and second line are the link and whose menu stands over the corner of
     /// the picture; without script and without style it is still a link and a menu one after the other.
@@ -65,7 +68,7 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
         if (Actions is null) h.Open(link); else h.Open(Tag.Div);
         h.Class("ftile"u8);
         if (Actions is not null) { h.Class("has-menu"u8); h.Open(link); h.Class("ft-link"u8); }
-        if (Href is not null) h.Set(Attr.Href, Href);
+        if (Href is not null) { h.Set(Attr.Href, Href); if (Download) h.Flag(Attr.Download); }
         h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class(Folder ? "folder"u8 : "file"u8); if (!Folder && Thumb is null) h.Class(PartWords.Category(Cat));
         if (Thumb is not null) { h.Open(Tag.Img); h.Set(Attr.Src, Thumb); h.Set(Attr.Alt, ""); h.Set(Attr.Height, "120"); h.Set(Attr.Width, "120"); h.Close(Tag.Img); }
         else if (Folder) Icon.Write(ref h, "folder");

@@ -51,6 +51,91 @@ internal static partial class CatalogueExamples
     }
 }
 
+internal static partial class CatalogueExamples
+{
+    [Example("Frame", "Actions of a row in a list", "<c>SplitList.Actions</c>: the app names its actions once (word, symbol, the value its form says, when each holds). With a mouse up to four of them stand as small keys in the place of the time, on hover and on keyboard focus; one press posts the row's own form and <c>SwapParts</c> keeps the list where it is. A touch device shows no keys. Here a mail list and a file list.", typeof(SplitActions), typeof(SplitAction), Wide = true)]
+    private static IComponent SplitActionsExample()
+    {
+        // show
+        var mail = new SplitActions("/base/catalog/mail-split",
+            new("read", "catalog.split.mark_read", Ic.Eye) { When = r => r.Unread },
+            new("unread", "catalog.split.mark_unread", Ic.EyeOff) { When = r => !r.Unread },
+            new("star", "catalog.split.flag", Ic.Star),
+            new("archive", "catalog.split.archive", Ic.Archive),
+            new("delete", "catalog.split.delete", Ic.Trash) { Danger = true },
+            new("move", "catalog.split.move", Ic.Folder));
+        var mails = new SplitList("/base/catalog/acts-mail", "catalog.split.list",
+        [
+            new("a1", "/base/catalog/mail-split?m=1", "Lena Example", "18:37") { Line = "Meeting on Thursday, and the long list of open points we still have to go through together", Third = "Does 3 pm suit you? I bring the papers.", Unread = true, Lead = new Avatar("Lena Example") },
+            new("a2", "/base/catalog/mail-split?m=2", "Example Utilities Company for Water and Electricity", "15:49") { Line = "Your yearly bill", Marks = [new(Ic.Paperclip, "catalog.split.attachment")], Lead = new Avatar("Example Utilities") { Cat = 1 } },
+            new("a3", "/base/catalog/mail-split?m=3", "Parcel Service", "Sat") { Line = "Your parcel comes tomorrow", Lead = new Avatar("Parcel Service") { Cat = 2 } },
+            new("a4", "/base/catalog/mail-split?m=6", "Example Bank", "Fri") { Line = "Your sign-in code for the new device, valid for ten minutes from now", Copy = "482 913", Lead = new Avatar("Example Bank") { Cat = 3 } },
+        ]) { Actions = mail };
+        var files = new SplitList("/base/catalog/acts-files", "catalog.split.files",
+        [
+            new("f1", "/base/catalog/mail-split?m=4", "Holiday photos.zip", "2 MB") { Line = "Shared with Max" },
+            new("f2", "/base/catalog/mail-split?m=5", "Tax documents and receipts of the whole year 2026.pdf", "840 KB") { Line = "Yesterday" },
+        ]) { Actions = new SplitActions("/base/catalog/mail-split", new("move", "catalog.split.move", Ic.Folder), new("delete", "catalog.split.delete", Ic.Trash) { Danger = true }) };
+        // end
+        return new SplitPane2(mails, files);
+    }
+
+    [Example("Frame", "One right click", "A right click, a long press on a touch device or the menu key opens at the pointer the same list a \"⋯\" or a row's named actions hold: a table row, an app tile, a row of a <c>SplitList</c>, a card with a \"⋯\". Nothing to write: whatever has such a list brings the script. Fields, marked words and a link held with Shift keep the browser's own menu.", typeof(Menu), typeof(SplitActions))]
+    private static IComponent PointerMenuExample()
+    {
+        // show
+        var card = new Card("catalog.split.files", new El(Tag.P, new Text("Holiday photos, tax documents and the receipts of the whole year. Right click anywhere on this card.")))
+        {
+            Action = new Menu("catalog.split.files", MenuItem.Link("catalog.split.move", "/base/catalog/mail-split?m=1", Ic.Folder), MenuItem.Link("catalog.split.archive", "/base/catalog/mail-split?m=2", Ic.Archive)),
+        };
+        // end
+        return card;
+    }
+
+    [Example("Frame", "Search with suggestions", "<c>FilterBar.SuggestAt</c> names a part that answers what was typed with <c>SearchResults { Suggest = true }</c>: groups of links with the typed part marked. Arrow keys, Enter and Escape as in the search of the desk; the empty field shows the last searches. Without script the field is the plain one.", typeof(FilterBar), typeof(SearchResults), Wide = true)]
+    private static IComponent SuggestExample()
+    {
+        // show
+        var bar = new FilterBar("catalog.split.list", "/base/catalog/mail-split", []) { SearchPlaceholderKey = "common.search", SuggestAt = "/base/catalog/suggest" };
+        // end
+        return bar;
+    }
+
+    private sealed class SplitPane2(IComponent first, IComponent second) : IComponent
+    {
+        public void Write(ref Html h) { first.Write(ref h); second.Write(ref h); }
+    }
+}
+
+/// <summary>The suggestions of the example's search, from made-up data.</summary>
+[Part("/base/catalog/suggest", Base.Service.Permissions.Session)]
+internal sealed class CatalogueSuggestPart : Part
+{
+    private static readonly (string Group, string Title, string? Sub, string Icon)[] All =
+    [
+        ("people", "Lena Example", "lena@example.com", Ic.User), ("people", "Max Example", "max@example.com", Ic.User), ("people", "Example Utilities Company for Water and Electricity", "bills@example.com", Ic.User),
+        ("mails", "Meeting on Thursday", "Lena Example · 18:37", Ic.Send), ("mails", "Your yearly bill", "Example Utilities · 15:49", Ic.Send), ("mails", "Photos of the weekend", "Max Example · Fri", Ic.Send),
+        ("files", "Tax documents and receipts of the whole year 2026.pdf", "840 KB", Ic.Folder), ("files", "Holiday photos.zip", "2 MB", Ic.Folder),
+    ];
+
+    private string _q = "";
+
+    public override string? TitleKey => "catalog.split.list";
+
+    public override ValueTask Load(PageContext c)
+    {
+        _q = (c.Query("q") ?? "").Trim();
+        return ValueTask.CompletedTask;
+    }
+
+    public override IComponent Define()
+    {
+        var groups = All.Where(x => _q.Length > 0 && x.Title.Contains(_q, StringComparison.OrdinalIgnoreCase)).GroupBy(x => x.Group)
+            .Select(g => new SearchGroup(g.Key, "catalog.split." + g.Key, [.. g.Select(x => new SearchHit(x.Title, "/base/catalog/mail-split?q=" + Uri.EscapeDataString(x.Title)) { Sub = x.Sub, Icon = x.Icon })])).ToArray();
+        return new SearchResults(_q, groups) { Suggest = true };
+    }
+}
+
 /// <summary>
 /// A sample page of a mail-like list in the open look (<see cref="SplitLook.Open"/>): <c>?m=n</c> opens an entry, without it the list's own page (<see cref="SplitAlone.List"/>); <c>?below=1</c> puts the entry below; <c>?after=n</c>
 /// is the next page of the list; <c>?way=off</c> puts the list alone, by days, and an opened entry alone with the switch at the end of its title's line. Its rows swipe (right archives, left deletes: <see cref="RowGestures"/>) and send the selection form, its bar holds the arrangement as a menu (<see cref="ViewSwitch.AsMenu"/>) and an opened entry has its keys under the newest
@@ -97,6 +182,7 @@ internal sealed class CatalogueMailSplitPage : Page
         var pane = new SplitList(list, "catalog.split.list", rows)
         {
             MoreHref = shown < Total ? "/base/catalog/mail-split?after=" + shown + way : null,
+            Actions = new SplitActions("/base/catalog/mail-split", new("unread", "catalog.split.mark_unread", Ic.EyeOff), new("archive", "catalog.split.archive", Ic.Archive), new("delete", "catalog.split.delete", Ic.Trash) { Danger = true }),
             Gestures = new RowGestures(Select) { Right = new SwipeAction("archive", "catalog.split.archive"), Left = new SwipeAction("delete", "catalog.split.delete", SwipeTone.Danger, Ic.Trash) },
         };
         var arrangement = _off ? "off" : _below ? "below" : "right";

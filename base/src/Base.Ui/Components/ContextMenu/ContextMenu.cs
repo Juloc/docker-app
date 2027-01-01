@@ -16,7 +16,7 @@ internal sealed class Inline(HtmlWrite write) : IComponent
 
 /// <summary>
 /// The context menu of the desktop (decision 389 part 5): a <c>&lt;b-context&gt;</c> around a host (an app tile, a dock item, a window's title bar, the desktop) and the host's existing <see cref="Menu"/>. Without script the
-/// "⋯" of the Menu is the way in (PAGE-01: it opens and closes with the browser's own <c>details</c>); with script (<c>ContextMenu.js</c>) the same Menu also opens at the pointer on a right click, on a long press (touch)
+/// "⋯" of the Menu is the way in (PAGE-01: it opens and closes with the browser's own <c>details</c>); with script (<c>PointerMenu.js</c>) the same Menu also opens at the pointer on a right click, on a long press (touch)
 /// and on the Menu key or Shift+F10, and the "⋯" steps back until the item has the keyboard's focus. <paramref name="kind"/> says what the host is (<c>app</c>, <c>dock</c>, <c>window</c> or <c>desk</c>), which the stylesheet
 /// and the tests read from <c>data-context</c>.
 /// </summary>
@@ -50,7 +50,7 @@ public sealed class ContextMenu : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/ContextMenu.js");
+        h.Use("c/PointerMenu.js");
         h.Open(Tag.BContext);
         if (Class is not null) h.Class(Class);
         h.Set(DataContext, _kind);

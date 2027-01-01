@@ -95,10 +95,14 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
 internal sealed class AppearancePage(SaveSettings save, ShellInfo? shell = null) : Page
 {
     private Caller _caller = null!;
+    private bool _installs, _apple;
 
     public override ValueTask Load(PageContext c)
     {
         _caller = c.Caller!;
+        // in a window of the hub's desk the browser installs nothing: the key stands only on the app's own page
+        _installs = shell is { Installable: true } && !(c.Request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe");
+        _apple = InstallKey.IsApple(c.Request.Headers.UserAgent.ToString());
         return ValueTask.CompletedTask;
     }
 
@@ -123,6 +127,7 @@ internal sealed class AppearancePage(SaveSettings save, ShellInfo? shell = null)
         page.Title("settings.appearance").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
         page.Add(AppearanceCard.For(_caller, Form, Form.Value("next", AppearanceCard.Address), titled: false));
+        if (_installs && shell is not null) page.Add(new InstallKey(shell.NameFor) { Image = shell.Mark.Picture, Apple = _apple });
     }
 }
 

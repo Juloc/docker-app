@@ -88,6 +88,9 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     /// <summary>What stands in the item before the row (the check box of <see cref="RowGestures"/>).</summary>
     internal IComponent? Before { get; init; }
 
+    /// <summary>What stands in the item after the row, outside its link (the keys of a <see cref="SplitList"/>'s row).</summary>
+    internal IComponent? After { get; init; }
+
     public void Write(ref Html h)
     {
         if (Fold is not null && Href is not null) throw new InvalidOperationException("A row that folds open is no link (Fold or Href).");
@@ -119,6 +122,7 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
             h.Close(Tag.Details);
         }
         else h.Close(Href is null ? Tag.Div : Tag.A);
+        After?.Write(ref h);
         h.Close(Tag.Li);
     }
 }

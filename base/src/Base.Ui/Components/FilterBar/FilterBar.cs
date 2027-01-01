@@ -128,6 +128,38 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     public string? SearchPlaceholderKey { get; init; }
     public string SearchLabelKey { get; init; } = "common.search";
 
+    /// <summary>
+    /// The address of a <see cref="Part"/> that answers what was typed into the search (<c>?q=</c>) with <see cref="SearchResults"/> in <see cref="SearchResults.Suggest"/> mode: groups of links, shown under the field after a short pause
+    /// (decision 1181). Arrow keys walk them, Escape closes, Enter without a chosen line searches as ever. The empty, focused field shows the person's last searches of this list (kept in this browser). Null (the default): none;
+    /// without script the field is the plain one.
+    /// </summary>
+    public string? SuggestAt { get; init; }
+
+    private void Suggestions(ref Html h)
+    {
+        if (SuggestAt is null) return;
+        h.Use("c/SearchResults.css"); h.Use("c/FilterSuggest.css"); h.Use("c/Search.js");
+        h.Open(Tag.BSearch); h.Class("fb-suggest"u8); h.Set(Attr.Data("src"), SuggestAt); h.Flag(Attr.Data("field"));
+        h.Open(Tag.Div); h.Class("search-results"u8); h.Set(Attr.AriaLive, "polite"); h.Flag(Attr.Hidden); h.Close(Tag.Div);
+        // the group of the last searches, filled by the script: one line, cloned for each
+        h.Open(Tag.Template);
+        h.Open(Tag.Section); h.Class("search-group"u8);
+        h.Open(Tag.H3); h.Class("search-group-name"u8); h.T("search.last"); h.Close(Tag.H3);
+        h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-dense"u8);
+        h.Open(Tag.Li);
+        h.Open(Tag.A); h.Class("row"u8);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, Ic.Clock); h.Close(Tag.Span);
+        h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Close(Tag.Span); h.Close(Tag.Div);
+        h.Close(Tag.A);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("fb-forget"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "search.forget"); h.AttrT(Attr.Title, "search.forget");
+        Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Button);
+        h.Close(Tag.Li);
+        h.Close(Tag.Ul);
+        h.Close(Tag.Section);
+        h.Close(Tag.Template);
+        h.Close(Tag.BSearch);
+    }
+
     /// <summary>False for a bar of filters alone, without a search field.</summary>
     public bool HasSearch { get; init; } = true;
 
@@ -290,6 +322,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
             Toolbar.WriteSearch(ref h, SearchName, SearchValue, SearchPlaceholderKey, SearchLabelKey);
             if (SearchValue.Length > 0) Clear(ref h, Address(noSearch: true), SearchLabelKey);
             else if (Asks || Strip) Shut(ref h);
+            Suggestions(ref h);
             h.Close(Tag.Div);
         }
         // a bar with only a search has no "Filter" key and no "Apply": Enter sends the search (without script too)

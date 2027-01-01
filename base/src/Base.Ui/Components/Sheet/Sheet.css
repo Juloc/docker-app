@@ -56,6 +56,7 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 .sheet-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--sheet-gap); min-height: 0; min-width: 0; }
 .sheet-body:not(:has(> b-filter > .filter-sections)) { padding: 10px var(--sheet-pad) 28px; }     /* 28 px: the plate's shadow reaches 26 down and 12 aside */
 .sheet-body:not(.pf-body, :has(b-choose.pf-form), :has(> b-filter > .filter-sections)) { overflow-y: auto; overscroll-behavior: contain; }
+.sheet.as-page > .sheet-body { overscroll-behavior: auto; }      /* as a page the body is as high as its content and the page scrolls: contain on it held finger and wheel (decision 1183) */
 .sheet:not(.as-page) > .sheet-body:has(+ .sheet-end) { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }     /* no foot: the body is the lower edge */
 /* the same column inside a card, a folded card, a column of two and a stack; a form that holds the fields is no block of its own, its children stand in the column */
 .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack) { flex-direction: column; gap: var(--sheet-gap); min-width: 0; }

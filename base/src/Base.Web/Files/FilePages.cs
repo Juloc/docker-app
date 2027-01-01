@@ -62,7 +62,7 @@ internal sealed class FilesPage(ListFiles list, BaseAppOptions options) : Page
 
     private static readonly Column<AttachmentEntry>[] Columns =
     [
-        new("files.col.name", static (ref Html h, AttachmentEntry f) => h.Text(f.Name)) { Link = static (ref Html h, AttachmentEntry f) => { if (FileMenu.OpensInBrowser(f.MediaType)) h.SetUrl(Attr.Href, "/files/", f.Id, "?inline=1"); else h.SetUrl(Attr.Href, "/files/", f.Id); }, Wrap = true },
+        new("files.col.name", static (ref Html h, AttachmentEntry f) => h.Text(f.Name)) { Link = static (ref Html h, AttachmentEntry f) => { if (FileMenu.OpensInBrowser(f.MediaType)) h.SetUrl(Attr.Href, "/files/", f.Id, "?inline=1"); else { h.SetUrl(Attr.Href, "/files/", f.Id); h.Flag(Attr.Download); } }, Wrap = true },
         new("files.col.size", static (ref Html h, AttachmentEntry f) => h.Bytes(f.Size)) { End = true },
         new("files.col.date", static (ref Html h, AttachmentEntry f) => h.Stamp(f.CreatedAt)) { From = ColumnFrom.M },
         new("files.col.shared", static (ref Html h, AttachmentEntry f) => { if (f.Links > 0) Badge.Write(ref h, "files.shared", BadgeKind.Wait); }) { From = ColumnFrom.L, PhoneHide = true },
@@ -105,6 +105,7 @@ internal sealed class FilesPage(ListFiles list, BaseAppOptions options) : Page
                 Ending = FileTile.EndingOf(f.Name),
                 Cat = FileMenu.Colour(f.MediaType),
                 Href = FileMenu.OpensInBrowser(f.MediaType) ? FilePaths.Inline(f.Id) : FilePaths.Download(f.Id),
+                Download = !FileMenu.OpensInBrowser(f.MediaType),
                 MetaPart = new AttachmentMeta(f),
                 Actions = FileMenu.Of(f, share, _here),
             })]));

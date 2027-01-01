@@ -1,4 +1,4 @@
-// Opens the list of a <b-menu> (a <details> with a .menu) at a point of the window, kept inside it: the one place that does it, for the context menu of the desktop (ContextMenu.js) and of a table's row (Table.js).
+// Opens the list of a <b-menu> (a <details> with a .menu) at a point of the window, kept inside it: the one place that does it, for the pointer's menu (PointerMenu.js) and a table's own "⋯" (Table.js).
 // The place is set through the style object (the policy allows that); the list takes the keyboard's focus so Escape closes it (Menu.js).
 const MARGIN = 8;
 

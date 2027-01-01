@@ -10,6 +10,9 @@ public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, st
     /// <summary>A link only: the same as <see cref="LinkButton.InDesk"/> (decision 1049). Default false.</summary>
     public bool InDesk { get; init; }
 
+    /// <summary>A link that saves a file (the server answers with an attachment): the browser's own <c>download</c> attribute, so no loading bar starts for it (decision 1176). Never for a file that opens in the browser.</summary>
+    public bool Download { get; init; }
+
     /// <summary>The key of <see cref="PageKeys"/> that presses this entry's action, shown at its end on a computer (decision 950); not written where the person turned the keys off.</summary>
     public string? Key { get; init; }
 
@@ -73,6 +76,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     public void Write(ref Html h)
     {
         h.Use("c/Menu.js");
+        h.Use("c/PointerMenu.js");          // whatever has a "⋯" opens it at the pointer too (decision 1179)
         h.Open(Tag.BMenu);
         Begin(ref h, AlignStart);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: !ShowLabel, wide: false); if (KeyClasses is not null) h.Class(KeyClasses);
@@ -135,7 +139,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;
                 case MenuKind.Heading: h.Open(Tag.Div); h.Class("menu-label"u8); h.T(it.TextKey!); h.Close(Tag.Div); break;
                 case MenuKind.Link:
-                    h.Open(Tag.A); Look(ref h, it); Row(ref h, it); if (it.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, it.Target!); if (it.Dialog && !it.Disabled) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true"); if (it.NewTab && !it.Disabled) h.NewTab(); if (it.InDesk && !it.Disabled) DeskLink.Mark(ref h);
+                    h.Open(Tag.A); Look(ref h, it); Row(ref h, it); if (it.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, it.Target!); if (it.Dialog && !it.Disabled) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true"); if (it.Download && !it.Disabled) h.Flag(Attr.Download); if (it.NewTab && !it.Disabled) h.NewTab(); if (it.InDesk && !it.Disabled) DeskLink.Mark(ref h);
                     Inside(ref h, it);
                     h.Close(Tag.A);
                     break;

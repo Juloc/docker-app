@@ -68,7 +68,7 @@ public static class FileMenu
     {
         var items = new List<MenuItem>();
         if (OpensInBrowser(f.MediaType)) items.Add(MenuItem.Link("files.open", FilePaths.Inline(f.Id), Ic.External));
-        items.Add(MenuItem.Link("files.download", FilePaths.Download(f.Id), "download"));
+        items.Add(MenuItem.Link("files.download", FilePaths.Download(f.Id), "download") with { Download = true });
         if (canShare) items.Add(MenuItem.Link("files.share", FilePaths.Share(f.Id, returnTo), Ic.Globe));
         items.Add(MenuItem.Separator());
         items.Add(MenuItem.Post("files.delete", FilePaths.Delete(f.Id, returnTo), Ic.Trash, true));

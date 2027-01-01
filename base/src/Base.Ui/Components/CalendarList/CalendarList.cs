@@ -167,10 +167,10 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
 
     private static readonly Attr DataContext = Attr.Data("context"), DataNoContext = Attr.Data("no-context");
 
-    // the menu of a row or a group at the pointer (ContextMenu.js): the list only; its own button is not drawn, the "⋮" beside it is the way without script
+    // the menu of a row or a group at the pointer (PointerMenu.js): the list only; its own button is not drawn, the "⋮" beside it is the way without script
     private static void BeginContext(ref Html h)
     {
-        h.Use("c/ContextMenu.js");
+        h.Use("c/PointerMenu.js");
         h.Open(Tag.BContext); h.Class("cl-ctx"u8); h.Set(DataContext, "app");
     }
 

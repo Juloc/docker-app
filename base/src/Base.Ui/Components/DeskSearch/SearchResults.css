@@ -1,0 +1,9 @@
+/* The groups of a search (SearchResults): on the desk's search and under the field of a FilterBar. */
+.search-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-top: var(--s3); }
+.search-hint, .search-none { margin: 0; padding: var(--s2) var(--s1); color: var(--text-2); font-size: var(--text-s); }
+.search-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.search-group-name { margin: 0; padding: 0 var(--s1); color: var(--text-2); font: 650 var(--text-xs)/1.3 var(--font); letter-spacing: 0.04em; text-transform: uppercase; }
+.search-group .list { margin: 0; }
+.search-group .row .ico { --i: 30px; }
+.search-group .row > :is(.dot, .ico) { flex: none; }
+.search-group mark { margin: 0; padding: 0; background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 2px; }

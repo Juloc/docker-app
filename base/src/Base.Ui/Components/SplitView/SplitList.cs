@@ -4,6 +4,58 @@ namespace Base.Ui;
 public readonly record struct SplitMark(string Icon, string LabelKey);
 
 /// <summary>
+/// One action of a row (<see cref="SplitActions"/>): <paramref name="Value"/> is what the row's form says, <paramref name="LabelKey"/> the word (tooltip, accessible name, line of the menu), <paramref name="Icon"/> the symbol.
+/// </summary>
+public sealed record SplitAction(string Value, string LabelKey, string Icon)
+{
+    /// <summary>On which rows the action holds ("read" on an unread one). Null (the default): on every row.</summary>
+    public Func<SplitRow, bool>? When { get; init; }
+
+    public bool Danger { get; init; }
+}
+
+/// <summary>
+/// The actions of the rows of a <see cref="SplitList"/>, named once for the list (decision 1178). Every row gets its own small form to <paramref name="action"/> with the row's id (<see cref="IdName"/>) and the pressed action's value
+/// (<see cref="Name"/>): the same names a <see cref="RowGestures"/> form sends, so one post serves both. With a mouse the first <see cref="Keys"/> actions that hold stand at the right of the row, in the place of the time, on hover and on
+/// keyboard focus within it; a touch device shows none. The page that takes the post checks it like any post and answers with a redirect and its undo hint.
+/// </summary>
+public sealed class SplitActions(string action, params SplitAction[] actions)
+{
+    /// <summary>The most keys that stand on a row.</summary>
+    public const int Keys = 4;
+
+    public string Action => action;
+    public IReadOnlyList<SplitAction> All => actions;
+    public string IdName { get; init; } = "m";
+    public string Name { get; init; } = "do";
+
+    /// <summary>The parts of the page swapped after the post (<see cref="Swap"/>), so the list stays where it is. Null: the page loads again.</summary>
+    public IReadOnlyList<string>? SwapParts { get; init; }
+
+    internal void Write(ref Html h, SplitRow row, string rowsId)
+    {
+        var any = false;
+        foreach (var a in actions) if (a.When?.Invoke(row) != false) { any = true; break; }
+        if (!any) return;
+        var swap = Swap.Open(ref h, SwapParts);
+        var id = rowsId + "-" + row.Id;
+        Form.Begin(ref h, action, "split-acts", id);
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, IdName); h.Set(Attr.Value, row.Id);
+        var shown = 0;
+        foreach (var a in actions)
+        {
+            if (a.When?.Invoke(row) == false) continue;
+            h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); if (a.Danger) h.Class("danger"u8); if (++shown > Keys) h.Class("split-more"u8);
+            h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, Name); h.Set(Attr.Value, a.Value); h.Set(Attr.FormId, id); h.Set(Swap.FocusAttr, id + "-" + a.Value); h.AttrT(Attr.AriaLabel, a.LabelKey); h.AttrT(Attr.Title, a.LabelKey);
+            Icon.WriteSmall(ref h, a.Icon);
+            h.Close(Tag.Button);
+        }
+        h.Close(Tag.Form);
+        if (swap) h.Close(Tag.BSwap);
+    }
+}
+
+/// <summary>
 /// One row of a <see cref="SplitList"/>. <paramref name="Id"/> names the row in this list (the anchor is <c>row-&lt;Id&gt;</c>), <paramref name="Href"/> is the page of the entry (without an anchor: the list adds it), <paramref name="When"/> the time as the app writes it.
 /// </summary>
 public sealed record SplitRow(string Id, string Href, string Title, string When)
@@ -16,6 +68,18 @@ public sealed record SplitRow(string Id, string Href, string Title, string When)
 
     public IReadOnlyList<SplitMark>? Marks { get; init; }
     public bool Unread { get; init; }
+
+    /// <summary>
+    /// One short text to copy (a sign-in code that stands in a mail): a key at the end of the second line that copies it (<see cref="CopyText"/>'s script) and does not open the row. Text from outside: at most <see cref="CopyMost"/>
+    /// characters, ASCII letters, digits, blank and hyphen; anything else shows nothing (<see cref="Copyable"/>).
+    /// </summary>
+    public string? Copy { get; init; }
+
+    public const int CopyMost = 12;
+
+    /// <summary>The text of <see cref="Copy"/> as it is shown, or null when it may not be.</summary>
+    public static string? Copyable(string? text) =>
+        text is { Length: > 0 and <= CopyMost } && !string.IsNullOrWhiteSpace(text) && text.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-') ? text : null;
 
     /// <summary>The row whose entry is shown beside the list.</summary>
     public bool Current { get; init; }
@@ -42,6 +106,9 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
     /// <summary>Swipe, long press and Ctrl/Shift click on the rows; every row then holds a check box of the gestures' form (<see cref="RowGestures"/>). Null (the default): none, the markup is as before.</summary>
     public RowGestures? Gestures { get; init; }
 
+    /// <summary>What can be done to one row (<see cref="SplitActions"/>). Null (the default): nothing, the markup is as before.</summary>
+    public SplitActions? Actions { get; init; }
+
     /// <summary>The anchor of a row, for a page that leads back to it (<c>page.Back($"/mail#{SplitList.Anchor(id)}")</c>, with <c>RowList</c> rows that have this <see cref="ListRow.Id"/>).</summary>
     public static string Anchor(string id) => "row-" + id;
 
@@ -56,7 +123,7 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
         {
             if (r.Group is { } next && !(group is { } last && last.Same(next))) Heading(ref h, next);
             group = r.Group;
-            Row(ref h, r, Gestures);
+            Row(ref h, r, Gestures, Actions, Actions is null ? "" : RowsId(address));
         }
         h.Close(Tag.Ul);
         Gestures?.Write(ref h, RowsId(address));
@@ -83,14 +150,45 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
         }
     }
 
-    private static void Row(ref Html h, SplitRow r, RowGestures? gestures)
+    private static void Row(ref Html h, SplitRow r, RowGestures? gestures, SplitActions? actions, string rowsId)
     {
         var anchor = Anchor(r.Id);
         var href = r.Href.Contains('#') ? r.Href : r.Href + "#" + Uri.EscapeDataString(anchor);
-        new ListRow(r.Lead, new Head(r), r.Line is null ? null : new Plain(r.Line))
+        var code = SplitRow.Copyable(r.Copy);
+        var after = actions is null && code is null ? null : new RowKeysAfter(actions, r, rowsId, code);
+        new ListRow(r.Lead, new Head(r), code is not null ? new LineBeforeCode(r.Line, code) : r.Line is null ? null : new Plain(r.Line))
         {
-            Href = href, Id = anchor, Before = gestures is null || !r.Choosable ? null : new Tick(r, gestures), Current = r.Current, Extra = r.Third is null ? null : [new Third(r.Third)],
+            Href = href, Id = anchor, Before = gestures is null || !r.Choosable ? null : new Tick(r, gestures), Current = r.Current, Extra = r.Third is null ? null : [new Third(r.Third)], After = after,
         }.Write(ref h);
+    }
+
+    // what stands beside the row's link: the keys of its actions and the key that copies
+    private sealed class RowKeysAfter(SplitActions? actions, SplitRow r, string rowsId, string? code) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (actions is not null)
+            {
+                h.Use("c/SplitActs.css");
+                h.Use("c/PointerMenu.js");
+                actions.Write(ref h, r, rowsId);
+            }
+            if (code is not null)
+            {
+                h.Use("c/SplitCopy.css");
+                CopyText.RowKey(ref h, code, r.Third is not null);
+            }
+        }
+    }
+
+    // the second line keeps the room of the key: an unseen stand-in of the same text, so the line is cut and the code never
+    private sealed class LineBeforeCode(string? line, string code) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Span); h.Class("split-line-text"u8); h.Text(line ?? ""); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("split-room"u8); h.Set(Attr.Data("code"), code); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        }
     }
 
     private sealed class Head(SplitRow r) : IComponent

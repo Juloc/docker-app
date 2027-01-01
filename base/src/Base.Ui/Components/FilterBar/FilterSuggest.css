@@ -1,0 +1,13 @@
+/* Suggestions under the search field of a FilterBar (decision 1181): laid over the list, nothing moves. On a phone as wide as the bar. */
+.fb-suggest { display: block; position: absolute; z-index: 40; top: 100%; left: 0; width: max(100%, min(380px, 80vw)); }
+.fb-suggest .search-results { margin-top: var(--s1); max-height: min(60dvh, 520px); overflow-y: auto; padding: var(--s3) var(--s2) var(--s2); background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-float); }
+.fb-suggest .search-results:is([hidden], :empty) { display: none; }
+.fb-suggest .search-group li:has(> .fb-forget) { display: flex; align-items: center; gap: var(--s1); }
+.fb-suggest .search-group li > a.row { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 44px; }
+.fb-suggest .search-group .g { min-width: 0; overflow-wrap: anywhere; }
+.fbar:has(.fb-suggest .search-results:not([hidden], :empty)) { position: relative; z-index: 40; }
+@media (max-width: 599px) {
+  .fbar .fb-search:has(> .fb-suggest) { position: static; }
+  .fbar .fb-row:has(.fb-suggest) { position: relative; }
+  .fb-suggest { width: 100%; }
+}

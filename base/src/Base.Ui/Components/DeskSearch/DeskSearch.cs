@@ -37,11 +37,32 @@ public sealed record SearchSourceChoice(string Id, string NameKey, bool On);
 /// </summary>
 public sealed class SearchResults(string query, IReadOnlyList<SearchGroup> groups) : IComponent
 {
+    /// <summary>The most lines suggestions show, over all groups.</summary>
+    public const int SuggestLines = 10;
+
+    /// <summary>
+    /// The answer of the part a <see cref="FilterBar.SuggestAt"/> names (decision 1181): the typed words are marked in every title, at most <see cref="SuggestLines"/> lines, no words of a hint or of "nothing found" (Enter searches anyway).
+    /// </summary>
+    public bool Suggest { get; init; }
+
+    // the title with the typed part marked; case and accents do not count
+    private void Marked(ref Html h, string title)
+    {
+        var typed = query.Trim();
+        var length = 0;
+        var at = typed.Length == 0 ? -1 : System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(title.AsSpan(), typed, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace, out length);
+        if (at < 0 || length == 0) { h.Text(title); return; }
+        h.Text(title[..at]);
+        h.Open(Tag.Mark); h.Text(title.Substring(at, length)); h.Close(Tag.Mark);
+        h.Text(title[(at + length)..]);
+    }
+
     public void Write(ref Html h)
     {
-        h.Use("c/DeskFrame.css");
+        h.Use("c/SearchResults.css");
         h.Open(Tag.Div); h.Class("search-results"u8); h.Set(Attr.AriaLive, "polite");
-        if (DeskFrame.Searching(query) && groups.Count == 0)
+        if (Suggest) { }
+        else if (DeskFrame.Searching(query) && groups.Count == 0)
         {
             h.Open(Tag.P); h.Class("search-none"u8); h.T("search.none"); h.Close(Tag.P);
         }
@@ -49,20 +70,25 @@ public sealed class SearchResults(string query, IReadOnlyList<SearchGroup> group
         {
             h.Open(Tag.P); h.Class("search-hint"u8); h.T("search.hint"); h.Close(Tag.P);
         }
+        var left = Suggest ? SuggestLines : int.MaxValue;
         foreach (var group in groups)
         {
+            if (left <= 0) break;
+            if (Suggest && group.Hits.Count == 0) continue;
             h.Open(Tag.Section); h.Class("search-group"u8);
             h.Open(Tag.H3); h.Class("search-group-name"u8); h.T(group.NameKey); h.Close(Tag.H3);
-            h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-dense"u8);
+            h.Open(Tag.Ul); h.Class("list"u8); if (Suggest) h.Class("v-rows"u8); else h.Class("v-dense"u8);      // under a field no stripes: one tinted line is the chosen one
             foreach (var hit in group.Hits)
             {
+                if (Suggest && !hit.IsShown) continue;
+                if (left-- <= 0) break;
                 h.Open(Tag.Li);
                 h.Open(Tag.A); h.Class("row"u8); h.Set(Attr.Href, hit.Href);
                 if (!RequestChecks.IsLocalPath(hit.Href)) h.NewTab();
                 if (hit.Image is { } image) new AppIcon(image, hit.Title, hit.Symbol).Write(ref h);
                 else { h.Open(Tag.Span); h.Class("dot"u8); if (hit.Icon is { } icon) Icon.WriteSmall(ref h, icon); h.Close(Tag.Span); }
                 h.Open(Tag.Div); h.Class("g"u8);
-                h.Open(Tag.Span); h.Class("rn"u8); if (hit.TitleKey is { } key) h.T(key); else h.Text(hit.Title); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rn"u8); if (hit.TitleKey is { } key) h.T(key); else if (Suggest) Marked(ref h, hit.Title); else h.Text(hit.Title); h.Close(Tag.Span);
                 if (hit.Sub is { } sub) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(sub); h.Close(Tag.Span); }
                 h.Close(Tag.Div);
                 h.Close(Tag.A);

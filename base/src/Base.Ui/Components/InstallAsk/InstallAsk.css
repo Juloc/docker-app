@@ -8,3 +8,7 @@ b-install:not([hidden]) { position: fixed; z-index: 60; right: 14px; bottom: 88p
 .install-t > b { font-weight: 650; }
 .install-t > span { color: var(--text-2); }
 .install-b { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--s2); }
+
+/* ---------- the key "Install" of the settings (decision 1174): not in the installed window itself ---------- */
+b-installkey { display: block; }
+@media (display-mode: standalone) { b-installkey { display: none; } }

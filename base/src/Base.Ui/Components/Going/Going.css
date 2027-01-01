@@ -1,0 +1,11 @@
+/* <b-going> (decision 1176): 3 px in the accent colour at the very top, over every bar of the page; fixed, so nothing moves, and it takes no press. It runs fast to a third and then ever slower towards 90 %, never to the end */
+b-going { display: none; position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 3px; z-index: 2147483000; pointer-events: none; }
+b-going::before { content: ""; display: block; height: 100%; background: var(--accent); transform-origin: left; animation: going 20s linear forwards; }
+html[data-going="on"] b-going { display: block; }
+html[data-going="on"], html[data-going="on"] * { cursor: progress; }
+@keyframes going { from { transform: scaleX(0); } 1.5% { transform: scaleX(.2); } 4% { transform: scaleX(.34); } 10% { transform: scaleX(.52); } 25% { transform: scaleX(.69); } 55% { transform: scaleX(.82); } to { transform: scaleX(.9); } }
+@media (prefers-reduced-motion: reduce) {      /* no travel: a still bar that fades in */
+  b-going::before { transform: none; animation: going-in .3s ease-out both; }
+}
+@keyframes going-in { from { opacity: 0; } }
+@media print { b-going { display: none; } }

@@ -878,6 +878,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             foreach (var c in body.Children) c.Write(ref b);
             b.Close(Tag.Main);
         }
+        if (!isPart && !body.IsBare) Going.Write(ref b);      // the next page is loading, said where the browser does not say it (decision 1176)
         b.Close(Tag.Body);
         b.Close(Tag.Html);
         using var whole = await InlineAsync(ctx, scope, caller, content, uses, set, icons);

@@ -1,0 +1,11 @@
+/* The keys of a row of a SplitList (decision 1178): laid over the row's upper right corner, where its time stands, so nothing moves. Only with a mouse; no transition, so nothing flickers while the pointer runs down the list.
+   Invisible, not removed: Tab reaches them from the row's link. */
+.split-list > li:has(> .split-acts, > b-swap > .split-acts) { position: relative; }
+.split-acts { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .split-acts { display: flex; position: absolute; top: 4px; right: 0; gap: 2px; border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised); opacity: 0; pointer-events: none; }
+  .split-list > li:is(:hover, :has(:focus-visible)) .split-acts { opacity: 1; pointer-events: auto; }
+  .split-list > li:is(:hover, :has(:focus-visible)):has(.split-acts) .split-when { visibility: hidden; }
+  .split-acts > button { width: 28px; min-width: 0; height: 24px; min-height: 0; padding: 0; }     /* as low as the line of the time: the line under it stays free */
+  .split-acts > .split-more { display: none; }
+}

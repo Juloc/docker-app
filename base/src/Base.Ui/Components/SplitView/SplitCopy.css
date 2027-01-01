@@ -1,0 +1,13 @@
+/* The key that copies a code of a row (SplitRow.Copy, decision 1178): at the end of the second line, outside the row's link, so a press never opens the row. A row of two lines has its second line under the middle, one of three in it. */
+.split-list > li:has(> b-copy.split-code) { position: relative; }
+.split-list .row .rm:has(> .split-room) { display: flex; gap: var(--s2); }
+.split-line-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.split-room { flex: none; visibility: hidden; padding-right: 30px; font: 600 var(--text-s)/22px var(--font-mono); white-space: pre; }
+.split-room::after { content: attr(data-code); }
+b-copy.split-code { position: absolute; right: 0; top: calc(50% + 10px); translate: 0 -50%; gap: 4px; min-height: 0; height: 22px; padding: 0 6px 0 8px; border-radius: 11px; background: var(--accent-soft); box-shadow: none; }
+b-copy.split-code.middle { top: 50%; }
+b-copy.split-code > .copy-text { flex: none; overflow-wrap: normal; font: 600 var(--text-s)/22px var(--font-mono); white-space: pre; }
+@media not all and (scripting: none) { b-copy.split-code > .copy-btn { display: flex; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; } }
+b-copy.split-code > .copy-btn::after { content: ""; position: absolute; inset: -6px 0; border-radius: 11px; }     /* the whole key is the button, a little taller for a finger */
+b-copy.split-code:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.split-list > li.rg-swiping > b-copy.split-code { visibility: hidden; }

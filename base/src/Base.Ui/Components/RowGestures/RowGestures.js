@@ -41,7 +41,7 @@ class BRowGestures extends HTMLElement {
 
   #row(target) {
     const row = target instanceof Element ? target.closest('li, tr') : null;
-    return row && this.#list.contains(row) && this.#box(row) ? row : null;
+    return row && this.#list.contains(row) && this.#box(row) && !target.closest('.split-acts, .split-code') ? row : null;          // the keys of a row are their own (SplitActions, SplitRow.Copy)
   }
 
   #box(row) { return [...row.querySelectorAll('input[type="checkbox"]')].find((b) => b.form === this.#form) ?? null; }

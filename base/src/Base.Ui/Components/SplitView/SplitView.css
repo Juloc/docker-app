@@ -1,7 +1,7 @@
 /* SplitView (decision 929): the list at the left, the opened entry at the right. Below the breakpoint the list is not displayed and the entry is an ordinary page. The breakpoint is 1280 px of window: some 900 px of content beside the side list
    A media query, not a container query, because the page around it (its height, the title in the head row) changes with it. */
 .split-view { min-width: 0; }
-.split-pane, .split-scroll { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.split-pane, .split-scroll { position: relative; display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }     /* relative: what is placed absolutely in a column (a word for a screen reader) stays in it and scrolls with it; else it made the whole page higher than the window (decision 1177) */
 .split-side { display: none; }     /* after the line above: the side is a pane too */
 .split-view.has-narrow > .split-entry { display: none; }     /* a small form of its own (Narrow) stands instead of the entry */
 .split-title { display: none; margin: 0; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; overflow-wrap: anywhere; }
@@ -22,7 +22,8 @@
 .split-list .split-when.unread { color: var(--accent-ink); font-weight: 700; }
 .split-list .rn + .rm { color: var(--text); font-size: var(--text-s); }
 .split-list .rn:has(> .unread) + .rm { font-weight: 600; }
-.split-list a.row[aria-current] { background: var(--accent-soft); box-shadow: var(--raised); }
+/* the chosen row; while the next one loads (Going.js, decision 1176) it already shows on the pressed row, and on no other */
+.split-list:not(:has(a.row[data-going])) a.row[aria-current], .split-list a.row[data-going] { background: var(--accent-soft); box-shadow: var(--raised); }
 .split-group { list-style: none; padding: var(--s3) 0 var(--s1); }
 .split-group > h3 { margin: 0; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); }
 
@@ -110,6 +111,9 @@
   .split-view.two .split-scroll > * { flex: none; }
   /* the page around it: the window's height, no scrollbar of its own; the room for the pill is at the end of each side; a window of the desktop (.in-desk) is such a page too */
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) { height: 100dvh; }
+  @media (min-height: 700px) {      /* nothing makes this page scroll as a whole (decision 1177); only where everything fits: in a lower window the page scrolls as before */
+    .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) { position: relative; overflow: clip; }
+  }
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) > .shell-body { min-height: 0; }
   .shell:not(.topbar) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
   /* a calendar's bar stands at the same height as in its other views (TopBar.css gives them the same room above) */
@@ -158,7 +162,7 @@
   .shell.dock-under .split-view.below > .split-entry > .split-scroll { padding-bottom: var(--s4); }
   .split-view.below > .split-side > .split-scroll { padding-bottom: var(--s2); }
   .split-view.below .split-scroll > * { flex: none; }
-  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.below) { height: 100dvh; }
+  .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.below) { height: 100dvh; position: relative; overflow: clip; }
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.below) > .shell-body { min-height: 0; }
   .shell:not(.topbar) > .shell-body:has(> .shell-main > .page > .split-view.below) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
   .shell:not(.topbar) > .shell-body > .shell-main:has(> .page > .split-view.below) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
