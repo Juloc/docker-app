@@ -7,7 +7,7 @@
   <ItemGroup>
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <PackageVersion Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
-    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0" />
     <!-- Passkeys (AUTH-17): Fido2 checks WebAuthn (MIT). It brings Fido2.Models and NSec (libsodium, native) with it (CBOR and the HTTP client come with .NET itself); those are pinned too (transitive pinning), so a new version comes only by a change here. Exactly 4.3.3: 5.x is still a preview. -->
     <PackageVersion Include="Fido2" Version="4.3.3" />
     <PackageVersion Include="Fido2.Models" Version="4.3.3" />
@@ -20,7 +20,7 @@
     <PackageVersion Include="NetVips.Native" Version="8.18.8" />
     <!-- SFTP target of the machine backup (decision 188): SSH.NET (MIT), brings BouncyCastle; docker app only, the owner's yes for exactly this package. -->
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
   </ItemGroup>
 </Project>
