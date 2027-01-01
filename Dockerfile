@@ -7,7 +7,7 @@ ARG BASE_DIR=base
 # The Docker CLI and the Compose plugin, from the official images, as static binaries (decision 66: the app runs `docker compose` itself). Versions looked up live on 2026-12-04 (C-17): Docker CLI 29.10.1, Compose 5.8.1;
 # on 2026-12-07 the registry could not be asked from the build chat (the proxy refused), so the pins stand. The Debian packages are NOT used: trixie's Compose is 2.26.1, which has no `config --no-env-resolution`, which the check of
 # a Compose file needs (docs/LESSONS.md 1).
-FROM docker:29.10.1-cli AS dockercli
+FROM docker:29.10.2-cli AS dockercli
 FROM docker/compose-bin:v5.8.1 AS compose
 
 # The SDK always runs on the platform of the builder, also when the image is built for arm64: the output is plain .NET.
